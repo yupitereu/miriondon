@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="미리온돈 무료 초대 알파 모바일 퍼스트 반응형 웹 화면설계서. 화면 흐름, 기능 근거, 클릭 가능한 합성 데이터 프로토타입." />
+    <meta name="description" content="미리온돈 무료 알파 모바일 퍼스트 반응형 웹 화면설계서. 화면 흐름, 기능 근거, 클릭 가능한 합성 데이터 프로토타입." />
     <title>미리온돈 · 화면설계서</title>
     <style>
       :root {
@@ -186,6 +186,11 @@
         font-size: 10px;
         font-weight: 500;
         letter-spacing: 0.5px;
+      }
+      .brand-keyword {
+        color: var(--primary);
+        font-size: 1.08em;
+        font-weight: 850;
       }
       .space {
         background: var(--bg);
@@ -790,8 +795,37 @@
         padding: 36px;
         text-align: center;
       }
+      .login .brand {
+        padding: 0;
+      }
       .login h1 {
         margin-top: 22px;
+        white-space: nowrap;
+        font-size: clamp(14px, 5.4vw, 20px);
+      }
+      .login-points {
+        list-style: none;
+        margin: 24px 0 0;
+        padding: 0;
+      }
+      .login-points li {
+        color: var(--muted);
+        display: flex;
+        font-size: 13px;
+        gap: 8px;
+        line-height: 1.55;
+        margin-top: 8px;
+      }
+      .login-points li:first-child {
+        margin-top: 0;
+      }
+      .login-points li::before {
+        background: var(--primary);
+        border-radius: 50%;
+        content: '';
+        flex: 0 0 6px;
+        height: 6px;
+        margin-top: 7px;
       }
       .kakao {
         background: #fee500;
@@ -909,6 +943,12 @@
         }
         .grid.three {
           grid-template-columns: 1fr;
+        }
+      }
+
+      @media (width >= 768px) {
+        .login {
+          text-align: left;
         }
       }
 
@@ -1307,7 +1347,7 @@
   <body>
     <a class="skip" href="#main">본문으로 이동</a>
     <header class="toolbar" aria-label="화면설계서 검토 도구">
-      <div class="doc-title">화면설계서 <span>PC WEB · 초대 알파 · 2026.11.05</span></div>
+      <div class="doc-title">화면설계서 <span>PC WEB · 무료 알파 · 2026.11.05</span></div>
       <label
         >검토 역할
         <select id="role">
@@ -1334,7 +1374,7 @@
     </header>
     <div class="layout" id="layout">
       <aside class="sidebar">
-        <div class="brand">미리온돈<small>앞으로 나갈 돈까지 반영한 남은 생활비</small></div>
+        <div class="brand">미리온돈<small>나갈 돈 <strong class="brand-keyword">미리</strong> 뺀 <strong class="brand-keyword">온전한 내 돈</strong></small></div>
         <div class="space"><strong id="space-name">우리의 생활비</strong><small>합성 예시 가계부 · 무료 알파</small></div>
         <nav id="navigation" aria-label="화면 목록"></nav>
         <div class="sidebar-footer">인물·거래·잔액은 합성 예시임. 카드 상품 조건은 출처를 표시함.<br />실제 로그인·송금·AI 호출 없음.<br />새로고침하면 데모 데이터 초기화.</div>
@@ -1526,8 +1566,6 @@
         cardRegistration: { step: 0, issuer: '', issuerOther: '', query: '', searchDone: false, aiDone: false, product: null, conditions: {}, settings: {} },
         personalCard: false,
         publicReviewed: false,
-        inviteValid: true,
-        acceptedInvite: false,
         actual: 2000000,
         assetAmounts: [2000000, 600000, 2000000, 2000000, 400000, 0, 0, 0],
         assetMeta: [
@@ -1661,23 +1699,23 @@
             ['overview', '반복 관리 시작']
           ],
           rules: [
-            '모바일 퍼스트 반응형 웹(모바일 웹 우선, PC 웹 지원) 무료 초대 알파를 기준으로 설계함.',
+            '모바일 퍼스트 반응형 웹(모바일 웹 우선, PC 웹 지원) 누구나 가입할 수 있는 무료 알파를 기준으로 설계함.',
             '실제 서비스와 분리된 합성 데이터 데모임.',
             '캡처·글 입력 보조는 지출 기록에서 합성 초안으로 시연함. 가입 전 체험은 후속 UX 실험임.'
           ],
           proposal: '메뉴 구성·화면 배치·입력 순서는 이번 화면설계의 제안임.'
         },
         login: {
-          title: '초대와 로그인',
-          subtitle: '초대받은 사람만 이용할 수 있는 무료 알파예요.',
+          title: '로그인 · 가입',
+          subtitle: '초대 없이 카카오로 가입하고, 가계부가 없으면 새로 만들어요.',
           refs: 'AUTH-01~03',
-          ac: 'AC-01 · AC-24 · AC-28',
-          in: '서비스 초대 또는 가계부 참여 링크',
+          ac: 'AC-01 · AC-98 · AC-24 · AC-28',
+          in: '카카오 인증 또는 선택적 가계부 초대 링크',
           out: [
             ['onboarding', '새 가계부 시작'],
-            ['overview', '초대받은 가계부 참여']
+            ['overview', '초대받은 가계부 참여 또는 기존 가계부 진입']
           ],
-          rules: ['공동 참여에 개인 가계부 생성을 요구하지 않음.', '만료·사용 불가 초대는 공개 가입으로 우회하지 않음.'],
+          rules: ['초대는 기존 가계부 참여 수단이며 가입 조건이 아님.', '가계부가 없는 계정은 첫 가계부를 만들고, 유효한 초대는 참여 여부를 확인함.', '약관 동의는 카카오 인증 흐름에서 진행하며 별도 동의 페이지를 두지 않음.'],
           proposal: '초대 수명·서비스 초대 발급 정책은 미확정. 로그인은 모의 동작임.'
         },
         onboarding: {
@@ -2360,7 +2398,7 @@
         const cards = Object.entries(state.cardAssetAccounts)
           .filter(
             ([card, target]) =>
-              (target === reference || (card === 'C' && state.registeredCard?.settings.transit && state.registeredCard.settings.transitAccount === reference)) && (card !== 'C' || state.personalCard)
+              target === reference && (card !== 'C' || state.personalCard)
           )
           .map(([card]) => state.cardLabels[card]);
         const fixedExpenses = [
@@ -2609,9 +2647,9 @@
         `<div class="steps" aria-label="진행 단계">${labels.map((label, i) => `<div class="step${active === i ? ' active' : ''}" ${active === i ? 'aria-current="step"' : ''}>${i + 1}. ${label}</div>`).join('')}</div>`;
       const views = {
         flow: () =>
-          `${heading(go('overview', '월별 현황에서 체험하기', 'primary'))}<div class="notice">화면 노드를 누르면 해당 화면으로 이동해요. 오른쪽 설명에서 기능 ID·검증 기준·설계 제안을 함께 볼 수 있고, 모든 입력과 상태 변경은 브라우저 안에서만 시뮬레이션돼요.</div><div class="stack"><section class="card"><div class="stamp">01 / FIRST EXPERIENCE</div><h2>처음 시작할 때</h2><p class="caption">초대받은 가계부가 있다면 별도 시작 설정 없이 바로 참여해요.</p>${flowLine(
+          `${heading(go('overview', '월별 현황에서 체험하기', 'primary'))}<div class="notice">화면 노드를 누르면 해당 화면으로 이동해요. 오른쪽 설명에서 기능 ID·검증 기준·설계 제안을 함께 볼 수 있고, 모든 입력과 상태 변경은 브라우저 안에서만 시뮬레이션돼요.</div><div class="stack"><section class="card"><div class="stamp">01 / FIRST EXPERIENCE</div><h2>처음 시작할 때</h2><p class="caption">초대 없이 가입하면 새 가계부를 만들고, 초대가 있다면 참여 여부를 확인해요.</p>${flowLine(
             [
-              ['login', '초대 · 카카오 로그인', '접근 확인 / 참여 분기'],
+              ['login', '로그인 · 가입', '가계부 생성 / 초대 참여 분기'],
               ['onboarding', '가계부 시작 설정', '현재 잔액 / 시작금액'],
               ['overview', '월별 현황', '남은 돈 / 다음 할 일']
             ]
@@ -2636,7 +2674,7 @@
               ''
             )}</div></section><section class="card"><h2>화면설계의 범위와 검토 방법</h2><div class="grid"><div><h3>핵심 체험</h3><p class="caption">① 지출 분할 합계 오류 확인<br />② 파일 대조의 중복 선택·필수 분류<br />③ 2만 원 5건 중 3건 지불 대기 처리<br />④ 6만 원 회수 대상의 부분 회수</p></div><div><h3>명세에서 미확정인 항목</h3><p class="caption">파일 지원 형식·AI 동의, 부분 취소·월 경계 세부 계산 사례, 자금 처리·예정 거래 세부 대조, 보안·외부 AI 운영 정책은 구현 전 결정이 필요해요. 각 화면의 오른쪽에 제안 경계를 표시했어요.</p></div></div><p class="caption">근거: <a href="./product-plan.md">제품 기획안</a> · <a href="./mvp-functional-spec.md">MVP 기능 명세서</a> · 예시 기준일 2026.11.04 / 거래·자산 금액은 전부 예시 데이터</p></section></div>`,
         login: () =>
-          `${heading()}<section class="card login"><div class="brand">미리온돈</div><h1>같은 가계부에서,<br />생활비를 함께 관리해요.</h1><p class="muted">이미 쓴 돈과 앞으로 나갈 돈을 함께 살펴보세요.</p>${state.inviteValid ? badge('유효한 초대 · 합성 예시') : badge('사용할 수 없는 초대', true)}<button type="button" class="kakao" data-action="login" ${!state.inviteValid ? 'disabled' : ''}>카카오로 계속하기 · 모의 로그인</button>${state.inviteValid ? `<div class="card"><h2>우리의 생활비에 초대받았어요</h2><p class="caption">참여하면 이 가계부의 과거 기록과 현재 기록을 함께 볼 수 있어요.</p>${button('join', '초대받은 가계부에 바로 참여', 'primary')}</div><p class="caption" style="margin-top:16px">새로 관리할 공간이 필요한가요?</p>${go('onboarding', '개인 · 공동 가계부 만들기')}` : notice('초대가 만료되었거나 접근할 수 없어요. 초대한 사람에게 새 초대를 요청해 주세요.', 'warning')}<p class="caption" style="margin-top:22px">가입과 동기화는 실제 서비스에서 제공돼요.<br />이 화면에서는 카카오에 실제로 연결하지 않아요.</p>${button('toggle-invite', state.inviteValid ? '만료된 초대 상태 보기' : '유효한 초대로 돌아가기', 'quiet small')}</section>`,
+          `${heading()}<section class="card login"><div class="brand">미리온돈</div><h1>나갈 돈 <strong class="brand-keyword">미리</strong> 뺀 <strong class="brand-keyword">온</strong>전한 내 <strong class="brand-keyword">돈</strong></h1><ul class="login-points"><li>신용카드를 체크카드처럼 쓰세요.</li><li>통장 잔액이 아니라, 진짜 쓸 수 있는 돈을 보세요.</li><li>결제 문자·카드 파일까지, AI로 간편하게 정리하세요.</li><li>각자 써도 한눈에, 우리 집 가계부를 함께 맞추세요.</li></ul><button type="button" class="kakao" data-action="login">카카오로 시작하기</button></section>`,
         onboarding: () => {
           const step = state.setupStep;
           const d = state.setup;
@@ -3349,7 +3387,7 @@
               return `<section class="member-group"><h3>${esc(personName(owner))}</h3>${categories || '<p class="caption">등록된 자산이 없어요.</p>'}</section>`;
             })
             .join('');
-          return `${heading()}${settingsTabs('cards')}<section class="card" style="margin-top:18px"><div class="split-line"><h2>자산</h2>${button('account-add', '자산 등록', 'primary')}</div><p class="caption">등록할 때 구분을 선택해요. 현금은 구성원마다 기본 제공하며 삭제할 수 없어요.</p>${groups}</section><section class="card" style="margin-top:18px"><div class="split-line"><h2>카드</h2>${go('card-add', '카드 등록', 'primary')}</div><section class="member-group"><h3>${esc(personName('나'))}</h3><div class="grid">${['A', 'B'].map((c, i) => `<section class="card" id="card-${c}"><div class="split-line"><h3>${esc(state.cardLabels[c])} · ${esc(state.cardLast4[c])}</h3>${badge(state.inactiveCards.includes(c) ? '사용 중지' : '사용 중')}</div><p class="caption">소유자 ${esc(personName('나'))} · 예시 결제 계좌 ${c}<br />${i ? '개인 조건 · 일부 미확정' : '공용 검수 조건'} · 예시 조건 v1 / 확인일 11.04</p><div class="actions">${button('card-edit', '수정', 'small').replace('data-action="card-edit"', `data-action="card-edit" data-card="${c}"`)}${button('card-conditions', '조건 확인', 'small').replace('data-action="card-conditions"', `data-action="card-conditions" data-card="${c}"`)}${state.inactiveCards.includes(c) ? '' : button('card-disable', '사용 중지', 'small').replace('data-action="card-disable"', `data-action="card-disable" data-card="${c}"`)}</div></section>`).join('')}</div>${state.personalCard ? `<section class="card" id="card-C" style="margin-top:18px"><h3>${esc(state.cardLabels.C)} · ${esc(state.cardLast4.C)}</h3>${badge(state.inactiveCards.includes('C') ? '사용 중지' : state.registeredCard?.product.source === 'AI' ? 'AI 조건 · 운영자 검수 전' : state.registeredCard?.product.id === 'kb-easy' ? '공식 자료 · 운영자 검수 전' : '공용 상품', state.registeredCard?.product.source === 'AI')}<p class="caption">${esc(state.registeredCard?.product.type || '신용카드')} · ${esc(assetAt(Number(state.cardAssetAccounts.C?.split(':')[1]))?.name || '계좌 확인 필요')}${state.registeredCard?.settings.dueDay ? ` · 매월 ${esc(state.registeredCard.settings.dueDay)}일 결제` : ''}${state.registeredCard?.product.id === 'kb-easy' ? `<br />선택서비스: ${esc(state.registeredCard.settings.easyChoice || '미설정')}` : ''}</p><p class="caption">공용 조건이 생겨도 개인 설정과 과거 계산을 자동으로 덮어쓰지 않아요.</p><div class="actions"><button type="button" class="small" data-action="card-edit" data-card="C">수정</button><button type="button" class="small" data-action="card-conditions" data-card="C">조건 확인</button>${state.inactiveCards.includes('C') ? '' : '<button type="button" class="small" data-action="card-disable" data-card="C">사용 중지</button>'}</div></section>` : ''}</section>${owners
+          return `${heading()}${settingsTabs('cards')}<section class="card" style="margin-top:18px"><div class="split-line"><h2>자산</h2>${button('account-add', '자산 등록', 'primary')}</div><p class="caption">등록할 때 구분을 선택해요. 현금은 구성원마다 기본 제공하며 삭제할 수 없어요.</p>${groups}</section><section class="card" style="margin-top:18px"><div class="split-line"><h2>카드</h2>${go('card-add', '카드 등록', 'primary')}</div><section class="member-group"><h3>${esc(personName('나'))}</h3><div class="grid">${['A', 'B'].map((c, i) => `<section class="card" id="card-${c}"><div class="split-line"><h3>${esc(state.cardLabels[c])} · ${esc(state.cardLast4[c])}</h3>${badge(state.inactiveCards.includes(c) ? '사용 중지' : '사용 중')}</div><p class="caption">소유자 ${esc(personName('나'))} · 예시 결제 계좌 ${c}<br />${i ? '개인 조건 · 일부 미확정' : '공용 검수 조건'} · 예시 조건 v1 / 확인일 11.04</p><div class="actions">${button('card-edit', '수정', 'small').replace('data-action="card-edit"', `data-action="card-edit" data-card="${c}"`)}${button('card-conditions', '조건 확인', 'small').replace('data-action="card-conditions"', `data-action="card-conditions" data-card="${c}"`)}${state.inactiveCards.includes(c) ? '' : button('card-disable', '사용 중지', 'small').replace('data-action="card-disable"', `data-action="card-disable" data-card="${c}"`)}</div></section>`).join('')}</div>${state.personalCard ? `<section class="card" id="card-C" style="margin-top:18px"><h3>${esc(state.cardLabels.C)} · ${esc(state.cardLast4.C)}</h3>${badge(state.inactiveCards.includes('C') ? '사용 중지' : state.registeredCard?.product.source === 'AI' ? 'AI 조건 · 운영자 검수 전' : state.registeredCard?.product.id === 'kb-easy' ? '공식 자료 · 운영자 검수 전' : '공용 상품', state.registeredCard?.product.source === 'AI')}<p class="caption">${esc(state.registeredCard?.product.type || '신용카드')} · ${esc(assetAt(Number(state.cardAssetAccounts.C?.split(':')[1]))?.name || '계좌 확인 필요')}${state.registeredCard?.settings.dueDay ? ` · 매월 ${esc(state.registeredCard.settings.dueDay)}일 결제` : ''}</p><p class="caption">공용 조건이 생겨도 개인 설정과 과거 계산을 자동으로 덮어쓰지 않아요.</p><div class="actions"><button type="button" class="small" data-action="card-edit" data-card="C">수정</button><button type="button" class="small" data-action="card-conditions" data-card="C">조건 확인</button>${state.inactiveCards.includes('C') ? '' : '<button type="button" class="small" data-action="card-disable" data-card="C">사용 중지</button>'}</div></section>` : ''}</section>${owners
             .filter((owner) => owner !== '나')
             .map((owner) => `<section class="member-group"><h3>${esc(personName(owner))}</h3><p class="caption">등록된 카드가 없어요.</p></section>`)
             .join('')}</section>`;
@@ -3362,8 +3400,8 @@
           if (step === 0) {
             const examples = [
               { id: 'kb-easy', name: 'KB국민 Easy shopping 티타늄카드', type: '신용카드', issuer: 'KB국민카드', edition: '티타늄', source: '공식 자료 예시' },
-              { id: 'credit', name: '예시 라이프 신용카드', type: '신용카드', issuer: '예시 카드사', edition: '기본형', source: '공용' },
-              { id: 'debit', name: '예시 데일리 체크카드', type: '체크카드', issuer: '예시 카드사', edition: '기본형', source: '공용' }
+              { id: 'credit', name: '예시 라이프 신용카드', type: '신용카드', issuer: '예시 카드사', edition: '', source: '공용' },
+              { id: 'debit', name: '예시 데일리 체크카드', type: '체크카드', issuer: '예시 카드사', edition: '', source: '공용' }
             ];
             const issuerName = reg.issuer === '기타' ? reg.issuerOther.trim() : reg.issuer;
             const query = reg.query.toLowerCase().replace(/\s+/g, '');
@@ -3373,11 +3411,11 @@
             const results = matches
               .map(
                 (card) =>
-                  `<div class="split-line" style="padding:14px 0;border-bottom:1px solid var(--line)"><div><strong>${esc(card.name)}</strong><p class="caption">${esc(card.issuer)} · ${esc(card.type)} · ${esc(card.edition)} · ${card.id === 'kb-easy' ? '공식 자료 확인 · 운영자 검수 전' : '공용 조건 검수 완료 예시'}</p></div><button type="button" class="small" data-action="card-product-select" data-product="${card.id}">선택</button></div>`
+                  `<div class="split-line" style="padding:14px 0;border-bottom:1px solid var(--line)"><div><strong>${esc(card.name)}</strong><p class="caption">${esc(card.issuer)} · ${esc(card.type)}${card.edition ? ` · ${esc(card.edition)}` : ''} · ${card.id === 'kb-easy' ? '공식 자료 확인 · 운영자 검수 전' : '공용 조건 검수 완료 예시'}</p></div><button type="button" class="small" data-action="card-product-select" data-product="${card.id}">선택</button></div>`
               )
               .join('');
             const ai = reg.aiDone
-              ? `<div class="notice" style="margin-top:20px"><strong>AI 탐색 결과 · 확인 필요</strong><p class="caption">선택한 카드사에서 찾은 예시예요. 같은 상품인지 다음 화면에서 확인해 주세요.</p>${['신용카드', '체크카드'].map((type) => `<div class="split-line" style="margin-top:12px"><span>예시 신규 ${type} · ${esc(issuerName)} · 기본형</span><button type="button" class="small" data-action="card-product-select" data-product="ai-${type === '신용카드' ? 'credit' : 'debit'}">확인</button></div>`).join('')}<p class="caption">실제 검색이나 AI 호출 없이 동작하는 화면 예시예요.</p></div>`
+              ? `<div class="notice" style="margin-top:20px"><strong>AI 탐색 결과 · 확인 필요</strong><p class="caption">선택한 카드사에서 찾은 예시예요. 같은 상품인지 다음 화면에서 확인해 주세요.</p>${['신용카드', '체크카드'].map((type) => `<div class="split-line" style="margin-top:12px"><span>예시 신규 ${type} · ${esc(issuerName)}</span><button type="button" class="small" data-action="card-product-select" data-product="ai-${type === '신용카드' ? 'credit' : 'debit'}">확인</button></div>`).join('')}<p class="caption">실제 검색이나 AI 호출 없이 동작하는 화면 예시예요.</p></div>`
               : '';
             return `${heading()}${navigation}<section class="card"><h2>카드 상품 찾기</h2><p class="caption">카드사를 먼저 선택하고 상품명을 검색해 주세요. 발급이 중단된 상품도 선택할 수 있어요.</p><div class="grid">${select('card-issuer', '카드사', [['', '카드사를 선택해 주세요'], 'KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC카드', '예시 카드사', ['기타', '기타 카드사']], reg.issuer)}${reg.issuer === '기타' ? field('card-issuer-other', '카드사 직접 입력', reg.issuerOther, 'text', 'placeholder="카드사 이름"') : ''}${field('card-query', '상품명', reg.query, 'search', `placeholder="상품명" ${reg.issuer ? '' : 'disabled'}`)}</div><div class="actions"><button type="button" class="primary" data-action="card-catalog-search" ${reg.issuer ? '' : 'disabled'}>검색</button><button type="button" data-action="card-search" ${reg.issuer ? '' : 'disabled'}>목록에 없는 카드 AI로 찾기</button></div><div id="card-search-error" class="form-error" role="alert"></div>${reg.issuer ? `<h3 style="margin-top:24px">${reg.searchDone ? '검색 결과' : '선택한 카드사의 상품'}</h3>${results || '<p class="caption">등록된 상품이 없어요. 상품명을 입력해 AI로 찾아볼 수 있어요.</p>'}${ai}` : ''}<div class="form-footer">${go('settings-asset', '취소')}</div></section>`;
           }
@@ -3390,7 +3428,7 @@
             const tierInputs = tiers
               .map(
                 (tier, i) =>
-                  `<section class="card" data-card-tier style="margin-top:12px"><div class="split-line"><h4>${i + 1}단계</h4><button type="button" class="small" data-action="card-tier-remove" data-index="${i}">단계 삭제</button></div><div class="grid three">${field(`card-tier-threshold-${i}`, '실적 기준 · 원', tier.threshold, 'number', 'min="0" step="1" data-tier-threshold')}${field(`card-tier-benefit-${i}`, '혜택 내용', tier.benefit, 'text', 'data-tier-benefit')}${field(`card-tier-limit-${i}`, isEasy ? 'Shopping 월 적립한도 · 점' : '월 한도 · 원', tier.limit, 'number', 'min="0" step="1" data-tier-limit')}</div></section>`
+                  `<section class="card" data-card-tier style="margin-top:12px"><div class="split-line"><h4>${i + 1}단계</h4><button type="button" class="small" data-action="card-tier-remove" data-index="${i}">단계 삭제</button></div><div class="grid">${field(`card-tier-threshold-${i}`, '실적 기준 · 원', tier.threshold, 'number', 'min="0" step="1" data-tier-threshold')}<input type="hidden" data-tier-benefit value="${esc(tier.benefit || '')}"><input type="hidden" data-tier-limit value="${esc(String(tier.limit || ''))}"></div></section>`
               )
               .join('');
             const exclusionGroups = { ...cardExclusionGroups, ...(reg.customExclusions?.length ? { '직접 추가': reg.customExclusions } : {}) };
@@ -3400,7 +3438,7 @@
                   `<fieldset class="asset-kind-group"><legend>${esc(group)}</legend><div class="grid">${items.map((item) => `<label class="checks"><input type="checkbox" data-card-exclusion value="${esc(item)}" ${chosen.includes(item) ? 'checked' : ''} /> ${esc(item)}</label>`).join('')}</div></fieldset>`
               )
               .join('');
-            return `${heading()}${navigation}<section class="card"><div class="split-line"><div><h2>${esc(product.name)}</h2><p class="caption">${esc(product.issuer)} · ${esc(product.type)} · ${esc(product.edition)}</p></div>${badge(isEasy ? '공식 자료 예시 · 운영자 검수 전' : ai ? 'AI 탐색 · 운영자 검수 전' : '공용 조건 검수 완료', isEasy || ai)}</div><p class="caption">공식 자료: ${isEasy ? '<a href="https://card.kbcard.com/CRD/DVIEW/HCAMCXPRICAC0076?cooperationcode=09065&amp;mainCC=a" target="_blank" rel="noopener noreferrer">KB국민카드 공식 상품 안내</a>' : ai ? '공식 링크 확인 전 · 예시' : '공식 상품 자료 · 예시'} · 확인일: ${isEasy ? '2026.11.06' : '2026.11.04'}</p><div class="notice">${isEasy ? '공식 상품 안내를 참고한 예시예요. 운영자 검수 전이며 확인이 필요한 조건은 확정하지 않아요.' : ai ? 'AI가 찾은 내용이에요. 내 카드와 맞는지 확인해 주세요. 확인이 필요한 조건은 확정된 값처럼 계산하지 않아요.' : '운영자가 확인한 공용 카드 조건이에요. 내 카드에서 다른 조건으로 바꿀 수 있어요.'}</div><h3 style="margin-top:22px">실적 산정 조건</h3><div class="grid">${select(
+            return `${heading()}${navigation}<section class="card"><div class="split-line"><div><h2>${esc(product.name)}</h2><p class="caption">${esc(product.issuer)} · ${esc(product.type)}${product.edition ? ` · ${esc(product.edition)}` : ''}</p></div>${badge(isEasy ? '공식 자료 예시 · 운영자 검수 전' : ai ? 'AI 탐색 · 운영자 검수 전' : '공용 조건 검수 완료', isEasy || ai)}</div><p class="caption">공식 자료: ${isEasy ? '<a href="https://card.kbcard.com/CRD/DVIEW/HCAMCXPRICAC0076?cooperationcode=09065&amp;mainCC=a" target="_blank" rel="noopener noreferrer">KB국민카드 공식 상품 안내</a>' : ai ? '공식 링크 확인 전 · 예시' : '공식 상품 자료 · 예시'} · 확인일: ${isEasy ? '2026.11.06' : '2026.11.04'}</p>${isEasy || ai ? `<div class="notice">${isEasy ? '공식 상품 안내를 참고한 예시예요. 운영자 검수 전이며 확인이 필요한 조건은 확정하지 않아요.' : 'AI가 찾은 내용이에요. 내 카드와 맞는지 확인해 주세요. 확인이 필요한 조건은 확정된 값처럼 계산하지 않아요.'}</div>` : ''}<h3 style="margin-top:22px">실적 산정 조건</h3><div class="grid">${select(
               'card-rule-period',
               '실적 산정 기간',
               [
@@ -3408,27 +3446,13 @@
                 ['확인 필요', '확인 필요']
               ],
               c.period || '전월 1일~말일'
-            )}${select('card-rule-discount', '할인 거래 실적', ['거래 전체 제외', '할인액만 제외', '전액 인정', '확인 필요'], c.discount || (ai || isEasy ? '확인 필요' : '거래 전체 제외'))}${product.type === '신용카드' ? select('card-rule-installment', '할부 실적 반영', ['첫 달 전체 승인금액', '매월 납부금액', '확인 필요'], c.installment || (ai || isEasy ? '확인 필요' : '첫 달 전체 승인금액')) : ''}</div><h3 style="margin-top:22px">실적 제외 항목</h3><p class="caption">체크한 항목은 실적에서 빼고 계산해요. ${isEasy ? '공식 안내의 제외 항목을 미리 표시했어요.' : ai ? 'AI가 확인하지 못한 항목은 확인 필요로 남아요.' : '선택 항목은 공용 조건의 예시예요.'} 생활비 분류와는 별개예요.</p>${exclusionInputs}<div class="grid">${field('card-exclusion-custom', '목록에 없는 제외 항목', '', 'text', 'placeholder="항목 직접 입력"')}${button('card-exclusion-add', '항목 추가', 'small')}</div><div id="card-exclusion-error" class="form-error" role="alert"></div><p class="caption">조건을 변경하면 내 카드의 개인 조건으로 저장해요.</p><h3>혜택과 실적 단계</h3><p class="caption">상품에 적용되는 단계별 실적 기준과 혜택을 확인해 주세요.</p>${tierInputs || '<p class="caption">등록된 실적 단계가 없어요.</p>'}${button('card-tier-add', '실적 단계 추가', 'small')}<div id="card-tier-error" class="form-error" role="alert"></div>${isEasy ? easyShoppingBenefitDetails : ''}${ai ? '<p class="caption">할인·제외 항목 등 확인이 필요한 조건은 운영자 검수 대상으로 남아요.</p>' : ''}<label class="checks"><input id="card-match" type="checkbox" ${reg.match ? 'checked' : ''} /> 카드사·상품명·종류·버전이 내 카드와 일치해요.</label><div id="card-error" class="form-error" role="alert"></div><div class="form-footer">${button('card-step-back', '이전')}${button('card-conditions-next', '내 카드 설정', 'primary')}</div></section>`;
+            )}${select('card-rule-discount', '할인 거래 실적', ['거래 전체 제외', '할인액만 제외', '전액 인정', '확인 필요'], c.discount || (ai || isEasy ? '확인 필요' : '거래 전체 제외'))}${product.type === '신용카드' ? select('card-rule-installment', '할부 실적 반영', ['첫 달 전체 승인금액', '매월 납부금액', '확인 필요'], c.installment || (ai || isEasy ? '확인 필요' : '첫 달 전체 승인금액')) : ''}</div><h3 style="margin-top:22px">실적 제외 항목</h3><p class="caption">체크한 항목은 실적에서 빼고 계산해요. ${isEasy ? '공식 안내의 제외 항목을 미리 표시했어요.' : ai ? 'AI가 확인하지 못한 항목은 확인 필요로 남아요.' : '선택 항목은 공용 조건의 예시예요.'} 생활비 분류와는 별개예요.</p>${exclusionInputs}<div class="grid">${field('card-exclusion-custom', '목록에 없는 제외 항목', '', 'text', 'placeholder="항목 직접 입력"')}${button('card-exclusion-add', '항목 추가', 'small')}</div><div id="card-exclusion-error" class="form-error" role="alert"></div><p class="caption">조건을 변경하면 내 카드의 개인 조건으로 저장해요.</p><h3>실적 단계</h3><p class="caption">상품에 적용되는 단계별 실적 기준을 확인해 주세요.</p>${tierInputs || '<p class="caption">등록된 실적 단계가 없어요.</p>'}${button('card-tier-add', '실적 단계 추가', 'small')}<div id="card-tier-error" class="form-error" role="alert"></div>${isEasy ? easyShoppingBenefitDetails : ''}${ai ? '<p class="caption">할인·제외 항목 등 확인이 필요한 조건은 운영자 검수 대상으로 남아요.</p>' : ''}<div id="card-error" class="form-error" role="alert"></div><div class="form-footer">${button('card-step-back', '이전')}${button('card-conditions-next', '내 카드 설정', 'primary')}</div></section>`;
           }
           if (!product) return '';
           const setup = reg.settings;
           const options = [['', '계좌를 선택해 주세요'], ...destinationOptions().filter(([value]) => value !== 'external')];
           const isDebit = product.type === '체크카드';
-          return `${heading()}${navigation}<form id="card-registration-form" class="card"><h2>내 카드 설정</h2><p>${esc(product.name)} · ${esc(product.type)} ${badge(product.id === 'kb-easy' ? '공식 자료 · 운영자 검수 전' : product.source === 'AI' ? 'AI 조건 · 일부 확인 필요' : '공용 조건')}</p><div class="grid">${field('card-label', '카드 표시명', setup.label || product.name, 'text', 'required')}${field('card-last4', '카드번호 마지막 4자리 · 필수', setup.last4 || '', 'text', 'required inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" placeholder="예: 0001" aria-describedby="card-last4-help"')}${select('card-owner', '소유자', [['나', personName('나')]], '나')}${select('card-account', isDebit ? '일반 결제 출금계좌' : '카드대금 결제계좌', options, setup.account || '')}${isDebit ? '' : select('card-due-day', '결제일', [['', '선택해 주세요'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), `매월 ${i + 1}일`])], setup.dueDay || '')}</div><p class="caption">결제일별 청구기간은 카드사 기준을 확인해 주세요.</p><label class="checks"><input id="card-transit" type="checkbox" ${setup.transit ? 'checked' : ''} /> 후불교통 기능 사용</label><div id="card-transit-fields" ${setup.transit && isDebit ? '' : 'hidden'}><div class="grid">${select('card-transit-account', '후불교통 출금계좌', options, setup.transitAccount || setup.account || '')}${select('card-transit-day', '후불교통 출금일', [['', '선택해 주세요'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), `매월 ${i + 1}일`])], setup.transitDay || '')}</div></div>${isDebit ? '<p class="caption">체크카드 일반 결제는 연결 계좌에서 바로 출금되며 지불 관리 대상이 아니에요. 후불교통은 따로 출금될 수 있어요.</p>' : '<p class="caption">신용카드 이용액은 결제계좌에 확보하고 실제 카드대금 출금과는 구분해요.</p>'}${
-            product.id === 'kb-easy'
-              ? select(
-                  'card-easy-choice',
-                  '선택서비스',
-                  [
-                    ['', '나중에 선택'],
-                    ['관리비', '아파트 관리비'],
-                    ['편의점', '편의점'],
-                    ['배달앱', '배달앱']
-                  ],
-                  setup.easyChoice || ''
-                )
-              : ''
-          }${field('card-issued', '발급일 · 신규 발급 혜택 확인 시 입력', setup.issued || '', 'date')}<p id="card-last4-help" class="caption">이용내역에서 카드를 구분하는 데 사용해요. 전체 카드번호·유효기간·CVC는 입력하지 마세요.</p><div id="card-error" class="form-error" role="alert"></div><div class="form-footer">${button('card-step-back', '이전')}${button('card-save', '카드 등록', 'primary')}</div></form>`;
+          return `${heading()}${navigation}<form id="card-registration-form" class="card"><h2>내 카드 설정</h2><p>${esc(product.name)} · ${esc(product.type)} ${badge(product.id === 'kb-easy' ? '공식 자료 · 운영자 검수 전' : product.source === 'AI' ? 'AI 조건 · 일부 확인 필요' : '공용 조건')}</p><div class="grid">${field('card-label', '카드 표시명', setup.label || product.name, 'text', 'required')}${field('card-last4', '카드번호 마지막 4자리 · 필수', setup.last4 || '', 'text', 'required inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" placeholder="예: 0001" aria-describedby="card-last4-help"')}${select('card-owner', '소유자', [['나', personName('나')]], '나')}${select('card-account', isDebit ? '일반 결제 출금계좌' : '카드대금 결제계좌', options, setup.account || '')}${isDebit ? '' : select('card-due-day', '결제일', [['', '선택해 주세요'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), `매월 ${i + 1}일`])], setup.dueDay || '')}</div><p class="caption">결제일별 청구기간은 카드사 기준을 확인해 주세요.</p>${isDebit ? '<p class="caption">체크카드 일반 결제는 연결 계좌에서 바로 출금되며 지불 관리 대상이 아니에요.</p>' : '<p class="caption">신용카드 이용액은 결제계좌에 확보하고 실제 카드대금 출금과는 구분해요.</p>'}${field('card-issued', '발급일 · 신규 발급 혜택 확인 시 입력', setup.issued || '', 'date')}<p id="card-last4-help" class="caption">이용내역에서 카드를 구분하는 데 사용해요. 전체 카드번호·유효기간·CVC는 입력하지 마세요.</p><div id="card-error" class="form-error" role="alert"></div><div class="form-footer">${button('card-step-back', '이전')}${button('card-save', '카드 등록', 'primary')}</div></form>`;
         },
         income: () =>
           `${heading(`${button('settings-recurring', '고정 수입 설정', 'small')}${go('income-edit', '수입 추가', 'primary')}`)}<div class="actions">${monthNavHtml()}</div><section class="card"><p class="caption">${esc(state.month)} · 예산 반영월 기준</p>${
@@ -4914,18 +4938,8 @@
           render();
         },
         login: () => {
-          state.acceptedInvite = true;
           navigate('onboarding');
-          notify('모의 로그인 완료 · 새 가계부 시작 설정');
-        },
-        join: () => {
-          state.acceptedInvite = true;
-          navigate('overview');
-          notify('초대받은 가계부 참여 · 개인 가계부 생성 없이 진입');
-        },
-        'toggle-invite': () => {
-          state.inviteValid = !state.inviteValid;
-          render();
+          notify('카카오 인증 후 첫 가계부를 설정해 주세요.');
         },
         'toggle-deficit-preview': () => {
           const idx = state.transactions.findIndex((t) => t.id === 9999);
@@ -6298,7 +6312,7 @@
                   name: ai ? `예시 신규 ${debit ? '체크카드' : '신용카드'}` : debit ? '예시 데일리 체크카드' : '예시 라이프 신용카드',
                   issuer: ai ? (state.cardRegistration.issuer === '기타' ? state.cardRegistration.issuerOther : state.cardRegistration.issuer) : '예시 카드사',
                   type: debit ? '체크카드' : '신용카드',
-                  edition: '기본형',
+                  edition: '',
                   source: ai ? 'AI' : '공용'
                 };
           state.cardRegistration.match = false;
@@ -6317,7 +6331,6 @@
           }
           reg.conditions = readCardConditions();
           reg.conditions.exclusions.push(value);
-          reg.match = $('#card-match').checked;
           (reg.customExclusions ||= []).push(value);
           render();
         },
@@ -6325,38 +6338,33 @@
           const reg = state.cardRegistration;
           reg.conditions = readCardConditions();
           reg.conditions.tiers.push({ threshold: '', benefit: '', limit: '' });
-          reg.match = $('#card-match').checked;
           render();
         },
         'card-tier-remove': (el) => {
           const reg = state.cardRegistration;
           reg.conditions = readCardConditions();
           reg.conditions.tiers.splice(Number(el.dataset.index), 1);
-          reg.match = $('#card-match').checked;
           render();
         },
         'card-conditions-next': () => {
-          if (!$('#card-match').checked) {
-            $('#card-error').textContent = '카드 상품이 일치하는지 확인해 주세요.';
+          const reg = state.cardRegistration;
+          const conditions = readCardConditions();
+          if ([conditions.period, conditions.discount, conditions.installment].includes('확인 필요')) {
+            $('#card-error').textContent = '실적 산정 기간과 거래별 실적 반영 조건을 확인해 주세요.';
             return;
           }
-          const reg = state.cardRegistration;
-          const tiers = readCardConditions().tiers;
+          const tiers = conditions.tiers;
           if (
             tiers.some(
               (tier, i) =>
                 !/^\d+$/.test(tier.threshold) ||
                 !Number.isSafeInteger(Number(tier.threshold)) ||
-                !tier.benefit ||
-                !/^\d+$/.test(tier.limit) ||
-                !Number.isSafeInteger(Number(tier.limit)) ||
                 (i > 0 && Number(tier.threshold) <= Number(tiers[i - 1].threshold))
             )
           ) {
-            $('#card-tier-error').textContent = '각 단계의 실적·혜택·한도를 입력하고 실적 기준을 낮은 순서로 설정해 주세요.';
+            $('#card-tier-error').textContent = '각 단계의 실적 기준을 낮은 순서로 입력해 주세요.';
             return;
           }
-          reg.match = true;
           reg.conditions = readCardConditions();
           reg.step = 2;
           render();
@@ -6365,7 +6373,6 @@
           const reg = state.cardRegistration;
           if (reg.step === 1) {
             reg.conditions = readCardConditions();
-            reg.match = $('#card-match').checked;
           }
           if (reg.step === 2) {
             reg.settings = {
@@ -6373,10 +6380,6 @@
               last4: $('#card-last4').value,
               account: $('#card-account').value,
               dueDay: $('#card-due-day')?.value || '',
-              transit: $('#card-transit').checked,
-              transitAccount: $('#card-transit-account')?.value || '',
-              transitDay: $('#card-transit-day')?.value || '',
-              easyChoice: $('#card-easy-choice')?.value || '',
               issued: $('#card-issued').value
             };
           }
@@ -6388,9 +6391,6 @@
           const product = reg.product;
           const account = $('#card-account').value;
           const dueDay = $('#card-due-day')?.value || '';
-          const transit = $('#card-transit').checked;
-          const transitAccount = $('#card-transit-account')?.value || '';
-          const transitDay = $('#card-transit-day')?.value || '';
           const label = $('#card-label').value.trim();
           const last4 = $('#card-last4').value;
           if (!/^[0-9]{4}$/.test(last4)) {
@@ -6398,11 +6398,11 @@
             $('#card-last4').focus();
             return;
           }
-          if (!label || !account || (product.type === '신용카드' && !dueDay) || (product.type === '체크카드' && transit && (!transitAccount || !transitDay))) {
-            $('#card-error').textContent = '표시명과 연결 계좌, 필요한 결제일 또는 후불교통 출금 정보를 확인해 주세요.';
+          if (!label || !account || (product.type === '신용카드' && !dueDay)) {
+            $('#card-error').textContent = '표시명과 연결 계좌, 필요한 결제일을 확인해 주세요.';
             return;
           }
-          reg.settings = { label, last4, account, dueDay, transit, transitAccount, transitDay, easyChoice: $('#card-easy-choice')?.value || '', issued: $('#card-issued').value };
+          reg.settings = { label, last4, account, dueDay, issued: $('#card-issued').value };
           state.cardAssetAccounts.C = account;
           state.cardLabels.C = label;
           state.cardLast4.C = last4;
@@ -6430,7 +6430,7 @@
             const card = state.registeredCard;
             modal(
               '적용 중인 카드 조건',
-              `<p><strong>${esc(card.product.name)}</strong> · ${esc(card.product.type)}</p><p>${card.personalOverride ? '사용자가 변경한 개인 조건' : card.product.source === 'AI' ? 'AI 탐색 조건 · 운영자 검수 전' : card.product.id === 'kb-easy' ? '공식 자료 예시 · 운영자 검수 전' : '공용 검수 조건'}</p><p>실적 기간: ${esc(card.conditions.period)}<br />할인 거래: ${esc(card.conditions.discount)}${card.conditions.installment ? `<br />할부 실적: ${esc(card.conditions.installment)}` : ''}<br />실적 제외 항목: ${card.conditions.exclusions?.length ? card.conditions.exclusions.map(esc).join(', ') : '선택 없음'}</p><h3>혜택과 실적 단계</h3>${(card.conditions.tiers || []).map((tier) => `<p>${won(Number(tier.threshold))} 이상 · ${esc(tier.benefit)} · 월 한도 ${card.product.id === 'kb-easy' ? `${Number(tier.limit).toLocaleString('ko-KR')}점` : won(Number(tier.limit))}</p>`).join('') || '<p>등록된 단계 없음</p>'}${card.product.id === 'kb-easy' ? easyShoppingBenefitDetails : ''}<p class="caption">확인 필요 조건은 확정된 값으로 계산하지 않아요.</p>`,
+              `<p><strong>${esc(card.product.name)}</strong> · ${esc(card.product.type)}</p><p>${card.personalOverride ? '사용자가 변경한 개인 조건' : card.product.source === 'AI' ? 'AI 탐색 조건 · 운영자 검수 전' : card.product.id === 'kb-easy' ? '공식 자료 예시 · 운영자 검수 전' : '공용 검수 조건'}</p><p>실적 기간: ${esc(card.conditions.period)}<br />할인 거래: ${esc(card.conditions.discount)}${card.conditions.installment ? `<br />할부 실적: ${esc(card.conditions.installment)}` : ''}<br />실적 제외 항목: ${card.conditions.exclusions?.length ? card.conditions.exclusions.map(esc).join(', ') : '선택 없음'}</p><h3>실적 단계</h3>${(card.conditions.tiers || []).map((tier) => `<p>${won(Number(tier.threshold))} 이상</p>`).join('') || '<p>등록된 단계 없음</p>'}${card.product.id === 'kb-easy' ? easyShoppingBenefitDetails : ''}<p class="caption">확인 필요 조건은 확정된 값으로 계산하지 않아요.</p>`,
               'close-modal',
               '확인'
             );
@@ -7467,10 +7467,6 @@
           updateAssetFields();
         }
         if (['asset-type', 'asset-holding', 'asset-counterparty', 'asset-valuation', 'asset-owner'].includes(event.target.id)) updateAssetFields();
-        if (event.target.id === 'card-transit' && state.cardRegistration.product?.type === '체크카드') {
-          $('#card-transit-fields').hidden = !event.target.checked;
-          if (event.target.checked && !$('#card-transit-account').value) $('#card-transit-account').value = $('#card-account').value;
-        }
         if (event.target.id === 'annual-owner-all') {
           state.annualOwners = event.target.checked ? null : [];
           state.annualOwnerMenuOpen = true;
