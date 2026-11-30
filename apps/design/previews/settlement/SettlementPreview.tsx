@@ -31,8 +31,9 @@ import { BudgetEditOverlay } from '@/previews/settlement/BudgetEditOverlay';
 import { MonthlyCardAccountPayments } from '@/previews/settlement/MonthlyCardAccountPayments';
 import { MonthlyCardPayments } from '@/previews/settlement/MonthlyCardPayments';
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '@/previews/settlement/MonthlySpendingChart';
+import { SettlementOnboardingChecklist } from '@/previews/settlement/SettlementOnboardingChecklist';
 import { ANNUAL_CATEGORIES, ANNUAL_OWNERS, annualIncomeNet, getAnnualExample, type AnnualCategory, type AnnualOwner } from '@/previews/settlement/annual-settlement-data';
-import { MONTHLY_CARDS } from '@/previews/settlement/monthly-card-data';
+import { MONTHLY_CARDS, buildMonthlyCardPerformanceRules } from '@/previews/settlement/monthly-card-data';
 import { CardPerformanceCard } from '@/shared/CardPerformanceCard';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { MemberAvatar } from '@/shared/MemberAvatar';
@@ -92,6 +93,8 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const visibleCards = ownerCards.filter((card) => cardCompanies.size === 0 || cardCompanies.has(card.company));
   const previousMonth = addMonthsToPeriod(periodMonth, -1);
   const [budgetOverrides, setBudgetOverrides] = useState<Record<string, number>>({});
+  const [savedExclusion, setSavedExclusion] = useState(500000);
+  const [draftExclusion, setDraftExclusion] = useState<number | null>(500000);
   const [budgetEditOpen, setBudgetEditOpen] = useState(() => Boolean(initialBudgetOpen));
   const [budgetDraft, setBudgetDraft] = useState<Partial<Record<AnnualCategory, number | null>>>(() => {
     if (!initialBudgetOpen) return {};
@@ -144,6 +147,10 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
   const monthIncomes = monthlyExample.incomes.filter((income) => income.month === periodMonth.month);
   const budgetIncome = monthIncomes.reduce((total, income) => total + annualIncomeNet(income), 0);
+  const hasExclusion = periodMonth.year === 2026 && periodMonth.month === 11;
+  const exclusionAmount = hasExclusion ? savedExclusion : 0;
+  const adjustedBudgetIncome = budgetIncome - exclusionAmount;
+  const draftBudgetIncome = budgetIncome - (hasExclusion ? (draftExclusion ?? 0) : 0);
   const filteredMonthIncomes = monthIncomes.filter((income) => isAllOwners || selectedOwnerIds.includes(income.owner));
   const incomeOwners = [...new Set(filteredMonthIncomes.map((income) => income.owner))];
   const totalPayments = filteredMonthIncomes.flatMap((income) => income.payments);
@@ -240,27 +247,32 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
 
   const handleEditBudget = () => {
     setBudgetDraft(Object.fromEntries(categoryBudgets.map((item) => [item.id, item.budget])));
+    setDraftExclusion(savedExclusion);
     setBudgetError('');
     setBudgetEditOpen(true);
   };
 
   const handleSaveBudget = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const invalid = categoryBudgets.find((item) => {
-      const value = budgetDraft[item.id];
-      return value == null || !Number.isSafeInteger(value) || (value < 0 && value + item.carryOver - item.spent < 0);
-    });
-    if (invalid) {
-      setBudgetError(`${invalid.name}: 정수 금액을 입력해 주세요. 음수 예산은 남은 금액이 0원 이상일 때만 가능해요.`);
+    if (hasExclusion && (draftExclusion === null || !Number.isSafeInteger(draftExclusion) || draftExclusion < 0)) {
+      setBudgetError('예산 반영 제외 금액은 0원 이상의 정수로 입력해 주세요.');
       return;
     }
-    if (monthIncomes.length && draftTotal !== null && draftTotal !== budgetIncome) {
+    const invalid = categoryBudgets.find((item) => {
+      const value = budgetDraft[item.id];
+      return value == null || !Number.isSafeInteger(value);
+    });
+    if (invalid) {
+      setBudgetError(`${invalid.name}: 정수 금액을 입력해 주세요.`);
+      return;
+    }
+    if (monthIncomes.length && draftTotal !== null && draftTotal !== draftBudgetIncome) {
       setBudgetConfirming(true);
       let confirmed = false;
       try {
         confirmed = await dialog.confirm({
           title: '이대로 저장할까요?',
-          description: budgetDifferenceSummary(budgetIncome - draftTotal),
+          description: budgetDifferenceSummary(draftBudgetIncome - draftTotal),
           confirmText: '저장',
           cancelText: '취소',
           variant: 'destructive'
@@ -278,6 +290,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       }
       return next;
     });
+    if (hasExclusion && draftExclusion !== null) setSavedExclusion(draftExclusion);
     setBudgetEditOpen(false);
   };
 
@@ -316,10 +329,10 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const topNotice =
     activeTab === 'yearly' ? (
       <AnnualSettlementNotice year={periodYear} />
-    ) : monthBudgets.length > 0 && monthIncomes.length > 0 && budgetIncome !== totals.budget ? (
+    ) : monthBudgets.length > 0 && monthIncomes.length > 0 && adjustedBudgetIncome !== totals.budget ? (
       <NoticeBox variant="warning">
         <div className="flex items-start justify-between gap-3 leading-5">
-          <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
+          <p className="min-w-0 font-bold">{budgetDifferenceSummary(adjustedBudgetIncome - totals.budget)}</p>
           <button type="button" onClick={handleEditBudget} className="inline-flex shrink-0 cursor-pointer font-bold underline underline-offset-2">
             예산 관리
           </button>
@@ -350,6 +363,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
     >
       <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as SettlementTab)}>
         <TabsContent value="monthly" className="mt-0 flex flex-col gap-stack-mobile lg:gap-stack-desktop">
+          <SettlementOnboardingChecklist />
           {monthBudgets.length ? (
             <>
               <section aria-label="월별 예산 요약">
@@ -588,27 +602,33 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
               </CardHeader>
               <CardContent>
                 {visibleCards.length ? (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {visibleCards.map(({ id, name, last4, owner, tiers, needsReview, performance, bills }) => (
-                      <CardPerformanceCard
-                        key={id}
-                        card={{
-                          id,
-                          name,
-                          tiers,
-                          needsReview,
-                          meta: (
-                            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-                              <MemberAvatar name={owner} size="xs" />
-                              <span>{last4}</span>
-                            </span>
-                          ),
-                          totalAmount: performance[formatYearMonth(periodMonth)] ?? null
-                        }}
-                        paymentSummary={<MonthlyCardPayments cardName={name} period={periodMonth} bills={bills} />}
-                        period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: performance[formatYearMonth(previousMonth)] ?? null }}
-                      />
-                    ))}
+                  <div className="flex flex-col gap-3">
+                    {visibleCards.map((card) => {
+                      const { id, name, kind, last4, owner, tiers, needsReview, benefitGuide, officialUrl, performance, bills } = card;
+                      return (
+                        <CardPerformanceCard
+                          key={id}
+                          card={{
+                            id,
+                            name,
+                            tiers,
+                            rules: buildMonthlyCardPerformanceRules(card, periodMonth, previousMonth),
+                            needsReview,
+                            benefitGuide,
+                            officialUrl,
+                            meta: (
+                              <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                                <MemberAvatar name={owner} size="xs" />
+                                <span>{last4}</span>
+                              </span>
+                            ),
+                            totalAmount: performance[formatYearMonth(periodMonth)] ?? null
+                          }}
+                          paymentSummary={kind === 'credit' ? <MonthlyCardPayments cardName={name} period={periodMonth} bills={bills} /> : undefined}
+                          period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: performance[formatYearMonth(previousMonth)] ?? null }}
+                        />
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="py-4 text-center text-sm text-muted-foreground">조건에 맞는 카드가 없어요.</p>
@@ -631,6 +651,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
         categories={categoryBudgets}
         hasMonthIncome={monthIncomes.length > 0}
         budgetIncome={budgetIncome}
+        exclusion={hasExclusion ? { amount: draftExclusion, savedAmount: savedExclusion, onChange: setDraftExclusion } : undefined}
         draft={budgetDraft}
         onDraftChange={setBudgetDraft}
         error={budgetError}

@@ -29,15 +29,15 @@ export type SettingsStoreState = {
 };
 
 const INITIAL_MEMBERS: SettingsMember[] = [
-  { id: 'me', name: '민지(나)', email: 'minji@example.com', role: '소유자' },
-  { id: 'two', name: '준호', email: 'junho@example.com', role: '관리자' },
-  { id: 'three', name: '서연', email: 'seoyeon@example.com', role: '구성원' },
-  { id: 'four', name: '초대 대기', email: 'family@example.com', role: '구성원', pending: true }
+  { id: 'me', name: '영수', email: 'yeongsu@example.com', role: '소유자' },
+  { id: 'two', name: '영숙', email: 'yeongsuk@example.com', role: '관리자' },
+  { id: 'three', name: '정숙', email: 'jeongsuk@example.com', role: '구성원' },
+  { id: 'four', name: '순자', email: 'sunja@example.com', role: '구성원', pending: true }
 ];
 
 const INITIAL_STATE: SettingsStoreState = {
   members: INITIAL_MEMBERS,
-  outsiders: ['지은'],
+  outsiders: ['광수', '옥순'],
   assets: INITIAL_LEDGER_ASSETS,
   cards: INITIAL_LEDGER_CARDS,
   categories: INITIAL_LEDGER_CATEGORIES,

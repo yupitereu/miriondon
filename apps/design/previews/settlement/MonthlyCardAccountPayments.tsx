@@ -51,7 +51,7 @@ export const MonthlyCardAccountPayments = ({ cards, period, selectedOwners }: { 
                     <span className="text-sm font-bold break-keep">{account?.name ?? '결제 계좌 미지정'}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">현재 잔액 {account ? formatWon(account.currentBalance) : '미확인'}</span>
                   </span>
-                  <span className="col-span-2 row-start-2 flex flex-col gap-1 text-right tabular-nums sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex-row sm:gap-5">
+                  <span className="col-span-2 row-start-2 flex flex-col gap-1 text-right tabular-nums sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex-row sm:items-baseline sm:gap-5">
                     {periods.map(({ key, month }) => (
                       <span key={formatYearMonth(month)} className="flex items-baseline justify-between gap-1.5 sm:justify-end">
                         <span className="text-xs text-muted-foreground">

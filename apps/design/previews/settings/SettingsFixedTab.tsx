@@ -149,8 +149,8 @@ export const SettingsFixedTab = ({
   const sortedFixedIncomes = [...fixedIncomes].sort((a, b) => a.day - b.day);
   const sortedFixedExpenses = [...fixedExpenses].sort((a, b) => a.day - b.day);
 
-  const activeDepositAccounts = assets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
-  const activeCashAssets = assets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel === '현금');
+  const activeDepositAccounts = assets.filter((item) => !item.deletedAt && !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
+  const activeCashAssets = assets.filter((item) => !item.deletedAt && !item.inactive && item.group === 'cash-liquid' && item.typeLabel === '현금');
   const activeCards = cards.filter((card) => !card.inactive);
   const activeCategories = categories.filter((cat) => !cat.disabled);
 
@@ -217,7 +217,7 @@ export const SettingsFixedTab = ({
       return;
     }
 
-    const defaultOwner = owners[0] ?? '민지(나)';
+    const defaultOwner = owners[0] ?? '영수';
     const ownerAccounts = activeDepositAccounts.filter((item) => item.owner === defaultOwner);
     const defaultAccountId = ownerAccounts[0]?.id ?? activeDepositAccounts[0]?.id ?? '';
     setIncomeTaxOpen(false);
@@ -390,7 +390,7 @@ export const SettingsFixedTab = ({
       title: '',
       categoryId: activeCategories[0]?.id ?? '',
       paymentChoiceValue: defaultPaymentChoice,
-      actualUser: actualUsers[0] ?? '민지(나)',
+      actualUser: actualUsers[0] ?? '영수',
       day: 25,
       startMonth: parseYearMonth(CURRENT_PREVIEW_MONTH),
       approvedAmount: null,

@@ -3,7 +3,7 @@ import { getAnnualExample } from '@/previews/settlement/annual-settlement-data';
 import { DESIGN_PROFILE_NAME } from '@/shared/design-personal-businesses';
 
 export const INCOME_KINDS = ['근로소득', '사업소득', '이자소득', '배당소득', '연금소득', '기타소득', '퇴직소득', '자산 처분', '그 밖의 입금'] as const;
-export const INCOME_OWNERS = [DESIGN_PROFILE_NAME, '지은'] as const;
+export const INCOME_OWNERS = [DESIGN_PROFILE_NAME, '영숙'] as const;
 export const INCOME_STATUSES = ['입금 완료', '입금 예정'] as const;
 export const EMPLOYMENT_OPTIONS = ['상용근로', '일용근로'] as const;
 export const TAX_OPTIONS = ['과세', '비과세'] as const;

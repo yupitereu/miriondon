@@ -1,5 +1,5 @@
 export type DesignAssetCategory = 'account' | 'cash' | 'savings-invest' | 'debt';
-export type DesignAssetOwner = '민지(나)' | '지은';
+export type DesignAssetOwner = '영수' | '영숙';
 
 export type DesignAssetItem = {
   id: string;
@@ -33,7 +33,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '신한은행',
     kindLabel: '생활비 계좌',
     category: 'account',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: true,
     currentBalance: 1920000,
     expectedInflow: 60000,
@@ -46,7 +46,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '국민은행',
     kindLabel: '일반계좌',
     category: 'account',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 1100000,
     expectedInflow: 0,
@@ -59,7 +59,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '신한은행',
     kindLabel: '일반계좌',
     category: 'account',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 620000,
     expectedInflow: 0,
@@ -68,10 +68,10 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
   },
   {
     id: 'asset-cash',
-    name: '민지 현금',
+    name: '영수 현금',
     kindLabel: '현금',
     category: 'cash',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: true,
     currentBalance: 180000,
     expectedInflow: 0,
@@ -84,7 +84,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '우리은행',
     kindLabel: '예·적금',
     category: 'savings-invest',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 12650000,
     expectedInflow: 0,
@@ -97,7 +97,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '미래에셋',
     kindLabel: '투자',
     category: 'savings-invest',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 19000000,
     expectedInflow: 0,
@@ -110,7 +110,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     institution: '카카오뱅크',
     kindLabel: '부채 · 남은 원금',
     category: 'debt',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 15000000,
     expectedInflow: 0,

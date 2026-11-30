@@ -47,10 +47,10 @@ export type PaymentMethodMeta = {
 
 export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
   {
-    label: '신한카드 Deep Dream (민지)',
+    label: '신한카드 Deep Dream (영수)',
     kind: 'card',
     cardType: 'credit',
-    owner: '민지 (나)',
+    owner: '영수',
     paymentAccountId: 'account-shinhan-card',
     transferSourceAccountId: 'account-living',
     discountRule: 'exclude-discount',
@@ -58,10 +58,10 @@ export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
     performanceRuleConfirmed: true
   },
   {
-    label: '국민카드 탄탄대로 (민지)',
+    label: '국민카드 탄탄대로 (영수)',
     kind: 'card',
     cardType: 'credit',
-    owner: '민지 (나)',
+    owner: '영수',
     paymentAccountId: 'account-kb-card',
     transferSourceAccountId: 'account-living',
     discountRule: 'include-discount',
@@ -69,24 +69,24 @@ export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
     performanceRuleConfirmed: true
   },
   {
-    label: '현대카드 ZERO (지은)',
+    label: '현대카드 ZERO (영숙)',
     kind: 'card',
     cardType: 'credit',
-    owner: '지은',
+    owner: '영숙',
     paymentAccountId: 'account-shinhan-card',
     transferSourceAccountId: 'account-living',
     discountRule: 'exclude-discount',
     installmentRule: 'monthly-payment',
     performanceRuleConfirmed: true
   },
-  { label: '신한 쏠편한 입출금 (직접 이체)', kind: 'account', owner: '민지 (나)' },
-  { label: '현금', kind: 'cash', owner: '민지 (나)' }
+  { label: '신한 쏠편한 입출금 (직접 이체)', kind: 'account', owner: '영수' },
+  { label: '현금', kind: 'cash', owner: '영수' }
 ] as const;
 
-export const CATEGORIES = ['식비', '생활', '주거/통신', '의류', '구독', '교통', '의료', '기타'] as const;
-export const ACTUAL_USERS = ['민지 (나)', '지은'] as const;
-export const RECOVERY_PEOPLE = ['지은 (구성원)', '민지 (구성원)'] as const;
-export const DEPOSIT_ACCOUNTS = ['신한 쏠편한 입출금', 'KB 국민ONE 통장', '신한 주거래 통장', '민지 현금'] as const;
+export const CATEGORIES = ['식비', '생활', '주거', '통신', '교통', '쇼핑', '의료', '저축', '기타'] as const;
+export const ACTUAL_USERS = ['영수', '영숙'] as const;
+export const RECOVERY_PEOPLE = ['영숙 (구성원)', '영수 (구성원)'] as const;
+export const DEPOSIT_ACCOUNTS = ['신한 쏠편한 입출금', 'KB 국민ONE 통장', '신한 주거래 통장', '영수 현금'] as const;
 
 export const DEFAULT_VIEWED_MONTH: PeriodMonthValue = { year: 2026, month: 11 };
 
@@ -115,10 +115,12 @@ export type ExpenseDraft = {
   viewedMonth?: PeriodMonthValue;
   approvedAmount: number | null;
   cardDiscount: number | null;
+  cardPoints?: number | null;
   splits: ExpenseCategorySplit[];
   merchant: string;
   memo: string;
   paymentMethod: string;
+  fixedPaymentMethod?: PaymentMethodMeta;
   transactionDate: Date | null;
   paymentPlan: PaymentPlan;
   installmentType: InstallmentType;
@@ -148,18 +150,20 @@ export const getPaymentMethodMeta = (label: string): PaymentMethodMeta => {
     return matched;
   }
   if (label.includes('체크')) {
-    return { label, kind: 'card', cardType: 'debit', owner: '민지 (나)' };
+    return { label, kind: 'card', cardType: 'debit', owner: '영수' };
   }
   if (label.includes('계좌') || label.includes('통장') || label.includes('입출금')) {
-    return { label, kind: 'account', owner: '민지 (나)' };
+    return { label, kind: 'account', owner: '영수' };
   }
   if (label === '현금') {
-    return { label, kind: 'cash', owner: '민지 (나)' };
+    return { label, kind: 'cash', owner: '영수' };
   }
-  return { label, kind: 'card', cardType: 'credit', owner: '민지 (나)' };
+  return { label, kind: 'card', cardType: 'credit', owner: '영수' };
 };
 
 export const isCreditCardMethod = (meta: PaymentMethodMeta): boolean => meta.kind === 'card' && meta.cardType !== 'debit';
+
+export const getExpenseDraftPaymentMethod = (draft: ExpenseDraft): PaymentMethodMeta => draft.fixedPaymentMethod ?? getPaymentMethodMeta(draft.paymentMethod);
 
 export const formatYearMonth = (ym: PeriodMonthValue): string => `${ym.year}.${String(ym.month).padStart(2, '0')}`;
 
@@ -181,7 +185,7 @@ export const syncSingleSplitDraft = (draft: ExpenseDraft): ExpenseDraft => {
     return draft;
   }
   const metrics = computeExpensePreview(draft);
-  const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
+  const methodMeta = getExpenseDraftPaymentMethod(draft);
   const isInstallment = draft.paymentPlan === 'installment';
   const targetAmount = isInstallment ? metrics.principal : metrics.approved;
   const targetDiscount = methodMeta.kind !== 'card' || isInstallment ? 0 : Math.max(0, draft.cardDiscount ?? 0);
@@ -207,7 +211,7 @@ export const createLumpSumSplitPreset = (): ExpenseDraft => ({
   ],
   merchant: '강남역 점심 회식',
   memo: '팀 점심 회식 · 2인 정산',
-  paymentMethod: '신한카드 Deep Dream (민지)',
+  paymentMethod: '신한카드 Deep Dream (영수)',
   transactionDate: new Date(2026, 10, 4),
   paymentPlan: 'lump-sum',
   installmentType: 'interest-free',
@@ -215,13 +219,13 @@ export const createLumpSumSplitPreset = (): ExpenseDraft => ({
   installmentRound: 1,
   installmentPrincipal: null,
   installmentFee: 0,
-  actualUser: '민지 (나)',
+  actualUser: '영수',
   paymentStatus: '지불 준비 필요',
   includeInCardPerformance: true,
   recoveries: [
     {
       id: 'rec-1',
-      person: '지은 (구성원)',
+      person: '영숙 (구성원)',
       targetAmount: 48000,
       receivedAmount: 0,
       depositAccount: '신한 쏠편한 입출금'
@@ -234,10 +238,10 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
   viewedMonth: DEFAULT_VIEWED_MONTH,
   approvedAmount: 600000,
   cardDiscount: 0,
-  splits: [{ id: 'split-1', category: '의류', amount: 200000, discount: 0, installmentFee: 4200 }],
+  splits: [{ id: 'split-1', category: '쇼핑', amount: 200000, discount: 0, installmentFee: 4200 }],
   merchant: '가을 외투 (현대백화점)',
   memo: '3개월 유이자 할부 · 1회차',
-  paymentMethod: '신한카드 Deep Dream (민지)',
+  paymentMethod: '신한카드 Deep Dream (영수)',
   transactionDate: new Date(2026, 10, 4),
   paymentPlan: 'installment',
   installmentType: 'interest',
@@ -245,7 +249,7 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
   installmentRound: 1,
   installmentPrincipal: 200000,
   installmentFee: 4200,
-  actualUser: '민지 (나)',
+  actualUser: '영수',
   paymentStatus: '지불 준비 필요',
   includeInCardPerformance: true,
   recoveries: []
@@ -264,7 +268,7 @@ export const createValidationAndLockPreset = (): ExpenseDraft => ({
   ],
   merchant: '이마트 성수점',
   memo: '분할 합계 및 할인 오차 검증 시연',
-  paymentMethod: '국민카드 탄탄대로 (민지)',
+  paymentMethod: '국민카드 탄탄대로 (영수)',
   transactionDate: new Date(2026, 10, 8),
   paymentPlan: 'lump-sum',
   installmentType: 'interest-free',
@@ -272,7 +276,7 @@ export const createValidationAndLockPreset = (): ExpenseDraft => ({
   installmentRound: 1,
   installmentPrincipal: null,
   installmentFee: 0,
-  actualUser: '민지 (나)',
+  actualUser: '영수',
   paymentStatus: '지불 대기',
   includeInCardPerformance: true,
   recoveries: []
@@ -280,7 +284,7 @@ export const createValidationAndLockPreset = (): ExpenseDraft => ({
 
 export const getDefaultTransferSourceAccountForMethod = (meta: PaymentMethodMeta): string => {
   if (meta.kind === 'cash') {
-    return '민지 현금';
+    return '영수 현금';
   }
   if (meta.kind === 'account') {
     return formatPaymentMethodName(meta.label);
@@ -299,7 +303,7 @@ export const getDefaultPaymentStatusForMethod = (meta: PaymentMethodMeta, date: 
 };
 
 export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT_VIEWED_MONTH): ExpenseDraft => {
-  const defaultPaymentMethod = '신한카드 Deep Dream (민지)';
+  const defaultPaymentMethod = '신한카드 Deep Dream (영수)';
   const defaultDate = new Date(viewedMonth.year, viewedMonth.month - 1, Math.min(17, new Date(viewedMonth.year, viewedMonth.month, 0).getDate()));
   const defaultStatus = getDefaultPaymentStatusForMethod(getPaymentMethodMeta(defaultPaymentMethod), defaultDate);
   return {
@@ -307,6 +311,7 @@ export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT
     viewedMonth,
     approvedAmount: null,
     cardDiscount: 0,
+    cardPoints: 0,
     splits: [{ id: 'split-1', category: '식비', amount: null, discount: 0 }],
     merchant: '',
     memo: '',
@@ -318,7 +323,7 @@ export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT
     installmentRound: 1,
     installmentPrincipal: null,
     installmentFee: 0,
-    actualUser: '민지 (나)',
+    actualUser: '영수',
     paymentStatus: defaultStatus,
     includeInCardPerformance: true,
     recoveries: []
@@ -409,10 +414,11 @@ export const withAutoInstallmentPrincipal = (prevDraft: ExpenseDraft, nextDraft:
 };
 
 export const computeExpensePreview = (draft: ExpenseDraft) => {
-  const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
+  const methodMeta = getExpenseDraftPaymentMethod(draft);
   const isCardMethod = methodMeta.kind === 'card';
   const approved = Math.max(0, Math.trunc(draft.approvedAmount ?? 0));
   const discount = isCardMethod ? Math.max(0, Math.trunc(draft.cardDiscount ?? 0)) : 0;
+  const points = isCardMethod ? Math.max(0, Math.trunc(draft.cardPoints ?? 0)) : 0;
   const actualPaid = Math.max(0, approved - discount);
 
   const months = Math.max(2, Math.min(36, Math.trunc(draft.installmentMonths ?? 3)));
@@ -465,6 +471,7 @@ export const computeExpensePreview = (draft: ExpenseDraft) => {
   return {
     approved,
     discount,
+    points,
     actualPaid,
     months,
     round,
@@ -554,6 +561,7 @@ export type ExpenseValidationFieldErrors = {
   transactionDate: boolean;
   approvedAmount: boolean;
   cardDiscount: boolean;
+  cardPoints: boolean;
   installmentMonths: boolean;
   installmentRound: boolean;
   installmentPrincipal: boolean;
@@ -594,6 +602,7 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
     transactionDate: false,
     approvedAmount: false,
     cardDiscount: false,
+    cardPoints: false,
     installmentMonths: false,
     installmentRound: false,
     installmentPrincipal: false,
@@ -608,7 +617,7 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
     inputVatAmount: false
   };
   const metrics = computeExpensePreview(draft);
-  const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
+  const methodMeta = getExpenseDraftPaymentMethod(draft);
 
   if (!draft.merchant.trim()) {
     errors.push('사용처를 입력해 주세요.');
@@ -626,6 +635,10 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
   if (metrics.isCardMethod && metrics.discount > metrics.approved) {
     errors.push(`할인 금액(${formatWon(metrics.discount)})이 결제 금액(${formatWon(metrics.approved)})보다 클 수 없어요.`);
     fieldErrors.cardDiscount = true;
+  }
+  if (metrics.isCardMethod && (draft.cardPoints ?? 0) < 0) {
+    errors.push('포인트 적립은 0 이상 정수로 입력해 주세요.');
+    fieldErrors.cardPoints = true;
   }
 
   if (draft.paymentPlan === 'installment') {

@@ -71,7 +71,7 @@ const buildSyntheticCandidate = (scenario: AssistScenarioId, draft: ExpenseDraft
       sourceSummary: '[합성 메모] 예시 마트에서 현대카드 ZERO로 100,000원 결제(할인 5,000원), 식비 80,000원 + 생활 20,000원',
       merchant: '예시 마트',
       transactionDate: baseDate,
-      paymentMethod: '현대카드 ZERO (지은)',
+      paymentMethod: '현대카드 ZERO (영숙)',
       approvedAmount: 100000,
       cardDiscount: 5000,
       memo: '식료품 · 생활용품 장보기',
@@ -296,6 +296,7 @@ export const ExpenseAiAssist = ({ draft, onApplyCandidate, defaultOpenReview = f
         }
         if (!discountAllowed) {
           nextDraft.cardDiscount = 0;
+          nextDraft.cardPoints = 0;
         } else if (candidate.cardDiscount !== null) {
           nextDraft.cardDiscount = candidate.cardDiscount;
         }

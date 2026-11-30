@@ -162,11 +162,11 @@ export const IncomePreview = () => {
       const draft = budgetDraftsByMonth[key] ?? {};
       const invalid = categories.find((item) => {
         const value = draft[item.id];
-        return value == null || !Number.isSafeInteger(value) || (value < 0 && value + item.carryOver - item.spent < 0);
+        return value == null || !Number.isSafeInteger(value);
       });
       if (invalid) {
         setActiveBudgetKey(key);
-        setBudgetError(`${invalid.name}: 정수 금액을 입력해 주세요. 음수 예산은 남은 금액이 0원 이상일 때만 가능해요.`);
+        setBudgetError(`${invalid.name}: 정수 금액을 입력해 주세요.`);
         return;
       }
       const periodIncomes = incomes.filter((record) => record.month === key);

@@ -179,6 +179,16 @@ export const DesignAppShell = ({
     });
   };
 
+  const handleOpenCreateLedger = () => {
+    setRailLedgerMenuOpen(false);
+    setSidebarLedgerMenuOpen(false);
+    setSheetLedgerMenuOpen(false);
+    setMobileMoreOpen(false);
+    const params = new URLSearchParams(window.location.search);
+    params.set('entry', 'add');
+    router.push(`/preview/onboarding?${params.toString()}`);
+  };
+
   const renderLedgerOptions = () => (
     <div className="flex flex-col gap-1">
       {ledgers.map((ledger) => {
@@ -188,7 +198,7 @@ export const DesignAppShell = ({
             key={ledger.id}
             type="button"
             onClick={() => handleSelectLedger(ledger.id)}
-            className={cn('flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent', selected && 'bg-primary-tint text-primary')}
+            className={cn('flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent', selected && 'bg-primary-tint text-primary')}
           >
             <div className="flex min-w-0 items-center gap-2.5">
               <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
@@ -203,6 +213,18 @@ export const DesignAppShell = ({
           </button>
         );
       })}
+      <div className="mt-1 border-t border-border pt-1">
+        <button
+          type="button"
+          onClick={handleOpenCreateLedger}
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        >
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
+            <Plus aria-hidden="true" className="size-4" />
+          </span>
+          <span>가계부 추가하기</span>
+        </button>
+      </div>
     </div>
   );
 

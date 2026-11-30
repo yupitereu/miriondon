@@ -25,16 +25,16 @@ export type AnnualBudget = {
 
 export const ANNUAL_OWNERS: { id: AnnualOwner; label: string }[] = [
   { id: 'all', label: '전체 구성원' },
-  { id: 'me', label: '민지(나)' },
-  { id: 'family', label: '지은' }
+  { id: 'me', label: '영수' },
+  { id: 'family', label: '영숙' }
 ];
 
 export const ANNUAL_CATEGORIES: { id: AnnualCategory; name: string }[] = [
-  { id: 'food', name: '식품/외식' },
-  { id: 'living', name: '생활/동물' },
-  { id: 'housing', name: '주거/통신' },
+  { id: 'food', name: '식비' },
+  { id: 'living', name: '생활' },
+  { id: 'housing', name: '주거' },
   { id: 'transport', name: '교통' },
-  { id: 'other', name: '기타' }
+  { id: 'other', name: '저축' }
 ];
 
 const monthlyIncomes: AnnualIncome[] = Array.from({ length: 11 }, (_, index) => {

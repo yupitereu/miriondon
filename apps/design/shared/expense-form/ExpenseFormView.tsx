@@ -34,7 +34,7 @@ import {
   useIsMobileView
 } from '@repo/ui-core';
 import { ArrowLeft, CircleHelp, Plus, Sparkles, X } from 'lucide-react';
-import { useState, type SubmitEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { formatWon } from '@/shared/design-format';
@@ -56,6 +56,7 @@ import {
   createValidationAndLockPreset,
   getDefaultPaymentStatusForMethod,
   getDefaultTransferSourceAccountForMethod,
+  getExpenseDraftPaymentMethod,
   getPaymentMethodMeta,
   isCompletedEditLocked,
   isCreditCardMethod,
@@ -92,11 +93,12 @@ type ExpenseFormFieldsProps = {
   onOpenAi?: () => void;
   aiAppliedNotice?: string | null;
   showFieldErrors?: boolean;
+  actualUsers?: readonly string[];
 };
 
-export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', onOpenAi, aiAppliedNotice, showFieldErrors = false }: ExpenseFormFieldsProps) => {
+export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', onOpenAi, aiAppliedNotice, showFieldErrors = false, actualUsers = ACTUAL_USERS }: ExpenseFormFieldsProps) => {
   const metrics = computeExpensePreview(draft);
-  const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
+  const methodMeta = getExpenseDraftPaymentMethod(draft);
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
@@ -109,11 +111,15 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
   const baseFieldsLocked = doneLocked || laterRoundLocked || siblingRoundsLocked;
   const recoveryLockedByInstallment = draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2;
   const [discountExpanded, setDiscountExpanded] = useState(false);
+  const [pointsExpanded, setPointsExpanded] = useState(false);
   const installmentAllowed = isCreditCardMethod(methodMeta);
   const discountAllowed = methodMeta.kind === 'card';
   const hasDiscountValue = (draft.cardDiscount ?? 0) > 0 || draft.splits.some((row) => (row.discount ?? 0) > 0);
   const hasDiscountError = Boolean(invalidFields && (invalidFields.cardDiscount || (draft.paymentPlan !== 'installment' && Object.keys(invalidFields.splitAdjustments).length > 0)));
   const discountVisible = discountAllowed && (hasDiscountValue || hasDiscountError || discountExpanded);
+  const hasPointsValue = (draft.cardPoints ?? 0) > 0;
+  const hasPointsError = Boolean(invalidFields?.cardPoints);
+  const pointsVisible = discountAllowed && (hasPointsValue || hasPointsError || pointsExpanded);
   const splitAdjMode: 'discount' | 'installment-fee' | 'none' = !discountAllowed
     ? 'none'
     : draft.paymentPlan !== 'installment'
@@ -174,6 +180,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
     const shouldResetDiscount = nextMeta.kind !== 'card';
     if (shouldResetDiscount) {
       setDiscountExpanded(false);
+      setPointsExpanded(false);
     }
     const nextStatus = draft.mode === 'create' && !draft.paymentStatusManuallySet ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate) : draft.paymentStatus;
     const needsConditionalTransferSource = (nextMeta.kind === 'account' || nextMeta.kind === 'cash') && nextStatus === '지불 준비 필요';
@@ -199,6 +206,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
       actualUser: nextMeta.owner,
       paymentPlan: shouldForceLumpSum ? 'lump-sum' : draft.paymentPlan,
       cardDiscount: shouldResetDiscount ? 0 : draft.cardDiscount,
+      cardPoints: shouldResetDiscount ? 0 : draft.cardPoints,
       splits: nextSplits,
       paymentStatus: nextStatus,
       transferSourceAccount: needsConditionalTransferSource ? getDefaultTransferSourceAccountForMethod(nextMeta) : undefined,
@@ -246,7 +254,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
         ...draft.recoveries,
         {
           id: `rec-${Date.now()}-${draft.recoveries.length + 1}`,
-          person: RECOVERY_PEOPLE[draft.recoveries.length % RECOVERY_PEOPLE.length] ?? '지은 (구성원)',
+          person: RECOVERY_PEOPLE[draft.recoveries.length % RECOVERY_PEOPLE.length] ?? '영숙 (구성원)',
           targetAmount: metrics.actualPaid > 0 ? Math.round(metrics.actualPaid / 2) : null,
           receivedAmount: 0,
           depositAccount: '신한 쏠편한 입출금'
@@ -338,9 +346,9 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
             <span className="text-xs font-semibold text-foreground">
               결제 수단 <span className="text-primary">*</span>
             </span>
-            <Select value={draft.paymentMethod} disabled={baseFieldsLocked} onValueChange={handlePaymentMethodChange}>
+            <Select value={draft.paymentMethod} disabled={baseFieldsLocked || Boolean(draft.fixedPaymentMethod)} onValueChange={handlePaymentMethodChange}>
               <SelectTrigger aria-label="결제 수단">
-                <SelectValue />
+                <SelectValue>{draft.fixedPaymentMethod?.label}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {PAYMENT_METHOD_ITEMS.map((method) => (
@@ -363,7 +371,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ACTUAL_USERS.map((user) => (
+                {actualUsers.map((user) => (
                   <SelectItem key={user} value={user}>
                     <MemberAvatar name={user} size="xs" />
                   </SelectItem>
@@ -505,21 +513,35 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
           ) : null}
         </div>
 
-        <div className={cn('grid items-end gap-2 md:gap-3', discountVisible ? 'grid-cols-2' : 'grid-cols-1')}>
+        <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={`${idPrefix}-approved`} className="text-xs font-semibold text-foreground">
                 {discountVisible ? '결제 금액 (할인 전)' : '결제 금액'} <span className="text-primary">*</span>
               </label>
-              {discountAllowed && !discountVisible && !baseFieldsLocked ? (
-                <button
-                  type="button"
-                  onClick={() => setDiscountExpanded(true)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
-                >
-                  <Plus className="size-3" />
-                  <span>카드 할인 입력</span>
-                </button>
+              {discountAllowed && !baseFieldsLocked && (!discountVisible || !pointsVisible) ? (
+                <div className="flex shrink-0 items-center gap-1">
+                  {!discountVisible ? (
+                    <button
+                      type="button"
+                      onClick={() => setDiscountExpanded(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+                    >
+                      <Plus className="size-3" />
+                      <span>할인</span>
+                    </button>
+                  ) : null}
+                  {!pointsVisible ? (
+                    <button
+                      type="button"
+                      onClick={() => setPointsExpanded(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+                    >
+                      <Plus className="size-3" />
+                      <span>포인트</span>
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             <NumberInput
@@ -534,41 +556,77 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
             />
           </div>
 
-          {discountVisible ? (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`${idPrefix}-discount`} className="text-xs font-semibold text-foreground">
-                  할인 금액
-                </label>
-                {!baseFieldsLocked ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscountExpanded(false);
-                      onChange(
-                        syncSingleSplitDraft({
-                          ...draft,
-                          cardDiscount: 0,
-                          splits: draft.splits.map((row) => ({ ...row, discount: 0 }))
-                        })
-                      );
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <X className="size-3" />
-                    <span>닫기</span>
-                  </button>
-                ) : null}
-              </div>
-              <NumberInput
-                id={`${idPrefix}-discount`}
-                value={draft.cardDiscount}
-                invalid={Boolean(invalidFields?.cardDiscount)}
-                disabled={baseFieldsLocked}
-                onValueChange={(value) => onChange(withAutoInstallmentPrincipal(draft, { ...draft, cardDiscount: value }))}
-                suffix="원"
-                placeholder="0"
-              />
+          {discountVisible || pointsVisible ? (
+            <div className={cn('grid items-end gap-2 md:gap-3', discountVisible && pointsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
+              {discountVisible ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor={`${idPrefix}-discount`} className="text-xs font-semibold text-foreground">
+                      할인 금액
+                    </label>
+                    {!baseFieldsLocked ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiscountExpanded(false);
+                          onChange(
+                            syncSingleSplitDraft({
+                              ...draft,
+                              cardDiscount: 0,
+                              splits: draft.splits.map((row) => ({ ...row, discount: 0 }))
+                            })
+                          );
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                        <span>닫기</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <NumberInput
+                    id={`${idPrefix}-discount`}
+                    value={draft.cardDiscount}
+                    invalid={Boolean(invalidFields?.cardDiscount)}
+                    disabled={baseFieldsLocked}
+                    onValueChange={(value) => onChange(withAutoInstallmentPrincipal(draft, { ...draft, cardDiscount: value }))}
+                    suffix="원"
+                    placeholder="0"
+                  />
+                </div>
+              ) : null}
+
+              {pointsVisible ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor={`${idPrefix}-points`} className="text-xs font-semibold text-foreground">
+                      포인트 적립
+                    </label>
+                    {!baseFieldsLocked ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPointsExpanded(false);
+                          onChange({ ...draft, cardPoints: 0 });
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                        <span>닫기</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <NumberInput
+                    id={`${idPrefix}-points`}
+                    value={draft.cardPoints ?? null}
+                    invalid={Boolean(invalidFields?.cardPoints)}
+                    disabled={baseFieldsLocked}
+                    onValueChange={(value) => onChange({ ...draft, cardPoints: value })}
+                    suffix="P"
+                    placeholder="0"
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1104,6 +1162,12 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
               </span>
             </div>
           ) : null}
+          {metrics.isCardMethod && metrics.points > 0 ? (
+            <div className="flex items-start justify-between gap-2">
+              <span className="shrink-0 text-muted-foreground">포인트 적립</span>
+              <span className="text-right font-bold text-primary break-keep">+{metrics.points.toLocaleString('ko-KR')}P</span>
+            </div>
+          ) : null}
         </div>
       </section>
     </div>
@@ -1117,15 +1181,18 @@ type ExpenseFormOverlayProps = {
   onDraftChange: (next: ExpenseDraft) => void;
   onSave: (draft: ExpenseDraft) => void;
   onDelete?: (draft: ExpenseDraft) => void;
+  actualUsers?: readonly string[];
+  saveLabel?: string;
+  beforeFooter?: ReactNode;
 };
 
-export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, onSave, onDelete }: ExpenseFormOverlayProps) => {
+export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, onSave, onDelete, actualUsers, saveLabel = '저장', beforeFooter }: ExpenseFormOverlayProps) => {
   const isMobile = useIsMobileView();
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
   const memberTaxStatuses = useAllMemberTaxStatuses();
-  const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
+  const methodMeta = getExpenseDraftPaymentMethod(draft);
   const { showBusinessTax } = resolveExpenseTaxEligibilityByMethod({ owner: methodMeta.owner, methodKind: methodMeta.kind, taxInfo: draft.taxInfo }, profile, allBusinesses, memberTaxStatuses);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -1249,11 +1316,13 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
                 draft={draft}
                 onChange={onDraftChange}
                 idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
-                onOpenAi={() => setAiOpen(true)}
+                onOpenAi={draft.fixedPaymentMethod ? undefined : () => setAiOpen(true)}
                 aiAppliedNotice={aiNotice}
                 showFieldErrors={showFieldErrors}
+                actualUsers={actualUsers}
               />
             </ResponsiveOverlayBody>
+            {beforeFooter}
             <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
               {renderDeleteButton('md')}
               <div className="flex items-center gap-2">
@@ -1261,7 +1330,7 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
                   취소
                 </Button>
                 <Button type="submit" variant="primary" size="md">
-                  저장
+                  {saveLabel}
                 </Button>
               </div>
             </ResponsiveOverlayFooter>

@@ -639,7 +639,7 @@ export const DesignSystemShowcase = () => {
                     size="lg"
                     onClick={async () => {
                       const ok = await dialog.confirm({
-                        title: "'박대리' 외부인을 삭제할까요?",
+                        title: "'광수' 미참여 구성원을 삭제할까요?",
                         description: '앞으로 실사용자 선택 목록에서 숨겨져요.',
                         notice: '이미 기록된 지출·회수 내역의 이름은 그대로 보존돼요.',
                         confirmText: '삭제',
@@ -658,8 +658,8 @@ export const DesignSystemShowcase = () => {
                       const value = await dialog.prompt({
                         title: '미참여 구성원 이름 변경',
                         label: '미참여 구성원 이름',
-                        placeholder: '박대리 → 박과장',
-                        defaultValue: '박대리',
+                        placeholder: '광수 → 상철',
+                        defaultValue: '광수',
                         confirmText: '변경',
                         validate: (input) => (input.trim().length === 0 ? '이름을 입력해 주세요.' : null)
                       });
@@ -728,12 +728,12 @@ export const DesignSystemShowcase = () => {
             <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex flex-col items-center gap-1">
-                  <ProfileAvatar name="민지" src={sampleAvatarDataUri} color={selectedProfileColor} className="size-8 text-sm" />
+                  <ProfileAvatar name="영수" src={sampleAvatarDataUri} color={selectedProfileColor} className="size-8 text-sm" />
                   <span className="text-[11px] font-medium text-muted-foreground">이미지</span>
                   <span className="text-[10px] text-muted-foreground/80">사진 우선</span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
-                  <ProfileAvatar name="박대리" color="indigo" variant="non-member" className="size-8 text-sm" />
+                  <ProfileAvatar name="광수" color="indigo" variant="non-member" className="size-8 text-sm" />
                   <span className="text-[11px] font-medium text-muted-foreground">미참여 · 외부인</span>
                   <span className="text-[10px] text-muted-foreground/80">점선 테두리</span>
                 </div>
@@ -741,7 +741,7 @@ export const DesignSystemShowcase = () => {
                   const resolved = resolveProfileAvatarPreset(preset.id);
                   return (
                     <div key={preset.id} className="flex flex-col items-center gap-1">
-                      <ProfileAvatar name="민지" color={preset.id} className="size-8 text-sm" />
+                      <ProfileAvatar name="영수" color={preset.id} className="size-8 text-sm" />
                       <span className="text-[11px] font-medium text-muted-foreground">{preset.label}</span>
                       <span className="text-[10px] text-muted-foreground/80 tabular-nums">{resolved.textColor === '#FFFFFF' ? '흰 글자' : '어두운 글자'}</span>
                     </div>
@@ -753,7 +753,7 @@ export const DesignSystemShowcase = () => {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center gap-2.5">
                     <ProfileAvatar
-                      name="민지(나)"
+                      name="영수"
                       src={selectedProfileImage}
                       color={selectedProfileColor}
                       showNameOnInteraction
@@ -762,7 +762,7 @@ export const DesignSystemShowcase = () => {
                       className="size-9 text-sm"
                     />
                     <div className="flex flex-col">
-                      <span className="text-xs font-bold text-foreground">민지(나)</span>
+                      <span className="text-xs font-bold text-foreground">영수</span>
                       <span className="text-[11px] text-muted-foreground">{selectedProfileImage ? '사진 사용 중' : `배경: ${resolveProfileAvatarPreset(selectedProfileColor).label}`}</span>
                     </div>
                   </div>
@@ -884,7 +884,7 @@ export const DesignSystemShowcase = () => {
                 category={<Badge variant="income">근로소득</Badge>}
                 content={<span className="truncate text-sm font-bold text-foreground">11월 급여</span>}
                 amount={<strong className="shrink-0 text-sm font-extrabold text-income tabular-nums">3,250,000원</strong>}
-                metadata={<MemberAvatar name="민지 (나)" size="xs" mode="icon-hover" />}
+                metadata={<MemberAvatar name="영수" size="xs" mode="icon-hover" />}
                 status={<Badge variant="positive">입금 완료</Badge>}
                 onClick={() => void dialog.alert({ title: '수입 내역', description: '거래 행을 눌러 상세를 엽니다.' })}
               />
@@ -921,16 +921,16 @@ export const DesignSystemShowcase = () => {
 
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-foreground">
-                    <MemberAvatar name="민지 (나)" size="sm" />
-                    <MemberAvatar name="지은" size="sm" />
-                    <MemberAvatar name="박대리 (외부인)" size="sm" />
-                    <MemberAvatar name="김과장 (외부인)" size="sm" />
+                    <MemberAvatar name="영수" size="sm" />
+                    <MemberAvatar name="영숙" size="sm" />
+                    <MemberAvatar name="광수 (미참여)" size="sm" />
+                    <MemberAvatar name="옥순 (미참여)" size="sm" />
                   </div>
                   <div className="flex items-center gap-1 border-l border-border pl-3">
-                    <MemberAvatar name="민지 (나)" size="sm" mode="icon-hover" />
-                    <MemberAvatar name="지은" size="sm" mode="icon-hover" />
-                    <MemberAvatar name="박대리 (외부인)" size="sm" mode="icon-hover" />
-                    <MemberAvatar name="김과장 (외부인)" size="sm" mode="icon-hover" />
+                    <MemberAvatar name="영수" size="sm" mode="icon-hover" />
+                    <MemberAvatar name="영숙" size="sm" mode="icon-hover" />
+                    <MemberAvatar name="광수 (미참여)" size="sm" mode="icon-hover" />
+                    <MemberAvatar name="옥순 (미참여)" size="sm" mode="icon-hover" />
                   </div>
                 </div>
               </CardContent>

@@ -1,38 +1,16 @@
 'use client';
 
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  cn,
-  useIsMobileView
-} from '@repo/ui-core';
-import { Check, ChevronRight, CircleHelp, CreditCard, Plus, Repeat, Settings2, Tags } from 'lucide-react';
+import { Badge, Button, Checkbox, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
+import { Check, ChevronRight, CreditCard, Repeat, Settings2, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 
+import { MemberInviteDialog, OutsiderAddDialog } from '@/previews/settings/MemberInviteDialogs';
 import { SettingsAssetsTab } from '@/previews/settings/SettingsAssetsTab';
 import { SettingsBudgetTab } from '@/previews/settings/SettingsBudgetTab';
 import { SettingsFixedTab } from '@/previews/settings/SettingsFixedTab';
+import { SettingsMembersSection } from '@/previews/settings/SettingsMembersSection';
 import {
   SETTING_MENUS,
   buildPreviewHref,
@@ -45,20 +23,11 @@ import {
 } from '@/previews/settings/settings-model';
 import { updateSettingsStore, useSettingsStore, type SettingsMember, type SettingsRole } from '@/previews/settings/settings-store';
 import { DesignAppShell } from '@/shared/DesignAppShell';
+import { LedgerFormOverlay } from '@/shared/LedgerFormOverlay';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { MemberTaxSettings, useMemberBusinessSubView, type MemberBusinessSubView } from '@/shared/MemberTaxSettings';
-import {
-  LEDGER_ICON_OPTIONS,
-  LedgerIcon,
-  findDesignLedger,
-  setTaxRecordingEnabled,
-  updateDesignLedger,
-  useActiveLedgerId,
-  useDesignLedgers,
-  useTaxRecordingEnabled,
-  type LedgerIconKey
-} from '@/shared/design-ledger-settings';
-import { DESIGN_PROFILE_NAME, normalizeMemberBaseName, renameMemberTaxOwner, useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } from '@/shared/design-personal-businesses';
+import { LedgerIcon, findDesignLedger, setTaxRecordingEnabled, updateDesignLedger, useActiveLedgerId, useDesignLedgers, useTaxRecordingEnabled } from '@/shared/design-ledger-settings';
+import { DESIGN_PROFILE_NAME, renameMemberTaxOwner } from '@/shared/design-personal-businesses';
 
 type Role = SettingsRole;
 type Member = SettingsMember;
@@ -67,7 +36,6 @@ const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 const labelClass = 'text-sm font-semibold text-foreground';
 
 export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { activeTab?: SettingTabKey; previewQuery?: string } = {}) => {
-  const isMobile = useIsMobileView();
   const ledgers = useDesignLedgers();
   const activeLedgerId = useActiveLedgerId();
   const currentLedger = findDesignLedger(ledgers, activeLedgerId);
@@ -83,21 +51,12 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   const setFixedExpenses = (updater: (prev: FixedExpenseRuleRecord[]) => FixedExpenseRuleRecord[]) => updateSettingsStore((prev) => ({ ...prev, fixedExpenses: updater(prev.fixedExpenses) }));
 
   const membersSectionRef = useRef<HTMLElement>(null);
-  const [draftName, setDraftName] = useState(name);
-  const [draftIconKey, setDraftIconKey] = useState<LedgerIconKey>(currentLedger.iconKey);
   const [editName, setEditName] = useState(false);
   const taxEnabled = useTaxRecordingEnabled();
-  const personalProfile = usePersonalProfile();
-  const memberTaxStatuses = useAllMemberTaxStatuses();
-  const allBusinesses = usePersonalBusinesses();
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [pendingInvitesOpen, setPendingInvitesOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('구성원');
   const [editMember, setEditMember] = useState<Member | null>(null);
   const [draftRole, setDraftRole] = useState('구성원');
   const [outsiderOpen, setOutsiderOpen] = useState(false);
-  const [outsiderName, setOutsiderName] = useState('');
   const [editOutsider, setEditOutsider] = useState<string | null>(null);
   const [draftOutsiderName, setDraftOutsiderName] = useState('');
   const [linkOutsider, setLinkOutsider] = useState<string | null>(null);
@@ -121,33 +80,29 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     if (ok) setMembers((prev) => prev.filter((item) => item.id !== member.id));
     setEditMember(null);
   };
+  const cancelInvite = async (member: Member) => {
+    const linkedAssetCount = assets.filter((item) => !item.deletedAt && item.owner === member.name).length;
+    const linkedCardCount = cards.filter((item) => item.owner === member.name).length;
+    if (linkedAssetCount > 0 || linkedCardCount > 0) {
+      const reasons = [linkedAssetCount > 0 ? `자산 ${linkedAssetCount}건` : null, linkedCardCount > 0 ? `카드 ${linkedCardCount}장` : null].filter(Boolean).join(', ');
+      await dialog.alert({
+        title: '초대를 바로 취소할 수 없어요',
+        description: `${member.name}님 명의로 등록된 ${reasons}이 있어요. 연결된 자산·카드를 먼저 정리한 뒤 초대를 취소해 주세요.`
+      });
+      return;
+    }
+    const ok = await dialog.confirm({ title: `${member.name}님 초대를 취소할까요?`, description: '발송된 초대 링크는 더 이상 사용할 수 없어요.', confirmText: '초대 취소', variant: 'destructive' });
+    if (ok) {
+      setMembers((prev) => prev.filter((item) => item.id !== member.id));
+      setEditMember(null);
+    }
+  };
   const myRole = members.find((item) => item.id === 'me')?.role ?? '구성원';
   const isOwner = myRole === '소유자';
   const canConfigure = myRole === '소유자' || myRole === '관리자';
-  const ownerNames = participants.map((member) => member.name);
+  const ownerNames = members.map((member) => member.name);
+  const pendingOwnerNames = pending.map((member) => member.name);
   const actualUserNames = [...ownerNames, ...outsiders];
-
-  const renderTaxBadges = (ownerName: string) => {
-    if (!taxEnabled) return null;
-    const taxStatus = ownerName === DESIGN_PROFILE_NAME ? personalProfile.taxStatus : (memberTaxStatuses[ownerName] ?? memberTaxStatuses[normalizeMemberBaseName(ownerName)] ?? 'none');
-    const activeBusinessCount = allBusinesses.filter((business) => business.owner === ownerName && business.active).length;
-
-    if (taxStatus === 'none' && activeBusinessCount === 0) {
-      return (
-        <Badge variant="neutral" className="opacity-70">
-          미설정
-        </Badge>
-      );
-    }
-
-    return (
-      <>
-        {taxStatus === 'worker' ? <Badge variant="positive">근로자</Badge> : null}
-        {taxStatus === 'dependent' ? <Badge variant="income">부양가족</Badge> : null}
-        {activeBusinessCount > 0 ? <Badge variant="wine">{activeBusinessCount > 1 ? `사업자 ${activeBusinessCount}` : '사업자'}</Badge> : null}
-      </>
-    );
-  };
   const memberManageOwner = editMember ? (editMember.id === 'me' ? DESIGN_PROFILE_NAME : editMember.name) : null;
   const memberBusinessSubView = useMemberBusinessSubView(memberManageOwner);
   const memberManageTitle = editMember ? `${editMember.name} 관리` : '구성원 관리';
@@ -155,8 +110,11 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     <>
       <div className="flex items-center gap-3">
         <MemberAvatar name={editMember.name} size="md" mode="icon-hover" className="!size-9 !text-sm" />
-        <div>
-          <p className="text-sm font-bold">{editMember.name}</p>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-sm font-bold">{editMember.name}</p>
+            {editMember.pending ? <Badge variant="warning">초대중</Badge> : null}
+          </div>
           <p className="text-xs text-muted-foreground">{editMember.email}</p>
         </div>
       </div>
@@ -170,7 +128,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
             <SelectContent>
               <SelectItem value="구성원">구성원</SelectItem>
               <SelectItem value="관리자">관리자</SelectItem>
-              {isOwner ? <SelectItem value="소유자">소유자</SelectItem> : null}
+              {isOwner && !editMember.pending ? <SelectItem value="소유자">소유자</SelectItem> : null}
             </SelectContent>
           </Select>
         </div>
@@ -180,7 +138,11 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   ) : null;
   const memberManageFooter = (
     <>
-      {editMember && editMember.id !== 'me' && editMember.role !== '소유자' && (isOwner || editMember.role === '구성원') ? (
+      {editMember && editMember.pending ? (
+        <Button variant="ghost" className="mr-auto text-destructive" onClick={() => void cancelInvite(editMember)}>
+          초대 취소
+        </Button>
+      ) : editMember && editMember.id !== 'me' && editMember.role !== '소유자' && (isOwner || editMember.role === '구성원') ? (
         <Button variant="ghost" className="mr-auto text-destructive" onClick={() => void removeMember(editMember)}>
           내보내기
         </Button>
@@ -336,7 +298,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     const targetPerson = linkOutsider;
     setMembers((prev) => [
       ...prev.map((item) => (item.linkedOutsider === targetPerson ? { ...item, linkedOutsider: undefined } : item)),
-      { id: `invite-${Date.now()}`, name: '초대 대기', email, role: linkInviteRole, pending: true, linkedOutsider: targetPerson }
+      { id: `invite-${Date.now()}`, name: targetPerson, email, role: linkInviteRole, pending: true, linkedOutsider: targetPerson }
     ]);
     setLinkOutsider(null);
   };
@@ -512,57 +474,9 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );
-  const renderManageRow = ({
-    rowKey,
-    label,
-    canManage = true,
-    onManage,
-    className,
-    children
-  }: {
-    rowKey: string;
-    label: string;
-    canManage?: boolean;
-    onManage: () => void;
-    className: string;
-    children: (action: ReactNode) => ReactNode;
-  }) => {
-    const action = canManage ? (
-      isMobile ? (
-        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-      ) : (
-        <Button size="sm" variant="outline" onClick={onManage}>
-          관리
-        </Button>
-      )
-    ) : null;
-
-    if (isMobile && canManage) {
-      return (
-        <button
-          key={rowKey}
-          type="button"
-          aria-label={`${label} 관리`}
-          onClick={onManage}
-          className={cn(
-            className,
-            'w-full cursor-pointer text-left transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 active:bg-muted/50'
-          )}
-        >
-          {children(action)}
-        </button>
-      );
-    }
-
-    return (
-      <div key={rowKey} className={className}>
-        {children(action)}
-      </div>
-    );
-  };
   return (
     <DesignAppShell activeNav="settings" title="가계부 설정">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <nav aria-label="가계부 설정 메뉴" className="grid grid-cols-2 gap-1.5 min-[520px]:grid-cols-4 md:hidden">
           {SETTING_MENUS.map((menu) => {
             const isActive = activeTab === menu.value;
@@ -598,7 +512,16 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           </TabsList>
         </Tabs>
         {activeTab === 'assets' ? (
-          <SettingsAssetsTab owners={ownerNames} assets={assets} onAssetsChange={setAssets} cards={cards} onCardsChange={setCards} fixedIncomes={fixedIncomes} fixedExpenses={fixedExpenses} />
+          <SettingsAssetsTab
+            owners={ownerNames}
+            pendingOwners={pendingOwnerNames}
+            assets={assets}
+            onAssetsChange={setAssets}
+            cards={cards}
+            onCardsChange={setCards}
+            fixedIncomes={fixedIncomes}
+            fixedExpenses={fixedExpenses}
+          />
         ) : activeTab === 'budget' ? (
           <SettingsBudgetTab
             canConfigure={canConfigure}
@@ -630,8 +553,6 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setDraftName(currentLedger.name);
-                      setDraftIconKey(currentLedger.iconKey);
                       setEditName(true);
                     }}
                   >
@@ -646,26 +567,6 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
                     <LedgerIcon iconKey={currentLedger.iconKey} className="size-4 shrink-0 text-primary" />
                     <span className="truncate">{name}</span>
                   </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="flex items-center gap-1 text-muted-foreground">
-                    <span>시작 기준월</span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="시작 기준월 변경 불가 안내"
-                          className="-my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                          <CircleHelp aria-hidden="true" className="size-3.5" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[min(17rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                        첫 기록이나 초기 이월금이 등록된 뒤에는 기준월을 변경할 수 없어요.
-                      </PopoverContent>
-                    </Popover>
-                  </dt>
-                  <dd className="font-semibold tabular-nums">2026.01</dd>
                 </div>
               </dl>
               <div className="mt-2 border-t border-border pt-3">
@@ -691,157 +592,22 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
                 />
               </div>
             </section>
-            <section ref={membersSectionRef} className={sectionClass}>
-              <h2 className="mb-3 text-base font-bold">구성원</h2>
-              <div>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <h3 className="text-sm font-semibold whitespace-nowrap">
-                      참여 구성원 <span className="text-primary tabular-nums">{participants.length}</span>
-                    </h3>
-                    {pending.length ? (
-                      <button
-                        type="button"
-                        onClick={() => setPendingInvitesOpen(true)}
-                        aria-label={`초대 대기 ${pending.length}명 보기`}
-                        className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border-strong bg-muted/45 px-2 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                      >
-                        <span>대기</span>
-                        <span className="font-semibold text-primary tabular-nums">{pending.length}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => {
-                      setInviteEmail('');
-                      setInviteRole('구성원');
-                      setInviteOpen(true);
-                    }}
-                  >
-                    <Plus /> 초대
-                  </Button>
-                </div>
-                <div className="overflow-hidden rounded-lg border border-border">
-                  <div
-                    className={cn(
-                      'hidden items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-muted-foreground md:grid',
-                      taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem_4.25rem]' : 'md:grid-cols-[minmax(0,1fr)_5rem_4.25rem]'
-                    )}
-                  >
-                    <span>구성원</span>
-                    <span className="text-center">권한</span>
-                    {taxEnabled ? <span className="text-center">세무 설정</span> : null}
-                    <span className="sr-only">관리</span>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {participants.map((member) =>
-                      renderManageRow({
-                        rowKey: member.id,
-                        label: member.name,
-                        canManage: taxEnabled || (member.id !== 'me' && member.role !== '소유자'),
-                        onManage: () => {
-                          setEditMember(member);
-                          setDraftRole(member.role);
-                        },
-                        className: cn(
-                          'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
-                          taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_5rem_4.25rem] md:gap-x-3'
-                        ),
-                        children: (action) => (
-                          <>
-                            <span className="flex min-w-0 items-center gap-3">
-                              <MemberAvatar name={member.name} size="md" mode="icon-hover" className="!size-9 !text-sm" />
-                              <span className="min-w-0 flex-1">
-                                <strong className="block truncate text-sm">{member.name}</strong>
-                                <span className="mt-0.5 block truncate text-xs text-muted-foreground">{member.email}</span>
-                              </span>
-                            </span>
-                            <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 md:contents">
-                              <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">권한</span>
-                              <span className="text-xs font-medium text-foreground md:text-center">{member.role}</span>
-                              {taxEnabled ? (
-                                <>
-                                  <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
-                                  <span className="flex flex-wrap items-center gap-1.5 md:justify-center">{renderTaxBadges(member.id === 'me' ? DESIGN_PROFILE_NAME : member.name)}</span>
-                                </>
-                              ) : null}
-                            </span>
-                            <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
-                          </>
-                        )
-                      })
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="mt-4">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">
-                    미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length}</span>
-                  </h3>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setOutsiderName('');
-                      setOutsiderOpen(true);
-                    }}
-                  >
-                    <Plus /> 추가
-                  </Button>
-                </div>
-                <div className="overflow-hidden rounded-lg border border-border">
-                  <div
-                    className={cn(
-                      'hidden items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-muted-foreground md:grid',
-                      taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem]' : 'md:grid-cols-[minmax(0,1fr)_4.25rem]'
-                    )}
-                  >
-                    <span>구성원</span>
-                    {taxEnabled ? <span className="text-center">세무 설정</span> : null}
-                    <span className="sr-only">관리</span>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {outsiders.map((person) => {
-                      const linkedPending = pending.find((item) => item.linkedOutsider === person);
-                      return renderManageRow({
-                        rowKey: person,
-                        label: person,
-                        onManage: () => {
-                          setEditOutsider(person);
-                          setDraftOutsiderName(person);
-                        },
-                        className: cn(
-                          'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
-                          taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_4.25rem] md:gap-x-3'
-                        ),
-                        children: (action) => (
-                          <>
-                            <span className="flex min-w-0 items-center gap-3">
-                              <MemberAvatar name={`${person} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-semibold">{person}</span>
-                                {linkedPending ? <span className="block truncate text-xs text-primary">{linkedPending.email} 수락 시 연결 예정</span> : null}
-                              </span>
-                            </span>
-                            {taxEnabled ? (
-                              <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 border-t border-border/60 pt-2.5 md:contents">
-                                <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
-                                <span className="flex flex-wrap items-center gap-1.5 md:justify-center">{renderTaxBadges(person)}</span>
-                              </span>
-                            ) : null}
-                            <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
-                          </>
-                        )
-                      });
-                    })}
-                  </div>
-                </div>
-              </div>
-            </section>
+            <SettingsMembersSection
+              sectionRef={membersSectionRef}
+              members={members}
+              outsiders={outsiders}
+              taxEnabled={taxEnabled}
+              onOpenInvite={() => setInviteOpen(true)}
+              onOpenAddOutsider={() => setOutsiderOpen(true)}
+              onManageMember={(member) => {
+                setEditMember(member);
+                setDraftRole(member.role);
+              }}
+              onManageOutsider={(person) => {
+                setEditOutsider(person);
+                setDraftOutsiderName(person);
+              }}
+            />
             {isOwner ? (
               <section className={sectionClass}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -878,102 +644,24 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           </>
         )}
       </div>
-      <Dialog open={editName} onOpenChange={setEditName}>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>가계부 이름 수정</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="gap-4">
-            <div>
-              <span className={labelClass}>아이콘</span>
-              <div role="radiogroup" aria-label="가계부 아이콘" className="mt-2 grid grid-cols-6 gap-2">
-                {LEDGER_ICON_OPTIONS.map((option) => {
-                  const OptionIcon = option.icon;
-                  const selected = draftIconKey === option.key;
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={option.label}
-                      title={option.label}
-                      onClick={() => setDraftIconKey(option.key)}
-                      className={cn(
-                        'flex h-10 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                        selected ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-card text-muted-foreground hover:border-border-strong hover:bg-accent hover:text-foreground'
-                      )}
-                    >
-                      <OptionIcon aria-hidden="true" className="size-4.5" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div>
-              <label className={labelClass} htmlFor="ledger-name">
-                가계부 이름
-              </label>
-              <Input id="ledger-name" wrapperClassName="mt-2" maxLength={30} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditName(false)}>
-              취소
-            </Button>
-            <Button
-              disabled={!draftName.trim()}
-              onClick={() => {
-                updateDesignLedger(currentLedger.id, { name: draftName.trim(), iconKey: draftIconKey });
-                setEditName(false);
-              }}
-            >
-              저장
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>구성원 초대</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
-            <div>
-              <label className={labelClass} htmlFor="invite-email">
-                이메일
-              </label>
-              <Input id="invite-email" wrapperClassName="mt-2" type="email" placeholder="이메일 주소" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} />
-            </div>
-            <div>
-              <span className={labelClass}>역할</span>
-              <Select value={inviteRole} onValueChange={setInviteRole}>
-                <SelectTrigger className="mt-2">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="구성원">구성원</SelectItem>
-                  <SelectItem value="관리자">관리자</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setInviteOpen(false)}>
-              취소
-            </Button>
-            <Button
-              disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)}
-              onClick={() => {
-                setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name: '초대 대기', email: inviteEmail.trim(), role: inviteRole as Role, pending: true }]);
-                setInviteOpen(false);
-              }}
-            >
-              초대
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LedgerFormOverlay
+        open={editName}
+        onOpenChange={setEditName}
+        mode="edit"
+        initialName={currentLedger.name}
+        initialIconKey={currentLedger.iconKey}
+        onSubmit={(values) => {
+          updateDesignLedger(currentLedger.id, values);
+          setEditName(false);
+        }}
+      />
+      <MemberInviteDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        onInvite={({ name: nextName, email, role }) => {
+          setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name: nextName, email, role, pending: true }]);
+        }}
+      />
       {renderResponsiveOverlay({
         open: Boolean(editMember),
         onClose: () => setEditMember(null),
@@ -991,79 +679,20 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
         subView: outsiderBusinessSubView
       })}
       {renderResponsiveOverlay({
-        open: pendingInvitesOpen,
-        onClose: () => setPendingInvitesOpen(false),
-        title: `초대 대기 ${pending.length}`,
-        body: pending.length ? (
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {pending.map((member) => (
-              <div key={member.id} className="flex min-w-0 items-center justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{member.email}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-xs text-muted-foreground">{member.role}</span>
-                    {member.linkedOutsider ? <Badge variant="wine">{member.linkedOutsider} 연결 예정</Badge> : null}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive"
-                  onClick={() => {
-                    setMembers((prev) => prev.filter((item) => item.id !== member.id));
-                    if (pending.length <= 1) setPendingInvitesOpen(false);
-                  }}
-                >
-                  초대 취소
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="py-4 text-center text-sm text-muted-foreground">대기 중인 초대가 없어요.</p>
-        ),
-        footer: (
-          <Button variant="outline" onClick={() => setPendingInvitesOpen(false)}>
-            닫기
-          </Button>
-        )
-      })}
-      {renderResponsiveOverlay({
         open: Boolean(linkOutsider),
         onClose: () => setLinkOutsider(null),
         title: linkOutsider ? `${linkOutsider} 계정 연결` : '계정 연결',
         body: outsiderLinkBody,
         footer: outsiderLinkFooter
       })}
-      <Dialog open={outsiderOpen} onOpenChange={setOutsiderOpen}>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>미참여 구성원 추가</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <div>
-              <label className={labelClass} htmlFor="outsider-name">
-                이름
-              </label>
-              <Input wrapperClassName="mt-2" id="outsider-name" value={outsiderName} onChange={(event) => setOutsiderName(event.target.value)} />
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOutsiderOpen(false)}>
-              취소
-            </Button>
-            <Button
-              disabled={!outsiderName.trim() || outsiders.includes(outsiderName.trim())}
-              onClick={() => {
-                setOutsiders((prev) => [...prev, outsiderName.trim()]);
-                setOutsiderOpen(false);
-              }}
-            >
-              추가
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <OutsiderAddDialog
+        open={outsiderOpen}
+        onOpenChange={setOutsiderOpen}
+        existingNames={outsiders}
+        onAdd={(nextName) => {
+          setOutsiders((prev) => [...prev, nextName]);
+        }}
+      />
     </DesignAppShell>
   );
 };

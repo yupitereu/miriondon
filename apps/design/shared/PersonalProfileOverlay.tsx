@@ -11,11 +11,12 @@ import {
   ResponsiveOverlayTitle,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Button, Input, useIsMobileView } from '@repo/ui-core';
-import { ImagePlus, Pencil, X } from 'lucide-react';
+import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useIsMobileView } from '@repo/ui-core';
+import { Clock, ImagePlus, Pencil, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 
 import { MemberTaxSettings, useMemberBusinessSubView } from '@/shared/MemberTaxSettings';
+import { DEFAULT_ENTRY_LAST_VISITED, LedgerIcon, setDefaultEntryLedgerId, useDefaultEntryLedgerId, useDesignLedgers } from '@/shared/design-ledger-settings';
 import { DESIGN_PROFILE_NAME, updatePersonalProfile, usePersonalProfile } from '@/shared/design-personal-businesses';
 
 export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => {
@@ -35,6 +36,8 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
   };
 
   const profile = usePersonalProfile();
+  const ledgers = useDesignLedgers();
+  const defaultEntryLedgerId = useDefaultEntryLedgerId();
   const [profileEditor, setProfileEditor] = useState<{ name: string; email: string; avatarColor: ProfileAvatarColor; avatarSrc: string | null } | null>(null);
   const [profileError, setProfileError] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -42,6 +45,7 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
   const profileNameId = useId();
   const profileEmailId = useId();
   const profileSectionId = useId();
+  const defaultLedgerSelectId = useId();
 
   const openProfileEdit = () => {
     setProfileError('');
@@ -209,6 +213,36 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
             </Button>
           </div>
         )}
+      </section>
+
+      <section className="grid min-w-0 gap-2 border-t border-border pt-4">
+        <div className="grid gap-1">
+          <label htmlFor={defaultLedgerSelectId} className="text-xs font-bold text-foreground">
+            기본 진입 가계부
+          </label>
+          <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">로그인하거나 앱을 열 때 처음 보여줄 가계부를 선택해요.</p>
+        </div>
+        <Select value={defaultEntryLedgerId} onValueChange={setDefaultEntryLedgerId}>
+          <SelectTrigger id={defaultLedgerSelectId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={DEFAULT_ENTRY_LAST_VISITED}>
+              <span className="inline-flex items-center gap-2">
+                <Clock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                <span>마지막으로 본 가계부</span>
+              </span>
+            </SelectItem>
+            {ledgers.map((ledger) => (
+              <SelectItem key={ledger.id} value={ledger.id}>
+                <span className="inline-flex items-center gap-2">
+                  <LedgerIcon iconKey={ledger.iconKey} className="size-3.5 shrink-0 text-primary" />
+                  <span>{ledger.name}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </section>
 
       <MemberTaxSettings owner={DESIGN_PROFILE_NAME} onAddBusiness={businessSubView.openAdd} onEditBusiness={businessSubView.openEdit} />

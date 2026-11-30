@@ -1,0 +1,109 @@
+'use client';
+
+import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@repo/ui-core';
+import { CreditCard, Landmark, Repeat } from 'lucide-react';
+
+import { formatWon } from '@/shared/design-format';
+
+export type AssetDeactivationBlockInfo = {
+  assetName: string;
+  currentBalance: number;
+  connectedCards: string[];
+  connectedFixedIncomes: string[];
+  connectedFixedExpenses: string[];
+};
+
+type AssetDeactivationBlockDialogProps = {
+  info: AssetDeactivationBlockInfo | null;
+  onClose: () => void;
+};
+
+type BlockSectionCardProps = {
+  icon: typeof Landmark;
+  title: string;
+  summary: React.ReactNode;
+  items?: readonly string[];
+  hint: string;
+};
+
+const BlockSectionCard = ({ icon: IconComponent, title, summary, items, hint }: BlockSectionCardProps) => (
+  <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/30 p-3">
+    <div className="flex items-center justify-between gap-2">
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
+        <IconComponent aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        <span>{title}</span>
+      </span>
+      <span className="shrink-0 text-xs font-bold tabular-nums">{summary}</span>
+    </div>
+    {items && items.length > 0 ? (
+      <ul className="flex flex-col gap-0.5 text-xs leading-snug font-medium text-foreground">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    ) : null}
+    <p className="text-[11px] text-muted-foreground">{hint}</p>
+  </div>
+);
+
+export const AssetDeactivationBlockDialog = ({ info, onClose }: AssetDeactivationBlockDialogProps) => (
+  <Dialog open={Boolean(info)} onOpenChange={(open) => !open && onClose()}>
+    <DialogContent className="gap-0">
+      {info ? (
+        <>
+          <DialogHeader>
+            <DialogTitle className="break-keep">사용 중지할 수 없어요</DialogTitle>
+            <DialogDescription className="break-keep">{info.assetName}을(를) 중지하려면 아래 항목을 먼저 정리해 주세요.</DialogDescription>
+          </DialogHeader>
+
+          <DialogBody className="flex flex-col gap-2.5 pt-4">
+            {info.currentBalance !== 0 ? (
+              <BlockSectionCard
+                icon={Landmark}
+                title="남은 잔액 · 보유량"
+                summary={<span className="text-destructive">{formatWon(info.currentBalance)}</span>}
+                hint="자산 현황에서 잔액을 0원으로 정리해 주세요."
+              />
+            ) : null}
+
+            {info.connectedCards.length > 0 ? (
+              <BlockSectionCard
+                icon={CreditCard}
+                title="연결된 카드"
+                summary={<span className="text-muted-foreground">{info.connectedCards.length}건</span>}
+                items={info.connectedCards}
+                hint="결제·송금 계좌를 다른 계좌로 변경해 주세요."
+              />
+            ) : null}
+
+            {info.connectedFixedIncomes.length > 0 ? (
+              <BlockSectionCard
+                icon={Repeat}
+                title="고정 수입"
+                summary={<span className="text-muted-foreground">{info.connectedFixedIncomes.length}건</span>}
+                items={info.connectedFixedIncomes}
+                hint="입금 계좌를 다른 계좌로 변경해 주세요."
+              />
+            ) : null}
+
+            {info.connectedFixedExpenses.length > 0 ? (
+              <BlockSectionCard
+                icon={Repeat}
+                title="고정 지출"
+                summary={<span className="text-muted-foreground">{info.connectedFixedExpenses.length}건</span>}
+                items={info.connectedFixedExpenses}
+                hint="결제 수단을 다른 계좌나 카드로 변경해 주세요."
+              />
+            ) : null}
+          </DialogBody>
+
+          <DialogFooter className="pt-4">
+            <Button type="button" variant="primary" size="md" onClick={onClose} className="w-full sm:w-auto">
+              확인
+            </Button>
+          </DialogFooter>
+        </>
+      ) : null}
+    </DialogContent>
+  </Dialog>
+);

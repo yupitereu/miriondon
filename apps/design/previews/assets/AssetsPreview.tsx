@@ -101,11 +101,18 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
           title="메모 보기"
           onClick={(event) => event.stopPropagation()}
           className={cn(
-            "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-amber-600 transition-colors before:absolute before:content-[''] hover:bg-muted/60 dark:text-amber-700",
+            "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-amber-500/80 transition-colors before:absolute before:content-[''] hover:bg-muted/60 dark:text-amber-400/80",
             compact ? '-ml-1 size-5 before:-inset-3' : '-ml-1 h-6 w-5 before:-inset-2'
           )}
         >
-          <StickyNote aria-hidden="true" strokeWidth={1.9} className={cn(compact ? 'size-3.5' : 'size-4', '[&>path:first-child]:fill-yellow-300 [&>path:last-child]:fill-yellow-100')} />
+          <StickyNote
+            aria-hidden="true"
+            strokeWidth={1.4}
+            className={cn(
+              compact ? 'size-3.5' : 'size-4',
+              '[&>path:first-child]:fill-yellow-200/85 [&>path:last-child]:fill-yellow-50 dark:[&>path:first-child]:fill-yellow-300/35 dark:[&>path:last-child]:fill-yellow-200/20'
+            )}
+          />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={8} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
@@ -291,7 +298,7 @@ export const AssetsPreview = () => {
       <NoticeBox variant="warning">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs leading-5 font-medium text-foreground tabular-nums break-keep">
-            생활비 계좌·현금 예상 잔액이 11월 예산상 남은 생활비보다{' '}
+            생활비 예상 잔액이 11월 남은 예산보다{' '}
             <strong className="font-bold text-warning">
               {formatWon(Math.abs(livingBudgetDiff))} {livingBudgetDiff > 0 ? '더 많아요' : '더 적어요'}
             </strong>

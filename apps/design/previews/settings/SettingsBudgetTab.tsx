@@ -118,7 +118,8 @@ export const SettingsBudgetTab = ({
   onCategoriesChange,
   fixedIncomes,
   fixedExpenses,
-  previewQuery
+  previewQuery,
+  onGoToFixedSettings
 }: {
   canConfigure: boolean;
   categories: readonly LedgerCategoryRecord[];
@@ -126,6 +127,7 @@ export const SettingsBudgetTab = ({
   fixedIncomes: readonly FixedIncomeRuleRecord[];
   fixedExpenses: readonly FixedExpenseRuleRecord[];
   previewQuery?: string;
+  onGoToFixedSettings?: () => void;
 }) => {
   const [draftBudgets, setDraftBudgets] = useState<Record<string, number | null>>(() => Object.fromEntries(categories.map((item) => [item.id, item.defaultBudget])));
   const [invalidBudgetIds, setInvalidBudgetIds] = useState<Set<string>>(() => new Set());
@@ -310,7 +312,7 @@ export const SettingsBudgetTab = ({
     if (category.currentMonthRemaining === 0) {
       const confirmed = await dialog.confirm({
         title: `'${category.name}' 분류를 비활성화할까요?`,
-        description: '기본 예산은 0원이 되며, 과거 거래와 통계는 그대로 유지돼요.',
+        description: '기본 예산은 0원이 되며 과거 거래와 통계는 그대로 유지돼요. 비활성화 중에는 이 분류의 과거 거래·예산·초기 이월금을 수정할 수 없고, 수정이 필요하면 다시 활성화해야 해요.',
         confirmText: '비활성화',
         variant: 'destructive'
       });
@@ -566,11 +568,17 @@ export const SettingsBudgetTab = ({
                     <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
                   </div>
                   {!hasFixedIncome ? (
-                    <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
-                      <Link href={buildPreviewHref('/preview/settings/fixed', previewQuery)}>
+                    onGoToFixedSettings ? (
+                      <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" onClick={onGoToFixedSettings}>
                         고정 수입 설정 <ArrowRight className="size-3.5" />
-                      </Link>
-                    </Button>
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
+                        <Link href={buildPreviewHref('/preview/settings/fixed', previewQuery)}>
+                          고정 수입 설정 <ArrowRight className="size-3.5" />
+                        </Link>
+                      </Button>
+                    )
                   ) : null}
                 </div>
                 {!hasFixedIncome ? <p className="text-xs font-medium text-muted-foreground break-keep">고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.</p> : null}
@@ -639,7 +647,7 @@ export const SettingsBudgetTab = ({
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
                         <span>올해 평균 지출</span>
-                        <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground')}>
+                        <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground')}>
                           {formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}
                         </span>
                       </div>
@@ -762,9 +770,7 @@ export const SettingsBudgetTab = ({
                           <span className={category.currentMonthSpent > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(category.currentMonthSpent)}</span>
                         </td>
                         <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
-                          <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
-                            {formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}
-                          </span>
+                          <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex flex-col items-end gap-1">
@@ -1066,6 +1072,9 @@ export const SettingsBudgetTab = ({
                   </div>
                 </div>
               ) : null}
+              <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground break-keep">
+                비활성화 중에는 이 분류의 과거 거래·예산·초기 이월금을 수정할 수 없어요. 수정이 필요하면 비활성화된 분류 목록에서 다시 활성화해 주세요.
+              </p>
             </ResponsiveOverlayBody>
             <ResponsiveOverlayFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => setDisablingCategory(null)}>

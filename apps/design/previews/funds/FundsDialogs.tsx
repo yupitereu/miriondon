@@ -237,7 +237,7 @@ const getAssetDisplayName = (group: FundAccountGroupSummary, allAccounts: Array<
   if (found) {
     return found;
   }
-  return group.account.id === 'cash' ? '민지 현금' : group.account.name;
+  return group.account.id === 'cash' ? '영수 현금' : group.account.name;
 };
 
 const canPrepareGroupTransfer = (group: FundAccountGroupSummary): boolean => requiresAccountTransfer(group.account) && group.needed > 0;

@@ -9,31 +9,28 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Badge, Button, Checkbox, Input, NoticeBox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Button, Checkbox, Input, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Search, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
+import { CardPerformanceRulesEditor, normalizePerformanceRules, validatePerformanceRules, type DraftPerformanceRule } from '@/previews/settings/CardPerformanceRulesEditor';
+import { PaymentAccountLabel } from '@/previews/settings/PaymentAccountLabel';
+import { TransferAccountLabel } from '@/previews/settings/TransferAccountLabel';
 import {
   CARD_CATALOG_PRODUCTS,
   CARD_EXCLUSION_GROUPS,
   CARD_ISSUER_OPTIONS,
+  expandCardExclusions,
+  needsCardIssuedAt,
+  suggestCardBillingPeriod,
   type CardProductTemplate,
   type CardRuleDiscount,
   type CardRuleInstallment,
-  type CardRulePeriod,
-  type CardTierConfig,
   type LedgerAssetRecord,
   type LedgerCardRecord
 } from '@/previews/settings/settings-model';
+import { CardBenefitGuide } from '@/shared/CardBenefitGuide';
 import { showValidationAlert } from '@/shared/design-validation';
-
-type EditableTierDraft = {
-  id: string;
-  threshold: number | null;
-  benefit: string;
-  limit: number | null;
-  limitUnit: '원' | '점';
-};
 
 export const SettingsCardRegistrationOverlay = ({
   open,
@@ -56,25 +53,21 @@ export const SettingsCardRegistrationOverlay = ({
   const [aiDone, setAiDone] = useState(false);
 
   const [product, setProduct] = useState<CardProductTemplate | null>(null);
-  const [period, setPeriod] = useState<CardRulePeriod>('전월 1일~말일');
   const [discountRule, setDiscountRule] = useState<CardRuleDiscount>('확인 필요');
   const [installmentRule, setInstallmentRule] = useState<CardRuleInstallment>('확인 필요');
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [customExclusions, setCustomExclusions] = useState<string[]>([]);
   const [customExclusionInput, setCustomExclusionInput] = useState('');
-  const [tiers, setTiers] = useState<EditableTierDraft[]>([]);
-  const [productMatched, setProductMatched] = useState(false);
+  const [performanceRules, setPerformanceRules] = useState<DraftPerformanceRule[]>([]);
+  const [issuedAt, setIssuedAt] = useState('');
 
   const [label, setLabel] = useState('');
   const [last4, setLast4] = useState('');
-  const [owner, setOwner] = useState(owners[0] ?? '민지(나)');
+  const [owner, setOwner] = useState(owners[0] ?? '영수');
   const [paymentAccountId, setPaymentAccountId] = useState('');
   const [transferSourceAccountId, setTransferSourceAccountId] = useState('');
   const [dueDay, setDueDay] = useState('14');
-  const [useDeferredTransit, setUseDeferredTransit] = useState(false);
-  const [transitAccountId, setTransitAccountId] = useState('');
-  const [transitDay, setTransitDay] = useState('10');
-  const [easyChoice, setEasyChoice] = useState('');
+  const [billingPeriod, setBillingPeriod] = useState('전월 1일~말일');
   const [invalidFields, setInvalidFields] = useState<Set<string>>(() => new Set());
 
   const resetAll = () => {
@@ -88,18 +81,15 @@ export const SettingsCardRegistrationOverlay = ({
     setExclusions([]);
     setCustomExclusions([]);
     setCustomExclusionInput('');
-    setTiers([]);
-    setProductMatched(false);
+    setPerformanceRules([]);
+    setIssuedAt('');
     setLabel('');
     setLast4('');
-    setOwner(owners[0] ?? '민지(나)');
+    setOwner(owners[0] ?? '영수');
     setPaymentAccountId('');
     setTransferSourceAccountId('');
     setDueDay('14');
-    setUseDeferredTransit(false);
-    setTransitAccountId('');
-    setTransitDay('10');
-    setEasyChoice('');
+    setBillingPeriod('전월 1일~말일');
     setInvalidFields(new Set());
   };
 
@@ -113,46 +103,52 @@ export const SettingsCardRegistrationOverlay = ({
   };
 
   const effectiveIssuer = issuer === '기타' ? issuerOther.trim() : issuer;
-  const activeLiquidAccounts = assets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
+  const activeLiquidAccounts = assets.filter((item) => !item.deletedAt && !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
   const ownerAccounts = activeLiquidAccounts.filter((item) => item.owner === owner);
   const selectableAccounts = ownerAccounts.length > 0 ? ownerAccounts : activeLiquidAccounts;
 
   const normalizedQuery = query.trim().toLowerCase().replace(/\s+/g, '');
   const catalogMatches = CARD_CATALOG_PRODUCTS.filter((item) => {
     if (!effectiveIssuer) return false;
-    if (issuer !== '기타' && item.issuer !== effectiveIssuer) return false;
+    if (item.issuer !== effectiveIssuer) return false;
     if (!searchDone || !normalizedQuery) return true;
     return `${item.name} ${item.issuer} ${item.kind === 'credit' ? '신용' : '체크'}`.toLowerCase().replace(/\s+/g, '').includes(normalizedQuery);
   });
 
   const handleSelectProduct = (selected: CardProductTemplate) => {
-    const defaultOwner = owners[0] ?? '민지(나)';
+    const defaultOwner = owners[0] ?? '영수';
     const candidateAccounts = activeLiquidAccounts.filter((item) => item.owner === defaultOwner);
     const defaultPool = candidateAccounts.length > 0 ? candidateAccounts : activeLiquidAccounts;
     const defaultPaymentAcc = defaultPool.find((item) => !item.includeInLivingBudget)?.id ?? defaultPool[0]?.id ?? '';
     const defaultTransferAcc = defaultPool.find((item) => item.includeInLivingBudget)?.id ?? defaultPaymentAcc;
 
     setProduct(selected);
-    setPeriod(selected.period);
+    setBillingPeriod(selected.kind === 'credit' ? suggestCardBillingPeriod(selected.issuer, '14') : '');
     setDiscountRule(selected.discountRule);
     setInstallmentRule(selected.installmentRule ?? '확인 필요');
-    setExclusions([...selected.exclusions]);
-    setCustomExclusions([]);
-    setTiers(
-      selected.tiers.map((tier, index) => ({
-        id: `draft-tier-${index}`,
-        threshold: tier.threshold,
-        benefit: tier.benefit,
-        limit: tier.limit,
-        limitUnit: tier.limitUnit ?? '원'
+    const expandedExclusions = expandCardExclusions(selected.exclusions);
+    const knownExclusions = CARD_EXCLUSION_GROUPS.flatMap((group) => group.items);
+    setExclusions(expandedExclusions);
+    setCustomExclusions(expandedExclusions.filter((item) => !knownExclusions.includes(item)));
+    setPerformanceRules(
+      selected.performanceRules.map((rule, ruleIndex) => ({
+        id: `draft-rule-${ruleIndex}`,
+        period: rule.period,
+        anchorMonth: rule.anchorMonth ?? null,
+        tiers: rule.tiers.map((tier, tierIndex) => ({
+          id: `draft-tier-${ruleIndex}-${tierIndex}`,
+          threshold: tier.threshold,
+          benefit: tier.benefit,
+          limit: tier.limit,
+          limitUnit: tier.limitUnit ?? '원'
+        }))
       }))
     );
-    setProductMatched(false);
+    setIssuedAt('');
     setLabel(selected.name);
     setOwner(defaultOwner);
     setPaymentAccountId(defaultPaymentAcc);
     setTransferSourceAccountId(defaultTransferAcc);
-    setTransitAccountId(defaultPaymentAcc);
     setInvalidFields(new Set());
     setStep(1);
   };
@@ -204,28 +200,17 @@ export const SettingsCardRegistrationOverlay = ({
   const handleConditionsNext = () => {
     const errors: string[] = [];
     const nextInvalid = new Set<string>();
-    if (!productMatched) {
-      errors.push('카드사·상품명·종류·버전이 내 카드와 일치하는지 확인해 주세요.');
+    if (discountRule === '확인 필요') {
+      nextInvalid.add('discountRule');
+      errors.push('할인 거래의 실적 반영 조건을 선택해 주세요.');
     }
-    for (let index = 0; index < tiers.length; index += 1) {
-      const tier = tiers[index];
-      if (!tier) continue;
-      if (tier.threshold == null || !Number.isSafeInteger(tier.threshold) || tier.threshold < 0) {
-        nextInvalid.add(`tier-threshold-${tier.id}`);
-      }
-      if (!tier.benefit.trim()) {
-        nextInvalid.add(`tier-benefit-${tier.id}`);
-      }
-      if (tier.limit == null || !Number.isSafeInteger(tier.limit) || tier.limit < 0) {
-        nextInvalid.add(`tier-limit-${tier.id}`);
-      }
-      if (index > 0 && (tier.threshold ?? 0) <= (tiers[index - 1]?.threshold ?? 0)) {
-        nextInvalid.add(`tier-threshold-${tier.id}`);
-      }
+    if (product?.kind === 'credit' && installmentRule === '확인 필요') {
+      nextInvalid.add('installmentRule');
+      errors.push('할부 거래의 실적 반영 조건을 선택해 주세요.');
     }
-    if (nextInvalid.size > 0) {
-      errors.push('각 실적 단계의 기준 금액(오름차순), 혜택 내용, 월 한도를 입력해 주세요.');
-    }
+    const rulesValidation = validatePerformanceRules(performanceRules, issuedAt);
+    rulesValidation.invalidFields.forEach((field) => nextInvalid.add(field));
+    errors.push(...rulesValidation.errors);
     if (errors.length > 0) {
       setInvalidFields(nextInvalid);
       void showValidationAlert(errors, '다음 단계로 갈 수 없어요');
@@ -257,17 +242,12 @@ export const SettingsCardRegistrationOverlay = ({
     if (product.kind === 'credit') {
       if (!transferSourceAccountId) {
         nextInvalid.add('transferSourceAccountId');
-        errors.push('준비금을 보낼 송금 계좌를 선택해 주세요.');
+        errors.push('송금 계좌를 선택해 주세요.');
       }
       if (!dueDay) {
         nextInvalid.add('dueDay');
         errors.push('신용카드 결제일을 선택해 주세요.');
       }
-    }
-    if (useDeferredTransit && (!transitAccountId || !transitDay)) {
-      if (!transitAccountId) nextInvalid.add('transitAccountId');
-      if (!transitDay) nextInvalid.add('transitDay');
-      errors.push('후불교통 출금 계좌와 출금일을 선택해 주세요.');
     }
     if (errors.length > 0) {
       setInvalidFields(nextInvalid);
@@ -275,21 +255,22 @@ export const SettingsCardRegistrationOverlay = ({
       return;
     }
 
-    const normalizedTiers: CardTierConfig[] = tiers.map((tier, index) => ({
-      id: `tier-${Date.now()}-${index}`,
-      threshold: tier.threshold ?? 0,
-      benefit: tier.benefit.trim(),
-      limit: tier.limit ?? 0,
-      limitUnit: tier.limitUnit
-    }));
+    const normalizedRules = normalizePerformanceRules(performanceRules);
+
+    const serializeRules = (rules: ReadonlyArray<{ period: string; anchorMonth?: number; tiers: ReadonlyArray<{ threshold: number; benefit: string; limit: number }> }>) =>
+      JSON.stringify(
+        rules.map((rule) => ({
+          period: rule.period,
+          anchorMonth: rule.anchorMonth ?? null,
+          tiers: rule.tiers.map(({ threshold, benefit, limit }) => ({ threshold, benefit, limit }))
+        }))
+      );
 
     const isPersonalOverride =
-      period !== product.period ||
       discountRule !== product.discountRule ||
       (product.kind === 'credit' && installmentRule !== (product.installmentRule ?? '확인 필요')) ||
-      JSON.stringify([...exclusions].sort()) !== JSON.stringify([...product.exclusions].sort()) ||
-      JSON.stringify(normalizedTiers.map(({ threshold, benefit, limit }) => ({ threshold, benefit, limit }))) !==
-        JSON.stringify(product.tiers.map(({ threshold, benefit, limit }) => ({ threshold, benefit, limit })));
+      JSON.stringify([...exclusions].sort()) !== JSON.stringify(expandCardExclusions(product.exclusions).sort()) ||
+      serializeRules(normalizedRules) !== serializeRules(product.performanceRules);
 
     const newCard: LedgerCardRecord = {
       id: `card-${Date.now()}`,
@@ -304,19 +285,23 @@ export const SettingsCardRegistrationOverlay = ({
       paymentAccountId,
       transferSourceAccountId: product.kind === 'credit' ? transferSourceAccountId : paymentAccountId,
       dueDay: product.kind === 'credit' ? dueDay : '',
-      useDeferredTransit,
-      transitAccountId: useDeferredTransit ? transitAccountId : '',
-      transitDay: useDeferredTransit ? transitDay : '',
-      easyChoice: product.easyChoiceRequired ? easyChoice || undefined : undefined,
+      billingPeriod: product.kind === 'credit' ? billingPeriod.trim() || suggestCardBillingPeriod(product.issuer, dueDay) : undefined,
+      issuedAt: needsCardIssuedAt(normalizedRules) ? issuedAt.trim() || undefined : undefined,
+      officialUrl: product.officialUrl,
+      benefitGuide: product.benefitGuide,
       inactive: false,
       conditionSource: isPersonalOverride ? 'personal' : product.source,
       verifiedAt: product.verifiedAt.slice(5),
-      period,
       discountRule,
       installmentRule: product.kind === 'credit' ? installmentRule : undefined,
       exclusions,
+      exclusionDetails: Object.fromEntries(
+        Object.entries(product.exclusionDetails ?? {})
+          .filter(([item, detail]) => exclusions.includes(item) && detail.trim())
+          .map(([item, detail]) => [item, detail.trim()])
+      ),
       customExclusions,
-      tiers: normalizedTiers
+      performanceRules: normalizedRules
     };
 
     onComplete(newCard);
@@ -335,9 +320,9 @@ export const SettingsCardRegistrationOverlay = ({
       }}
     >
       <ResponsiveOverlayContent size="lg">
-        <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>카드 등록</ResponsiveOverlayTitle>
-          <ResponsiveOverlayDescription>공용 카드를 선택하거나 AI 탐색으로 조건을 확인해 등록해요.</ResponsiveOverlayDescription>
+        <ResponsiveOverlayHeader className="pr-0">
+          <ResponsiveOverlayTitle className="pr-7">카드 등록</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription className="pr-7">카드사와 상품명으로 카드를 찾아 등록해요.</ResponsiveOverlayDescription>
           <ol aria-label="카드 등록 단계" className="mt-2 grid grid-cols-3 gap-1.5">
             {stepLabels.map((stepLabel, index) => {
               const active = step === index;
@@ -361,9 +346,16 @@ export const SettingsCardRegistrationOverlay = ({
         <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
           {step === 0 ? (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">카드사</span>
+              <div
+                className={cn(
+                  'grid grid-cols-1 gap-3 md:items-end',
+                  issuer === '기타' ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]' : 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+                )}
+              >
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="reg-card-issuer" className="text-xs font-semibold text-foreground">
+                    카드사
+                  </label>
                   <Select
                     value={issuer}
                     onValueChange={(next) => {
@@ -373,7 +365,7 @@ export const SettingsCardRegistrationOverlay = ({
                       clearInvalid('issuer');
                     }}
                   >
-                    <SelectTrigger invalid={invalidFields.has('issuer')}>
+                    <SelectTrigger id="reg-card-issuer" invalid={invalidFields.has('issuer')}>
                       <SelectValue placeholder="카드사를 선택해 주세요" />
                     </SelectTrigger>
                     <SelectContent>
@@ -387,7 +379,7 @@ export const SettingsCardRegistrationOverlay = ({
                 </div>
 
                 {issuer === '기타' ? (
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-col gap-1.5">
                     <label htmlFor="reg-card-issuer-other" className="text-xs font-semibold text-foreground">
                       카드사 이름
                     </label>
@@ -398,13 +390,15 @@ export const SettingsCardRegistrationOverlay = ({
                       invalid={invalidFields.has('issuerOther')}
                       onChange={(event) => {
                         setIssuerOther(event.target.value);
+                        setSearchDone(false);
+                        setAiDone(false);
                         clearInvalid('issuerOther');
                       }}
                     />
                   </div>
                 ) : null}
 
-                <div className={cn('flex flex-col gap-1.5', issuer !== '기타' && 'sm:col-span-1')}>
+                <div className="flex min-w-0 flex-col gap-1.5">
                   <label htmlFor="reg-card-query" className="text-xs font-semibold text-foreground">
                     상품명
                   </label>
@@ -416,35 +410,28 @@ export const SettingsCardRegistrationOverlay = ({
                     invalid={invalidFields.has('query')}
                     onChange={(event) => {
                       setQuery(event.target.value);
+                      setSearchDone(false);
+                      setAiDone(false);
                       clearInvalid('query');
                     }}
                   />
                 </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="primary" size="md" disabled={!issuer} onClick={handleSearchCatalog}>
+                <Button type="button" variant="primary" size="lg" className="justify-self-start" disabled={!issuer} onClick={handleSearchCatalog}>
                   <Search className="size-4" /> 검색
                 </Button>
-                <Button type="button" variant="outline" size="md" disabled={!issuer} onClick={handleSearchAi}>
-                  <Sparkles className="size-4" /> 목록에 없는 카드 AI로 찾기
-                </Button>
               </div>
 
-              {effectiveIssuer ? (
+              {effectiveIssuer && searchDone ? (
                 <div className="flex flex-col gap-2">
-                  <p className="text-xs font-semibold text-muted-foreground">{searchDone ? '검색 결과' : `${effectiveIssuer} 공용 상품`}</p>
                   {catalogMatches.length > 0 ? (
                     <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                       {catalogMatches.map((item) => (
                         <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <strong className="text-sm text-foreground">{item.name}</strong>
-                              <Badge variant={item.source === 'public-verified' ? 'positive' : 'warning'}>{item.source === 'public-verified' ? '공용 검수' : '공식 자료 · 검수 전'}</Badge>
-                            </div>
+                            <strong className="block text-sm text-foreground">{item.name}</strong>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                              {item.issuer} · {item.kind === 'credit' ? '신용카드' : '체크카드'} · {item.edition}
+                              {item.issuer} · {item.kind === 'credit' ? '신용카드' : '체크카드'}
+                              {item.edition ? ` · ${item.edition}` : ''}
                             </p>
                           </div>
                           <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => handleSelectProduct(item)}>
@@ -455,15 +442,22 @@ export const SettingsCardRegistrationOverlay = ({
                     </div>
                   ) : (
                     <p className="rounded-lg border border-dashed border-border-strong px-3 py-4 text-center text-xs text-muted-foreground">
-                      일치하는 공용 상품이 없어요. 상품명을 입력하고 AI로 찾아볼 수 있어요.
+                      {searchDone && normalizedQuery ? '검색 결과가 없어요.' : '등록된 상품이 없어요. 상품명을 입력해 검색해 주세요.'}
                     </p>
                   )}
+                  {searchDone && !aiDone ? (
+                    <div className="flex justify-end">
+                      <Button type="button" variant="outline" size="sm" onClick={handleSearchAi}>
+                        <Sparkles className="size-4" /> 찾는 카드가 없나요?
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
               {aiDone && effectiveIssuer ? (
                 <NoticeBox variant="info">
-                  <p className="font-semibold text-foreground">AI 탐색 결과 (운영자 검수 전)</p>
+                  <p className="font-semibold text-foreground">AI 탐색 결과</p>
                   <p className="mt-1 text-xs text-muted-foreground">실제 AI 호출 없이 작동하는 예시예요. 다음 화면에서 내 카드 조건과 일치하는지 확인해 주세요.</p>
                   <div className="mt-2.5 flex flex-col gap-2">
                     {(['credit', 'debit'] as const).map((kind) => (
@@ -481,14 +475,13 @@ export const SettingsCardRegistrationOverlay = ({
                               name: query.trim(),
                               issuer: effectiveIssuer,
                               kind,
-                              edition: '기본형',
+                              edition: '',
                               source: 'ai-pending',
                               verifiedAt: '2026.11.24',
-                              period: '전월 1일~말일',
                               discountRule: '확인 필요',
                               installmentRule: kind === 'credit' ? '확인 필요' : undefined,
                               exclusions: ['아파트 관리비', '국세 · 지방세 · 4대보험'],
-                              tiers: [{ threshold: 300000, benefit: '예시 혜택 (확인 필요)', limit: 10000, limitUnit: '원' }]
+                              performanceRules: [{ period: '전월 1일~말일', tiers: [{ threshold: 300000, benefit: '', limit: 0, limitUnit: '원' }] }]
                             })
                           }
                         >
@@ -505,43 +498,29 @@ export const SettingsCardRegistrationOverlay = ({
           {step === 1 && product ? (
             <>
               <div className="rounded-xl border border-border bg-muted/30 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-foreground">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {product.issuer} · {product.kind === 'credit' ? '신용카드' : '체크카드'} · {product.edition}
-                    </p>
-                  </div>
-                  <Badge variant={product.source === 'public-verified' ? 'positive' : 'warning'}>
-                    {product.source === 'public-verified' ? '공용 검수 완료' : product.source === 'official-pending' ? '공식 자료 · 검수 전' : 'AI 탐색 · 검수 전'}
-                  </Badge>
+                <div>
+                  <p className="text-sm font-bold text-foreground">{product.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {product.issuer} · {product.kind === 'credit' ? '신용카드' : '체크카드'}
+                    {product.edition ? ` · ${product.edition}` : ''}
+                  </p>
                 </div>
                 <p className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">확인일 {product.verifiedAt}</p>
               </div>
 
-              <NoticeBox variant={product.source === 'public-verified' ? 'info' : 'warning'}>
-                {product.source === 'public-verified'
-                  ? '운영자가 확인한 공용 카드 조건이에요. 내 카드 설정에 맞춰 수정하면 개인 조건으로 저장돼요.'
-                  : '미확정(확인 필요) 조건은 확정된 값처럼 계산하지 않고 결산에서 안내 표시를 유지해요.'}
-              </NoticeBox>
+              {product.source !== 'public-verified' ? <NoticeBox variant="warning">실적 산정 기간과 거래별 실적 반영 조건을 확인해 주세요.</NoticeBox> : null}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">실적 산정 기간</span>
-                  <Select value={period} onValueChange={(value) => setPeriod(value as CardRulePeriod)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="전월 1일~말일">전월 1일~말일</SelectItem>
-                      <SelectItem value="확인 필요">확인 필요</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className={cn('grid grid-cols-1 gap-3', product.kind === 'credit' && 'sm:grid-cols-2')}>
                 <div className="flex flex-col gap-1.5">
                   <span className="text-xs font-semibold text-foreground">할인 거래 실적</span>
-                  <Select value={discountRule} onValueChange={(value) => setDiscountRule(value as CardRuleDiscount)}>
-                    <SelectTrigger>
+                  <Select
+                    value={discountRule}
+                    onValueChange={(value) => {
+                      setDiscountRule(value as CardRuleDiscount);
+                      clearInvalid('discountRule');
+                    }}
+                  >
+                    <SelectTrigger invalid={invalidFields.has('discountRule')}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -555,8 +534,14 @@ export const SettingsCardRegistrationOverlay = ({
                 {product.kind === 'credit' ? (
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-semibold text-foreground">할부 실적 반영</span>
-                    <Select value={installmentRule} onValueChange={(value) => setInstallmentRule(value as CardRuleInstallment)}>
-                      <SelectTrigger>
+                    <Select
+                      value={installmentRule}
+                      onValueChange={(value) => {
+                        setInstallmentRule(value as CardRuleInstallment);
+                        clearInvalid('installmentRule');
+                      }}
+                    >
+                      <SelectTrigger invalid={invalidFields.has('installmentRule')}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -568,6 +553,16 @@ export const SettingsCardRegistrationOverlay = ({
                   </div>
                 ) : null}
               </div>
+
+              <CardPerformanceRulesEditor
+                rules={performanceRules}
+                onChange={setPerformanceRules}
+                issuedAt={issuedAt}
+                onIssuedAtChange={setIssuedAt}
+                invalidFields={invalidFields}
+                onClearInvalid={clearInvalid}
+                defaultLimitUnit={product.performanceRules[0]?.tiers[0]?.limitUnit ?? '원'}
+              />
 
               <div className="flex flex-col gap-2.5">
                 <div>
@@ -582,14 +577,15 @@ export const SettingsCardRegistrationOverlay = ({
                         {group.items.map((item) => {
                           const checked = exclusions.includes(item);
                           return (
-                            <Checkbox
-                              key={item}
-                              label={item}
-                              checked={checked}
-                              onCheckedChange={(nextChecked) => {
-                                setExclusions((prev) => (nextChecked === true ? [...prev, item] : prev.filter((entry) => entry !== item)));
-                              }}
-                            />
+                            <div key={item} className="min-w-0">
+                              <Checkbox
+                                label={item}
+                                checked={checked}
+                                onCheckedChange={(nextChecked) => {
+                                  setExclusions((prev) => (nextChecked === true ? [...prev, item] : prev.filter((entry) => entry !== item)));
+                                }}
+                              />
+                            </div>
                           );
                         })}
                       </div>
@@ -612,81 +608,17 @@ export const SettingsCardRegistrationOverlay = ({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground">혜택과 실적 단계</h3>
-                    <p className="text-xs text-muted-foreground">실적 기준은 낮은 금액부터 오름차순으로 입력해요.</p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setTiers((prev) => [...prev, { id: `draft-tier-${Date.now()}`, threshold: null, benefit: '', limit: null, limitUnit: product.easyChoiceRequired ? '점' : '원' }])}
-                  >
-                    <Plus className="size-3.5" /> 단계 추가
-                  </Button>
-                </div>
-                {tiers.map((tier, index) => (
-                  <div key={tier.id} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-foreground">{index + 1}단계</span>
-                      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setTiers((prev) => prev.filter((item) => item.id !== tier.id))}>
-                        <Trash2 className="size-3.5" /> 삭제
-                      </Button>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <NumberInput
-                        size="md"
-                        placeholder="실적 기준"
-                        suffix="원"
-                        value={tier.threshold}
-                        invalid={invalidFields.has(`tier-threshold-${tier.id}`)}
-                        onValueChange={(next) => {
-                          setTiers((prev) => prev.map((item) => (item.id === tier.id ? { ...item, threshold: next } : item)));
-                          clearInvalid(`tier-threshold-${tier.id}`);
-                        }}
-                      />
-                      <Input
-                        size="md"
-                        placeholder="혜택 내용"
-                        value={tier.benefit}
-                        invalid={invalidFields.has(`tier-benefit-${tier.id}`)}
-                        onChange={(event) => {
-                          setTiers((prev) => prev.map((item) => (item.id === tier.id ? { ...item, benefit: event.target.value } : item)));
-                          clearInvalid(`tier-benefit-${tier.id}`);
-                        }}
-                      />
-                      <NumberInput
-                        size="md"
-                        placeholder="월 한도"
-                        suffix={tier.limitUnit}
-                        value={tier.limit}
-                        invalid={invalidFields.has(`tier-limit-${tier.id}`)}
-                        onValueChange={(next) => {
-                          setTiers((prev) => prev.map((item) => (item.id === tier.id ? { ...item, limit: next } : item)));
-                          clearInvalid(`tier-limit-${tier.id}`);
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <Checkbox label="카드사·상품명·종류·버전이 내 카드와 일치해요." checked={productMatched} onCheckedChange={(checked) => setProductMatched(checked === true)} />
+              <CardBenefitGuide guide={product.benefitGuide} officialUrl={product.officialUrl} />
             </>
           ) : null}
 
           {step === 2 && product ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5">
-                <div>
-                  <p className="text-sm font-bold text-foreground">{product.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {product.issuer} · {product.kind === 'credit' ? '신용카드' : '체크카드'}
-                  </p>
-                </div>
-                <Badge variant={product.source === 'public-verified' ? 'positive' : 'warning'}>{product.source === 'public-verified' ? '공용 조건' : '검수 전 조건'}</Badge>
+              <div className="rounded-xl border border-border bg-muted/30 px-3 py-2.5">
+                <p className="text-sm font-bold text-foreground">{product.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {product.issuer} · {product.kind === 'credit' ? '신용카드' : '체크카드'}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -735,7 +667,6 @@ export const SettingsCardRegistrationOverlay = ({
                       const nextPay = fallback[0]?.id ?? '';
                       setPaymentAccountId(nextPay);
                       setTransferSourceAccountId(fallback.find((item) => item.includeInLivingBudget)?.id ?? nextPay);
-                      setTransitAccountId(nextPay);
                     }}
                   >
                     <SelectTrigger>
@@ -751,8 +682,69 @@ export const SettingsCardRegistrationOverlay = ({
                   </Select>
                 </div>
 
+                {product.kind === 'credit' ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-foreground">결제일</span>
+                    <Select
+                      value={dueDay}
+                      onValueChange={(next) => {
+                        setDueDay(next);
+                        setBillingPeriod(suggestCardBillingPeriod(product.issuer, next));
+                        clearInvalid('dueDay');
+                      }}
+                    >
+                      <SelectTrigger invalid={invalidFields.has('dueDay')}>
+                        <SelectValue placeholder="결제일 선택" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 31 }, (_, index) => {
+                          const value = String(index + 1);
+                          return (
+                            <SelectItem key={value} value={value}>
+                              매월 {value}일
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+
+                {product.kind === 'credit' ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="reg-card-billing-period" className="text-xs font-semibold text-foreground">
+                      청구 대상 기간
+                    </label>
+                    <Input id="reg-card-billing-period" placeholder="예: 전월 1일~말일" value={billingPeriod} onChange={(event) => setBillingPeriod(event.target.value)} />
+                  </div>
+                ) : null}
+
+                {product.kind === 'credit' ? (
+                  <div className="flex flex-col gap-1.5">
+                    <TransferAccountLabel />
+                    <Select
+                      value={transferSourceAccountId}
+                      onValueChange={(next) => {
+                        setTransferSourceAccountId(next);
+                        clearInvalid('transferSourceAccountId');
+                      }}
+                    >
+                      <SelectTrigger invalid={invalidFields.has('transferSourceAccountId')}>
+                        <SelectValue placeholder="계좌 선택" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {selectableAccounts.map((acc) => (
+                          <SelectItem key={acc.id} value={acc.id}>
+                            {acc.name} ({acc.typeLabel})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">{product.kind === 'credit' ? '결제 계좌 (청구 출금)' : '일반 결제 출금 계좌'}</span>
+                  {product.kind === 'credit' ? <PaymentAccountLabel /> : <span className="text-xs font-semibold text-foreground">일반 결제 출금 계좌</span>}
                   <Select
                     value={paymentAccountId}
                     onValueChange={(next) => {
@@ -772,127 +764,7 @@ export const SettingsCardRegistrationOverlay = ({
                     </SelectContent>
                   </Select>
                 </div>
-
-                {product.kind === 'credit' ? (
-                  <>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-foreground">송금 계좌 (준비금 출발)</span>
-                      <Select
-                        value={transferSourceAccountId}
-                        onValueChange={(next) => {
-                          setTransferSourceAccountId(next);
-                          clearInvalid('transferSourceAccountId');
-                        }}
-                      >
-                        <SelectTrigger invalid={invalidFields.has('transferSourceAccountId')}>
-                          <SelectValue placeholder="계좌 선택" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {selectableAccounts.map((acc) => (
-                            <SelectItem key={acc.id} value={acc.id}>
-                              {acc.name} ({acc.typeLabel})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-foreground">결제일</span>
-                      <Select
-                        value={dueDay}
-                        onValueChange={(next) => {
-                          setDueDay(next);
-                          clearInvalid('dueDay');
-                        }}
-                      >
-                        <SelectTrigger invalid={invalidFields.has('dueDay')}>
-                          <SelectValue placeholder="결제일 선택" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Array.from({ length: 31 }, (_, index) => {
-                            const value = String(index + 1);
-                            return (
-                              <SelectItem key={value} value={value}>
-                                매월 {value}일
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </>
-                ) : null}
-
-                {product.easyChoiceRequired ? (
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
-                    <span className="text-xs font-semibold text-foreground">선택서비스 (KB국민 Easy shopping)</span>
-                    <Select value={easyChoice || 'none'} onValueChange={(next) => setEasyChoice(next === 'none' ? '' : next)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="나중에 선택" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">나중에 선택</SelectItem>
-                        <SelectItem value="아파트 관리비">아파트 관리비</SelectItem>
-                        <SelectItem value="편의점">편의점</SelectItem>
-                        <SelectItem value="배달앱">배달앱</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
               </div>
-
-              <Checkbox label="후불교통 기능 사용" checked={useDeferredTransit} onCheckedChange={(checked) => setUseDeferredTransit(checked === true)} />
-
-              {useDeferredTransit ? (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-foreground">후불교통 출금 계좌</span>
-                    <Select
-                      value={transitAccountId}
-                      onValueChange={(next) => {
-                        setTransitAccountId(next);
-                        clearInvalid('transitAccountId');
-                      }}
-                    >
-                      <SelectTrigger invalid={invalidFields.has('transitAccountId')}>
-                        <SelectValue placeholder="계좌 선택" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {selectableAccounts.map((acc) => (
-                          <SelectItem key={acc.id} value={acc.id}>
-                            {acc.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-foreground">후불교통 출금일</span>
-                    <Select
-                      value={transitDay}
-                      onValueChange={(next) => {
-                        setTransitDay(next);
-                        clearInvalid('transitDay');
-                      }}
-                    >
-                      <SelectTrigger invalid={invalidFields.has('transitDay')}>
-                        <SelectValue placeholder="출금일 선택" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Array.from({ length: 31 }, (_, index) => {
-                          const value = String(index + 1);
-                          return (
-                            <SelectItem key={value} value={value}>
-                              매월 {value}일
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              ) : null}
 
               <NoticeBox variant="info">
                 {product.kind === 'credit'

@@ -228,7 +228,7 @@ export const LivingBudgetDiffDialog = ({ open, onOpenChange, livingAssets }: { o
           <div className="flex flex-col divide-y divide-border text-xs tabular-nums">
             <div className="flex flex-col gap-2.5 pb-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-foreground">생활비 계좌·현금 예상 잔액</span>
+                <span className="text-sm font-bold text-foreground">생활비 예상 잔액</span>
                 <span className="text-sm font-extrabold text-foreground">{formatWon(projectedLivingTotal)}</span>
               </div>
               <div className="ml-1 flex flex-col gap-2 border-l-2 border-border pl-3 text-[11px]">
@@ -261,7 +261,7 @@ export const LivingBudgetDiffDialog = ({ open, onOpenChange, livingAssets }: { o
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
               <span className="text-sm font-bold text-foreground">
-                예산상 남은 생활비 <span className="text-xs font-medium text-muted-foreground">(11월 결산)</span>
+                남은 예산 <span className="text-xs font-medium text-muted-foreground">(11월 결산)</span>
               </span>
               <span className="text-sm font-extrabold text-foreground">{formatWon(BUDGET_REMAINING_BASELINE)}</span>
             </div>

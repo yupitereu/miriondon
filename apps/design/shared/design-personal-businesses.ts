@@ -3,8 +3,8 @@
 import type { ProfileAvatarColor } from '@repo/ui-composition';
 import { useSyncExternalStore } from 'react';
 
-export const DESIGN_PROFILE_NAME = '민지(나)';
-export const DESIGN_PROFILE_EMAIL = 'minji@example.com';
+export const DESIGN_PROFILE_NAME = '영수';
+export const DESIGN_PROFILE_EMAIL = 'yeongsu@example.com';
 
 export type PersonalTaxStatus = 'worker' | 'dependent' | 'none';
 
@@ -33,8 +33,8 @@ const INITIAL_PROFILE: PersonalProfile = {
 };
 
 const INITIAL_BUSINESSES: readonly PersonalBusiness[] = [
-  { id: 'minji-design', owner: DESIGN_PROFILE_NAME, name: '민지 디자인 스튜디오', businessNumber: '123-45-67890', active: true },
-  { id: 'jieun-workshop', owner: '지은', name: '지은 공방', businessNumber: '234-56-78901', active: true }
+  { id: 'yeongsu-design', owner: DESIGN_PROFILE_NAME, name: '영수 디자인 스튜디오', businessNumber: '123-45-67890', active: true },
+  { id: 'yeongsuk-workshop', owner: '영숙', name: '영숙 공방', businessNumber: '234-56-78901', active: true }
 ];
 
 export const formatBusinessNumber = (raw: string): string => {
@@ -48,8 +48,8 @@ const UNPARTICIPATED_AVATAR_POOL: readonly ProfileAvatarColor[] = ['coral', 'amb
 
 export const normalizeMemberBaseName = (raw: string): string => {
   const trimmed = raw.trim();
-  if (trimmed === 'me') return '민지';
-  if (trimmed === 'family') return '지은';
+  if (trimmed === 'me') return '영수';
+  if (trimmed === 'family') return '영숙';
   return trimmed.replace(/\s*\((나|구성원|미참여|외부인|비구성원)\)$/, '').trim();
 };
 
@@ -57,7 +57,7 @@ export const isCurrentUserName = (raw: string, currentProfileName?: string): boo
   const trimmed = raw.trim();
   if (trimmed === 'me') return true;
   const base = normalizeMemberBaseName(trimmed);
-  if (base === '민지') return true;
+  if (base === '영수') return true;
   return Boolean(currentProfileName && base === normalizeMemberBaseName(currentProfileName));
 };
 
@@ -87,10 +87,10 @@ export const resolveMemberAvatarSpec = (
     };
   }
   const baseName = normalizeMemberBaseName(trimmed);
-  if (baseName === '지은' && !isNonMember) {
+  if (baseName === '영숙' && !isNonMember) {
     return {
-      displayName: trimmed === 'family' ? '지은' : rawName,
-      avatarName: '지은',
+      displayName: trimmed === 'family' ? '영숙' : rawName,
+      avatarName: '영숙',
       color: 'teal',
       src: null,
       isNonMember: false
@@ -137,15 +137,16 @@ export const usePersonalBusinesses = businessesStore.useValue;
 export const updatePersonalBusinesses = businessesStore.updateValue;
 
 const memberTaxStore = createMemoryStore<Readonly<Record<string, PersonalTaxStatus>>>({
-  지은: 'worker'
+  영숙: 'worker',
+  정숙: 'none'
 });
 
 export const useAllMemberTaxStatuses = memberTaxStore.useValue;
 
-export const useMemberTaxStatus = (owner: string): PersonalTaxStatus => {
+export const useMemberTaxStatus = (owner: string): PersonalTaxStatus | undefined => {
   const profile = usePersonalProfile();
   const memberStatuses = memberTaxStore.useValue();
-  return owner === DESIGN_PROFILE_NAME ? profile.taxStatus : (memberStatuses[owner] ?? memberStatuses[normalizeMemberBaseName(owner)] ?? 'none');
+  return owner === DESIGN_PROFILE_NAME ? profile.taxStatus : (memberStatuses[owner] ?? memberStatuses[normalizeMemberBaseName(owner)]);
 };
 
 export const updateMemberTaxStatus = (owner: string, status: PersonalTaxStatus) => {

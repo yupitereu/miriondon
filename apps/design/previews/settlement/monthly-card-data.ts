@@ -1,7 +1,9 @@
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
-import type { CardPerformanceItem } from '@/shared/CardPerformanceCard';
+import type { CardPerformanceItem, CardPerformanceRuleProgress, CardTierItem } from '@/shared/CardPerformanceCard';
+import { KB_EASY_SHOPPING_GUIDE, KB_EASY_SHOPPING_URL } from '@/shared/card-benefit-examples';
 import { isPastTransactionDate } from '@/shared/design-date';
+import { formatWon } from '@/shared/design-format';
 
 export type CardBill = {
   amount: number;
@@ -9,7 +11,16 @@ export type CardBill = {
   usagePeriod: string;
 };
 
-export type MonthlyCard = Pick<CardPerformanceItem, 'id' | 'name' | 'tiers' | 'needsReview'> & {
+export type MonthlyCardPerformanceRuleSpec =
+  | { id: string; period: '전월 1일~말일'; tiers: CardTierItem[] }
+  | { id: string; period: '실적 조건 없음'; tiers: [] }
+  | { id: string; period: '직전 3개월 합산' | '직전 6개월 합산' | '직전 12개월 합산'; months: 3 | 6 | 12; tiers: CardTierItem[] }
+  | { id: string; period: '직전 3개월 월평균' | '직전 6개월 월평균'; months: 3 | 6; tiers: CardTierItem[] }
+  | { id: string; period: '카드 발급일 기준 연간'; issuedMonthDay: string; annualAccumulated: number; previousAnnualAccumulated?: number; tiers: CardTierItem[] }
+  | { id: string; period: '1월~12월 기준 연간'; annualAccumulated: number; previousAnnualAccumulated?: number; tiers: CardTierItem[] }
+  | { id: string; period: '기준월 기준 연간'; anchorMonth: number; annualAccumulated: number; previousAnnualAccumulated?: number; tiers: CardTierItem[] };
+
+export type MonthlyCard = Pick<CardPerformanceItem, 'id' | 'name' | 'tiers' | 'needsReview' | 'benefitGuide' | 'officialUrl'> & {
   kind: 'credit' | 'debit';
   owner: string;
   company: string;
@@ -17,21 +28,27 @@ export type MonthlyCard = Pick<CardPerformanceItem, 'id' | 'name' | 'tiers' | 'n
   paymentAccountId: string;
   bills: Partial<Record<string, CardBill>>;
   performance: Partial<Record<string, number>>;
+  performanceRules: MonthlyCardPerformanceRuleSpec[];
 };
 
-const EXAMPLE_TIERS: CardPerformanceItem['tiers'] = [
+const TANTAN_TIERS: CardTierItem[] = [
   { step: 1, threshold: 300000, benefits: [{ name: '생활 영역 할인', limit: '월 한도 10,000원' }] },
-  { step: 2, threshold: 600000, benefits: [{ name: '생활 영역 할인', limit: '월 한도 20,000원' }] },
-  { step: 3, threshold: 1000000, benefits: [{ name: '생활 영역 할인', limit: '월 한도 30,000원' }] }
+  { step: 2, threshold: 600000, benefits: [{ name: '생활 영역 할인', limit: '월 한도 20,000원' }] }
+];
+
+const KB_MONTHLY_TIERS: CardTierItem[] = [
+  { step: 1, threshold: 500000, benefits: [] },
+  { step: 2, threshold: 1000000, benefits: [] },
+  { step: 3, threshold: 1500000, benefits: [] }
 ];
 
 export const MONTHLY_CARDS: MonthlyCard[] = [
   {
     id: 'card-a',
-    name: '예시 카드 A',
+    name: 'KB국민 Easy shopping 티타늄카드',
     kind: 'credit',
-    owner: '민지(나)',
-    company: '예시 카드사 A',
+    owner: '영수',
+    company: 'KB국민카드',
     last4: '1234',
     paymentAccountId: 'account-kb-card',
     bills: {
@@ -40,14 +57,27 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
       '2026.12': { amount: 526500, date: '12.14', usagePeriod: '11.01–11.30' }
     },
     performance: { '2026.09': 280000, '2026.10': 650000, '2026.11': 480000 },
-    tiers: EXAMPLE_TIERS
+    benefitGuide: KB_EASY_SHOPPING_GUIDE,
+    officialUrl: KB_EASY_SHOPPING_URL,
+    tiers: KB_MONTHLY_TIERS,
+    performanceRules: [
+      { id: 'card-a-monthly', period: '전월 1일~말일', tiers: KB_MONTHLY_TIERS },
+      {
+        id: 'card-a-annual',
+        period: '카드 발급일 기준 연간',
+        issuedMonthDay: '03.15',
+        annualAccumulated: 4250000,
+        previousAnnualAccumulated: 6420000,
+        tiers: [{ step: 1, threshold: 6000000, benefits: [] }]
+      }
+    ]
   },
   {
     id: 'card-b',
-    name: '예시 카드 B',
+    name: '국민카드 탄탄대로',
     kind: 'credit',
-    owner: '지은',
-    company: '예시 카드사 B',
+    owner: '영숙',
+    company: 'KB국민카드',
     last4: '5678',
     paymentAccountId: 'account-kb-card',
     bills: {
@@ -55,11 +85,163 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
       '2026.11': { amount: 1326500, date: '11.28', usagePeriod: '10.15–11.14' },
       '2026.12': { amount: 342000, date: '12.28', usagePeriod: '11.15–12.14' }
     },
-    performance: { '2026.10': 355000, '2026.11': 310000 },
+    performance: { '2026.08': 410000, '2026.09': 355000, '2026.10': 355000, '2026.11': 310000 },
     needsReview: true,
-    tiers: EXAMPLE_TIERS
+    tiers: TANTAN_TIERS,
+    performanceRules: [{ id: 'card-b-rolling-avg', period: '직전 3개월 월평균', months: 3, tiers: TANTAN_TIERS }]
+  },
+  {
+    id: 'card-c',
+    name: '신한 데일리 체크',
+    kind: 'debit',
+    owner: '영수',
+    company: '신한카드',
+    last4: '0412',
+    paymentAccountId: 'account-kb-card',
+    bills: {},
+    performance: { '2026.10': 218000, '2026.11': 245000 },
+    tiers: [],
+    performanceRules: [{ id: 'card-c-none', period: '실적 조건 없음', tiers: [] }]
   }
 ];
+
+const shiftMonth = (period: PeriodMonthValue, delta: number): PeriodMonthValue => {
+  const date = new Date(period.year, period.month - 1 + delta, 1);
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+};
+
+const toYmKey = (period: PeriodMonthValue): string => `${period.year}.${String(period.month).padStart(2, '0')}`;
+
+const sumWindowMonths = (performance: Partial<Record<string, number>>, endPeriod: PeriodMonthValue, months: number): { sum: number | null; rangeLabel: string } => {
+  const startPeriod = shiftMonth(endPeriod, -(months - 1));
+  const rangeLabel = `${startPeriod.month}~${endPeriod.month}월`;
+  let sum = 0;
+  let hasAny = false;
+  for (let offset = -(months - 1); offset <= 0; offset += 1) {
+    const val = performance[toYmKey(shiftMonth(endPeriod, offset))];
+    if (val !== undefined) {
+      sum += val;
+      hasAny = true;
+    }
+  }
+  return { sum: hasAny ? sum : null, rangeLabel };
+};
+
+export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth: PeriodMonthValue, previousMonth: PeriodMonthValue): CardPerformanceRuleProgress[] =>
+  card.performanceRules.map((rule) => {
+    switch (rule.period) {
+      case '실적 조건 없음':
+        return {
+          id: rule.id,
+          title: `${periodMonth.month}월 이용 금액`,
+          isNoCondition: true,
+          currentAmount: card.performance[toYmKey(periodMonth)] ?? null,
+          tiers: []
+        };
+      case '전월 1일~말일':
+        return {
+          id: rule.id,
+          title: `${periodMonth.month}월 실적`,
+          periodCaption: '전월 1일~말일',
+          applied: {
+            title: `${periodMonth.month}월 혜택`,
+            basisLabel: `${previousMonth.month}월 인정 실적`,
+            amount: card.performance[toYmKey(previousMonth)] ?? null
+          },
+          currentAmount: card.performance[toYmKey(periodMonth)] ?? null,
+          tiers: rule.tiers
+        };
+      case '직전 3개월 합산':
+      case '직전 6개월 합산':
+      case '직전 12개월 합산': {
+        const appliedWin = sumWindowMonths(card.performance, previousMonth, rule.months);
+        const nextWin = sumWindowMonths(card.performance, periodMonth, rule.months);
+        return {
+          id: rule.id,
+          title: `직전 ${rule.months}개월 합산`,
+          periodCaption: `${nextWin.rangeLabel} 기준`,
+          applied: {
+            title: `${periodMonth.month}월 혜택`,
+            basisLabel: `직전 ${rule.months}개월(${appliedWin.rangeLabel}) 합산`,
+            amount: appliedWin.sum
+          },
+          currentAmount: nextWin.sum,
+          tiers: rule.tiers
+        };
+      }
+      case '직전 3개월 월평균':
+      case '직전 6개월 월평균': {
+        const appliedWin = sumWindowMonths(card.performance, previousMonth, rule.months);
+        const nextWin = sumWindowMonths(card.performance, periodMonth, rule.months);
+        return {
+          id: rule.id,
+          title: `직전 ${rule.months}개월 월평균`,
+          periodCaption: `${nextWin.rangeLabel} 기준`,
+          applied: {
+            title: `${periodMonth.month}월 혜택`,
+            basisLabel: `직전 ${rule.months}개월(${appliedWin.rangeLabel}) 월평균`,
+            amount: appliedWin.sum === null ? null : Math.round(appliedWin.sum / rule.months),
+            amountNote: appliedWin.sum === null ? undefined : `합산 ${formatWon(appliedWin.sum)}`
+          },
+          currentAmount: nextWin.sum === null ? null : Math.round(nextWin.sum / rule.months),
+          rollingAverageMonths: rule.months,
+          tiers: rule.tiers
+        };
+      }
+      case '카드 발급일 기준 연간':
+        return {
+          id: rule.id,
+          title: '연간 실적',
+          periodCaption: `${periodMonth.year}.${rule.issuedMonthDay}~${periodMonth.year + 1}.${rule.issuedMonthDay}`,
+          applied:
+            rule.previousAnnualAccumulated !== undefined
+              ? {
+                  title: `${periodMonth.month}월 혜택`,
+                  basisLabel: `직전 연간(${periodMonth.year - 1}.${rule.issuedMonthDay}~${periodMonth.year}.${rule.issuedMonthDay})`,
+                  amount: rule.previousAnnualAccumulated
+                }
+              : undefined,
+          currentAmount: rule.annualAccumulated,
+          tiers: rule.tiers
+        };
+      case '기준월 기준 연간': {
+        const endMonth = rule.anchorMonth === 1 ? 12 : rule.anchorMonth - 1;
+        const endYear = rule.anchorMonth === 1 ? periodMonth.year : periodMonth.year + 1;
+        const prevEndYear = rule.anchorMonth === 1 ? periodMonth.year - 1 : periodMonth.year;
+        return {
+          id: rule.id,
+          title: '연간 실적',
+          periodCaption: `${periodMonth.year}.${String(rule.anchorMonth).padStart(2, '0')}~${endYear}.${String(endMonth).padStart(2, '0')}`,
+          applied:
+            rule.previousAnnualAccumulated !== undefined
+              ? {
+                  title: `${periodMonth.month}월 혜택`,
+                  basisLabel: `직전 연간(${periodMonth.year - 1}.${String(rule.anchorMonth).padStart(2, '0')}~${prevEndYear}.${String(endMonth).padStart(2, '0')})`,
+                  amount: rule.previousAnnualAccumulated
+                }
+              : undefined,
+          currentAmount: rule.annualAccumulated,
+          tiers: rule.tiers
+        };
+      }
+      case '1월~12월 기준 연간':
+        return {
+          id: rule.id,
+          title: '연간 실적',
+          periodCaption: `${periodMonth.year}.01~${periodMonth.year}.12`,
+          applied:
+            rule.previousAnnualAccumulated !== undefined
+              ? {
+                  title: `${periodMonth.month}월 혜택`,
+                  basisLabel: `직전 연간(${periodMonth.year - 1}.01~${periodMonth.year - 1}.12)`,
+                  amount: rule.previousAnnualAccumulated
+                }
+              : undefined,
+          currentAmount: rule.annualAccumulated,
+          tiers: rule.tiers
+        };
+    }
+  });
 
 export const isBillDueDatePassed = (period: PeriodMonthValue, bill?: CardBill): boolean => {
   if (!bill) return false;

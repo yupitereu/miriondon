@@ -19,8 +19,8 @@ export type ReceivableTabKey = 'waiting' | 'completed';
 export const UNREGISTERED_SOURCE_ACCOUNT = '가계부에 등록되지 않은 계좌' as const;
 
 export const MEMBER_SOURCE_ACCOUNTS: Record<string, readonly string[]> = {
-  '지은 (구성원)': ['KB 국민ONE 통장', '신한 주거래 통장', UNREGISTERED_SOURCE_ACCOUNT],
-  '민지 (구성원)': ['신한 쏠편한 입출금', '민지 현금', UNREGISTERED_SOURCE_ACCOUNT]
+  '영숙 (구성원)': ['KB 국민ONE 통장', '신한 주거래 통장', UNREGISTERED_SOURCE_ACCOUNT],
+  '영수 (구성원)': ['신한 쏠편한 입출금', '영수 현금', UNREGISTERED_SOURCE_ACCOUNT]
 };
 
 export type ReceivableEntry = ExpenseRecoveryItem & {
@@ -200,6 +200,55 @@ export const draftToReceivableRecord = (draft: ExpenseDraft, prevRecord?: Receiv
 
 export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
   {
+    id: 'rec-gukhwa',
+    yearMonth: '2026.11',
+    dateLabel: '11.12',
+    merchant: '브런치 모임 대리 결제',
+    memo: '주말 모임 · 2인 분할',
+    categoryLabel: '식비',
+    paymentMethod: '신한카드 Deep Dream',
+    paymentStatus: '지불 준비 필요',
+    actualAmount: 72000,
+    entries: [
+      {
+        id: 'rec-gukhwa-e1',
+        person: '국화 (외부인)',
+        targetAmount: 36000,
+        receivedAmount: 0,
+        depositAccount: DEPOSIT_ACCOUNTS[0]
+      }
+    ],
+    draft: {
+      id: 'rec-gukhwa',
+      mode: 'edit',
+      approvedAmount: 72000,
+      cardDiscount: 0,
+      splits: [{ id: 's-gukhwa', category: '식비', amount: 72000, discount: 0 }],
+      merchant: '브런치 모임 대리 결제',
+      memo: '주말 모임 · 2인 분할',
+      paymentMethod: '신한카드 Deep Dream (영수)',
+      transactionDate: new Date(2026, 10, 12),
+      paymentPlan: 'lump-sum',
+      installmentType: 'interest-free',
+      installmentMonths: 3,
+      installmentRound: 1,
+      installmentPrincipal: null,
+      installmentFee: 0,
+      actualUser: '영수',
+      paymentStatus: '지불 준비 필요',
+      includeInCardPerformance: true,
+      recoveries: [
+        {
+          id: 'rec-gukhwa-e1',
+          person: '국화 (외부인)',
+          targetAmount: 36000,
+          receivedAmount: 0,
+          depositAccount: DEPOSIT_ACCOUNTS[0]
+        }
+      ]
+    }
+  },
+  {
     id: 'rec-1',
     yearMonth: '2026.11',
     dateLabel: '11.04',
@@ -212,7 +261,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-1-e1',
-        person: '박대리 (외부인)',
+        person: '광수 (미참여)',
         targetAmount: 48000,
         receivedAmount: 0,
         depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -226,7 +275,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's1', category: '식비', amount: 96000, discount: 0 }],
       merchant: '점심 회식 정산',
       memo: '팀 회식 · 2인 정산',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 10, 4),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -234,13 +283,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 준비 필요',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-1-e1',
-          person: '박대리 (외부인)',
+          person: '광수 (미참여)',
           targetAmount: 48000,
           receivedAmount: 0,
           depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -261,7 +310,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-2-e1',
-        person: '지은 (구성원)',
+        person: '영숙 (구성원)',
         targetAmount: 70000,
         receivedAmount: 30000,
         depositAccount: DEPOSIT_ACCOUNTS[0],
@@ -276,7 +325,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's2', category: '생활', amount: 142000, discount: 0 }],
       merchant: '코스트코 장보기',
       memo: '생필품 공동 구매 · 일부 입금 완료',
-      paymentMethod: '국민카드 탄탄대로 (민지)',
+      paymentMethod: '국민카드 탄탄대로 (영수)',
       transactionDate: new Date(2026, 10, 2),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -284,13 +333,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 대기',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-2-e1',
-          person: '지은 (구성원)',
+          person: '영숙 (구성원)',
           targetAmount: 70000,
           receivedAmount: 30000,
           depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -311,14 +360,14 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-3-e1',
-        person: '박대리 (외부인)',
+        person: '광수 (미참여)',
         targetAmount: 80000,
         receivedAmount: 0,
         depositAccount: DEPOSIT_ACCOUNTS[0]
       },
       {
         id: 'rec-3-e2',
-        person: '김과장 (외부인)',
+        person: '옥순 (미참여)',
         targetAmount: 80000,
         receivedAmount: 40000,
         depositAccount: DEPOSIT_ACCOUNTS[1]
@@ -332,7 +381,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's3', category: '기타', amount: 240000, discount: 0 }],
       merchant: '강릉 여행 숙소 예약',
       memo: '2박 숙소비 3인 분할',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 9, 26),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -340,20 +389,20 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-3-e1',
-          person: '박대리 (외부인)',
+          person: '광수 (미참여)',
           targetAmount: 80000,
           receivedAmount: 0,
           depositAccount: DEPOSIT_ACCOUNTS[0]
         },
         {
           id: 'rec-3-e2',
-          person: '김과장 (외부인)',
+          person: '옥순 (미참여)',
           targetAmount: 80000,
           receivedAmount: 40000,
           depositAccount: DEPOSIT_ACCOUNTS[1]
@@ -374,7 +423,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-4-e1',
-        person: '김과장 (외부인)',
+        person: '옥순 (미참여)',
         targetAmount: 50000,
         receivedAmount: 0,
         depositAccount: DEPOSIT_ACCOUNTS[2]
@@ -388,7 +437,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's4', category: '기타', amount: 150000, discount: 0 }],
       merchant: '추석 부모님 선물 세트',
       memo: '형제 공동 부담분',
-      paymentMethod: '현대카드 ZERO (지은)',
+      paymentMethod: '현대카드 ZERO (영숙)',
       transactionDate: new Date(2026, 8, 18),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -396,13 +445,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '지은',
+      actualUser: '영숙',
       paymentStatus: '지불 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-4-e1',
-          person: '김과장 (외부인)',
+          person: '옥순 (미참여)',
           targetAmount: 50000,
           receivedAmount: 0,
           depositAccount: DEPOSIT_ACCOUNTS[2]
@@ -423,7 +472,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-5-e1',
-        person: '박대리 (외부인)',
+        person: '광수 (미참여)',
         targetAmount: 24000,
         receivedAmount: 24000,
         depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -437,7 +486,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's5', category: '식비', amount: 34000, discount: 0 }],
       merchant: '스타벅스 단체 커피',
       memo: '회의 음료 대리 결제',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 10, 1),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -445,13 +494,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 대기',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-5-e1',
-          person: '박대리 (외부인)',
+          person: '광수 (미참여)',
           targetAmount: 24000,
           receivedAmount: 24000,
           depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -472,7 +521,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-6-e1',
-        person: '김과장 (외부인)',
+        person: '옥순 (미참여)',
         targetAmount: 60000,
         receivedAmount: 60000,
         depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -486,7 +535,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's6', category: '기타', amount: 90000, discount: 0 }],
       merchant: '야구장 티켓 예매',
       memo: '지인 2매 대리 예매',
-      paymentMethod: '국민카드 탄탄대로 (민지)',
+      paymentMethod: '국민카드 탄탄대로 (영수)',
       transactionDate: new Date(2026, 9, 14),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -494,13 +543,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-6-e1',
-          person: '김과장 (외부인)',
+          person: '옥순 (미참여)',
           targetAmount: 60000,
           receivedAmount: 60000,
           depositAccount: DEPOSIT_ACCOUNTS[0]
@@ -521,7 +570,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     entries: [
       {
         id: 'rec-7-e1',
-        person: '지은 (구성원)',
+        person: '영숙 (구성원)',
         targetAmount: 90000,
         receivedAmount: 90000,
         depositAccount: DEPOSIT_ACCOUNTS[0],
@@ -536,7 +585,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       splits: [{ id: 's7', category: '교통', amount: 180000, discount: 0 }],
       merchant: '여름 휴가 렌터카',
       memo: '공동 부담분 내부 정산',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 7, 22),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -544,13 +593,13 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'rec-7-e1',
-          person: '지은 (구성원)',
+          person: '영숙 (구성원)',
           targetAmount: 90000,
           receivedAmount: 90000,
           depositAccount: DEPOSIT_ACCOUNTS[0]

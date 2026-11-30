@@ -40,10 +40,13 @@ export type DesignLedger = {
 
 const DEFAULT_DESIGN_LEDGER: DesignLedger = { id: 'home', name: '우리집 가계부', role: '소유자 · 3명', iconKey: 'home' };
 
-const INITIAL_DESIGN_LEDGERS: DesignLedger[] = [DEFAULT_DESIGN_LEDGER, { id: 'personal', name: '민지 개인 가계부', role: '소유자 · 1명', iconKey: 'user' }];
+const INITIAL_DESIGN_LEDGERS: DesignLedger[] = [DEFAULT_DESIGN_LEDGER, { id: 'personal', name: '영수 개인 가계부', role: '소유자 · 1명', iconKey: 'user' }];
+
+export const DEFAULT_ENTRY_LAST_VISITED = 'last-visited';
 
 let designLedgers: DesignLedger[] = INITIAL_DESIGN_LEDGERS;
 let activeLedgerId = DEFAULT_DESIGN_LEDGER.id;
+let defaultEntryLedgerId: string = DEFAULT_ENTRY_LAST_VISITED;
 const ledgerListeners = new Set<() => void>();
 const emitLedgers = () => ledgerListeners.forEach((listener) => listener());
 
@@ -52,6 +55,14 @@ export const findDesignLedger = (ledgers: readonly DesignLedger[], id: string): 
 export const setActiveLedgerId = (nextId: string) => {
   if (activeLedgerId === nextId) return;
   activeLedgerId = nextId;
+  emitLedgers();
+};
+
+export const setDefaultEntryLedgerId = (nextId: string) => {
+  const valid = nextId === DEFAULT_ENTRY_LAST_VISITED || designLedgers.some((item) => item.id === nextId);
+  const resolved = valid ? nextId : DEFAULT_ENTRY_LAST_VISITED;
+  if (defaultEntryLedgerId === resolved) return;
+  defaultEntryLedgerId = resolved;
   emitLedgers();
 };
 
@@ -68,6 +79,21 @@ export const updateDesignLedger = (id: string, patch: { name: string; iconKey: L
       : item
   );
   emitLedgers();
+};
+
+export const addDesignLedger = (input: { name: string; iconKey: LedgerIconKey }): DesignLedger | null => {
+  const trimmed = input.name.trim();
+  if (!trimmed) return null;
+  const created: DesignLedger = {
+    id: `ledger-${Date.now()}`,
+    name: trimmed,
+    role: '소유자 · 1명',
+    iconKey: input.iconKey
+  };
+  designLedgers = [...designLedgers, created];
+  activeLedgerId = created.id;
+  emitLedgers();
+  return created;
 };
 
 export const useDesignLedgers = (): DesignLedger[] =>
@@ -88,6 +114,16 @@ export const useActiveLedgerId = (): string =>
     },
     () => activeLedgerId,
     () => DEFAULT_DESIGN_LEDGER.id
+  );
+
+export const useDefaultEntryLedgerId = (): string =>
+  useSyncExternalStore(
+    (listener) => {
+      ledgerListeners.add(listener);
+      return () => ledgerListeners.delete(listener);
+    },
+    () => (defaultEntryLedgerId === DEFAULT_ENTRY_LAST_VISITED || designLedgers.some((item) => item.id === defaultEntryLedgerId) ? defaultEntryLedgerId : DEFAULT_ENTRY_LAST_VISITED),
+    () => DEFAULT_ENTRY_LAST_VISITED
   );
 
 let taxRecordingEnabled = true;
@@ -123,3 +159,23 @@ export const useTaxRecordingEnabled = () => {
     () => true
   );
 };
+
+let onboardingChecklistOpen = false;
+const checklistListeners = new Set<() => void>();
+const emitChecklist = () => checklistListeners.forEach((listener) => listener());
+
+export const setOnboardingChecklistOpen = (next: boolean) => {
+  if (onboardingChecklistOpen === next) return;
+  onboardingChecklistOpen = next;
+  emitChecklist();
+};
+
+export const useOnboardingChecklistOpen = () =>
+  useSyncExternalStore(
+    (listener) => {
+      checklistListeners.add(listener);
+      return () => checklistListeners.delete(listener);
+    },
+    () => onboardingChecklistOpen,
+    () => false
+  );

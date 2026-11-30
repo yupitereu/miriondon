@@ -45,6 +45,7 @@ type BudgetEditOverlayProps = {
   categories: BudgetEditCategoryItem[];
   hasMonthIncome: boolean;
   budgetIncome: number;
+  exclusion?: { amount: number | null; savedAmount: number; onChange: (value: number | null) => void };
   draft: Partial<Record<AnnualCategory, number | null>>;
   onDraftChange: (updater: (current: Partial<Record<AnnualCategory, number | null>>) => Partial<Record<AnnualCategory, number | null>>) => void;
   error: string;
@@ -67,6 +68,7 @@ export const BudgetEditOverlay = ({
   categories,
   hasMonthIncome,
   budgetIncome,
+  exclusion,
   draft,
   onDraftChange,
   error,
@@ -79,11 +81,13 @@ export const BudgetEditOverlay = ({
 
   const draftValues = categories.map((item) => draft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
-  const difference = hasMonthIncome && draftTotal !== null ? budgetIncome - draftTotal : null;
-  const hasChanges = categories.some((item) => draft[item.id] !== item.budget);
+  const incomeExclusion = exclusion ? exclusion.amount : 0;
+  const difference = hasMonthIncome && draftTotal !== null && incomeExclusion !== null ? budgetIncome - incomeExclusion - draftTotal : null;
+  const hasChanges = categories.some((item) => draft[item.id] !== item.budget) || (exclusion !== undefined && exclusion.amount !== exclusion.savedAmount);
 
   const handleResetDraft = () => {
     onDraftChange(() => Object.fromEntries(categories.map((item) => [item.id, item.budget])));
+    if (exclusion) exclusion.onChange(exclusion.savedAmount);
     onClearError();
   };
 
@@ -149,8 +153,10 @@ export const BudgetEditOverlay = ({
     <div className="shrink-0 rounded-xl border border-border bg-muted/25 px-3 py-2.5 sm:px-4">
       <dl className="grid grid-cols-3 gap-1.5 tabular-nums sm:gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">반영 수입</dt>
-          <dd className={cn('text-xs font-bold whitespace-nowrap sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>{hasMonthIncome ? formatWon(budgetIncome) : '미등록'}</dd>
+          <dt className="text-[11px] font-medium text-muted-foreground">예산 배분 기준</dt>
+          <dd className={cn('text-xs font-bold whitespace-nowrap sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>
+            {hasMonthIncome ? (incomeExclusion === null ? '—' : formatWon(budgetIncome - incomeExclusion)) : '미등록'}
+          </dd>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-2 sm:pl-2.5">
           <dt className="text-[11px] font-medium text-muted-foreground">예산 합계</dt>
@@ -166,18 +172,36 @@ export const BudgetEditOverlay = ({
 
   const formContent = (
     <form id={formId} onSubmit={onSubmit} className="flex flex-col gap-2.5">
+      {exclusion ? (
+        <div className="rounded-xl border border-border bg-muted/25 p-3 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="budget-exclusion" className="font-bold">
+              예산 반영 제외 금액
+            </label>
+            <NumberInput
+              id="budget-exclusion"
+              wrapperClassName="w-32 shrink-0 sm:w-40"
+              suffix="원"
+              value={exclusion.amount}
+              onValueChange={(value) => {
+                exclusion.onChange(value);
+                onClearError();
+              }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">나간 구성원의 남은 생활비를 예산에서 제외해요.</p>
+        </div>
+      ) : null}
       {categories.map((item) => {
         const draftValue = draft[item.id] ?? null;
         const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
         const delta = isValidInt ? draftValue - item.budget : 0;
         const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
-        const isInvalidNegative = isValidInt && draftValue < 0 && projectedRemaining !== null && projectedRemaining < 0;
-
         const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
-        const canApplyDifference = adjustedValue !== null && !(adjustedValue < 0 && adjustedValue + item.carryOver - item.spent < 0);
+        const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue);
 
         return (
-          <div key={item.id} className={cn('rounded-xl border p-3 transition-colors', isInvalidNegative ? 'border-destructive/60 bg-destructive/5' : 'border-border bg-card')}>
+          <div key={item.id} className="rounded-xl border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2 sm:gap-3">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <label htmlFor={`budget-${item.id}`} className="truncate text-sm font-bold text-foreground">
@@ -224,14 +248,12 @@ export const BudgetEditOverlay = ({
                 </button>
               ) : null}
             </div>
-
-            {isInvalidNegative ? <p className="mt-1.5 text-[11px] font-medium text-destructive">음수 예산은 예상 잔액이 0원 이상일 때만 입력할 수 있어요.</p> : null}
           </div>
         );
       })}
 
       <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-2.5 text-xs">
-        <span className="text-muted-foreground">분류를 추가하거나 이름을 바꾸고 싶나요?</span>
+        <span className="text-muted-foreground">분류를 추가하거나 수정하고 싶나요?</span>
         <button
           type="button"
           onClick={() => void handleManageCategories()}

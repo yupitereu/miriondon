@@ -3,6 +3,7 @@
 import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, mergeFilterOptions, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, Upload, WalletCards } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -105,7 +106,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     merchant: '점심 회식 정산',
     memo: '팀 회식 · 2인 정산',
     paymentMethod: '신한카드 Deep Dream',
-    actualUser: '민지(나)',
+    actualUser: '영수',
     status: '지불 준비 필요',
     amount: 48000,
     actualAmount: 96000,
@@ -119,7 +120,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       splits: [{ id: 's1', category: '식비', amount: 96000, discount: 0 }],
       merchant: '점심 회식 정산',
       memo: '팀 회식 · 2인 정산',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 10, 4),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -127,13 +128,13 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 준비 필요',
       includeInCardPerformance: true,
       recoveries: [
         {
           id: 'r1',
-          person: '박대리 (외부인)',
+          person: '광수 (미참여)',
           targetAmount: 48000,
           receivedAmount: 0,
           depositAccount: '신한 쏠편한 입출금'
@@ -149,7 +150,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     merchant: '이마트',
     memo: '장보기 · 주말 식료품',
     paymentMethod: '국민카드 탄탄대로',
-    actualUser: '민지(나)',
+    actualUser: '영수',
     status: '지불 대기',
     amount: 124000,
     actualAmount: 124000,
@@ -166,7 +167,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       ],
       merchant: '이마트',
       memo: '장보기 · 주말 식료품',
-      paymentMethod: '국민카드 탄탄대로 (민지)',
+      paymentMethod: '국민카드 탄탄대로 (영수)',
       transactionDate: new Date(2026, 10, 3),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -174,7 +175,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       paymentStatus: '지불 대기',
       includeInCardPerformance: true,
       recoveries: []
@@ -184,12 +185,12 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     id: 'exp-3',
     kind: 'installment',
     dateLabel: '11.02',
-    categories: ['의류'],
+    categories: ['쇼핑'],
     merchant: '가을 외투',
     installmentLabel: '1/3회차',
     memo: '의류 구매',
     paymentMethod: '현대카드 ZERO',
-    actualUser: '지은',
+    actualUser: '영숙',
     status: '지불 준비 필요',
     amount: 100000,
     actualAmount: 100000,
@@ -200,10 +201,10 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 300000,
       cardDiscount: 0,
-      splits: [{ id: 's1', category: '의류', amount: 100000, discount: 0 }],
+      splits: [{ id: 's1', category: '쇼핑', amount: 100000, discount: 0 }],
       merchant: '가을 외투',
       memo: '의류 구매',
-      paymentMethod: '현대카드 ZERO (지은)',
+      paymentMethod: '현대카드 ZERO (영숙)',
       transactionDate: new Date(2026, 10, 2),
       paymentPlan: 'installment',
       installmentType: 'interest-free',
@@ -211,7 +212,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentRound: 1,
       installmentPrincipal: 100000,
       installmentFee: 0,
-      actualUser: '지은',
+      actualUser: '영숙',
       paymentStatus: '지불 준비 필요',
       includeInCardPerformance: true,
       recoveries: []
@@ -221,11 +222,11 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     id: 'exp-4',
     kind: 'fixed',
     dateLabel: '11.01',
-    categories: ['구독'],
+    categories: ['통신'],
     merchant: '넷플릭스',
     memo: '월간 정기구독 · 고정',
     paymentMethod: '신한카드 Deep Dream',
-    actualUser: '민지(나)',
+    actualUser: '영수',
     status: '지불 완료',
     amount: 17000,
     actualAmount: 17000,
@@ -236,10 +237,10 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 17000,
       cardDiscount: 0,
-      splits: [{ id: 's1', category: '구독', amount: 17000, discount: 0 }],
+      splits: [{ id: 's1', category: '통신', amount: 17000, discount: 0 }],
       merchant: '넷플릭스',
       memo: '월간 정기구독 · 고정',
-      paymentMethod: '신한카드 Deep Dream (민지)',
+      paymentMethod: '신한카드 Deep Dream (영수)',
       transactionDate: new Date(2026, 10, 1),
       paymentPlan: 'lump-sum',
       installmentType: 'interest-free',
@@ -247,7 +248,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentRound: 1,
       installmentPrincipal: null,
       installmentFee: 0,
-      actualUser: '민지 (나)',
+      actualUser: '영수',
       initialPaymentStatus: '지불 완료',
       isFixedExpenseGenerated: true,
       paymentStatus: '지불 완료',
@@ -321,7 +322,7 @@ const computeRecoveryBalanceDeltas = (prevRecoveries: ExpenseRecoveryItem[], nex
     .map(([accountId, amount]) => ({ accountId, amount }));
 };
 
-export const ExpensesPreview = () => {
+export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) => {
   const router = useRouter();
   const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
   const [searchQuery, setSearchQuery] = useState('');
@@ -345,13 +346,6 @@ export const ExpensesPreview = () => {
   const handleGoFunds = () => navigatePreview('/preview/funds');
   const handleGoInstallments = () => navigatePreview('/preview/installments');
   const handleGoReceivables = () => navigatePreview('/preview/receivables');
-
-  const handleOpenImport = () => {
-    void dialog.alert({
-      title: '카드 내역 업로드',
-      description: 'CSV 또는 엑셀(.xlsx) 카드 이용 내역을 업로드하면 AI 분석·분류를 거쳐 기존 거래와 대조하고 일괄 등록할 수 있어요.'
-    });
-  };
 
   const handlePeriodChange = async (next: PeriodMonthValue) => {
     if (next.year === 2026 && next.month === 12) {
@@ -601,9 +595,11 @@ export const ExpensesPreview = () => {
             <span>고정 지출 설정</span>
           </Button>
 
-          <Button variant="outline" size="md" className="px-2.5 lg:px-3" onClick={handleOpenImport}>
-            <Upload className="size-4" />
-            <span>카드 내역 업로드</span>
+          <Button variant="outline" size="md" className="px-2.5 lg:px-3" asChild>
+            <Link href={cardImportHref}>
+              <Upload aria-hidden="true" className="size-4" />
+              <span>카드 내역 등록</span>
+            </Link>
           </Button>
 
           <Button variant="expense" size="md" className="px-2.5 lg:px-3" onClick={handleOpenCreate}>
@@ -770,15 +766,11 @@ export const ExpensesPreview = () => {
           count={filteredExpenses.length}
           actions={
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label="카드 내역 업로드"
-                className="relative px-2 min-[360px]:px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0"
-                onClick={handleOpenImport}
-              >
-                <Upload />
-                <span className="hidden min-[360px]:inline">카드 업로드</span>
+              <Button variant="outline" size="sm" className="relative px-2 min-[360px]:px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" asChild>
+                <Link href={cardImportHref} aria-label="카드 내역 등록">
+                  <Upload aria-hidden="true" />
+                  <span className="hidden min-[360px]:inline">내역 등록</span>
+                </Link>
               </Button>
               <Button variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={handleOpenFixedExpenses}>
                 <Settings /> 고정 지출
@@ -789,7 +781,7 @@ export const ExpensesPreview = () => {
 
         {filteredExpenses.length === 0 ? (
           <EmptyState
-            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 카드 내역을 업로드해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
+            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 카드 내역을 등록해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
             actions={
               expenses.length === 0 ? (
                 <>
@@ -797,9 +789,11 @@ export const ExpensesPreview = () => {
                     <Plus className="size-4" />
                     <span>지출 추가</span>
                   </Button>
-                  <Button variant="outline" size="md" onClick={handleOpenImport}>
-                    <Upload className="size-4" />
-                    <span>카드 내역 업로드</span>
+                  <Button variant="outline" size="md" asChild>
+                    <Link href={cardImportHref}>
+                      <Upload aria-hidden="true" className="size-4" />
+                      <span>카드 내역 등록</span>
+                    </Link>
                   </Button>
                 </>
               ) : (

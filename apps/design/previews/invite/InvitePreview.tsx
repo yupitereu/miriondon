@@ -22,10 +22,10 @@ const INVITE_STATES: { id: InvitePreviewState; label: string }[] = [
 
 const INVITE_MOCK = {
   ledgerName: '우리 집 가계부',
-  inviterName: '민수',
-  invitedDisplayName: '지수',
-  invitedEmail: 'jisu.home@kakao.com',
-  mismatchLoginEmail: 'jisu.work@gmail.com',
+  inviterName: '영수',
+  invitedDisplayName: '영숙',
+  invitedEmail: 'yeongsuk@kakao.com',
+  mismatchLoginEmail: 'yeongsuk.work@gmail.com',
   role: '구성원' as const
 };
 

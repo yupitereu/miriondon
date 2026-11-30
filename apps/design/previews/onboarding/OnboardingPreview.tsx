@@ -499,7 +499,7 @@ export const OnboardingPreview = () => {
       <MemberInviteDialog
         open={inviteOpen}
         onOpenChange={setInviteOpen}
-        namePlaceholder="예: 준호"
+        namePlaceholder="예: 영숙"
         onInvite={({ name, email, role }) => {
           setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name, email, role, pending: true }]);
         }}

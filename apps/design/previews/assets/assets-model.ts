@@ -1,10 +1,10 @@
 import type { ProfileAvatarColor } from '@repo/ui-composition';
 
-export type AssetOwnerKey = '민지(나)' | '지은';
+export type AssetOwnerKey = '영수' | '영숙';
 
 export const INITIAL_OWNER_PROFILES: Record<AssetOwnerKey, { color: ProfileAvatarColor; src: string | null }> = {
-  '민지(나)': { color: 'wine', src: null },
-  지은: { color: 'teal', src: null }
+  영수: { color: 'wine', src: null },
+  영숙: { color: 'teal', src: null }
 };
 
 export type AssetGroupKey = 'cash-liquid' | 'savings-invest' | 'loan-deposit' | 'debt';
@@ -37,7 +37,7 @@ export type AssetDetailItem = {
   name: string;
   institution?: string;
   group: AssetGroupKey;
-  typeLabel: string; // 예: 일반계좌, 현금, 예·적금, 투자상품, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 일반 부채 등
+  typeLabel: string; // 예: 일반계좌, 현금, 예·적금, 투자상품, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 대출, 차입금, 임대 보증금, 기타 부채 등
   currency?: string;
   owner: AssetOwnerKey;
   includeInLivingBudget: boolean;
@@ -56,7 +56,7 @@ export type AssetGroupMeta = {
   description: string;
 };
 
-export const ASSET_OWNER_ORDER: readonly AssetOwnerKey[] = ['민지(나)', '지은'] as const;
+export const ASSET_OWNER_ORDER: readonly AssetOwnerKey[] = ['영수', '영숙'] as const;
 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   {
@@ -96,9 +96,9 @@ export type AssetReceivablePersonSummary = {
 
 /** 전체 기간 미회수 요약 (회수금 현황 시안과 일치: 총 258,000원 · 4건) */
 export const ASSET_RECEIVABLES_BY_PERSON: readonly AssetReceivablePersonSummary[] = [
-  { person: '박대리(외부인)', amount: 128000, count: 2 },
-  { person: '김과장(외부인)', amount: 90000, count: 2 },
-  { person: '지은(구성원)', amount: 40000, count: 1 }
+  { person: '광수(미참여)', amount: 128000, count: 2 },
+  { person: '옥순(미참여)', amount: 90000, count: 2 },
+  { person: '영숙(구성원)', amount: 40000, count: 1 }
 ] as const;
 
 export const getTotalUncollectedReceivables = (): number => ASSET_RECEIVABLES_BY_PERSON.reduce((sum, item) => sum + item.amount, 0);
@@ -165,14 +165,14 @@ export const formatQuantityWithUnit = (quote: AssetMarketQuote): string => {
 };
 
 export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
-  // 민지(나)
+  // 영수
   {
     id: 'asset-minji-living',
     name: '신한 쏠편한 입출금',
     institution: '신한은행',
     group: 'cash-liquid',
     typeLabel: '일반계좌',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: true,
     currentBalance: 1920000,
     memo: '급여 입금 · 생활비 지출 주 계좌',
@@ -182,7 +182,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
         id: 'ef-1',
         direction: 'inflow',
         kind: 'receivable',
-        label: '미회수 정산 예정 (박대리 · 김과장 · 지은)',
+        label: '미회수 정산 예정 (광수 · 옥순 · 영숙)',
         subLabel: '회수금 현황 대기 3건 연결',
         amount: 208000,
         linkPath: '/preview/receivables',
@@ -206,7 +206,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     institution: '국민은행',
     group: 'cash-liquid',
     typeLabel: '일반계좌',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 1100000,
     memo: '신한·국민카드 대금 출금용',
@@ -226,11 +226,11 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
   },
   {
     id: 'asset-minji-cash',
-    name: '민지 현금',
+    name: '영수 현금',
     group: 'cash-liquid',
     typeLabel: '현금',
     currency: 'KRW',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: true,
     currentBalance: 180000,
     memo: '지갑 현금',
@@ -242,7 +242,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'cash-liquid',
     typeLabel: '현금',
     currency: 'USD',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 138500,
     memo: '여행 경비',
@@ -263,7 +263,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'cash-liquid',
     typeLabel: '현금',
     currency: 'THB',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 195000,
     memo: '태국 여행 경비',
@@ -284,7 +284,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     institution: '토스뱅크',
     group: 'savings-invest',
     typeLabel: '외화 계좌',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 1662000,
     updatedAt: '11.04 09:00',
@@ -304,7 +304,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     institution: '미래에셋증권',
     group: 'savings-invest',
     typeLabel: '투자상품',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 19000000,
     updatedAt: '10.31 18:00'
@@ -314,7 +314,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: '순금 골드바 (실물)',
     group: 'savings-invest',
     typeLabel: '금 실물',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 4650000,
     updatedAt: '11.04 09:00',
@@ -333,7 +333,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: '신혼집 전세 보증금',
     group: 'loan-deposit',
     typeLabel: '임차 보증금',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 180000000,
     counterparty: '임대인 김OO',
@@ -345,18 +345,18 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: '지인 단기 대여금',
     group: 'loan-deposit',
     typeLabel: '대여금',
-    owner: '민지(나)',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 500000,
-    counterparty: '박대리(외부인)',
+    counterparty: '광수(미참여)',
     updatedAt: '10.15 14:20'
   },
   {
     id: 'asset-minji-jeonse-loan',
     name: '전세자금 대출',
     group: 'debt',
-    typeLabel: '일반 부채',
-    owner: '민지(나)',
+    typeLabel: '대출',
+    owner: '영수',
     includeInLivingBudget: false,
     currentBalance: 120000000,
     counterparty: '카카오뱅크',
@@ -364,14 +364,14 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     updatedAt: '11.01 09:00'
   },
 
-  // 지은
+  // 영숙
   {
     id: 'asset-jieun-shinhan-card',
     name: '신한 주거래 통장',
     institution: '신한은행',
     group: 'cash-liquid',
     typeLabel: '일반계좌',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 620000,
     updatedAt: '11.04 09:00',
@@ -380,7 +380,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
         id: 'ef-4',
         direction: 'inflow',
         kind: 'receivable',
-        label: '미회수 정산 예정 (김과장)',
+        label: '미회수 정산 예정 (옥순)',
         subLabel: '추석 부모님 선물 세트 정산',
         amount: 50000,
         linkPath: '/preview/receivables',
@@ -400,11 +400,11 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
   },
   {
     id: 'asset-jieun-cash',
-    name: '지은 현금',
+    name: '영숙 현금',
     group: 'cash-liquid',
     typeLabel: '현금',
     currency: 'KRW',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: true,
     currentBalance: 0,
     updatedAt: '11.01 09:00'
@@ -415,7 +415,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     institution: '우리은행',
     group: 'savings-invest',
     typeLabel: '예·적금',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 12650000,
     updatedAt: '11.01 10:00'
@@ -426,7 +426,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     institution: '삼성증권',
     group: 'savings-invest',
     typeLabel: '연금',
-    owner: '지은',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 8400000,
     updatedAt: '11.01 11:00'
@@ -435,8 +435,8 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     id: 'asset-jieun-debt',
     name: '학자금 잔여 대출',
     group: 'debt',
-    typeLabel: '일반 부채',
-    owner: '지은',
+    typeLabel: '대출',
+    owner: '영숙',
     includeInLivingBudget: false,
     currentBalance: 3200000,
     counterparty: '한국장학재단',

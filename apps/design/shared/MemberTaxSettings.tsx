@@ -189,10 +189,15 @@ export const MemberTaxSettings = ({ owner, onAddBusiness, onEditBusiness }: { ow
       <h3 className="text-sm font-bold text-foreground">세무 기록 설정</h3>
       <div className="grid min-w-0 gap-3.5 rounded-xl border border-border bg-muted/30 p-3.5">
         <section aria-labelledby={taxProfileSectionId} className="grid min-w-0 gap-2">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <h4 id={taxProfileSectionId} className="text-xs font-semibold">
               근로자 · 부양가족 구분
             </h4>
+            {taxStatus === undefined ? (
+              <Badge variant="neutral" className="border border-dashed border-border-strong bg-transparent text-muted-foreground">
+                미설정
+              </Badge>
+            ) : null}
             <Popover>
               <PopoverTrigger asChild>
                 <button
