@@ -23,7 +23,7 @@ const SELECT_TRIGGER_SIZE_CLASS = {
   lg: 'min-h-control-lg px-3 py-2.5 text-sm'
 } as const;
 
-const SelectTrigger = ({ className, wrapperClassName, size = 'lg', children, error, invalid = false, ...props }: SelectTriggerProps) => {
+const SelectTrigger = ({ className, wrapperClassName, size = 'md', children, error, invalid = false, ...props }: SelectTriggerProps) => {
   const isInvalid = Boolean(error || invalid);
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-1', wrapperClassName)}>

@@ -16,7 +16,7 @@ const INPUT_SIZE_CLASS = {
   lg: 'min-h-control-lg px-3 py-2.5 text-sm'
 } as const;
 
-const Input = ({ className, wrapperClassName, size = 'lg', type = 'text', error, invalid = false, prefix, suffix, id, disabled, 'aria-describedby': ariaDescribedBy, ...props }: InputProps) => {
+const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error, invalid = false, prefix, suffix, id, disabled, 'aria-describedby': ariaDescribedBy, ...props }: InputProps) => {
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const errorId = `${inputId}-error`;

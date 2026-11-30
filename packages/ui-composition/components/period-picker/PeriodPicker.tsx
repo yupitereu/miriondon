@@ -250,7 +250,7 @@ const PeriodPicker = (
       className={cn(
         'inline-flex items-center rounded-md border text-foreground',
         resolvedVariant === 'outlined'
-          ? cn('justify-between border-border-strong bg-card px-1.5', size === 'compact' ? 'min-h-[34px] gap-0.5' : 'min-h-tab w-full')
+          ? cn('justify-between border-border-strong bg-card px-1.5', size === 'compact' ? 'min-h-[34px] gap-0.5' : 'min-h-control-md w-full')
           : cn('border-transparent bg-transparent', size === 'compact' ? 'min-h-8 gap-0' : 'min-h-tab w-full justify-between px-1'),
         invalid && 'border-destructive ring-1 ring-destructive/25',
         disabled && (resolvedVariant === 'outlined' ? 'bg-muted opacity-60' : 'opacity-50'),
