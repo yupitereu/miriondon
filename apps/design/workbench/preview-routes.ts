@@ -21,6 +21,12 @@ export const DEFAULT_PREVIEW_ROUTE: PreviewRoute = {
 
 export const PREVIEW_ROUTES: PreviewRoute[] = [
   DEFAULT_PREVIEW_ROUTE,
+  { id: 'landing', label: '랜딩 페이지', path: '/preview/landing', description: '미리온돈 서비스 소개 · 핵심 강점 · 1분 시작 안내 · 보안·FAQ 랜딩 시안' },
+  { id: 'auth', label: '로그인 · 가입', path: '/preview/auth', description: '카카오 가입·로그인 · 첫 가계부 생성 및 초대 참여 분기 시안' },
+  { id: 'onboarding', label: '초기 설정 · 온보딩', path: '/preview/onboarding', description: '최초 가입 후 3단계 1분 온보딩 (기본 정보 · 구성원 · 생활비 계좌) 시안' },
+  { id: 'invite', label: '초대 수락', path: '/preview/invite', description: '로그인 후 초대 수락 · 이메일 불일치 · 만료·취소 분기 시안' },
+  { id: 'terms', label: '이용약관', path: '/preview/terms', description: '미리온돈 서비스 이용약관 열람 페이지 시안' },
+  { id: 'privacy', label: '개인정보 처리방침', path: '/preview/privacy', description: '미리온돈 개인정보 처리방침 (OpenAI 국외 이전·암호화 정책 포함) 시안' },
   { id: 'settings-assets', label: '가계부 설정 · 자산·카드', path: '/preview/settings/assets', description: '구성원별 자산·부채 · 카드 3단계 등록 · 실적 조건 시안' },
   { id: 'settings-fixed', label: '가계부 설정 · 고정 수입·지출', path: '/preview/settings/fixed', description: '매월 반복 고정 수입(지급·공제) 및 고정 지출 관리 시안' },
   { id: 'settings-budget', label: '가계부 설정 · 분류·예산', path: '/preview/settings/budget', description: '한 단계 분류 · 고정 수입 대비 기본 예산 · 비활성화 정산 시안' },
@@ -30,6 +36,12 @@ export const PREVIEW_ROUTES: PreviewRoute[] = [
     label: '지출 내역',
     path: '/preview/expenses',
     description: '지출 내역 조회 · 필터 · 지출 추가/수정 시트 시안'
+  },
+  {
+    id: 'card-import',
+    label: '지출 내역 · 카드 내역 등록',
+    path: '/preview/card-import',
+    description: '카드사 파일 선택 · AI 초안 검토 · 일괄 등록 및 기존 거래 보정 시안'
   },
   {
     id: 'funds',

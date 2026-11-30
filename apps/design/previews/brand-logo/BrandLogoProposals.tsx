@@ -593,7 +593,10 @@ export const BrandLogoProposals = () => {
                 <BrandLogoMark id={selectedId} tone="mono-light" className="size-6 shrink-0" />
                 <span className="text-sm font-extrabold tracking-tight">미리온돈</span>
               </div>
-              <p className="text-[11px] leading-snug text-white/85">이미 쓴 카드값과 앞으로 나갈 돈까지 반영한 남은 생활비</p>
+              <p className="text-xs leading-snug text-white/85">
+                나갈 돈 <span className="text-[1.08em] font-extrabold text-white">미리</span> 뺀 <span className="text-[1.08em] font-extrabold text-white">온</span>전한 내{' '}
+                <span className="text-[1.08em] font-extrabold text-white">돈</span>
+              </p>
             </div>
             <span className="text-[11px] text-muted-foreground">딥 플럼 그라데이션 위 반전 모드</span>
           </div>

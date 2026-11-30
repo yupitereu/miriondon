@@ -32,6 +32,8 @@ export const MiriondonSymbol = ({ className, tone = 'brand' }: { className?: str
   );
 };
 
+export const BRAND_SECONDARY_TEXT_CLASS = 'text-[#2F4E6E] dark:text-[#8BA9C7]';
+
 export const MiriondonWordmark = ({ tone = 'brand', size = 'md', className }: { tone?: 'brand' | 'mono-light'; size?: 'sm' | 'md' | 'lg'; className?: string }) => {
   const isMonoLight = tone === 'mono-light';
   const sizeClass = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg';
@@ -39,7 +41,7 @@ export const MiriondonWordmark = ({ tone = 'brand', size = 'md', className }: { 
   return (
     <span className={cn('inline-flex items-baseline leading-none font-black tracking-[-0.055em] select-none', sizeClass, className)}>
       <span className={isMonoLight ? 'text-white' : 'text-primary'}>미리</span>
-      <span className={isMonoLight ? 'text-white/75' : 'text-foreground'}>온돈</span>
+      <span className={isMonoLight ? 'text-white/75' : BRAND_SECONDARY_TEXT_CLASS}>온돈</span>
     </span>
   );
 };
