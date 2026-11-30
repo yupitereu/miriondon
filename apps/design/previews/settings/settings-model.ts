@@ -925,7 +925,7 @@ export const formatTierThresholdsSummary = (tiers: readonly CardTierConfig[]): s
   if (tiers.length === 0) return '실적 조건 없음';
   const allManWon = tiers.every((tier) => tier.threshold >= 10000 && tier.threshold % 10000 === 0);
   if (allManWon) {
-    return tiers.map((tier, index) => `${tier.threshold / 10000}${index === tiers.length - 1 ? '만 원' : '만'}`).join(' / ');
+    return `${tiers.map((tier) => tier.threshold / 10000).join(' / ')}만 원`;
   }
   return tiers.map((tier) => `${tier.threshold.toLocaleString('ko-KR')}원`).join(' / ');
 };
