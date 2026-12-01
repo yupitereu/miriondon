@@ -12,7 +12,7 @@ import {
   type ProfileAvatarColor
 } from '@repo/ui-composition';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useIsMobileView } from '@repo/ui-core';
-import { Clock, ImagePlus, Pencil, X } from 'lucide-react';
+import { ArrowLeft, Clock, ImagePlus, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 
 import { MemberTaxSettings, useMemberBusinessSubView } from '@/shared/MemberTaxSettings';
@@ -42,6 +42,7 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
   const [profileError, setProfileError] = useState('');
   const [emailError, setEmailError] = useState('');
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
+  const profileFormId = useId();
   const profileNameId = useId();
   const profileEmailId = useId();
   const profileSectionId = useId();
@@ -51,6 +52,12 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
     setProfileError('');
     setEmailError('');
     setProfileEditor({ name: profile.name, email: profile.email, avatarColor: profile.avatarColor, avatarSrc: profile.avatarSrc });
+  };
+
+  const closeProfileEdit = () => {
+    setProfileError('');
+    setEmailError('');
+    setProfileEditor(null);
   };
 
   const handleAvatarFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -88,134 +95,138 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
   const previewSrc = profileEditor ? profileEditor.avatarSrc : profile.avatarSrc;
   const previewColor = profileEditor ? profileEditor.avatarColor : profile.avatarColor;
 
-  const content = (
-    <div className="grid min-w-0 gap-4">
-      <section aria-labelledby={profileSectionId} className="grid min-w-0 gap-2.5">
-        {profileEditor ? (
-          <form
-            className="grid min-w-0 gap-2.5 rounded-lg border border-border bg-background p-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveProfile();
-            }}
+  const profileEditTitle = (
+    <span className="flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-label="돌아가기"
+        className="-ml-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        onClick={closeProfileEdit}
+      >
+        <ArrowLeft className="size-4" />
+      </button>
+      <span>프로필 수정</span>
+    </span>
+  );
+
+  const profileEditBody = profileEditor ? (
+    <form
+      id={profileFormId}
+      className="grid min-w-0 gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        saveProfile();
+      }}
+    >
+      <div className="flex justify-center">
+        <div className="relative shrink-0">
+          <input ref={avatarFileRef} type="file" accept="image/*" className="sr-only" onChange={handleAvatarFileChange} aria-label="프로필 사진 업로드" />
+          <button
+            type="button"
+            aria-label={profileEditor.avatarSrc ? '프로필 사진 변경' : '프로필 사진 선택'}
+            onClick={() => avatarFileRef.current?.click()}
+            className="group relative inline-flex cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <h3 id={profileSectionId} className="text-sm font-bold">
-              프로필 수정
-            </h3>
+            <ProfileAvatar name={previewName} src={previewSrc} color={previewColor} className="size-14 text-base" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
+            >
+              <ImagePlus className="size-4.5" />
+            </span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex size-5 items-center justify-center rounded-full border border-border-strong bg-surface-elevated text-foreground shadow-sm"
+            >
+              <ImagePlus className="size-3" />
+            </span>
+          </button>
+          {profileEditor.avatarSrc ? (
+            <button
+              type="button"
+              aria-label="사진 제거"
+              onClick={() => setProfileEditor({ ...profileEditor, avatarSrc: null })}
+              className="absolute -top-0.5 -right-0.5 inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface-elevated text-foreground shadow-sm transition-colors hover:border-destructive hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
+        </div>
+      </div>
 
-            <div className="flex justify-center">
-              <div className="relative shrink-0">
-                <input ref={avatarFileRef} type="file" accept="image/*" className="sr-only" onChange={handleAvatarFileChange} aria-label="프로필 사진 업로드" />
-                <button
-                  type="button"
-                  aria-label={profileEditor.avatarSrc ? '프로필 사진 변경' : '프로필 사진 선택'}
-                  onClick={() => avatarFileRef.current?.click()}
-                  className="group relative inline-flex cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <ProfileAvatar name={previewName} src={previewSrc} color={previewColor} className="size-14 text-base" />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
-                  >
-                    <ImagePlus className="size-4.5" />
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex size-5 items-center justify-center rounded-full border border-border-strong bg-surface-elevated text-foreground shadow-sm"
-                  >
-                    <ImagePlus className="size-3" />
-                  </span>
-                </button>
-                {profileEditor.avatarSrc ? (
-                  <button
-                    type="button"
-                    aria-label="사진 제거"
-                    onClick={() => setProfileEditor({ ...profileEditor, avatarSrc: null })}
-                    className="absolute -top-0.5 -right-0.5 inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface-elevated text-foreground shadow-sm transition-colors hover:border-destructive hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <X className="size-3" />
-                  </button>
-                ) : null}
-              </div>
-            </div>
+      <div className="grid gap-1.5">
+        <span className="text-xs font-semibold">프로필 색상</span>
+        <ProfileAvatarColorPicker value={profileEditor.avatarColor} onChange={(avatarColor) => setProfileEditor({ ...profileEditor, avatarColor, avatarSrc: null })} />
+      </div>
 
-            <div className="grid gap-1.5">
-              <span className="text-xs font-semibold">프로필 색상</span>
-              <ProfileAvatarColorPicker value={profileEditor.avatarColor} onChange={(avatarColor) => setProfileEditor({ ...profileEditor, avatarColor, avatarSrc: null })} />
-            </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={profileNameId} className="text-xs font-semibold">
+          내 이름
+        </label>
+        <Input
+          id={profileNameId}
+          required
+          maxLength={30}
+          value={profileEditor.name}
+          error={profileError || undefined}
+          onChange={(event) => {
+            if (profileError) setProfileError('');
+            setProfileEditor({ ...profileEditor, name: event.target.value });
+          }}
+        />
+      </div>
 
-            <div className="grid gap-1.5">
-              <label htmlFor={profileNameId} className="text-xs font-semibold">
-                내 이름
-              </label>
-              <Input
-                id={profileNameId}
-                required
-                maxLength={30}
-                value={profileEditor.name}
-                error={profileError || undefined}
-                onChange={(event) => {
-                  if (profileError) setProfileError('');
-                  setProfileEditor({ ...profileEditor, name: event.target.value });
-                }}
-              />
-            </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={profileEmailId} className="text-xs font-semibold">
+          이메일
+        </label>
+        <Input
+          id={profileEmailId}
+          type="email"
+          required
+          maxLength={120}
+          value={profileEditor.email}
+          error={emailError || undefined}
+          onChange={(event) => {
+            if (emailError) setEmailError('');
+            setProfileEditor({ ...profileEditor, email: event.target.value });
+          }}
+        />
+      </div>
+    </form>
+  ) : null;
 
-            <div className="grid gap-1.5">
-              <label htmlFor={profileEmailId} className="text-xs font-semibold">
-                이메일
-              </label>
-              <Input
-                id={profileEmailId}
-                type="email"
-                required
-                maxLength={120}
-                value={profileEditor.email}
-                error={emailError || undefined}
-                onChange={(event) => {
-                  if (emailError) setEmailError('');
-                  setProfileEditor({ ...profileEditor, email: event.target.value });
-                }}
-              />
-            </div>
+  const profileEditFooter = profileEditor ? (
+    <>
+      <Button type="button" variant="outline" onClick={closeProfileEdit}>
+        취소
+      </Button>
+      <Button type="submit" form={profileFormId}>
+        저장
+      </Button>
+    </>
+  ) : null;
 
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setProfileError('');
-                  setEmailError('');
-                  setProfileEditor(null);
-                }}
-              >
-                취소
-              </Button>
-              <Button type="submit" size="sm">
-                저장
-              </Button>
+  const content = (
+    <div className="flex min-w-0 flex-col gap-4">
+      <section aria-labelledby={profileSectionId} className="flex min-w-0 flex-col gap-2.5">
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+            <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-10 shrink-0 text-sm" />
+            <div className="min-w-0 flex-1">
+              <h3 id={profileSectionId} className="truncate text-sm font-bold text-foreground">
+                {profile.name}
+              </h3>
+              <p className="truncate text-xs text-muted-foreground">{profile.email}</p>
             </div>
-          </form>
-        ) : (
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <ProfileAvatar name={previewName} src={previewSrc} color={previewColor} className="size-10 shrink-0 text-sm" />
-              <div className="min-w-0">
-                <h3 id={profileSectionId} className="truncate text-sm font-bold text-foreground">
-                  {previewName}
-                </h3>
-                <p className="truncate text-xs text-muted-foreground">{profile.email}</p>
-              </div>
-            </div>
-            <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={openProfileEdit}>
-              <Pencil className="size-3.5" /> 프로필 수정
-            </Button>
           </div>
-        )}
+          <Button type="button" size="sm" variant="outline" className="shrink-0 whitespace-nowrap" aria-label="프로필 수정" onClick={openProfileEdit}>
+            수정
+          </Button>
+        </div>
       </section>
 
-      <section className="grid min-w-0 gap-2 border-t border-border pt-4">
+      <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
         <div className="grid gap-1">
           <label htmlFor={defaultLedgerSelectId} className="text-xs font-bold text-foreground">
             기본 진입 가계부
@@ -249,6 +260,10 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
     </div>
   );
 
+  const activeTitle = businessSubView.editing ? businessSubView.titleContent : profileEditor ? profileEditTitle : '내 정보';
+  const activeBody = businessSubView.editing ? businessSubView.bodyContent : profileEditor ? profileEditBody : content;
+  const activeFooter = businessSubView.editing ? businessSubView.footerContent : profileEditor ? profileEditFooter : null;
+
   return (
     <ResponsiveOverlay
       open={open}
@@ -261,10 +276,10 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
     >
       <ResponsiveOverlayContent aria-describedby={undefined}>
         <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>{businessSubView.editing ? businessSubView.titleContent : '내 정보'}</ResponsiveOverlayTitle>
+          <ResponsiveOverlayTitle>{activeTitle}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
-        <ResponsiveOverlayBody dialogClassName="max-h-[calc(100dvh-11rem)]">{businessSubView.editing ? businessSubView.bodyContent : content}</ResponsiveOverlayBody>
-        {businessSubView.editing ? <ResponsiveOverlayFooter sheetClassName="flex-wrap">{businessSubView.footerContent}</ResponsiveOverlayFooter> : null}
+        <ResponsiveOverlayBody dialogClassName="max-h-[calc(100dvh-11rem)]">{activeBody}</ResponsiveOverlayBody>
+        {activeFooter ? <ResponsiveOverlayFooter sheetClassName="flex-wrap">{activeFooter}</ResponsiveOverlayFooter> : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );
