@@ -14,19 +14,15 @@ export class RedisService {
   private client: Redis | null = null;
 
   private getCredentials(): RedisCredentials {
-    const url =
-      this.configService.get<string>('KV_REST_API_URL')?.trim() ??
-      this.configService.get<string>('UPSTASH_REDIS_REST_URL')?.trim() ??
-      process.env.KV_REST_API_URL?.trim() ??
-      process.env.UPSTASH_REDIS_REST_URL?.trim();
+    const read = (key: string) => this.configService.get<string>(key)?.trim() ?? process.env[key]?.trim();
+    const url = read('UPSTASH_REDIS_REST_URL');
+    const token = read('UPSTASH_REDIS_REST_TOKEN');
 
-    const token =
-      this.configService.get<string>('KV_REST_API_TOKEN')?.trim() ??
-      this.configService.get<string>('UPSTASH_REDIS_REST_TOKEN')?.trim() ??
-      process.env.KV_REST_API_TOKEN?.trim() ??
-      process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+    if (url || token) {
+      return { url, token };
+    }
 
-    return { url, token };
+    return { url: read('KV_REST_API_URL'), token: read('KV_REST_API_TOKEN') };
   }
 
   private createClient() {
