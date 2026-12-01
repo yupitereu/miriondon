@@ -137,7 +137,7 @@ export const LandingPreview = () => {
             className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/12 via-primary-tint/55 to-brand-secondary/10 blur-3xl"
           />
 
-          <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 md:grid-cols-[1.06fr_0.94fr] md:gap-10 lg:gap-14 lg:pt-24 lg:pb-28">
+          <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 md:grid-cols-[0.8fr_1.2fr] md:gap-6 lg:grid-cols-[1.06fr_0.94fr] lg:gap-14 lg:pt-24 lg:pb-28">
             <div className="space-y-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/90 px-3.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/15">
                 <CreditCard aria-hidden="true" className="size-3.5" />
@@ -154,7 +154,7 @@ export const LandingPreview = () => {
                 통장 잔액에 속지 마세요. 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여드려요.
               </p>
 
-              <ul className="flex flex-col gap-2 pt-1 text-xs font-medium text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
+              <ul className="flex flex-col gap-2 pt-1 text-xs font-medium text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 md:flex-col md:items-start lg:flex-row lg:items-center">
                 <li className="inline-flex items-center gap-1.5">
                   <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <Check aria-hidden="true" className="size-2.5" />
@@ -191,11 +191,11 @@ export const LandingPreview = () => {
                       <dd className="font-bold text-hero-foreground sm:mt-0.5">4,200,000원</dd>
                     </div>
                     <div className="flex items-baseline justify-between gap-2 sm:block sm:border-l sm:border-hero-foreground/20 sm:pl-2.5">
-                      <dt className="text-hero-foreground/80 break-keep">예산 (이월 포함)</dt>
+                      <dt className="text-hero-foreground/80 break-keep">예산</dt>
                       <dd className="font-bold text-hero-foreground sm:mt-0.5">4,380,000원</dd>
                     </div>
                     <div className="flex items-baseline justify-between gap-2 sm:block sm:border-l sm:border-hero-foreground/20 sm:pl-2.5">
-                      <dt className="text-hero-foreground/80 break-keep">지출 (카드·예정 포함)</dt>
+                      <dt className="text-hero-foreground/80 break-keep">지출</dt>
                       <dd className="font-bold text-hero-foreground sm:mt-0.5">2,960,000원</dd>
                     </div>
                   </dl>
