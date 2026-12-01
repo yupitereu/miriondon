@@ -1,8 +1,11 @@
-import { Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+
+import { AuthPendingGuard } from '../../infra/auth/auth-pending.guard';
 
 import { UserSecurityService } from './user-security.service';
 
 @Controller()
+@UseGuards(AuthPendingGuard)
 export class SecurityController {
   constructor(private readonly userSecurityService: UserSecurityService) {}
 
