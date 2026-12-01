@@ -5,6 +5,8 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
+    "deploy:dev": "bash scripts/deploy.sh dev",
+    "deploy:prd": "bash scripts/deploy.sh prd",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,md}\""
   },
   "devDependencies": {
