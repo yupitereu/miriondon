@@ -21,7 +21,7 @@ import {
   TabsTrigger,
   cn
 } from '@repo/ui-core';
-import { ChartPie, ChevronDown, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChartPie, ChevronDown, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type CSSProperties, type SubmitEvent } from 'react';
 
@@ -369,9 +369,48 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
               <section aria-label="월별 예산 요약">
                 <SummaryHeroCard
                   variant="hero"
-                  title="남은 예산"
+                  title="남은 생활비"
                   titleAs="span"
-                  badge={!isAllOwners ? <span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">구성원 전체 기준</span> : null}
+                  helpLabel="남은 생활비 계산 기준 보기"
+                  helpText={
+                    <div className="space-y-2.5">
+                      <p className="font-bold text-foreground">남은 생활비는 어떻게 계산되나요?</p>
+                      <p className="text-muted-foreground">
+                        카드값·계좌·현금 지출과 예정 지출을 모두 빼서 <strong className="font-bold text-foreground">지금 실제로 써도 되는 돈</strong>을 보여드려요.
+                      </p>
+                      <dl className="space-y-1 rounded-lg bg-muted/50 p-2.5 text-[11px] tabular-nums">
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-muted-foreground">전월 이월금</dt>
+                          <dd className="font-semibold text-foreground">{formatSignedWon(totals.carryOver)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-muted-foreground">이번 달 예산</dt>
+                          <dd className="font-semibold text-foreground">{formatSignedWon(totals.budget)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-muted-foreground">지출 (카드·예정 포함)</dt>
+                          <dd className="font-semibold text-expense">-{formatWon(totals.spent)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2 border-t border-border pt-1.5 font-bold">
+                          <dt className="text-foreground">남은 생활비</dt>
+                          <dd className="text-primary">{formatWon(remainingTotal)}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                  }
+                  badge={
+                    remainingTotal < 0 || !isAllOwners ? (
+                      <>
+                        {remainingTotal < 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-400/25 px-2.5 py-0.5 text-[11px] font-semibold text-rose-100">
+                            <AlertTriangle aria-hidden="true" className="size-3" />
+                            예산 초과
+                          </span>
+                        ) : null}
+                        {!isAllOwners ? <span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">구성원 전체 기준</span> : null}
+                      </>
+                    ) : null
+                  }
                   action={
                     <button
                       type="button"
@@ -382,10 +421,11 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                     </button>
                   }
                   value={formatWon(remainingTotal)}
+                  subContent={remainingTotal < 0 ? <p className="text-xs text-hero-foreground/85 break-keep">이월 포함 예산을 {formatWon(-remainingTotal)} 초과했어요.</p> : null}
                   items={[
                     { label: '수입', value: monthIncomes.length ? formatWon(budgetIncome) : '—' },
-                    { label: '지출', value: formatWon(totals.spent) },
-                    { label: '예산 (이월 포함)', value: formatWon(totalAvailable) }
+                    { label: '예산 (이월 포함)', value: formatWon(totalAvailable) },
+                    { label: '지출 (카드·예정 포함)', value: formatWon(totals.spent) }
                   ]}
                 />
               </section>
