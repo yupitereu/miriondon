@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button } from '@repo/ui-core';
-import { ArrowRight, BarChart3, Check, ChevronDown, CreditCard, FileSpreadsheet, HandCoins, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
+import { ArrowRight, BarChart3, Check, ChevronDown, CreditCard, FileSpreadsheet, HandCoins, Landmark, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
@@ -25,7 +25,7 @@ const PAIN_POINTS = [
   {
     tag: '입력 귀찮음',
     problem: '가계부 매번 손으로 적기 귀찮아서 3일 만에 포기해요.',
-    solution: '결제 문자 복붙이나 카드사 파일 업로드 한 번이면 AI가 초안을 채워드려요.'
+    solution: '영수증·급여명세서 파일이나 카드사 이용내역 업로드 한 번이면 AI가 초안을 채워드려요.'
   }
 ] as const;
 
@@ -61,14 +61,14 @@ const SECURITY_ITEMS = [
   {
     icon: Trash2,
     title: '업로드 파일 즉시 파기',
-    description: 'AI 정리에 사용한 카드사 엑셀·CSV 원본 파일은 분석 직후 서버에 남기지 않아요.'
+    description: 'AI 정리에 사용한 영수증·명세서·카드사 원본 파일은 분석 직후 서버에 남기지 않아요.'
   }
 ] as const;
 
 const FAQ_ITEMS = [
   {
     q: '은행이나 카드사를 직접 연동해야 시작할 수 있나요?',
-    a: '아니요. 금융 인증서나 계좌 비밀번호 연동 없이, 생활비 계좌 이름과 잔액만 가볍게 입력해 1분 만에 시작할 수 있어요. 거래 내역은 결제 문자 복붙, 카드사 파일 업로드, 간편 입력 중 편한 방식을 쓰시면 돼요.'
+    a: '아니요. 금융 인증서나 계좌 비밀번호 연동 없이, 생활비 계좌 이름과 잔액만 가볍게 입력해 1분 만에 시작할 수 있어요. 거래 내역은 영수증·급여명세서 파일 업로드, 결제 문자, 카드사 이용내역 가져오기 중 편한 방식을 쓰시면 돼요.'
   },
   {
     q: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
@@ -137,7 +137,7 @@ export const LandingPreview = () => {
             className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/12 via-primary-tint/55 to-brand-secondary/10 blur-3xl"
           />
 
-          <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 lg:grid-cols-[1.06fr_0.94fr] lg:gap-14 lg:pt-24 lg:pb-28">
+          <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 md:grid-cols-[1.06fr_0.94fr] md:gap-10 lg:gap-14 lg:pt-24 lg:pb-28">
             <div className="space-y-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/90 px-3.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/15">
                 <CreditCard aria-hidden="true" className="size-3.5" />
@@ -266,9 +266,9 @@ export const LandingPreview = () => {
               <p className="text-sm text-muted-foreground break-keep sm:text-[15px]">복잡한 가계부 규칙을 외울 필요 없어요. 미리온돈이 흐름을 잡아드려요.</p>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
               {/* 강점 1 (7컬럼 · 납부 준비) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-primary-tint/65 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/15 sm:p-7 lg:col-span-7">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-primary-tint/65 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/15 sm:p-7 md:col-span-7">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
                     <Wallet aria-hidden="true" className="size-5" />
@@ -308,20 +308,20 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 2 (5컬럼 · AI 간편 입력) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-muted/45 p-6 ring-1 ring-inset ring-border/70 sm:p-7 lg:col-span-5">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-income-tint/75 via-income-tint/30 to-card p-6 ring-1 ring-inset ring-income/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
-                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-border">
+                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-income shadow-xs ring-1 ring-inset ring-income/15">
                     <Sparkles aria-hidden="true" className="size-5" />
                   </span>
-                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">결제 문자·카드 파일까지 AI로 10초 정리</h3>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">영수증·명세서·카드 파일까지 AI로 10초 정리</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    문자·카톡 결제 알림을 복사해 붙여넣거나 카드사 이용내역 파일을 올리면 AI가 날짜·금액·분류·할부를 자동으로 채워드려요.
+                    영수증·결제 캡처, 급여명세서 PDF, 카드사 이용내역 파일을 올리면 AI가 날짜·금액·지급·공제·할부까지 자동으로 채워드려요.
                   </p>
                 </div>
 
-                <div className="space-y-2 rounded-2xl bg-card p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
+                <div className="space-y-2 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
                   <div className="flex items-center gap-2 text-foreground">
-                    <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                    <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-income" />
                     <span className="truncate font-semibold">KB국민_11월_이용내역.csv</span>
                     <Badge size="sm" variant="positive" className="ml-auto shrink-0">
                       24건 초안
@@ -332,9 +332,9 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 3 (5컬럼 · 1/N 정산) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-card p-6 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.16)] ring-1 ring-inset ring-border/80 sm:p-7 lg:col-span-5">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-positive-tint/55 via-positive-tint/20 to-card p-6 ring-1 ring-inset ring-positive/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
-                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-primary-tint text-primary ring-1 ring-inset ring-primary/15">
+                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-positive shadow-xs ring-1 ring-inset ring-positive/15">
                     <HandCoins aria-hidden="true" className="size-5" />
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">대신 결제하고 받을 돈, 1/N 정산으로 깔끔하게</h3>
@@ -343,17 +343,17 @@ export const LandingPreview = () => {
                   </p>
                 </div>
 
-                <div className="space-y-2.5 rounded-2xl bg-muted/45 p-4 text-xs">
+                <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-foreground">11.22 모임 저녁 결제</span>
                     <span className="font-bold text-foreground tabular-nums">120,000원</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
-                    <div className="rounded-xl bg-card px-3 py-2 ring-1 ring-inset ring-border/70">
+                    <div className="rounded-xl bg-muted/45 px-3 py-2 ring-1 ring-inset ring-border/60">
                       <span className="block text-[11px] text-muted-foreground">내 지출</span>
                       <span className="mt-0.5 block text-sm font-extrabold text-expense tabular-nums">40,000원</span>
                     </div>
-                    <div className="rounded-xl bg-card px-3 py-2 ring-1 ring-inset ring-border/70">
+                    <div className="rounded-xl bg-muted/45 px-3 py-2 ring-1 ring-inset ring-border/60">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[11px] text-muted-foreground">받을 돈</span>
                         <Badge size="sm" variant="warning">
@@ -367,9 +367,9 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 4 (7컬럼 · 카드 실적 & 할부) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-muted/45 p-6 ring-1 ring-inset ring-border/70 sm:p-7 lg:col-span-7">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-warning-tint/45 via-warning-tint/15 to-card p-6 ring-1 ring-inset ring-warning/20 sm:p-7 md:col-span-7">
                 <div className="space-y-2.5">
-                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-border">
+                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-warning shadow-xs ring-1 ring-inset ring-warning/20">
                     <BarChart3 aria-hidden="true" className="size-5" />
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">복잡한 카드 실적과 할부도 한 번에</h3>
@@ -378,7 +378,7 @@ export const LandingPreview = () => {
                   </p>
                 </div>
 
-                <div className="space-y-3 rounded-2xl bg-card p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
+                <div className="space-y-3 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-foreground">11월 실적</span>
@@ -424,8 +424,60 @@ export const LandingPreview = () => {
                 </div>
               </article>
 
-              {/* 강점 5 (12컬럼 와이드 벤토 · 함께 쓰는 가계부) */}
-              <article className="grid grid-cols-1 items-center gap-6 rounded-3xl bg-gradient-to-br from-brand-secondary/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-brand-secondary/15 sm:p-7 lg:col-span-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
+              {/* 강점 5 (7컬럼 · 계좌별 납부 예정 & 잔액 부족 감지) */}
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-expense-tint/75 via-expense-tint/30 to-card p-6 ring-1 ring-inset ring-expense/15 sm:p-7 md:col-span-7">
+                <div className="space-y-2.5">
+                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-expense shadow-xs ring-1 ring-inset ring-expense/15">
+                    <Landmark aria-hidden="true" className="size-5" />
+                  </span>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">출금 전 계좌 잔액 부족도 미리 체크</h3>
+                  <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
+                    카드값과 자동이체 예정액을 계좌별로 모아 현재 잔액과 비교해 드려요. 결제일 전에 모자란 금액을 바로 확인할 수 있어요.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 text-xs lg:grid-cols-2">
+                  <div className="space-y-2 rounded-2xl border border-destructive/35 bg-card p-3.5 shadow-xs tabular-nums">
+                    <p className="font-bold text-foreground">KB 국민ONE 통장</p>
+                    <div className="space-y-1 border-t border-border/70 pt-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <span>현재 잔액</span>
+                          <Badge size="sm" variant="destructive" className="font-bold">
+                            226,500원 부족
+                          </Badge>
+                        </span>
+                        <span className="font-semibold text-foreground">1,100,000원</span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-1.5">
+                        <span className="text-muted-foreground">11월 남은 납부액</span>
+                        <span className="font-extrabold text-destructive">1,326,500원</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-2 rounded-2xl border border-border bg-card p-3.5 shadow-xs tabular-nums">
+                    <p className="font-bold text-foreground">신한 주거래 통장</p>
+                    <div className="space-y-1 border-t border-border/70 pt-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <span>현재 잔액</span>
+                          <Badge size="sm" variant="positive" className="font-bold">
+                            충분
+                          </Badge>
+                        </span>
+                        <span className="font-semibold text-foreground">620,000원</span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-1.5">
+                        <span className="text-muted-foreground">11월 남은 납부액</span>
+                        <span className="font-extrabold text-primary">567,300원</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              {/* 강점 6 (5컬럼 · 함께 쓰는 가계부) */}
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-brand-secondary/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-brand-secondary/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-brand-secondary shadow-xs ring-1 ring-inset ring-brand-secondary/15">
                     <Users aria-hidden="true" className="size-5" />
@@ -436,7 +488,7 @@ export const LandingPreview = () => {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
+                <div className="flex flex-col gap-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/70 px-3 py-1 font-semibold text-primary">
                       <span className="size-2 rounded-full bg-primary" />
