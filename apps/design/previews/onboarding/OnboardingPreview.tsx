@@ -16,6 +16,7 @@ import { MemberTaxSettings, useMemberBusinessSubView } from '@/shared/MemberTaxS
 import { formatWon } from '@/shared/design-format';
 import { addDesignLedger, setOnboardingChecklistOpen, setTaxRecordingEnabled, type LedgerIconKey } from '@/shared/design-ledger-settings';
 import { DESIGN_PROFILE_EMAIL, DESIGN_PROFILE_NAME, normalizeMemberBaseName, useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } from '@/shared/design-personal-businesses';
+import { showValidationAlert } from '@/shared/design-validation';
 
 const subscribeNoop = () => () => {};
 const getClientSearch = () => window.location.search;
@@ -83,6 +84,7 @@ export const OnboardingPreview = () => {
   const [assetKind, setAssetKind] = useState<'일반계좌' | '현금'>('일반계좌');
   const [assetOwner, setAssetOwner] = useState(DESIGN_PROFILE_NAME);
   const [assetName, setAssetName] = useState('');
+  const [assetNameInvalid, setAssetNameInvalid] = useState(false);
   const [assetInstitution, setAssetInstitution] = useState('');
   const [assetMemo, setAssetMemo] = useState('');
   const [assetBalance, setAssetBalance] = useState<number | null>(null);
@@ -121,7 +123,12 @@ export const OnboardingPreview = () => {
 
   const handleAddQuickAsset = () => {
     const trimmed = assetName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setAssetNameInvalid(true);
+      void showValidationAlert([`${assetKind === '현금' ? '현금 이름' : '계좌명'}을 입력해 주세요.`]);
+      return;
+    }
+    setAssetNameInvalid(false);
     setLivingAssets((prev) => [
       ...prev,
       {
@@ -149,7 +156,7 @@ export const OnboardingPreview = () => {
 
     await dialog.alert({
       title: `'${trimmed}' 준비를 마쳤어요`,
-      description: `구성원 ${orderedMembers.length}명 · 생활비 자산 ${livingAssets.length}개로 시작해요.\n결산 상단의 시작 가이드에서 카드·고정 내역·예산을 이어서 설정할 수 있어요.`
+      description: '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!'
     });
     const nextParams = new URLSearchParams(search);
     nextParams.delete('entry');
@@ -391,7 +398,11 @@ export const OnboardingPreview = () => {
                       maxLength={30}
                       placeholder={assetKind === '현금' ? '예: 지갑 현금' : '예: 국민 생활비 통장'}
                       value={assetName}
-                      onChange={(event) => setAssetName(event.target.value)}
+                      invalid={assetNameInvalid}
+                      onChange={(event) => {
+                        setAssetName(event.target.value);
+                        if (assetNameInvalid) setAssetNameInvalid(false);
+                      }}
                     />
                   </div>
 
@@ -420,7 +431,7 @@ export const OnboardingPreview = () => {
                 </div>
 
                 <div className="flex justify-end">
-                  <Button type="submit" variant="outline" size="md" disabled={!assetName.trim()}>
+                  <Button type="submit" variant={hasLivingAsset ? 'secondary' : 'primary'} size="md">
                     <Plus className="size-4" /> 추가
                   </Button>
                 </div>
@@ -479,7 +490,7 @@ export const OnboardingPreview = () => {
                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground break-keep">
-                카드·저축·부채, 고정 수입·지출, 분류 예산은 가계부를 시작한 뒤 결산 상단의 <strong>시작 가이드</strong>에서 이어서 설정할 수 있어요.
+                보유 자산(예적금·투자·대출)·카드, 고정 수입·지출, 분류 예산은 가계부를 시작한 뒤 결산 상단의 <strong>시작 가이드</strong>에서 이어서 설정할 수 있어요.
               </p>
             </section>
           </div>

@@ -1,44 +1,55 @@
 'use client';
 
+import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
-import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Wallet, X } from 'lucide-react';
+import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useSyncExternalStore } from 'react';
 
-import { setOnboardingChecklistOpen, useOnboardingChecklistOpen } from '@/shared/design-ledger-settings';
+import { setOnboardingChecklistOpen, toggleOnboardingGuideStep, useActiveLedgerId, useOnboardingGuideState } from '@/shared/design-ledger-settings';
 
 const subscribeNoop = () => () => {};
 const getClientSearch = () => window.location.search;
 const getServerSearch = () => '';
 
 const CHECKLIST_ITEMS = [
-  { id: 'living-account', label: '생활비 계좌 등록', description: '주 생활비 계좌·현금을 등록했어요.', href: '/preview/settings/assets', icon: Wallet, defaultDone: true },
-  { id: 'cards', label: '자주 쓰는 카드 등록', description: '신용·체크카드와 결제 계좌를 연결해요.', href: '/preview/settings/assets', icon: CreditCard, defaultDone: false },
+  { id: 'members', label: '구성원 · 초대 관리', description: '혼자 쓰거나 가족·배우자를 초대해 함께 기록해요.', href: '/preview/settings', icon: Users, defaultDone: true },
+  { id: 'cards', label: '보유 자산 · 카드 등록', description: '예적금·투자·대출과 신용·체크카드를 등록해요.', href: '/preview/settings/assets', icon: CreditCard, defaultDone: false },
   { id: 'fixed', label: '고정 수입 · 지출 등록', description: '급여, 월세, 구독료를 미리 넣어둬요.', href: '/preview/settings/fixed', icon: Repeat, defaultDone: false },
   { id: 'budget', label: '분류 · 기본 예산 맞추기', description: '월별 기본 예산을 분류별로 정해요.', href: '/preview/settings/budget', icon: Tags, defaultDone: false }
 ] as const;
 
 export const SettlementOnboardingChecklist = () => {
-  const storeOpen = useOnboardingChecklistOpen();
+  const activeLedgerId = useActiveLedgerId();
+  const { open: storeOpen, checkedSteps } = useOnboardingGuideState();
   const search = useSyncExternalStore(subscribeNoop, getClientSearch, getServerSearch);
-  const [dismissedFromQuery, setDismissedFromQuery] = useState(false);
-  const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set(['living-account']));
+  const [dismissedQueryLedgerIds, setDismissedQueryLedgerIds] = useState<Set<string>>(() => new Set());
 
-  const forceByQuery = new URLSearchParams(search).get('onboarding') === '1' && !dismissedFromQuery;
+  const forceByQuery = new URLSearchParams(search).get('onboarding') === '1' && !dismissedQueryLedgerIds.has(activeLedgerId);
   const visible = storeOpen || forceByQuery;
 
   if (!visible) return null;
 
+  const completedIds = new Set(checkedSteps);
   const doneCount = CHECKLIST_ITEMS.filter((item) => completedIds.has(item.id)).length;
   const preservedSearch = search ? search.replace(/([?&])onboarding=1(&?)/, (_, p1, p2) => (p1 === '?' && p2 ? '?' : p2 ? p1 : '')).replace(/\?$/, '') : '';
 
-  const toggleItem = (id: string) => {
-    setCompletedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const closeForLedger = (ledgerId: string) => {
+    setOnboardingChecklistOpen(false, ledgerId);
+    setDismissedQueryLedgerIds((prev) => new Set(prev).add(ledgerId));
+  };
+
+  const toggleItem = async (id: string) => {
+    const targetLedgerId = activeLedgerId;
+    const nextSteps = toggleOnboardingGuideStep(id, targetLedgerId);
+
+    if (nextSteps.length === CHECKLIST_ITEMS.length) {
+      await dialog.alert({
+        title: '🎉 축하해요. 가계부 설정이 끝났어요!',
+        description: '이제 본격적으로 가계부를 활용해 보세요.\n필요한 항목은 언제든 가계부 설정에서 바꿀 수 있어요.'
+      });
+      closeForLedger(targetLedgerId);
+    }
   };
 
   return (
@@ -52,7 +63,7 @@ export const SettlementOnboardingChecklist = () => {
               {doneCount} / {CHECKLIST_ITEMS.length} 완료
             </Badge>
           </div>
-          <p className="text-xs text-muted-foreground break-keep">필요한 항목만 차근차근 채워도 돼요. 언제든 가계부 설정에서 바꿀 수 있어요.</p>
+          <p className="text-xs text-muted-foreground break-keep">필요한 항목만 천천히 설정해도 괜찮아요. 완료한 항목은 체크해 주세요.</p>
         </div>
         <Button
           type="button"
@@ -60,10 +71,7 @@ export const SettlementOnboardingChecklist = () => {
           variant="ghost"
           aria-label="시작 가이드 닫기"
           className="shrink-0 text-muted-foreground hover:text-foreground"
-          onClick={() => {
-            setOnboardingChecklistOpen(false);
-            setDismissedFromQuery(true);
-          }}
+          onClick={() => closeForLedger(activeLedgerId)}
         >
           <X className="size-4" />
         </Button>
@@ -75,7 +83,7 @@ export const SettlementOnboardingChecklist = () => {
           const targetHref = preservedSearch ? `${href}${preservedSearch}` : href;
           return (
             <li key={id} className={cn('flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 transition-colors', done ? 'border-border bg-muted/30' : 'border-border bg-card')}>
-              <button type="button" onClick={() => toggleItem(id)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left">
+              <button type="button" onClick={() => void toggleItem(id)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left">
                 <span
                   aria-hidden="true"
                   className={cn(

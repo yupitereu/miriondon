@@ -160,22 +160,56 @@ export const useTaxRecordingEnabled = () => {
   );
 };
 
-let onboardingChecklistOpen = false;
+export type OnboardingGuideState = {
+  open: boolean;
+  checkedSteps: readonly string[];
+};
+
+const DEFAULT_ONBOARDING_GUIDE_STATE: OnboardingGuideState = {
+  open: false,
+  checkedSteps: ['members']
+};
+
+let onboardingGuideByLedgerId: Record<string, OnboardingGuideState> = {};
 const checklistListeners = new Set<() => void>();
 const emitChecklist = () => checklistListeners.forEach((listener) => listener());
 
-export const setOnboardingChecklistOpen = (next: boolean) => {
-  if (onboardingChecklistOpen === next) return;
-  onboardingChecklistOpen = next;
+const getGuideState = (ledgerId: string): OnboardingGuideState => onboardingGuideByLedgerId[ledgerId] ?? DEFAULT_ONBOARDING_GUIDE_STATE;
+
+export const setOnboardingChecklistOpen = (next: boolean, ledgerId: string = activeLedgerId) => {
+  const prev = getGuideState(ledgerId);
+  if (prev.open === next && onboardingGuideByLedgerId[ledgerId]) return;
+  onboardingGuideByLedgerId = {
+    ...onboardingGuideByLedgerId,
+    [ledgerId]: { ...prev, open: next }
+  };
   emitChecklist();
 };
 
-export const useOnboardingChecklistOpen = () =>
+export const toggleOnboardingGuideStep = (stepId: string, ledgerId: string = activeLedgerId): readonly string[] => {
+  const prev = getGuideState(ledgerId);
+  const exists = prev.checkedSteps.includes(stepId);
+  const checkedSteps = exists ? prev.checkedSteps.filter((id) => id !== stepId) : [...prev.checkedSteps, stepId];
+  onboardingGuideByLedgerId = {
+    ...onboardingGuideByLedgerId,
+    [ledgerId]: { ...prev, checkedSteps }
+  };
+  emitChecklist();
+  return checkedSteps;
+};
+
+export const useOnboardingGuideState = (): OnboardingGuideState =>
   useSyncExternalStore(
     (listener) => {
+      ledgerListeners.add(listener);
       checklistListeners.add(listener);
-      return () => checklistListeners.delete(listener);
+      return () => {
+        ledgerListeners.delete(listener);
+        checklistListeners.delete(listener);
+      };
     },
-    () => onboardingChecklistOpen,
-    () => false
+    () => getGuideState(activeLedgerId),
+    () => DEFAULT_ONBOARDING_GUIDE_STATE
   );
+
+export const useOnboardingChecklistOpen = () => useOnboardingGuideState().open;
