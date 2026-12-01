@@ -1,6 +1,9 @@
-import { Badge, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger, cn } from '@repo/ui-core';
+'use client';
+
+import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
+import { Badge, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { CardBenefitGuide, type CardBenefitGuideItem } from '@/shared/CardBenefitGuide';
 import { MiniCardPlate } from '@/shared/MiniCardPlate';
@@ -104,6 +107,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
           }
         ];
 
+  const [benefitOpen, setBenefitOpen] = useState(false);
   const hasSheetTrigger = Boolean(period || card.rules?.length);
   const appliedRules = resolvedRules.filter((rule) => !rule.isNoCondition && Boolean(rule.applied));
   const isAllNoCondition = resolvedRules.every((rule) => rule.isNoCondition);
@@ -113,61 +117,25 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
   return (
     <div className={cn('relative flex flex-col gap-3 rounded-xl border border-border-strong bg-background p-4 transition-colors', hasSheetTrigger && 'hover:border-primary/45')}>
       {hasSheetTrigger ? (
-        <Sheet>
-          <SheetTrigger asChild>
-            <button
-              type="button"
-              aria-label={`${card.name} 카드 혜택 보기`}
-              className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            />
-          </SheetTrigger>
-          <SheetContent side="bottom" aria-describedby={undefined}>
-            <SheetHeader>
-              <SheetTitle>{card.name} · 카드 혜택</SheetTitle>
-            </SheetHeader>
-            <SheetBody className="max-h-[65dvh] gap-3 pb-1">
-              {appliedRules.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                  <h3 className="text-sm font-bold text-foreground">{appliedRules[0]?.applied?.title ?? '적용 혜택'}</h3>
-                  <div className="divide-y divide-border/70 rounded-lg bg-muted/45 px-3 py-1">
-                    {appliedRules.map((rule) => {
-                      const appliedAmount = rule.applied?.amount ?? null;
-                      const appliedTier = appliedAmount === null || card.needsReview ? undefined : rule.tiers.findLast((tier) => appliedAmount >= tier.threshold);
-                      return (
-                        <div key={rule.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="text-[11px] text-muted-foreground break-keep">{rule.applied?.basisLabel}</p>
-                            <p className="font-semibold text-foreground tabular-nums">
-                              {appliedAmount === null ? '미확인' : formatWon(appliedAmount)}
-                              {rule.applied?.amountNote ? <span className="ml-1 font-normal text-muted-foreground">({rule.applied.amountNote})</span> : null}
-                            </p>
-                          </div>
-                          {card.needsReview ? (
-                            <Badge variant="warning" className="shrink-0">
-                              조건 확인 필요
-                            </Badge>
-                          ) : appliedTier ? (
-                            <Badge variant="positive" className="shrink-0">
-                              {appliedTier.step}단계 적용 중
-                            </Badge>
-                          ) : (
-                            <Badge variant="neutral" className="shrink-0">
-                              실적 미달
-                            </Badge>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : resolvedRules.every((rule) => rule.isNoCondition) ? (
-                <p className="text-xs text-muted-foreground">전월·연간 실적 조건 없이 혜택을 받는 카드예요.</p>
-              ) : null}
-              {card.needsReview ? <p className="text-xs font-medium text-warning">카드 조건을 확인해 주세요.</p> : null}
-              <CardBenefitGuide guide={card.benefitGuide} officialUrl={card.officialUrl} />
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
+        <>
+          <button
+            type="button"
+            aria-label={`${card.name} 카드 혜택 보기`}
+            onClick={() => setBenefitOpen(true)}
+            className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          />
+          <ResponsiveOverlay open={benefitOpen} onOpenChange={setBenefitOpen}>
+            <ResponsiveOverlayContent size="xl" aria-describedby={undefined}>
+              <ResponsiveOverlayHeader>
+                <ResponsiveOverlayTitle>{card.name}</ResponsiveOverlayTitle>
+              </ResponsiveOverlayHeader>
+              <ResponsiveOverlayBody sheetClassName="max-h-[65dvh] gap-3 pb-1" dialogClassName="gap-3">
+                {card.needsReview ? <p className="text-xs font-medium text-warning">카드 조건을 확인해 주세요.</p> : null}
+                <CardBenefitGuide guide={card.benefitGuide} officialUrl={card.officialUrl} />
+              </ResponsiveOverlayBody>
+            </ResponsiveOverlayContent>
+          </ResponsiveOverlay>
+        </>
       ) : null}
 
       {stateLabel ? <span className="w-fit rounded bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{stateLabel}</span> : null}
