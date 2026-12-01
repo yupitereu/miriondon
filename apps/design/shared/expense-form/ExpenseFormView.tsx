@@ -183,7 +183,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
       setPointsExpanded(false);
     }
     const nextStatus = draft.mode === 'create' && !draft.paymentStatusManuallySet ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate) : draft.paymentStatus;
-    const needsConditionalTransferSource = (nextMeta.kind === 'account' || nextMeta.kind === 'cash') && nextStatus === '지불 준비 필요';
+    const needsConditionalTransferSource = (nextMeta.kind === 'account' || nextMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
     const nextSplits =
       shouldResetDiscount || shouldForceLumpSum
         ? draft.splits.map((row) => ({
@@ -276,8 +276,8 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
       {doneLocked ? (
         <NoticeBox variant="warning" className="text-xs">
           {discountAllowed
-            ? "지불 완료된 거래는 결제 수단·결제 금액·할인을 바로 고칠 수 없어요. 수정이 필요하면 아래 지불 상태를 '지불 대기' 또는 '지불 준비 필요'로 먼저 변경해 저장하세요."
-            : "지불 완료된 거래는 결제 수단·결제 금액을 바로 고칠 수 없어요. 수정이 필요하면 아래 지불 상태를 '지불 대기' 또는 '지불 준비 필요'로 먼저 변경해 저장하세요."}
+            ? "납부 완료된 거래는 결제 수단·결제 금액·할인을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비 필요'로 먼저 변경해 저장하세요."
+            : "납부 완료된 거래는 결제 수단·결제 금액을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비 필요'로 먼저 변경해 저장하세요."}
         </NoticeBox>
       ) : null}
 
@@ -331,7 +331,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
               invalid={Boolean(invalidFields?.transactionDate)}
               onChange={(date) => {
                 const nextStatus = date && methodMeta.kind !== 'card' && !draft.paymentStatusManuallySet ? getDefaultPaymentStatusForMethod(methodMeta, date) : draft.paymentStatus;
-                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '지불 준비 필요';
+                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
                 onChange({
                   ...draft,
                   transactionDate: date,
@@ -382,28 +382,28 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-foreground">지불 상태</span>
+              <span className="text-xs font-semibold text-foreground">납부 상태</span>
               <Popover>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    aria-label="지불 상태 안내"
+                    aria-label="납부 상태 안내"
                     className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
                   >
                     <CircleHelp className="size-3.5" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 text-xs">
-                  <p className="mb-2 font-bold text-foreground">지불 상태 안내</p>
+                  <p className="mb-2 font-bold text-foreground">납부 상태 안내</p>
                   <ul className="space-y-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">
                     <li>
-                      <strong className="text-foreground">지불 준비 필요</strong>: 지불할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.
+                      <strong className="text-foreground">납부 준비 필요</strong>: 납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.
                     </li>
                     <li>
-                      <strong className="text-foreground">지불 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 지불을 기다리는 상태예요.
+                      <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 납부을 기다리는 상태예요.
                     </li>
                     <li>
-                      <strong className="text-foreground">지불 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.
+                      <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.
                     </li>
                   </ul>
                 </PopoverContent>
@@ -413,7 +413,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
               value={draft.paymentStatus}
               onValueChange={(value) => {
                 const nextStatus = value as PaymentStatus;
-                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '지불 준비 필요';
+                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
                 onChange({
                   ...draft,
                   paymentStatus: nextStatus,
@@ -422,19 +422,19 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                 });
               }}
             >
-              <SelectTrigger aria-label="지불 상태">
+              <SelectTrigger aria-label="납부 상태">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="지불 준비 필요">지불 준비 필요</SelectItem>
-                <SelectItem value="지불 대기">지불 대기</SelectItem>
-                <SelectItem value="지불 완료">지불 완료</SelectItem>
+                <SelectItem value="납부 준비 필요">납부 준비 필요</SelectItem>
+                <SelectItem value="납부 대기">납부 대기</SelectItem>
+                <SelectItem value="납부 완료">납부 완료</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
 
-        {(methodMeta.kind === 'account' || methodMeta.kind === 'cash') && draft.paymentStatus === '지불 준비 필요' ? (
+        {(methodMeta.kind === 'account' || methodMeta.kind === 'cash') && draft.paymentStatus === '납부 준비 필요' ? (
           <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/35 p-3">
             <label htmlFor={`${idPrefix}-transfer-source`} className="text-xs font-semibold text-foreground">
               송금 계좌 <span className="font-normal text-muted-foreground">(결제 계좌로 돈을 보낼 계좌)</span>
@@ -467,19 +467,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
         ) : null}
       </section>
 
-      {/* Section 2: 세무 정보 (선택 · 내 정보에 근로자/사업자 등록 시 노출) */}
-      <ExpenseTaxSection
-        key={normalizeMemberBaseName(methodMeta.owner)}
-        owner={methodMeta.owner}
-        methodKind={methodMeta.kind}
-        taxInfo={draft.taxInfo}
-        onTaxInfoChange={(nextTaxInfo) => onChange({ ...draft, taxInfo: nextTaxInfo })}
-        idPrefix={idPrefix}
-        businessIdInvalid={Boolean(invalidFields?.businessId)}
-        inputVatInvalid={Boolean(invalidFields?.inputVatAmount)}
-      />
-
-      {/* Section 3: 결제 금액 */}
+      {/* Section 2: 결제 금액 */}
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">결제 금액</h3>
@@ -636,7 +624,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
             {siblingRoundsLocked || laterRoundLocked ? (
               <NoticeBox variant="info" className="text-xs">
                 {siblingRoundsLocked
-                  ? '지불 대기·지불 완료된 다른 회차가 있어 결제 수단·결제 금액·할인·납부방식·개월 수·회차는 잠겨 있어요. 할부 유형과 남은 회차의 납부원금·수수료는 수정할 수 있어요.'
+                  ? '납부 대기·납부 완료된 다른 회차가 있어 결제 수단·결제 금액·할인·납부방식·개월 수·회차는 잠겨 있어요. 할부 유형과 남은 회차의 납부원금·수수료는 수정할 수 있어요.'
                   : '2회차 이후 회차는 원거래 기준(결제 수단·결제 금액·할인·납부방식·개월 수·회차)을 변경할 수 없어요. 할부 유형과 납부원금·수수료는 수정할 수 있어요.'}
               </NoticeBox>
             ) : null}
@@ -909,28 +897,30 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
         })()}
       </section>
 
-      {/* Section 3: 회수금 */}
+      {/* Section 3: 1/N 정산 */}
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
-            <h3 className="text-sm font-bold text-foreground">회수금</h3>
+            <h3 className="text-sm font-bold text-foreground">1/N 정산</h3>
             <Popover>
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="회수금 안내"
+                  aria-label="1/N 정산 안내"
                   className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
                 >
                   <CircleHelp className="size-3.5" />
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 text-xs">
-                <p className="mb-1.5 font-bold text-foreground">회수금 안내</p>
+                <p className="mb-1.5 font-bold text-foreground">1/N 정산 안내</p>
                 <div className="space-y-1 text-[11px] leading-relaxed text-muted-foreground break-keep">
-                  <p>상대방에게 돌려받을 금액을 기록해요.</p>
-                  <p>회수 대상 금액만큼 내 생활비 지출에 반영되지 않아요.</p>
+                  <p>더치페이·대신 결제·경비 청구 등 돌려받을 금액을 기록해요.</p>
+                  <p>정산 대상 금액만큼 내 생활비 지출에 반영되지 않아요.</p>
                 </div>
-                {recoveryLockedByInstallment ? <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">할부 거래의 회수금은 1회차(승인월)에서만 연결할 수 있어요.</p> : null}
+                {recoveryLockedByInstallment ? (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">할부 거래의 1/N 정산은 1회차(승인월)에서만 연결할 수 있어요.</p>
+                ) : null}
               </PopoverContent>
             </Popover>
           </div>
@@ -1113,6 +1103,18 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
         ) : null}
       </section>
 
+      {/* Section 4: 세무 정보 (선택 · 내 정보에 근로자/사업자 등록 시 노출) */}
+      <ExpenseTaxSection
+        key={normalizeMemberBaseName(methodMeta.owner)}
+        owner={methodMeta.owner}
+        methodKind={methodMeta.kind}
+        taxInfo={draft.taxInfo}
+        onTaxInfoChange={(nextTaxInfo) => onChange({ ...draft, taxInfo: nextTaxInfo })}
+        idPrefix={idPrefix}
+        businessIdInvalid={Boolean(invalidFields?.businessId)}
+        inputVatInvalid={Boolean(invalidFields?.inputVatAmount)}
+      />
+
       {/* Section 5: 반영 미리보기 */}
       <section className="flex flex-col gap-2 rounded-xl border border-border bg-muted/50 p-3.5 md:p-4">
         <div className="flex items-center justify-between gap-2">
@@ -1140,7 +1142,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
           ) : null}
           {metrics.recoveryTarget > 0 ? (
             <div className="flex items-start justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">회수금</span>
+              <span className="shrink-0 text-muted-foreground">1/N 정산</span>
               <span className="text-right font-bold text-foreground break-keep">
                 {metrics.recoveryTargetNames.length > 0 ? `${formatWon(metrics.recoveryTarget)} (${metrics.recoveryTargetNames.join(', ')})` : formatWon(metrics.recoveryTarget)}
               </span>
@@ -1201,8 +1203,8 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   const showDeleteButton = draft.mode === 'edit' && Boolean(onDelete);
   const currentInitialStatus = draft.initialPaymentStatus ?? draft.paymentStatus;
   const deleteDisabledReason =
-    currentInitialStatus !== '지불 준비 필요'
-      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 지불 상태를 '지불 준비 필요'로 먼저 변경해 저장해 주세요.`
+    currentInitialStatus !== '납부 준비 필요'
+      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
       : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2
         ? '2회차 이후 할부 거래는 삭제할 수 없어요.'
         : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
@@ -1280,12 +1282,13 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
     setAiOpen(false);
   };
 
+  const showEntryTabs = draft.mode === 'create' && !draft.fixedPaymentMethod;
   const aiContent = <ExpenseAiAssist draft={draft} onApplyCandidate={handleApplyAiCandidate} />;
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
       <ResponsiveOverlayContent size="lg">
-        {aiOpen ? (
+        {aiOpen && !showEntryTabs ? (
           <div className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
             <ResponsiveOverlayHeader>
               <div className="flex items-center gap-1.5">
@@ -1308,31 +1311,80 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
         ) : (
           <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
             <ResponsiveOverlayHeader>
-              <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
-              <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 회수 금액을 입력합니다.</ResponsiveOverlayDescription>
+              <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
+              <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="max-h-[calc(100dvh-11rem)] pr-1">
-              <ExpenseFormFields
-                draft={draft}
-                onChange={onDraftChange}
-                idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
-                onOpenAi={draft.fixedPaymentMethod ? undefined : () => setAiOpen(true)}
-                aiAppliedNotice={aiNotice}
-                showFieldErrors={showFieldErrors}
-                actualUsers={actualUsers}
-              />
-            </ResponsiveOverlayBody>
-            {beforeFooter}
-            <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
-              {renderDeleteButton('md')}
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
-                  취소
-                </Button>
-                <Button type="submit" variant="primary" size="md">
-                  {saveLabel}
-                </Button>
+            {showEntryTabs ? (
+              <div role="tablist" aria-label="지출 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={aiOpen}
+                  onClick={() => setAiOpen(true)}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
+                    aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
+                    <Sparkles aria-hidden="true" className="size-3.5" />
+                    <span>AI 자동 입력</span>
+                  </span>
+                  <span className={cn('text-[10px] leading-none font-medium', aiOpen ? 'text-primary/75' : 'text-muted-foreground/80')}>영수증·문자 (이미지)</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!aiOpen}
+                  onClick={() => setAiOpen(false)}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
+                    !aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  직접 입력
+                </button>
               </div>
+            ) : null}
+            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="max-h-[calc(100dvh-11rem)] pr-1">
+              {aiOpen ? (
+                aiContent
+              ) : (
+                <ExpenseFormFields
+                  draft={draft}
+                  onChange={onDraftChange}
+                  idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
+                  onOpenAi={showEntryTabs || draft.fixedPaymentMethod ? undefined : () => setAiOpen(true)}
+                  aiAppliedNotice={aiNotice}
+                  showFieldErrors={showFieldErrors}
+                  actualUsers={actualUsers}
+                />
+              )}
+            </ResponsiveOverlayBody>
+            {!aiOpen ? beforeFooter : null}
+            <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
+              {aiOpen ? (
+                <div className="flex w-full items-center justify-end gap-2">
+                  <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
+                    취소
+                  </Button>
+                  <Button type="button" variant="secondary" size="md" onClick={() => setAiOpen(false)}>
+                    직접 입력하기
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {renderDeleteButton('md')}
+                  <div className="flex items-center gap-2">
+                    <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
+                      취소
+                    </Button>
+                    <Button type="submit" variant="primary" size="md">
+                      {saveLabel}
+                    </Button>
+                  </div>
+                </>
+              )}
             </ResponsiveOverlayFooter>
           </form>
         )}

@@ -82,7 +82,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한카드 Deep Dream',
     accountId: 'account-shinhan-card',
     amount: 96000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-2',
@@ -93,7 +93,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '현대카드 ZERO',
     accountId: 'account-shinhan-card',
     amount: 34000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-3',
@@ -105,7 +105,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '국민카드 탄탄대로',
     accountId: 'account-kb-card',
     amount: 100000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-4',
@@ -116,7 +116,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한 쏠편한 입출금',
     accountId: 'account-living',
     amount: 42000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-5',
@@ -127,7 +127,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '현금',
     accountId: 'cash',
     amount: 25000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-6',
@@ -138,7 +138,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '국민카드 탄탄대로',
     accountId: 'account-kb-card',
     amount: 124000,
-    status: '지불 대기'
+    status: '납부 대기'
   },
   {
     id: 'fund-7',
@@ -149,7 +149,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한 쏠편한 입출금',
     accountId: 'account-living',
     amount: 65000,
-    status: '지불 대기'
+    status: '납부 대기'
   },
   {
     id: 'fund-8',
@@ -160,7 +160,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한카드 Deep Dream',
     accountId: 'account-shinhan-card',
     amount: 148000,
-    status: '지불 대기'
+    status: '납부 대기'
   },
   {
     id: 'fund-9',
@@ -171,7 +171,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한카드 Deep Dream',
     accountId: 'account-shinhan-card',
     amount: 17000,
-    status: '지불 완료'
+    status: '납부 완료'
   },
   {
     id: 'fund-10',
@@ -182,7 +182,7 @@ export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '국민카드 탄탄대로',
     accountId: 'account-kb-card',
     amount: 32000,
-    status: '지불 완료'
+    status: '납부 완료'
   }
 ];
 
@@ -197,7 +197,7 @@ export const DECEMBER_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '국민카드 탄탄대로',
     accountId: 'account-kb-card',
     amount: 100000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   },
   {
     id: 'fund-dec-2',
@@ -208,7 +208,7 @@ export const DECEMBER_FUND_TRANSACTIONS: FundTransactionItem[] = [
     paymentMethod: '신한 쏠편한 입출금',
     accountId: 'account-living',
     amount: 65000,
-    status: '지불 준비 필요'
+    status: '납부 준비 필요'
   }
 ];
 

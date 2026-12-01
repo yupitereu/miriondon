@@ -299,14 +299,9 @@ export const IncomePreview = () => {
       mobilePeriodInTitle
       mobilePrimaryAction={{ label: '수입 추가', tone: 'income', onClick: addIncome }}
       desktopActions={
-        <>
-          <Button variant="outline" size="md" className="shrink-0 whitespace-nowrap" onClick={openFixedSettings}>
-            <Repeat className="size-4" /> 고정 수입 설정
-          </Button>
-          <Button variant="income" size="md" className="shrink-0 whitespace-nowrap" onClick={addIncome}>
-            <Plus className="size-4" /> 수입 추가
-          </Button>
-        </>
+        <Button variant="income" size="md" className="shrink-0 whitespace-nowrap" onClick={addIncome}>
+          <Plus className="size-4" /> 수입 추가
+        </Button>
       }
     >
       {monthIncomes.length > 0 ? (
@@ -368,7 +363,7 @@ export const IncomePreview = () => {
         <TransactionListHeader
           title="수입 목록"
           count={visibleIncomes.length}
-          actions={
+          trailing={
             <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={openFixedSettings}>
               <Settings /> 고정 수입
             </Button>

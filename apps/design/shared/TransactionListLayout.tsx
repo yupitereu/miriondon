@@ -28,7 +28,7 @@ type TransactionMobileRowProps = {
   category?: ReactNode;
   content: ReactNode;
   amount: ReactNode;
-  metadata: ReactNode;
+  metadata?: ReactNode;
   status?: ReactNode;
   leading?: ReactNode;
   onClick: () => void;
@@ -45,10 +45,12 @@ export const TransactionMobileRow = ({ date, category, content, amount, metadata
         {content}
         {amount}
       </div>
-      <div className="flex items-center justify-between gap-2">
-        {metadata}
-        {status}
-      </div>
+      {metadata || status ? (
+        <div className="flex items-center justify-between gap-2">
+          {metadata}
+          {status}
+        </div>
+      ) : null}
     </>
   );
 

@@ -217,7 +217,7 @@ const RowAccountingMeta = ({ draft }: { draft: ImportReviewRow['draft'] }) => {
           할부 {metrics.round}/{metrics.months}회차
         </Badge>
       ) : null}
-      {draft.mode === 'edit' && draft.paymentStatus === '지불 대기' ? <Badge variant="positive">지불 대기</Badge> : null}
+      {draft.mode === 'edit' && draft.paymentStatus === '납부 대기' ? <Badge variant="positive">납부 대기</Badge> : null}
       <span className={cn('tabular-nums break-keep', performance === null ? 'font-medium text-warning' : performance > 0 ? 'text-positive' : 'text-muted-foreground')}>{performanceLabel}</span>
     </div>
   );
@@ -303,7 +303,7 @@ const ReviewRowsList = ({ rows, sample, cardLabels, onAction, onQuickCategory, o
             </div>
           </div>
 
-          {/* 3행: 분류 · 할부 · 지불 상태 · 카드 실적 */}
+          {/* 3행: 분류 · 할부 · 납부 상태 · 카드 실적 */}
           {!isExcluded ? <RowAccountingMeta draft={row.draft} /> : null}
           <RowInlineNotes row={row} hasGuidance={Boolean(guidance)} />
 

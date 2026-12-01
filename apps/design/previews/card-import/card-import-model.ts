@@ -132,7 +132,7 @@ const usageRows: ImportRow[] = [
       { label: '취소 금액', value: '18,000원' },
       { label: '취소일', value: '2026.11.20' }
     ],
-    existing: { amount: 49000, category: '쇼핑', date: '2026.11.13', paymentStatus: '지불 대기' }
+    existing: { amount: 49000, category: '쇼핑', date: '2026.11.13', paymentStatus: '납부 대기' }
   },
   { id: '6', sourceCardId: 'second', date: '2026.11.12', merchant: '시내 버스', amount: 2600, category: '교통', action: 'create', includeInCardPerformance: false }
 ];
@@ -154,7 +154,7 @@ const billRows: ImportRow[] = [
       date: '2026.11.14',
       transactionDate: '2026.10.20',
       approvedAmount: 360000,
-      paymentStatus: '지불 대기',
+      paymentStatus: '납부 대기',
       installmentType: 'interest',
       installmentCharge: { round: 2, months: 3, principal: 120000, fee: 0 }
     }
@@ -173,7 +173,7 @@ const billRows: ImportRow[] = [
       { label: '납부 방식', value: '일시불' },
       { label: '이용 금액', value: '41,000원' }
     ],
-    existing: { amount: 41000, category: '기타', date: '2026.11.02', paymentStatus: '지불 대기' }
+    existing: { amount: 41000, category: '기타', date: '2026.11.02', paymentStatus: '납부 대기' }
   },
   {
     id: '3',

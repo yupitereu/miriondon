@@ -141,10 +141,10 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
       case '전월 1일~말일':
         return {
           id: rule.id,
-          title: `${periodMonth.month}월 실적`,
+          title: `${periodMonth.month}월 월간 실적`,
           periodCaption: '전월 1일~말일',
           applied: {
-            title: `${periodMonth.month}월 혜택`,
+            title: `${periodMonth.month}월 적용 혜택`,
             basisLabel: `${previousMonth.month}월 인정 실적`,
             amount: card.performance[toYmKey(previousMonth)] ?? null
           },
@@ -161,7 +161,7 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           title: `직전 ${rule.months}개월 합산`,
           periodCaption: `${nextWin.rangeLabel} 기준`,
           applied: {
-            title: `${periodMonth.month}월 혜택`,
+            title: `${periodMonth.month}월 적용 혜택`,
             basisLabel: `직전 ${rule.months}개월(${appliedWin.rangeLabel}) 합산`,
             amount: appliedWin.sum
           },
@@ -178,7 +178,7 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           title: `직전 ${rule.months}개월 월평균`,
           periodCaption: `${nextWin.rangeLabel} 기준`,
           applied: {
-            title: `${periodMonth.month}월 혜택`,
+            title: `${periodMonth.month}월 적용 혜택`,
             basisLabel: `직전 ${rule.months}개월(${appliedWin.rangeLabel}) 월평균`,
             amount: appliedWin.sum === null ? null : Math.round(appliedWin.sum / rule.months),
             amountNote: appliedWin.sum === null ? undefined : `합산 ${formatWon(appliedWin.sum)}`
@@ -196,7 +196,7 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           applied:
             rule.previousAnnualAccumulated !== undefined
               ? {
-                  title: `${periodMonth.month}월 혜택`,
+                  title: `${periodMonth.month}월 적용 혜택`,
                   basisLabel: `직전 연간(${periodMonth.year - 1}.${rule.issuedMonthDay}~${periodMonth.year}.${rule.issuedMonthDay})`,
                   amount: rule.previousAnnualAccumulated
                 }
@@ -215,7 +215,7 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           applied:
             rule.previousAnnualAccumulated !== undefined
               ? {
-                  title: `${periodMonth.month}월 혜택`,
+                  title: `${periodMonth.month}월 적용 혜택`,
                   basisLabel: `직전 연간(${periodMonth.year - 1}.${String(rule.anchorMonth).padStart(2, '0')}~${prevEndYear}.${String(endMonth).padStart(2, '0')})`,
                   amount: rule.previousAnnualAccumulated
                 }
@@ -232,7 +232,7 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           applied:
             rule.previousAnnualAccumulated !== undefined
               ? {
-                  title: `${periodMonth.month}월 혜택`,
+                  title: `${periodMonth.month}월 적용 혜택`,
                   basisLabel: `직전 연간(${periodMonth.year - 1}.01~${periodMonth.year - 1}.12)`,
                   amount: rule.previousAnnualAccumulated
                 }

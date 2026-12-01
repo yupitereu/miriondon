@@ -58,9 +58,9 @@ const TAB_ITEMS: ReadonlyArray<{ key: InstallmentTabKey; label: string }> = [
 const DEFAULT_COMPLETED_DATE_RANGE: DateRangeValue = getRecentMonthsDateRange(DEFAULT_VIEWED_MONTH, 3);
 
 const STATUS_BADGE_PROPS: Record<PaymentStatus, { variant: 'wine' | 'neutral' | 'positive'; className?: string }> = {
-  '지불 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
-  '지불 대기': { variant: 'positive' },
-  '지불 완료': { variant: 'neutral' }
+  '납부 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
+  '납부 대기': { variant: 'positive' },
+  '납부 완료': { variant: 'neutral' }
 };
 
 export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTabKey }) => {
@@ -82,7 +82,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
   const endDateMax = useMemo(() => (startDate ? shiftDateByMonths(startDate, 6) : undefined), [startDate]);
 
   // Conclusion timeline & accordion states
-  const [timelineSelection, setTimelineSelection] = useState<{ ym: string | null; userToggled: boolean }>({ ym: null, userToggled: false });
+  const [timelineSelection, setTimelineSelection] = useState<{ yms: Set<string>; userToggled: boolean }>({ yms: new Set(), userToggled: false });
   const [showAllTimelineMonths, setShowAllTimelineMonths] = useState(false);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Set<string>>(() => new Set());
 
@@ -178,12 +178,14 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
     completed: completedPlans.filter((plan) => isDateWithinRange(getInstallmentCompletedDate(plan, rounds), completedDateRange)).length
   };
 
-  const allActiveRemainingRounds = useMemo(() => {
+  const allActiveRounds = useMemo(() => {
     const activeIdSet = new Set(activePlans.map((plan) => plan.id));
-    return rounds.filter((round) => activeIdSet.has(round.planId) && round.status !== '지불 완료');
+    return rounds.filter((round) => activeIdSet.has(round.planId));
   }, [activePlans, rounds]);
+  const allActiveRemainingRounds = useMemo(() => allActiveRounds.filter((round) => round.status !== '납부 완료'), [allActiveRounds]);
 
   const totalRemainingAmount = useMemo(() => allActiveRemainingRounds.reduce((sum, round) => sum + round.amount, 0), [allActiveRemainingRounds]);
+  const totalActiveInstallmentAmount = useMemo(() => allActiveRounds.reduce((sum, round) => sum + round.amount, 0), [allActiveRounds]);
   const totalRemainingMonthCount = useMemo(() => new Set(allActiveRemainingRounds.map((round) => round.yearMonth)).size, [allActiveRemainingRounds]);
 
   // Plans passing tab + (completed date range) + search + card filters
@@ -210,7 +212,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
     const activePlanMap = new Map(activePlans.map((plan) => [plan.id, plan]));
     const filteredActiveRounds = rounds.filter((round) => {
       const plan = activePlanMap.get(round.planId);
-      if (!plan || round.status === '지불 완료') {
+      if (!plan || round.status === '납부 완료') {
         return false;
       }
       if (selectedCards.size > 0 && !selectedCards.has(formatPaymentMethodName(plan.paymentMethod))) {
@@ -241,24 +243,36 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
 
   const displayedTimelineRows = useMemo(() => (showAllTimelineMonths ? timelineRows : timelineRows.slice(0, 4)), [timelineRows, showAllTimelineMonths]);
   const hiddenTimelineCount = Math.max(0, timelineRows.length - 4);
-  const activeTimelineYm = useMemo(() => {
+  const openTimelineYms = useMemo(() => {
     if (timelineRows.length === 0) {
-      return null;
+      return new Set<string>();
     }
     if (timelineSelection.userToggled) {
-      if (timelineSelection.ym && timelineRows.some((row) => row.yearMonth === timelineSelection.ym)) {
-        return timelineSelection.ym;
-      }
-      return null;
+      const valid = new Set(timelineRows.map((row) => row.yearMonth));
+      return new Set([...timelineSelection.yms].filter((ym) => valid.has(ym)));
     }
-    return (timelineRows.find((row) => row.yearMonth === currentYmString) ?? timelineRows[0])?.yearMonth ?? null;
+    const defaultYm = (timelineRows.find((row) => row.yearMonth === currentYmString) ?? timelineRows[0])?.yearMonth;
+    return defaultYm ? new Set([defaultYm]) : new Set<string>();
   }, [timelineRows, timelineSelection, currentYmString]);
 
   const toggleTimelineMonth = (ym: string) => {
-    setTimelineSelection({
-      ym: activeTimelineYm === ym ? null : ym,
-      userToggled: true
-    });
+    const next = new Set(openTimelineYms);
+    if (next.has(ym)) {
+      next.delete(ym);
+    } else {
+      next.add(ym);
+    }
+    setTimelineSelection({ yms: next, userToggled: true });
+  };
+
+  const allDisplayedTimelineOpen = displayedTimelineRows.length > 0 && displayedTimelineRows.every((row) => openTimelineYms.has(row.yearMonth));
+
+  const handleToggleAllTimeline = () => {
+    if (allDisplayedTimelineOpen) {
+      setTimelineSelection({ yms: new Set(), userToggled: true });
+      return;
+    }
+    setTimelineSelection({ yms: new Set(displayedTimelineRows.map((row) => row.yearMonth)), userToggled: true });
   };
 
   const togglePlanExpanded = (planId: string) => {
@@ -347,14 +361,14 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
     if (summary.remainingRounds.length === 0) {
       await dialog.alert({
         title: '조기 완납 대상 없음',
-        description: '남은 미지불 회차가 없어요.'
+        description: '남은 미납부 회차가 없어요.'
       });
       return;
     }
     if (summary.hasWaitingRound) {
       await dialog.alert({
         title: '조기 완납 불가',
-        description: '남은 회차 중 지불 대기 상태가 있어요. 지불 관리에서 지불 준비 필요 또는 지불 완료로 정리한 뒤 다시 시도해 주세요.'
+        description: '남은 회차 중 납부 대기 상태가 있어요. 납부 관리에서 납부 준비 필요 또는 납부 완료로 정리한 뒤 다시 시도해 주세요.'
       });
       return;
     }
@@ -409,12 +423,12 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
 
   const handleDeletePlan = async (plan: InstallmentPlanItem) => {
     const summary = computePlanSummary(plan, rounds);
-    const hasLockedRounds = summary.rounds.some((round) => round.status !== '지불 준비 필요');
+    const hasLockedRounds = summary.rounds.some((round) => round.status !== '납부 준비 필요');
 
     if (hasLockedRounds) {
       await dialog.alert({
         title: '할부 삭제 불가',
-        description: '지불 대기·지불 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 지불 관리에서 상태를 먼저 정리해 주세요.'
+        description: '납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 납부 관리에서 상태를 먼저 정리해 주세요.'
       });
       return;
     }
@@ -451,12 +465,12 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
   const renderPlanCard = (plan: InstallmentPlanItem) => {
     const summary = computePlanSummary(plan, rounds);
     const isExpanded = expandedPlanIds.has(plan.id);
-    const hasLockedRounds = summary.rounds.some((round) => round.status !== '지불 준비 필요');
+    const hasLockedRounds = summary.rounds.some((round) => round.status !== '납부 준비 필요');
     const payoffDisabledReason =
       summary.remainingRounds.length === 0
-        ? '남은 미지불 회차가 없어요.'
+        ? '남은 미납부 회차가 없어요.'
         : summary.hasWaitingRound
-          ? '남은 회차 중 지불 대기 상태가 있어요. 지불 관리에서 지불 준비 필요 또는 지불 완료로 정리한 뒤 완납할 수 있어요.'
+          ? '남은 회차 중 납부 대기 상태가 있어요. 납부 관리에서 납부 준비 필요 또는 납부 완료로 정리한 뒤 완납할 수 있어요.'
           : summary.hasRecoveryOnUnpaid
             ? '남은 회차에 지출금 회수 내역이 연결되어 있어요. 회수 설정을 먼저 해제해 주세요.'
             : null;
@@ -464,17 +478,17 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
       summary.rounds.length === 0
         ? '삭제할 할부 회차가 없어요.'
         : hasLockedRounds
-          ? '지불 대기·지불 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 지불 준비 필요 상태로 변경한 뒤 삭제할 수 있어요.'
+          ? '납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 필요 상태로 변경한 뒤 삭제할 수 있어요.'
           : summary.hasRecoveryOnUnpaid
             ? '회차에 지출금 회수 내역이 연결된 할부는 삭제할 수 없어요. 회수 설정을 먼저 해제해 주세요.'
             : null;
     const disabledFooterHint =
       payoffDisabledReason && deleteDisabledReason
-        ? '지불 대기·완료 회차가 있어 조기 완납 및 삭제가 잠겨 있어요.'
+        ? '납부 대기·완료 회차가 있어 조기 완납 및 삭제가 잠겨 있어요.'
         : deleteDisabledReason
           ? '진행된 회차가 있어 할부 삭제가 잠겨 있어요.'
           : payoffDisabledReason
-            ? '지불 대기·회수 연결 회차가 있어 조기 완납이 잠겨 있어요.'
+            ? '납부 대기·회수 연결 회차가 있어 조기 완납이 잠겨 있어요.'
             : null;
 
     const interestLabel = formatInstallmentTypeLabel(plan.installmentType);
@@ -513,6 +527,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
                 <span className={cn('mt-1 text-sm font-extrabold leading-tight md:text-base', summary.remainingAmount > 0 ? 'text-primary' : 'text-foreground')}>
                   {summary.remainingAmount > 0 ? formatWon(summary.remainingAmount) : formatWon(summary.paidAmount)}
                 </span>
+                {summary.remainingAmount > 0 ? <span className="mt-0.5 text-[11px] font-medium text-muted-foreground">/ 총 {formatWon(summary.paidAmount + summary.remainingAmount)}</span> : null}
               </span>
               <ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-180')} />
             </span>
@@ -595,7 +610,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
                         <th className="px-2 py-2 text-center font-medium">반영월</th>
                         <th className="w-28 px-2 py-2 text-right font-medium">원금 기준</th>
                         <th className="w-40 px-3 py-2 text-right font-medium">실제 청구액</th>
-                        <th className="w-28 py-2 pl-2 pr-4 text-center font-medium">지불 상태</th>
+                        <th className="w-28 py-2 pl-2 pr-4 text-center font-medium">납부 상태</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -696,8 +711,13 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
         aria-label="할부 현황 요약"
         title="남은 청구 예정 합계"
         helpLabel="남은 청구 예정 합계 기준 안내"
-        helpText="진행 중인 할부의 미지불 회차 합계예요. 지불 완료 처리하면 제외돼요."
-        value={formatWon(totalRemainingAmount)}
+        helpText="진행 중인 할부의 미납부 회차 합계예요. 납부 완료 처리하면 제외돼요."
+        value={
+          <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span>{formatWon(totalRemainingAmount)}</span>
+            {totalActiveInstallmentAmount > 0 ? <span className="text-sm font-semibold text-hero-foreground/75 lg:text-base">/ 총 {formatWon(totalActiveInstallmentAmount)}</span> : null}
+          </span>
+        }
         items={[
           { label: '진행 중인 할부', value: `${activePlans.length}건` },
           { label: '남은 회차', value: `${allActiveRemainingRounds.length}회` },
@@ -709,7 +729,12 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
       <Card padding="none" className="gap-0 overflow-hidden">
         <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 md:px-4 md:py-3">
           <div className="flex min-w-0 items-center gap-1.5">
-            <CardTitle className="truncate text-sm font-bold text-foreground md:text-base">월별 할부 청구 예정</CardTitle>
+            <CardTitle className="truncate text-sm font-bold text-foreground md:text-base">월별 청구 예정</CardTitle>
+            {timelineRows.length > 0 ? (
+              <Badge variant="count" className="shrink-0 px-1.5 py-0 text-[10px] tabular-nums sm:px-2 sm:py-0.5 sm:text-xs">
+                총 {timelineRows.length}개월
+              </Badge>
+            ) : null}
             <Popover>
               <PopoverTrigger asChild>
                 <button
@@ -721,14 +746,17 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-muted-foreground break-keep">
-                진행 중인 할부의 <span className="font-semibold text-foreground">지불 준비 필요</span> · <span className="font-semibold text-foreground">지불 대기</span> 회차를 예산 반영월별로 합산한
-                금액이에요. 지불 관리에서 상태를 지불 완료로 바꾸면 예정에서 빠져요.
+                아직 납부가 끝나지 않은 할부 금액을 월별로 모아 보여드려요.
               </PopoverContent>
             </Popover>
             {selectedCards.size > 0 ? <span className="hidden text-[11px] font-medium text-muted-foreground sm:inline">· 선택 카드 기준</span> : null}
           </div>
 
-          {timelineRows.length > 0 ? <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">총 {timelineRows.length}개월</span> : null}
+          {timelineRows.length > 0 ? (
+            <Button type="button" variant="outline" size="sm" onClick={handleToggleAllTimeline} className="shrink-0 px-2.5 text-xs">
+              {allDisplayedTimelineOpen ? '전체 접기' : '전체 펼치기'}
+            </Button>
+          ) : null}
         </CardHeader>
 
         {timelineRows.length === 0 ? (
@@ -737,7 +765,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
           <div>
             <div className="divide-y divide-border">
               {displayedTimelineRows.map((row) => {
-                const isOpen = activeTimelineYm === row.yearMonth;
+                const isOpen = openTimelineYms.has(row.yearMonth);
                 const isCurrentMonth = row.yearMonth === currentYmString;
 
                 return (

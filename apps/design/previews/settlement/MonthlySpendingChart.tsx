@@ -61,8 +61,8 @@ export const MonthlySpendingChart = ({ categories }: { categories: SpendingCateg
   if (!total) return null;
 
   return (
-    <section aria-label="분류별 지출 비율" className="pt-4 pb-6">
-      <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:gap-8">
+    <section aria-label="분류별 지출 비율" className="pt-2 pb-2">
+      <div className="flex flex-col items-center gap-4">
         <div className="relative size-44 shrink-0">
           <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-label="분류별 지출 비율 차트">
             {items.map((item, index) => {
@@ -108,8 +108,8 @@ export const MonthlySpendingChart = ({ categories }: { categories: SpendingCateg
             <strong className="text-sm tabular-nums text-foreground">{formatWon(total)}</strong>
           </div>
         </div>
-        <div className="w-full max-w-64">
-          <ul>
+        <div className="w-full">
+          <ul className="divide-y divide-border/60">
             {items.map((item) => (
               <li key={item.id}>
                 <button
@@ -122,11 +122,12 @@ export const MonthlySpendingChart = ({ categories }: { categories: SpendingCateg
                   onPointerLeave={(event) => {
                     if (event.pointerType === 'mouse') setTooltip(null);
                   }}
-                  className={cn('flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm', tooltip?.id === item.id && 'bg-accent')}
+                  className={cn('flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm', tooltip?.id === item.id && 'bg-accent')}
                 >
                   <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="min-w-0 flex-1">{item.name}</span>
-                  <span className="font-semibold tabular-nums">{Math.round((item.spent / total) * 100)}%</span>
+                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{Math.round((item.spent / total) * 100)}%</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">({formatWon(item.spent)})</span>
                 </button>
               </li>
             ))}

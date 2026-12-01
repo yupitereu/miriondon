@@ -337,60 +337,44 @@ export const ExpenseAiAssist = ({ draft, onApplyCandidate, defaultOpenReview = f
     <section aria-label="AI 입력 보조" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
       {stage === 'input' || stage === 'error' ? (
         <>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="expense-assist-text" className="text-xs font-semibold text-foreground">
-              지출 설명 또는 문자·알림 붙여넣기
-            </label>
-            <textarea
-              id="expense-assist-text"
-              rows={2}
-              value={text}
+          <div className="flex flex-col gap-2.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              className="sr-only"
               onChange={(event) => {
-                setText(event.target.value);
-                if (errorKind === 'validation') {
-                  setErrorKind(null);
-                  setErrorMessage('');
-                }
+                handleSelectFile(event.target.files?.[0]);
+                event.target.value = '';
               }}
-              placeholder="예: 11/04 예시 마트 10만원(할인 5천원), 식비 8만원 + 생활 2만원"
-              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
-          </div>
-
-          <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border-strong bg-muted/35 p-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground">결제 자료 (선택)</p>
-                <p className="text-[11px] text-muted-foreground">영수증, 카드 결제 내역서, 거래명세서, 계좌 이체 내역 등</p>
-                <p className="text-[11px] text-muted-foreground">PNG·JPEG·WebP·PDF, 10MB 이하</p>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+              <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
+                <FilePlus2 aria-hidden="true" className="size-5" />
+              </span>
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold text-foreground">{imageFile ? '다른 결제 자료 선택하기' : '결제 자료 파일 업로드'}</p>
+                <p className="text-xs text-muted-foreground break-keep">영수증, 거래명세서, 결제·이체 확인 화면 등 (1건 기준)</p>
+                <p className="text-[11px] text-muted-foreground/85">PNG·JPEG·WebP·PDF · 10MB 이하</p>
               </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
-                className="sr-only"
-                onChange={(event) => {
-                  handleSelectFile(event.target.files?.[0]);
-                  event.target.value = '';
-                }}
-              />
-              <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-                <FilePlus2 className="size-3.5" /> 파일 선택
-              </Button>
-            </div>
+            </button>
 
             {imageFile ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card p-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 p-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   {imageFile.isPdf ? (
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted text-primary">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded bg-card text-primary ring-1 ring-inset ring-border">
                       <FileText className="size-4" />
                     </div>
                   ) : (
                     <img src={imageFile.url} alt="첨부 결제 자료 미리보기" className="size-10 shrink-0 rounded object-cover" />
                   )}
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-foreground">{imageFile.name}</p>
+                    <p className="truncate text-xs font-semibold text-foreground">{imageFile.name}</p>
                     <p className="text-[11px] text-muted-foreground tabular-nums">{Math.max(1, Math.round(imageFile.size / 1024))} KB · 로컬 미리보기</p>
                   </div>
                 </div>
@@ -407,6 +391,26 @@ export const ExpenseAiAssist = ({ draft, onApplyCandidate, defaultOpenReview = f
                 </button>
               </div>
             ) : null}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="expense-assist-text" className="text-xs font-semibold text-foreground">
+              또는 지출 설명·문자 붙여넣기 <span className="font-normal text-muted-foreground">(선택)</span>
+            </label>
+            <textarea
+              id="expense-assist-text"
+              rows={2}
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                if (errorKind === 'validation') {
+                  setErrorKind(null);
+                  setErrorMessage('');
+                }
+              }}
+              placeholder="예: 11/04 예시 마트 10만원(할인 5천원), 식비 8만원 + 생활 2만원"
+              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
           </div>
 
           {stage === 'error' || errorMessage ? (

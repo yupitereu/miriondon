@@ -351,10 +351,10 @@ export const DesignSystemShowcase = () => {
                   <Badge variant="income">수입 · 입금</Badge>
                   <Badge variant="positive">회수 완료</Badge>
                   <Badge variant="wine" className="bg-primary text-primary-foreground">
-                    지불 준비 필요
+                    납부 준비 필요
                   </Badge>
-                  <Badge variant="positive">지불 대기</Badge>
-                  <Badge variant="neutral">지불 완료</Badge>
+                  <Badge variant="positive">납부 대기</Badge>
+                  <Badge variant="neutral">납부 완료</Badge>
                   <Badge variant="warning">검토 필요</Badge>
                   <Badge variant="destructive">예산 초과</Badge>
                   <Badge variant="neutral">현금</Badge>
@@ -781,7 +781,7 @@ export const DesignSystemShowcase = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle>SummaryHeroCard (공통 히어로 요약 카드)</CardTitle>
-                  <CardDescription>결산·지출·수입·회수금·할부·자산 상단 요약 공통 규격 · 모바일 1열 / 태블릿·PC 세로 구분선 가로 배치</CardDescription>
+                  <CardDescription>결산·지출·수입·1/N 정산·할부·자산 상단 요약 공통 규격 · 모바일 1열 / 태블릿·PC 세로 구분선 가로 배치</CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
@@ -803,7 +803,7 @@ export const DesignSystemShowcase = () => {
               <SummaryHeroCard
                 variant={heroDemoVariant}
                 title="단일 지표형 요약 (items)"
-                helpText="결산·회수금·할부처럼 단일 행 지표를 표시할 때 사용해요. 모바일에서는 구분선 없는 1열, 태블릿·PC에서는 세로 구분선 3단으로 정렬돼요."
+                helpText="결산·1/N 정산·할부처럼 단일 행 지표를 표시할 때 사용해요. 모바일에서는 구분선 없는 1열, 태블릿·PC에서는 세로 구분선 3단으로 정렬돼요."
                 badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">공통 규격</span>}
                 action={
                   <button
@@ -902,10 +902,10 @@ export const DesignSystemShowcase = () => {
                 <div className="divide-y divide-border rounded-lg border border-border px-3">
                   <button
                     type="button"
-                    onClick={() => void dialog.alert({ title: '카드 미지불', description: '미지불 3건의 결제 준비금을 확인합니다.' })}
+                    onClick={() => void dialog.alert({ title: '카드 미납부', description: '미납부 3건의 결제 준비금을 확인합니다.' })}
                     className="flex min-h-control-lg w-full items-center justify-between gap-2 py-2 text-left transition-colors hover:text-primary"
                   >
-                    <span className="text-sm font-medium text-foreground">카드 미지불</span>
+                    <span className="text-sm font-medium text-foreground">카드 미납부</span>
                     <span className="inline-flex items-center gap-1 text-sm font-bold text-primary tabular-nums">
                       <span>3건</span>
                       <ChevronRight className="size-4" />

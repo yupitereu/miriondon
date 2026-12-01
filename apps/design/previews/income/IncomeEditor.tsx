@@ -12,7 +12,7 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Button, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
-import { ArrowLeft, CircleHelp, Sparkles } from 'lucide-react';
+import { CircleHelp, Sparkles } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { IncomeAiAssist } from '@/previews/income/IncomeAiAssist';
@@ -188,7 +188,7 @@ export const IncomeEditor = ({
   const monthManuallyChanged = useRef(Boolean(existing && record.month && record.date && record.month !== record.date.slice(0, 7)));
   const attributionManuallyChanged = useRef(Boolean(existing && record.attributionMonth && record.date && record.attributionMonth !== record.date.slice(0, 7)));
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(!existing);
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
@@ -317,12 +317,6 @@ export const IncomeEditor = ({
       <section className={sectionClassName}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
-          {!existing ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => setAiOpen(true)} className="gap-1 px-2.5 text-xs">
-              <Sparkles className="size-3.5 text-primary" />
-              AI로 초안 작성
-            </Button>
-          ) : null}
         </div>
         <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
           <Field
@@ -454,26 +448,6 @@ export const IncomeEditor = ({
           </Button>
         ) : null}
       </section>
-      <IncomeTaxSection
-        owner={draft.owner}
-        kind={draft.kind}
-        businessId={draft.businessId}
-        retainedRecordBusinessId={record.businessId}
-        details={draft.details}
-        onBusinessIdChange={(next) => update('businessId', next)}
-        onDetailChange={updateDetail}
-        open={taxOpen}
-        onOpenChange={setTaxOpen}
-        invalidFields={invalidFields ?? undefined}
-        attributionMonthProps={{
-          value: draft.attributionMonth,
-          fallbackMonth: draft.month,
-          onChange: (ym) => {
-            attributionManuallyChanged.current = true;
-            update('attributionMonth', ym);
-          }
-        }}
-      />
       <IncomeLineItemsEditor
         key={draft.kind}
         kind={draft.kind}
@@ -501,6 +475,26 @@ export const IncomeEditor = ({
             : undefined
         }
         onLinesChange={(section, rows) => update(section, rows)}
+      />
+      <IncomeTaxSection
+        owner={draft.owner}
+        kind={draft.kind}
+        businessId={draft.businessId}
+        retainedRecordBusinessId={record.businessId}
+        details={draft.details}
+        onBusinessIdChange={(next) => update('businessId', next)}
+        onDetailChange={updateDetail}
+        open={taxOpen}
+        onOpenChange={setTaxOpen}
+        invalidFields={invalidFields ?? undefined}
+        attributionMonthProps={{
+          value: draft.attributionMonth,
+          fallbackMonth: draft.month,
+          onChange: (ym) => {
+            attributionManuallyChanged.current = true;
+            update('attributionMonth', ym);
+          }
+        }}
       />
       <section className={cn(sectionClassName, 'gap-2 border-income/20 bg-income-tint')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -551,21 +545,55 @@ export const IncomeEditor = ({
     >
       <ResponsiveOverlayContent size="lg" aria-describedby={undefined}>
         <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>
-            {aiOpen ? (
-              <span className="flex items-center gap-1.5">
-                <button type="button" aria-label="수입 입력으로 돌아가기" className="cursor-pointer p-1" onClick={() => setAiOpen(false)}>
-                  <ArrowLeft className="size-4" />
-                </button>
-                AI로 초안 작성
-              </span>
-            ) : (
-              title
-            )}
-          </ResponsiveOverlayTitle>
+          <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
+        {!existing ? (
+          <div role="tablist" aria-label="수입 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={aiOpen}
+              onClick={() => setAiOpen(true)}
+              className={cn(
+                'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
+                aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
+                <Sparkles aria-hidden="true" className="size-3.5" />
+                <span>AI 자동 입력</span>
+              </span>
+              <span className={cn('text-[10px] leading-none font-medium', aiOpen ? 'text-primary/75' : 'text-muted-foreground/80')}>명세서 (PDF·이미지)</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!aiOpen}
+              onClick={() => setAiOpen(false)}
+              className={cn(
+                'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
+                !aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              직접 입력
+            </button>
+          </div>
+        ) : null}
         <ResponsiveOverlayBody dialogClassName="max-h-[calc(100dvh-11rem)]">{aiOpen ? aiContent : fields}</ResponsiveOverlayBody>
-        {!aiOpen ? <ResponsiveOverlayFooter>{footer}</ResponsiveOverlayFooter> : null}
+        <ResponsiveOverlayFooter>
+          {aiOpen ? (
+            <div className="flex w-full items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => finishWithExit(onClose)}>
+                취소
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setAiOpen(false)}>
+                직접 입력하기
+              </Button>
+            </div>
+          ) : (
+            footer
+          )}
+        </ResponsiveOverlayFooter>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );

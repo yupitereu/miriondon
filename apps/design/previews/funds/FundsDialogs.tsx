@@ -55,7 +55,7 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
       <DialogContent size="default" aria-describedby={undefined}>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>보정 금액 수정</DialogTitle>
+            <DialogTitle>계좌별 금액 조정</DialogTitle>
           </DialogHeader>
 
           <DialogBody className="flex flex-col gap-3">
@@ -66,7 +66,7 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-foreground">보정 금액</span>
+                <span className="text-xs font-semibold text-foreground">조정 금액</span>
                 {signedAdjustment !== 0 ? (
                   <button type="button" onClick={() => setAmount(0)} className="text-[11px] font-semibold text-primary hover:underline">
                     0원으로 초기화
@@ -74,7 +74,7 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
                 ) : null}
               </div>
 
-              <NumberInput allowNegative aria-label="보정 금액" value={amount} onValueChange={setAmount} suffix="원" placeholder="예: -15,000 또는 15,000" />
+              <NumberInput allowNegative aria-label="조정 금액" value={amount} onValueChange={setAmount} suffix="원" placeholder="예: -15,000 또는 15,000" />
               <p className="text-[11px] leading-snug text-muted-foreground break-keep">결제 계좌나 현금의 입금·준비 오차가 발생한 경우 이를 맞추기 위해 입력해요.</p>
             </div>
 
@@ -82,16 +82,16 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
               <label htmlFor="fund-adjust-memo" className="text-xs font-semibold text-foreground">
                 메모 (선택)
               </label>
-              <Input id="fund-adjust-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 지난달 지불 대기 취소 잔액" />
+              <Input id="fund-adjust-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 지난달 납부 대기 취소 잔액" />
             </div>
 
             <div className="rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs tabular-nums">
               <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span>거래 합계 {formatWon(baseTotal)}</span>
-                <span>보정 {formatSignedWon(signedAdjustment)}</span>
+                <span>조정 {formatSignedWon(signedAdjustment)}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 font-bold text-foreground">
-                <span>지불 준비 금액</span>
+                <span>납부 준비 금액</span>
                 <span className="text-sm text-primary">{formatWon(previewNeeded)}</span>
               </div>
             </div>
@@ -355,7 +355,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
       <DialogContent size="default">
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>지불 대기로 변경</DialogTitle>
+            <DialogTitle>납부 대기로 변경</DialogTitle>
             <DialogDescription>생활비 계좌에서 결제 계좌로 돈을 옮긴 후 변경해 주세요.</DialogDescription>
           </DialogHeader>
 
@@ -378,11 +378,11 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
                       <p className="font-bold text-foreground break-keep">{group.account.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground break-keep">
                         선택 {group.count}건 합계 {formatWon(group.total)}
-                        {group.adjustment !== 0 ? ` · 보정 ${formatSignedWon(group.adjustment)}` : ''}
+                        {group.adjustment !== 0 ? ` · 조정 ${formatSignedWon(group.adjustment)}` : ''}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="block text-[10px] text-muted-foreground">지불 준비 금액</span>
+                      <span className="block text-[10px] text-muted-foreground">납부 준비 금액</span>
                       <span className="text-sm font-extrabold text-primary">{formatWon(group.needed)}</span>
                     </div>
                   </div>
@@ -416,7 +416,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
             <CombinedBalanceSummary changes={prepareChanges} />
 
             <NoticeBox variant="info" className="text-xs">
-              {hasAnyBalanceSync ? '잔액 반영을 선택하면 송금 계좌에서 차감해 결제 계좌·현금 잔액에 더해요.' : '지불 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
+              {hasAnyBalanceSync ? '잔액 반영을 선택하면 송금 계좌에서 차감해 결제 계좌·현금 잔액에 더해요.' : '납부 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
             </NoticeBox>
           </DialogBody>
 
@@ -519,8 +519,8 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
       <DialogContent size="default">
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>지불 완료로 변경</DialogTitle>
-            <DialogDescription>실제 출금이나 지불이 끝났는지 확인한 후 변경해 주세요.</DialogDescription>
+            <DialogTitle>납부 완료로 변경</DialogTitle>
+            <DialogDescription>실제 출금이나 납부가 끝났는지 확인한 후 변경해 주세요.</DialogDescription>
           </DialogHeader>
 
           <DialogBody className="flex flex-col gap-2">
@@ -542,7 +542,7 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="block text-[10px] text-muted-foreground">지불 금액</span>
+                      <span className="block text-[10px] text-muted-foreground">납부 금액</span>
                       <span className="text-sm font-extrabold text-primary">{formatWon(group.total)}</span>
                     </div>
                   </div>
@@ -567,7 +567,7 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
             <CombinedBalanceSummary changes={completeChanges} />
 
             <NoticeBox variant="info" className="text-xs">
-              {hasAnyBalanceSync ? '잔액 반영을 선택하면 출금 계좌·현금 잔액에서 지불 금액만큼 차감해요.' : '지불 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
+              {hasAnyBalanceSync ? '잔액 반영을 선택하면 출금 계좌·현금 잔액에서 납부 금액만큼 차감해요.' : '납부 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
             </NoticeBox>
           </DialogBody>
 
@@ -593,18 +593,18 @@ export type ReleaseBalanceSyncResult = {
 type ReleaseToPrepareDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  fromStatus: '지불 대기' | '지불 완료';
-  targetStatus?: '지불 준비 필요' | '지불 대기';
+  fromStatus: '납부 대기' | '납부 완료';
+  targetStatus?: '납부 준비 필요' | '납부 대기';
   groups: FundAccountGroupSummary[];
   accountBalances: Record<string, number>;
   sourceAccounts: Array<{ id: string; name: string }>;
   onConfirm: (result: ReleaseBalanceSyncResult) => void;
 };
 
-export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetStatus = '지불 준비 필요', groups, accountBalances, sourceAccounts, onConfirm }: ReleaseToPrepareDialogProps) => {
+export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetStatus = '납부 준비 필요', groups, accountBalances, sourceAccounts, onConfirm }: ReleaseToPrepareDialogProps) => {
   const [syncMap, setSyncMap] = useState<AccountSyncState>({});
 
-  const isFromCompleted = fromStatus === '지불 완료';
+  const isFromCompleted = fromStatus === '납부 완료';
 
   const canGroupSync = (group: FundAccountGroupSummary) => {
     if (group.total <= 0) {
@@ -714,7 +714,7 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
       <DialogContent size="default">
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>{targetStatus === '지불 대기' ? '지불 대기로 변경' : '지불 준비 필요로 변경'}</DialogTitle>
+            <DialogTitle>{targetStatus === '납부 대기' ? '납부 대기로 변경' : '납부 준비 필요로 변경'}</DialogTitle>
             <DialogDescription>{isFromCompleted ? '결제가 실제로 취소·환불되었는지 확인한 후 변경해 주세요.' : '결제 계좌에서 생활비 계좌로 돈을 옮긴 후 변경해 주세요.'}</DialogDescription>
           </DialogHeader>
 
@@ -780,7 +780,7 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
                 ? isFromCompleted
                   ? '잔액 반영을 선택하면 입금 계좌·현금 잔액에 되돌릴 금액만큼 더해요.'
                   : '잔액 반영을 선택하면 결제 계좌·현금에서 차감해 반환 계좌 잔액에 더해요.'
-                : '지불 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
+                : '납부 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
             </NoticeBox>
           </DialogBody>
 

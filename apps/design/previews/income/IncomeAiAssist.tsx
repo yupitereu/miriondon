@@ -7,7 +7,9 @@ import { useRef, useState } from 'react';
 import type { IncomeRecord } from '@/previews/income/income-model';
 import { showValidationAlert } from '@/shared/design-validation';
 
-export const IncomeAiAssist = ({ draft, onApply }: { draft: IncomeRecord; onApply: (next: IncomeRecord) => void }) => {
+type IncomeAiDraft = Pick<IncomeRecord, 'kind' | 'title' | 'payer' | 'payments' | 'deductions'>;
+
+export const IncomeAiAssist = <T extends IncomeAiDraft>({ draft, onApply }: { draft: T; onApply: (next: T) => void }) => {
   const [text, setText] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [review, setReview] = useState(false);
@@ -42,13 +44,47 @@ export const IncomeAiAssist = ({ draft, onApply }: { draft: IncomeRecord; onAppl
     <section aria-label="AI 입력 보조" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
       {!review ? (
         <>
+          <div className="flex flex-col gap-2.5">
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              className="sr-only"
+              onChange={(event) => {
+                selectFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+              <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
+                <FilePlus2 aria-hidden="true" className="size-5" />
+              </span>
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold text-foreground">{file ? '다른 수입 자료 선택하기' : '급여·지급명세서 파일 업로드'}</p>
+                <p className="text-xs text-muted-foreground break-keep">급여명세서, 사업소득 지급명세서, 퇴직소득 명세서 등 (1건 기준)</p>
+                <p className="text-[11px] text-muted-foreground/85">PNG·JPEG·WebP·PDF · 10MB 이하</p>
+              </div>
+            </button>
+            {file ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs">
+                <span className="min-w-0 truncate font-medium text-foreground">{file.name}</span>
+                <button type="button" aria-label="첨부 파일 제거" className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setFile(null)}>
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+          </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="income-ai-text" className="text-xs font-semibold">
-              수입 설명 또는 명세 내용
+              또는 수입 설명·명세 내용 붙여넣기 <span className="font-normal text-muted-foreground">(선택)</span>
             </label>
             <textarea
               id="income-ai-text"
-              rows={3}
+              rows={2}
               value={text}
               onChange={(event) => {
                 setText(event.target.value);
@@ -56,36 +92,6 @@ export const IncomeAiAssist = ({ draft, onApply }: { draft: IncomeRecord; onAppl
               placeholder="예: 11월 급여 기본급 300만원, 소득세 10만원"
               className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:border-primary focus:outline-none"
             />
-          </div>
-          <div className="rounded-lg border border-dashed border-border-strong bg-muted/35 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold">수입 자료 (선택)</p>
-                <p className="text-[11px] text-muted-foreground">급여명세서, 사업소득 지급명세서, 퇴직소득 명세서 등</p>
-                <p className="text-[11px] text-muted-foreground">PNG·JPEG·WebP·PDF, 10MB 이하</p>
-              </div>
-              <input
-                ref={inputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
-                className="sr-only"
-                onChange={(event) => {
-                  selectFile(event.target.files?.[0]);
-                  event.target.value = '';
-                }}
-              />
-              <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()}>
-                <FilePlus2 className="size-3.5" /> 파일 선택
-              </Button>
-            </div>
-            {file ? (
-              <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate">{file.name}</span>
-                <button type="button" aria-label="첨부 파일 제거" className="cursor-pointer p-2" onClick={() => setFile(null)}>
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-            ) : null}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button

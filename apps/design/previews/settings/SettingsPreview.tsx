@@ -268,7 +268,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
       if (!targetMember) return;
       const confirmed = await dialog.confirm({
         title: `${linkOutsider}님을 ${targetMember.name} 계정에 연결할까요?`,
-        description: `기존 ${linkOutsider}님의 거래·자산·회수금·세무 기록이 ${targetMember.name}님으로 합쳐지며 되돌릴 수 없어요.`,
+        description: `기존 ${linkOutsider}님의 거래·자산·1/N 정산·세무 기록이 ${targetMember.name}님으로 합쳐지며 되돌릴 수 없어요.`,
         confirmText: '연결'
       });
       if (!confirmed) return;
@@ -445,7 +445,8 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     title,
     body,
     footer,
-    subView
+    subView,
+    bodyClassName
   }: {
     open: boolean;
     onClose: () => void;
@@ -453,6 +454,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     body: ReactNode;
     footer: ReactNode;
     subView?: MemberBusinessSubView;
+    bodyClassName?: string;
   }) => (
     <ResponsiveOverlay
       open={open}
@@ -467,7 +469,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{subView?.editing ? subView.titleContent : title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
-        <ResponsiveOverlayBody sheetClassName="gap-4 pr-0.5" dialogClassName="flex max-h-[calc(100dvh-11rem)] flex-col gap-4">
+        <ResponsiveOverlayBody sheetClassName={`gap-4 pr-0.5 ${bodyClassName ?? ''}`} dialogClassName={`flex max-h-[calc(100dvh-11rem)] flex-col gap-4 ${bodyClassName ?? ''}`}>
           {subView?.editing ? subView.bodyContent : body}
         </ResponsiveOverlayBody>
         <ResponsiveOverlayFooter sheetClassName="flex-wrap">{subView?.editing ? subView.footerContent : footer}</ResponsiveOverlayFooter>
@@ -683,7 +685,8 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
         onClose: () => setLinkOutsider(null),
         title: linkOutsider ? `${linkOutsider} 계정 연결` : '계정 연결',
         body: outsiderLinkBody,
-        footer: outsiderLinkFooter
+        footer: outsiderLinkFooter,
+        bodyClassName: 'h-[23rem] overflow-y-auto'
       })}
       <OutsiderAddDialog
         open={outsiderOpen}

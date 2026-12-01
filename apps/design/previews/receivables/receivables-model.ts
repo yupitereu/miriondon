@@ -207,7 +207,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '주말 모임 · 2인 분할',
     categoryLabel: '식비',
     paymentMethod: '신한카드 Deep Dream',
-    paymentStatus: '지불 준비 필요',
+    paymentStatus: '납부 준비 필요',
     actualAmount: 72000,
     entries: [
       {
@@ -235,7 +235,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 준비 필요',
+      paymentStatus: '납부 준비 필요',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -256,7 +256,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '팀 회식 · 2인 정산',
     categoryLabel: '식비',
     paymentMethod: '신한카드 Deep Dream',
-    paymentStatus: '지불 준비 필요',
+    paymentStatus: '납부 준비 필요',
     actualAmount: 96000,
     entries: [
       {
@@ -284,7 +284,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 준비 필요',
+      paymentStatus: '납부 준비 필요',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -305,7 +305,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '생필품 공동 구매 · 일부 입금 완료',
     categoryLabel: '생활',
     paymentMethod: '국민카드 탄탄대로',
-    paymentStatus: '지불 대기',
+    paymentStatus: '납부 대기',
     actualAmount: 142000,
     entries: [
       {
@@ -334,7 +334,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 대기',
+      paymentStatus: '납부 대기',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -355,7 +355,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '2박 숙소비 3인 분할',
     categoryLabel: '기타',
     paymentMethod: '신한카드 Deep Dream',
-    paymentStatus: '지불 완료',
+    paymentStatus: '납부 완료',
     actualAmount: 240000,
     entries: [
       {
@@ -390,7 +390,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 완료',
+      paymentStatus: '납부 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -418,7 +418,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '형제 공동 부담분',
     categoryLabel: '기타',
     paymentMethod: '현대카드 ZERO',
-    paymentStatus: '지불 완료',
+    paymentStatus: '납부 완료',
     actualAmount: 150000,
     entries: [
       {
@@ -446,7 +446,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영숙',
-      paymentStatus: '지불 완료',
+      paymentStatus: '납부 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -467,7 +467,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '회의 음료 대리 결제',
     categoryLabel: '식비',
     paymentMethod: '신한카드 Deep Dream',
-    paymentStatus: '지불 대기',
+    paymentStatus: '납부 대기',
     actualAmount: 34000,
     entries: [
       {
@@ -495,7 +495,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 대기',
+      paymentStatus: '납부 대기',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -516,7 +516,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '지인 2매 대리 예매',
     categoryLabel: '기타',
     paymentMethod: '국민카드 탄탄대로',
-    paymentStatus: '지불 완료',
+    paymentStatus: '납부 완료',
     actualAmount: 90000,
     entries: [
       {
@@ -544,7 +544,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 완료',
+      paymentStatus: '납부 완료',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -565,7 +565,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
     memo: '공동 부담분 내부 정산',
     categoryLabel: '교통',
     paymentMethod: '신한카드 Deep Dream',
-    paymentStatus: '지불 완료',
+    paymentStatus: '납부 완료',
     actualAmount: 180000,
     entries: [
       {
@@ -594,7 +594,7 @@ export const INITIAL_RECEIVABLES: ReceivableRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 완료',
+      paymentStatus: '납부 완료',
       includeInCardPerformance: true,
       recoveries: [
         {

@@ -27,7 +27,6 @@ import {
   CARD_EXCLUSION_GROUPS,
   expandCardExclusions,
   formatPerformancePeriodLabel,
-  formatTierThresholdsSummary,
   getRollingAverageMonths,
   hasUnconfirmedCardCondition,
   needsCardIssuedAt,
@@ -41,6 +40,7 @@ import {
 } from '@/previews/settings/settings-model';
 import { CardBenefitGuide } from '@/shared/CardBenefitGuide';
 import { MemberAvatar } from '@/shared/MemberAvatar';
+import { MiniCardPlate } from '@/shared/MiniCardPlate';
 import { formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
 
@@ -494,9 +494,19 @@ export const SettingsAssetsTab = ({
         ) : null}
 
         <div className="flex flex-col">
-          {owners.map((ownerName, index) => {
-            const ownedCards = visibleCards.filter((card) => card.owner === ownerName).sort((left, right) => Number(left.inactive) - Number(right.inactive));
-            return (
+          {(() => {
+            const ownerCardGroups = owners
+              .map((ownerName) => ({
+                ownerName,
+                ownedCards: visibleCards.filter((card) => card.owner === ownerName).sort((left, right) => Number(left.inactive) - Number(right.inactive))
+              }))
+              .filter((group) => group.ownedCards.length > 0);
+
+            if (ownerCardGroups.length === 0) {
+              return <p className="py-4 text-center text-xs text-muted-foreground">등록된 카드가 없어요.</p>;
+            }
+
+            return ownerCardGroups.map(({ ownerName, ownedCards }, index) => (
               <Fragment key={ownerName}>
                 {index > 0 ? <div aria-hidden="true" className="mx-2 my-5 h-px bg-border-strong" /> : null}
                 <div className="flex flex-col gap-4 rounded-xl border border-border-strong/70 bg-muted/20 p-4 sm:p-5">
@@ -509,94 +519,42 @@ export const SettingsAssetsTab = ({
                     </Badge>
                   </div>
 
-                  {ownedCards.length === 0 ? (
-                    <p className="py-2 text-xs text-muted-foreground">등록된 카드가 없어요.</p>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3">
-                      {ownedCards.map((card) => {
-                        const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
-                        const billingPeriod = card.kind === 'credit' ? card.billingPeriod || suggestCardBillingPeriod(card.issuer, card.dueDay) : '';
-                        const showSeparateTransferAccount = card.kind === 'credit' && card.transferSourceAccountId !== card.paymentAccountId;
-                        return (
-                          <article key={card.id} className="relative flex flex-col justify-between gap-3 rounded-xl border border-border-strong bg-card p-3.5">
-                            <button
-                              type="button"
-                              aria-label={`${card.label} 카드 정보`}
-                              className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
-                              onClick={() => openCardInfo(card)}
-                            />
-                            <div className="flex flex-col gap-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex min-w-0 flex-col gap-1.5">
-                                  {needsConditionCheck || card.inactive ? (
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
-                                      {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
-                                    </div>
-                                  ) : null}
-                                  <strong className={cn('text-sm font-bold text-foreground break-keep', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
-                                  <p className="text-xs text-muted-foreground break-keep">
-                                    {card.issuer} · {card.kind === 'credit' ? '신용카드' : '체크카드'} · <span className="tabular-nums">{card.last4}</span>
-                                  </p>
+                  <div className="grid grid-cols-1 gap-3">
+                    {ownedCards.map((card) => {
+                      const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
+                      return (
+                        <article key={card.id} className="relative flex items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3.5 transition-colors hover:bg-muted/25">
+                          <button
+                            type="button"
+                            aria-label={`${card.label} 카드 정보`}
+                            className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
+                            onClick={() => openCardInfo(card)}
+                          />
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              {needsConditionCheck || card.inactive ? (
+                                <div className="mb-0.5 flex flex-wrap items-center gap-1">
+                                  {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
+                                  {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
                                 </div>
-                                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground md:hidden" />
-                                <Button type="button" size="sm" variant="outline" className="hidden shrink-0 md:inline-flex" onClick={() => openCardInfo(card)}>
-                                  카드 정보
-                                </Button>
-                              </div>
-
-                              <div className="text-xs">
-                                <dl className="grid grid-cols-1 gap-1.5">
-                                  {card.kind === 'credit' ? (
-                                    <div className="flex items-baseline justify-between gap-2">
-                                      <dt className="shrink-0 text-muted-foreground">결제일</dt>
-                                      <dd className="flex flex-wrap items-baseline justify-end gap-x-1 text-right font-medium text-foreground tabular-nums break-keep">
-                                        <span>매월 {card.dueDay}일</span>
-                                        {billingPeriod ? <span className="text-[11px] font-normal text-muted-foreground">({billingPeriod})</span> : null}
-                                      </dd>
-                                    </div>
-                                  ) : null}
-                                  {showSeparateTransferAccount ? (
-                                    <div className="flex items-center justify-between gap-2">
-                                      <dt className="shrink-0 text-muted-foreground">송금 계좌</dt>
-                                      <dd className="truncate font-medium text-foreground">{findAssetName(card.transferSourceAccountId)}</dd>
-                                    </div>
-                                  ) : null}
-                                  <div className="flex items-center justify-between gap-2">
-                                    <dt className="shrink-0 text-muted-foreground">{card.kind === 'credit' ? '결제 계좌' : '출금 계좌'}</dt>
-                                    <dd className="truncate font-medium text-foreground">{findAssetName(card.paymentAccountId)}</dd>
-                                  </div>
-                                </dl>
-                                <div className="mt-1.5 flex items-start justify-between gap-1">
-                                  <h3 className="shrink-0 text-xs leading-5 font-normal text-muted-foreground">실적 기준</h3>
-                                  <dl className="flex min-w-0 flex-col gap-1.5">
-                                    {card.performanceRules.map((rule) => (
-                                      <div key={rule.id} className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
-                                        <dt>
-                                          <Badge variant="neutral" className="px-1.5 text-[10px] sm:px-2 sm:text-[11px]">
-                                            {formatPerformancePeriodLabel(rule)}
-                                          </Badge>
-                                        </dt>
-                                        {rule.period !== '실적 조건 없음' ? (
-                                          <dd className="text-right text-[11px] font-medium text-foreground tabular-nums break-keep sm:text-xs">
-                                            {rule.tiers.length ? formatTierThresholdsSummary(rule.tiers) : '단계 미설정'}
-                                          </dd>
-                                        ) : null}
-                                      </div>
-                                    ))}
-                                  </dl>
-                                </div>
-                              </div>
+                              ) : null}
+                              <strong className={cn('truncate text-sm font-bold text-foreground', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
+                              <p className="truncate text-xs text-muted-foreground tabular-nums">{card.kind === 'credit' ? `신용 · 매월 ${card.dueDay}일 결제` : '체크카드'}</p>
                             </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
+                          </div>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground md:hidden" />
+                          <Button type="button" size="sm" variant="outline" className="hidden shrink-0 md:inline-flex" onClick={() => openCardInfo(card)}>
+                            카드 정보
+                          </Button>
+                        </article>
+                      );
+                    })}
+                  </div>
                 </div>
               </Fragment>
-            );
-          })}
+            ));
+          })()}
         </div>
       </section>
 

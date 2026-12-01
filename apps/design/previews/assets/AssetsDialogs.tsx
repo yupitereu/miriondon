@@ -18,7 +18,7 @@ import {
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 
 import {
@@ -50,12 +50,14 @@ export const AssetBalanceEditDialog = ({
   open,
   onOpenChange,
   asset,
-  onSave
+  onSave,
+  onOpenSettings
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   asset: AssetDetailItem;
   onSave: (payload: AssetBalanceSavePayload) => void;
+  onOpenSettings?: () => void;
 }) => {
   const quote = asset.marketQuote;
   const isDebt = asset.group === 'debt';
@@ -193,6 +195,16 @@ export const AssetBalanceEditDialog = ({
                 {errorMessage}
               </p>
             ) : null}
+
+            {onOpenSettings ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-2 text-xs text-muted-foreground">
+                <span className="break-keep">이름 변경·사용 중지·삭제는 가계부 설정에서 할 수 있어요.</span>
+                <button type="button" onClick={onOpenSettings} className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-semibold text-primary hover:underline">
+                  <span>가계부 설정</span>
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
           </DialogBody>
 
           <DialogFooter className="grid grid-cols-2 gap-2 pt-4 sm:flex sm:justify-end">
@@ -254,7 +266,7 @@ export const LivingBudgetDiffDialog = ({ open, onOpenChange, livingAssets }: { o
                   <span className="font-bold text-income">{formatSignedWon(livingInflowTotal)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">출금 예정 (지불 준비 필요 · 지불 대기)</span>
+                  <span className="text-muted-foreground">출금 예정 (납부 준비 필요 · 납부 대기)</span>
                   <span className="font-bold text-expense">{formatSignedWon(-livingOutflowTotal)}</span>
                 </div>
               </div>

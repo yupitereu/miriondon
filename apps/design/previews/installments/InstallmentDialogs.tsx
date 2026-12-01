@@ -46,7 +46,7 @@ export const EarlyPayoffDialog = ({ open, onOpenChange, plan, remainingRounds, d
   const [payoffAmount, setPayoffAmount] = useState<number | null>(remainingTotal);
   const [yearMonth, setYearMonth] = useState<string>(() => formatYearMonth(defaultPeriod));
   const [payoffDate, setPayoffDate] = useState<Date | null>(() => new Date(defaultPeriod.year, defaultPeriod.month - 1, 4));
-  const [status, setStatus] = useState<PaymentStatus>('지불 완료');
+  const [status, setStatus] = useState<PaymentStatus>('납부 완료');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -138,16 +138,16 @@ export const EarlyPayoffDialog = ({ open, onOpenChange, plan, remainingRounds, d
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="early-payoff-status" className="text-xs font-semibold text-foreground">
-                  선결제 지불 상태
+                  선결제 납부 상태
                 </label>
                 <Select value={status} onValueChange={(next) => setStatus(next as PaymentStatus)}>
                   <SelectTrigger id="early-payoff-status" size="md">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="지불 완료">지불 완료 (출금 완료)</SelectItem>
-                    <SelectItem value="지불 대기">지불 대기 (자금 확보)</SelectItem>
-                    <SelectItem value="지불 준비 필요">지불 준비 필요 (예정)</SelectItem>
+                    <SelectItem value="납부 완료">납부 완료 (출금 완료)</SelectItem>
+                    <SelectItem value="납부 대기">납부 대기 (자금 확보)</SelectItem>
+                    <SelectItem value="납부 준비 필요">납부 준비 필요 (예정)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

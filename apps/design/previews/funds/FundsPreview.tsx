@@ -75,7 +75,7 @@ const ColumnHelpPopover = ({ label, description }: { label: string; description:
   </Popover>
 );
 
-const STATUS_ORDER: readonly PaymentStatus[] = ['지불 준비 필요', '지불 대기', '지불 완료'] as const;
+const STATUS_ORDER: readonly PaymentStatus[] = ['납부 준비 필요', '납부 대기', '납부 완료'] as const;
 
 type FundPeriodScope = 'all-unpaid' | 'current-only' | 'past-only';
 
@@ -86,16 +86,16 @@ const PERIOD_SCOPE_OPTIONS: ReadonlyArray<{ id: FundPeriodScope; label: string }
 ];
 
 const EMPTY_STATE_COPY: Record<PaymentStatus, { title: string; description: string }> = {
-  '지불 준비 필요': {
+  '납부 준비 필요': {
     title: '준비할 거래가 없어요',
-    description: '모든 거래가 지불 대기·완료 상태이거나 조건에 맞는 거래가 없어요.'
+    description: '모든 거래가 납부 대기·완료 상태이거나 조건에 맞는 거래가 없어요.'
   },
-  '지불 대기': {
-    title: '지불 대기 중인 거래가 없어요',
-    description: '지불 대기로 변경한 거래가 없거나 조건에 맞는 거래가 없어요.'
+  '납부 대기': {
+    title: '납부 대기 중인 거래가 없어요',
+    description: '납부 대기로 변경한 거래가 없거나 조건에 맞는 거래가 없어요.'
   },
-  '지불 완료': {
-    title: '지불 완료된 거래가 없어요',
+  '납부 완료': {
+    title: '납부 완료된 거래가 없어요',
     description: '납부·송금·지급이 끝난 거래가 없거나 조건에 맞는 거래가 없어요.'
   }
 };
@@ -139,11 +139,11 @@ export const FundsPreview = () => {
   const [selectedMethods, setSelectedMethods] = useState<Set<string>>(() => new Set());
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const [activeStatus, setActiveStatus] = useState<PaymentStatus>('지불 준비 필요');
+  const [activeStatus, setActiveStatus] = useState<PaymentStatus>('납부 준비 필요');
   const [summaryOpenByTab, setSummaryOpenByTab] = useState<Record<PaymentStatus, boolean>>({
-    '지불 준비 필요': true,
-    '지불 대기': false,
-    '지불 완료': false
+    '납부 준비 필요': true,
+    '납부 대기': false,
+    '납부 완료': false
   });
   const [transactions, setTransactions] = useState<FundTransactionItem[]>(INITIAL_FUND_TRANSACTIONS);
   const [adjustments, setAdjustments] = useState<Record<FundAccountId, number>>(INITIAL_FUND_ADJUSTMENTS);
@@ -168,7 +168,7 @@ export const FundsPreview = () => {
   const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
-  const [releaseTargetStatus, setReleaseTargetStatus] = useState<'지불 준비 필요' | '지불 대기'>('지불 준비 필요');
+  const [releaseTargetStatus, setReleaseTargetStatus] = useState<'납부 준비 필요' | '납부 대기'>('납부 준비 필요');
 
   // Add-expense sheet integration
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
@@ -187,7 +187,7 @@ export const FundsPreview = () => {
     [transactions]
   );
 
-  const detailFilterCount = selectedAccountNames.size + selectedMethods.size + (activeStatus !== '지불 완료' && periodScope !== defaultPeriodScope ? 1 : 0);
+  const detailFilterCount = selectedAccountNames.size + selectedMethods.size + (activeStatus !== '납부 완료' && periodScope !== defaultPeriodScope ? 1 : 0);
   const hasActiveFilters = searchQuery.trim().length > 0 || detailFilterCount > 0;
 
   const handleResetDetailFilters = () => {
@@ -211,7 +211,7 @@ export const FundsPreview = () => {
     if (next.year === 2026 && next.month === 12 && !decemberCreated) {
       const ok = await dialog.confirm({
         title: '2026년 12월 가계부를 만들까요?',
-        description: '고정 지출과 할부 예정 회차를 미리 생성해 지불 관리에서 바로 준비할 수 있어요.',
+        description: '고정 지출과 할부 예정 회차를 미리 생성해 납부 관리에서 바로 준비할 수 있어요.',
         confirmText: '만들기'
       });
       if (!ok) {
@@ -242,7 +242,7 @@ export const FundsPreview = () => {
       if (q && ![item.merchant, item.memo].some((field) => field.toLowerCase().includes(q))) {
         return false;
       }
-      if (item.status === '지불 완료') {
+      if (item.status === '납부 완료') {
         return item.yearMonth === viewedYmString;
       }
       if (periodScope === 'current-only') {
@@ -257,9 +257,9 @@ export const FundsPreview = () => {
 
   const summaryByStatus = useMemo(() => {
     const next: Record<PaymentStatus, { count: number; total: number }> = {
-      '지불 준비 필요': { count: 0, total: 0 },
-      '지불 대기': { count: 0, total: 0 },
-      '지불 완료': { count: 0, total: 0 }
+      '납부 준비 필요': { count: 0, total: 0 },
+      '납부 대기': { count: 0, total: 0 },
+      '납부 완료': { count: 0, total: 0 }
     };
     for (const item of scopedTransactions) {
       next[item.status].count += 1;
@@ -269,7 +269,7 @@ export const FundsPreview = () => {
   }, [scopedTransactions]);
 
   const allPrepareNeededTotal = useMemo(() => {
-    const prepareItems = scopedTransactions.filter((item) => item.status === '지불 준비 필요');
+    const prepareItems = scopedTransactions.filter((item) => item.status === '납부 준비 필요');
     return computeFundAccountGroups(prepareItems, adjustments)
       .filter((group) => requiresAccountTransfer(group.account))
       .reduce((sum, g) => sum + g.needed, 0);
@@ -279,7 +279,7 @@ export const FundsPreview = () => {
   const selectedItems = useMemo(() => visibleItems.filter((item) => !excludedIds.has(item.id)), [visibleItems, excludedIds]);
 
   const selectedGroups = useMemo(() => computeFundAccountGroups(selectedItems, adjustments), [selectedItems, adjustments]);
-  const summaryGroups = useMemo(() => (activeStatus === '지불 준비 필요' ? selectedGroups.filter((group) => requiresAccountTransfer(group.account)) : selectedGroups), [activeStatus, selectedGroups]);
+  const summaryGroups = useMemo(() => (activeStatus === '납부 준비 필요' ? selectedGroups.filter((group) => requiresAccountTransfer(group.account)) : selectedGroups), [activeStatus, selectedGroups]);
   const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
   const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
 
@@ -326,7 +326,7 @@ export const FundsPreview = () => {
       return;
     }
     const idSet = new Set(selectedItems.map((item) => item.id));
-    setTransactions((prev) => prev.map((item) => (idSet.has(item.id) ? { ...item, status: '지불 대기' } : item)));
+    setTransactions((prev) => prev.map((item) => (idSet.has(item.id) ? { ...item, status: '납부 대기' } : item)));
     setExcludedIds(new Set());
     setPrepareConfirmOpen(false);
   };
@@ -346,7 +346,7 @@ export const FundsPreview = () => {
       return;
     }
     const idSet = new Set(selectedItems.map((item) => item.id));
-    setTransactions((prev) => prev.map((item) => (idSet.has(item.id) ? { ...item, status: '지불 완료' } : item)));
+    setTransactions((prev) => prev.map((item) => (idSet.has(item.id) ? { ...item, status: '납부 완료' } : item)));
     setExcludedIds(new Set());
     setCompleteConfirmOpen(false);
   };
@@ -356,17 +356,17 @@ export const FundsPreview = () => {
       return;
     }
 
-    if (activeStatus === '지불 준비 필요' && targetStatus === '지불 대기') {
+    if (activeStatus === '납부 준비 필요' && targetStatus === '납부 대기') {
       setPrepareConfirmOpen(true);
       return;
     }
 
-    if (targetStatus === '지불 완료') {
+    if (targetStatus === '납부 완료') {
       setCompleteConfirmOpen(true);
       return;
     }
 
-    if (targetStatus === '지불 준비 필요' || (activeStatus === '지불 완료' && targetStatus === '지불 대기')) {
+    if (targetStatus === '납부 준비 필요' || (activeStatus === '납부 완료' && targetStatus === '납부 대기')) {
       setReleaseTargetStatus(targetStatus);
       setReleaseDialogOpen(true);
     }
@@ -392,37 +392,37 @@ export const FundsPreview = () => {
   };
 
   const renderActionButtons = (disabled: boolean) => {
-    if (activeStatus === '지불 준비 필요') {
+    if (activeStatus === '납부 준비 필요') {
       return (
         <>
-          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 완료')}>
-            지불 완료로 변경
+          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 완료')}>
+            납부 완료로 변경
           </Button>
-          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 대기')}>
-            지불 대기로 변경
+          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 대기')}>
+            납부 대기로 변경
           </Button>
         </>
       );
     }
-    if (activeStatus === '지불 대기') {
+    if (activeStatus === '납부 대기') {
       return (
         <>
-          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 준비 필요')}>
-            지불 준비 필요로 변경
+          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 준비 필요')}>
+            납부 준비 필요로 변경
           </Button>
-          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 완료')}>
-            지불 완료로 변경
+          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 완료')}>
+            납부 완료로 변경
           </Button>
         </>
       );
     }
     return (
       <>
-        <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 준비 필요')}>
-          지불 준비 필요로 변경
+        <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 준비 필요')}>
+          납부 준비 필요로 변경
         </Button>
-        <Button type="button" variant="secondary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('지불 대기')}>
-          지불 대기로 변경
+        <Button type="button" variant="secondary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 대기')}>
+          납부 대기로 변경
         </Button>
       </>
     );
@@ -431,8 +431,8 @@ export const FundsPreview = () => {
   const renderAdjustmentEditButton = (account: { id: FundAccountId; name: string }) => (
     <button
       type="button"
-      aria-label={`${account.name} 보정 금액 수정`}
-      title="보정 금액 수정"
+      aria-label={`${account.name} 금액 조정`}
+      title="계좌별 금액 조정"
       onClick={() => setAdjustDialogState({ open: true, accountId: account.id })}
       className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border-strong bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
     >
@@ -440,14 +440,14 @@ export const FundsPreview = () => {
     </button>
   );
 
-  const accountSummaryTitle = activeStatus === '지불 준비 필요' ? '계좌별 지불 준비 현황' : activeStatus === '지불 대기' ? '계좌별 지불 대기 현황' : '계좌별 지불 완료 현황';
-  const accountSummaryTotal = activeStatus === '지불 준비 필요' ? summaryNeededTotal : summaryRawTotal;
+  const accountSummaryTitle = activeStatus === '납부 준비 필요' ? '계좌별 납부 준비 현황' : activeStatus === '납부 대기' ? '계좌별 납부 대기 현황' : '계좌별 납부 완료 현황';
+  const accountSummaryTotal = activeStatus === '납부 준비 필요' ? summaryNeededTotal : summaryRawTotal;
   const isSummaryOpen = summaryOpenByTab[activeStatus];
 
   return (
     <DesignAppShell
       activeNav="expenses"
-      title="지불 관리"
+      title="납부 관리"
       back={{ label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', onClick: () => navigateWithQuery('/preview/expenses') }}
       periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={monthCellStatus} />}
       mobilePeriodInTitle
@@ -465,25 +465,46 @@ export const FundsPreview = () => {
       {/* Top Hero Summary */}
       <SummaryHeroCard
         variant="hero"
-        aria-label="지불 관리 현황 요약"
-        title="지불 준비 금액 합계"
-        helpLabel="지불 준비 금액 합계 기준 안내"
-        helpText="결제 계좌로 옮기거나 현금으로 마련할 금액 합계에 계좌별 보정을 반영한 총액이에요."
-        badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['지불 준비 필요'].count}건</span>}
+        aria-label="납부 관리 현황 요약"
+        title="납부 준비 금액 합계"
+        helpLabel="납부 준비 금액 및 납부 상태 안내"
+        helpText={
+          <div className="space-y-2.5">
+            <p className="font-bold text-foreground">납부 관리 상태 안내</p>
+            <p className="text-muted-foreground">결제 계좌로 옮기거나 현금으로 마련해야 할 금액 합계예요.</p>
+            <dl className="space-y-1.5 rounded-lg bg-muted/50 p-2.5 text-[11px] leading-relaxed">
+              <div>
+                <dt className="font-bold text-foreground">납부 준비 필요</dt>
+                <dd className="text-muted-foreground">납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.</dd>
+              </div>
+              <div>
+                <dt className="font-bold text-foreground">납부 대기</dt>
+                <dd className="text-muted-foreground">결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.</dd>
+              </div>
+              <div>
+                <dt className="font-bold text-foreground">납부 완료</dt>
+                <dd className="text-muted-foreground">카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.</dd>
+              </div>
+            </dl>
+          </div>
+        }
+        badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['납부 준비 필요'].count}건</span>}
         action={
           hasActiveFilters ? (
             <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
           ) : null
         }
         value={formatWon(allPrepareNeededTotal)}
-        items={(['지불 대기', '지불 완료'] as const).map((status) => ({
+        items={(['납부 대기', '납부 완료'] as const).map((status) => ({
           label: `${status} (${summaryByStatus[status].count}건)`,
-          value: formatWon(summaryByStatus[status].total)
+          value: formatWon(summaryByStatus[status].total),
+          helpLabel: `${status} 안내`,
+          helpText: status === '납부 대기' ? '결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.' : '카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.'
         }))}
       />
 
       {/* 3-Status Tabs */}
-      <div role="tablist" aria-label="지불 상태 탭" className="grid grid-cols-[1.3fr_1fr_1fr] rounded-xl bg-muted p-1 sm:grid-cols-3">
+      <div role="tablist" aria-label="납부 상태 탭" className="grid grid-cols-[1.3fr_1fr_1fr] rounded-xl bg-muted p-1 sm:grid-cols-3">
         {STATUS_ORDER.map((status) => {
           const active = activeStatus === status;
 
@@ -514,7 +535,7 @@ export const FundsPreview = () => {
       </div>
 
       {/* Active Tab Account Summary / Statistics */}
-      {activeStatus === '지불 준비 필요' || visibleItems.length > 0 ? (
+      {activeStatus === '납부 준비 필요' || visibleItems.length > 0 ? (
         <Card padding="none" className="gap-0 overflow-hidden" aria-label={accountSummaryTitle}>
           <div className="flex min-h-11 items-center justify-between gap-2 transition-colors hover:bg-muted/35">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-2.5 pl-3.5 md:pl-4">
@@ -549,7 +570,7 @@ export const FundsPreview = () => {
             <div className="border-t border-border">
               {summaryGroups.length === 0 ? (
                 <p className="px-4 py-5 text-center text-xs text-muted-foreground">{selectedItems.length === 0 ? '선택된 내역 없음' : '계좌 이동이 필요한 내역 없음'}</p>
-              ) : activeStatus === '지불 준비 필요' ? (
+              ) : activeStatus === '납부 준비 필요' ? (
                 <>
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
@@ -562,7 +583,7 @@ export const FundsPreview = () => {
                         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                           <span>거래 합계 {formatWon(group.total)}</span>
                           <div className="flex items-center gap-1.5">
-                            <span className={getAdjustmentTextClass(group.adjustment)}>보정 {formatSignedWon(group.adjustment)}</span>
+                            <span className={getAdjustmentTextClass(group.adjustment)}>조정 {formatSignedWon(group.adjustment)}</span>
                             {renderAdjustmentEditButton(group.account)}
                           </div>
                         </div>
@@ -581,10 +602,10 @@ export const FundsPreview = () => {
                           거래 합계
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
-                          <ColumnHelpPopover label="보정 금액" description="결제 계좌나 현금의 입금·준비 오차가 발생한 경우 이를 맞추기 위해 입력하는 값이에요." />
+                          <ColumnHelpPopover label="조정 금액" description="결제 계좌에 남은 잔돈이나 차액을 맞추기 위해 더하거나 뺄 금액이에요." />
                         </th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
-                          <ColumnHelpPopover label="지불 준비 금액" description="확정된 지출을 결제하기 위해 결제 계좌로 옮기거나 현금으로 마련해 둘 금액이에요." />
+                          <ColumnHelpPopover label="납부 준비 금액" description="확정된 지출을 결제하기 위해 결제 계좌로 옮기거나 현금으로 마련해 둘 금액이에요." />
                         </th>
                       </tr>
                     </thead>
@@ -631,7 +652,7 @@ export const FundsPreview = () => {
                           건수
                         </th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
-                          {activeStatus === '지불 대기' ? '지불 대기 금액' : '지불 완료 금액'}
+                          {activeStatus === '납부 대기' ? '납부 대기 금액' : '납부 완료 금액'}
                         </th>
                       </tr>
                     </thead>
@@ -653,7 +674,7 @@ export const FundsPreview = () => {
       ) : null}
 
       <SearchFilterToolbar
-        ariaLabel="지불 내역 검색 및 필터"
+        ariaLabel="납부 내역 검색 및 필터"
         search={
           <SearchInput
             size="md"
@@ -686,7 +707,7 @@ export const FundsPreview = () => {
         }
         filters={
           <>
-            {activeStatus !== '지불 완료' ? (
+            {activeStatus !== '납부 완료' ? (
               <FilterSingleSelect
                 label="기간"
                 options={PERIOD_SCOPE_OPTIONS}
@@ -762,13 +783,7 @@ export const FundsPreview = () => {
                     onClick={() => handleToggleItem(item.id)}
                     leading={<Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />}
                     date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                    category={
-                      item.installmentLabel ? (
-                        <Badge variant="neutral" className="shrink-0 tabular-nums">
-                          {item.installmentLabel}
-                        </Badge>
-                      ) : undefined
-                    }
+                    category={<span className="truncate text-xs font-medium text-muted-foreground">{account.name}</span>}
                     content={
                       <div className="min-w-0 flex flex-col gap-0.5">
                         <span className="truncate text-sm font-bold text-foreground">{item.merchant}</span>
@@ -776,7 +791,6 @@ export const FundsPreview = () => {
                       </div>
                     }
                     amount={<span className="shrink-0 text-sm font-extrabold text-foreground tabular-nums">{formatWon(item.amount)}</span>}
-                    metadata={<span className="truncate text-xs text-muted-foreground">{account.name}</span>}
                   />
                 );
               })}
@@ -815,14 +829,7 @@ export const FundsPreview = () => {
                         <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                         <td className="min-w-0 px-3 py-3.5">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span className="truncate font-bold text-foreground">{item.merchant}</span>
-                              {item.installmentLabel ? (
-                                <Badge variant="neutral" className="shrink-0 tabular-nums">
-                                  {item.installmentLabel}
-                                </Badge>
-                              ) : null}
-                            </div>
+                            <span className="truncate font-bold text-foreground">{item.merchant}</span>
                             {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
                           </div>
                         </td>
@@ -881,11 +888,11 @@ export const FundsPreview = () => {
         key={`rel-${releaseDialogOpen}-${activeStatus}-${releaseTargetStatus}-${selectedItems.length}`}
         open={releaseDialogOpen}
         onOpenChange={setReleaseDialogOpen}
-        fromStatus={activeStatus === '지불 완료' ? '지불 완료' : '지불 대기'}
+        fromStatus={activeStatus === '납부 완료' ? '납부 완료' : '납부 대기'}
         targetStatus={releaseTargetStatus}
         groups={selectedGroups}
         accountBalances={assetBalances}
-        sourceAccounts={activeStatus === '지불 완료' ? completeSourceAccounts : sourceAccounts}
+        sourceAccounts={activeStatus === '납부 완료' ? completeSourceAccounts : sourceAccounts}
         onConfirm={handleConfirmReleaseToPrepare}
       />
 
@@ -897,7 +904,7 @@ export const FundsPreview = () => {
             <SheetDescription>기간·결제 계좌·결제 수단을 선택해 좁혀 볼 수 있어요.</SheetDescription>
           </SheetHeader>
           <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
-            {activeStatus !== '지불 완료' ? (
+            {activeStatus !== '납부 완료' ? (
               <FilterChipGroup
                 mode="single"
                 label="기간"

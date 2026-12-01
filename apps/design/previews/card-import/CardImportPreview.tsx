@@ -82,7 +82,7 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
   const waitingAdjustments = linkedRows.flatMap((row) => {
     if (!row.existing) return [];
     const status = row.draft?.paymentStatus ?? row.draft?.initialPaymentStatus;
-    if (status !== '지불 대기') return [];
+    if (status !== '납부 대기') return [];
     const delta = row.previewAmount - row.existing.amount;
     if (delta === 0) return [];
     const card = sourceCards.find((source) => source.id === row.sourceCardId)?.target;
@@ -234,7 +234,7 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
     const summaryParts = [newRows.length > 0 ? `신규 등록 ${newRows.length}건` : null, linkedRows.length > 0 ? `기존 거래 반영 ${linkedRows.length}건` : null].filter(Boolean);
     const adjustmentSummary =
       appliedFundAdjustmentsByAccount.length > 0
-        ? `결제 계좌 보정 금액(${appliedFundAdjustmentsByAccount.map(([account, total]) => `${account} ${formatSignedWon(total)}`).join(', ')})도 함께 반영되었어요.`
+        ? `결제 계좌 조정 금액(${appliedFundAdjustmentsByAccount.map(([account, total]) => `${account} ${formatSignedWon(total)}`).join(', ')})도 함께 반영되었어요.`
         : null;
     await dialog.alert({
       title: `거래 ${appliedCount}건을 반영했어요`,
@@ -577,15 +577,15 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
               </div>
             </dl>
             {waitingAdjustments.length > 0 ? (
-              <section aria-label="지불 대기 거래 보정 금액 반영" className="space-y-2.5 rounded-lg border border-warning/45 bg-warning-tint/35 p-3.5">
+              <section aria-label="납부 대기 거래 조정 금액 반영" className="space-y-2.5 rounded-lg border border-warning/45 bg-warning-tint/35 p-3.5">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-foreground">결제 계좌 보정 금액 반영</h3>
+                    <h3 className="text-sm font-bold text-foreground">결제 계좌 조정 금액 반영</h3>
                     <Badge variant="warning" className="tabular-nums">
-                      지불 대기 {waitingAdjustments.length}건
+                      납부 대기 {waitingAdjustments.length}건
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground break-keep">이미 지불 대기 중인 거래의 금액이 바뀌었어요. 차액을 결제 계좌 보정 금액에 반영할지 선택해 주세요.</p>
+                  <p className="text-xs text-muted-foreground break-keep">이미 납부 대기 중인 거래의 금액이 바뀌었어요. 차액을 결제 계좌 조정 금액에 반영할지 선택해 주세요.</p>
                 </div>
 
                 <ul className="divide-y divide-border rounded-lg border border-border bg-card">
@@ -593,7 +593,7 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
                     <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-xs">
                       <div className="flex min-w-0 flex-1 items-start gap-2.5">
                         <Checkbox
-                          aria-label={`${item.merchant} 보정 금액 반영`}
+                          aria-label={`${item.merchant} 조정 금액 반영`}
                           checked={item.applyToFundAdjustment}
                           onCheckedChange={(checked) => {
                             setExcludedAdjustmentIds((prev) => {
@@ -622,7 +622,7 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
                 </ul>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/80 bg-card/85 px-3 py-2 text-xs tabular-nums">
-                  <span className="font-medium text-muted-foreground">계좌별 보정 금액 합계</span>
+                  <span className="font-medium text-muted-foreground">계좌별 조정 금액 합계</span>
                   {appliedFundAdjustmentsByAccount.length > 0 ? (
                     <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
                       {appliedFundAdjustmentsByAccount.map(([account, total]) => (
@@ -632,7 +632,7 @@ export const CardImportPreview = ({ expensesHref }: { expensesHref: string }) =>
                       ))}
                     </div>
                   ) : (
-                    <span className="font-medium text-muted-foreground">보정 금액 반영 안 함</span>
+                    <span className="font-medium text-muted-foreground">조정 금액 반영 안 함</span>
                   )}
                 </div>
               </section>

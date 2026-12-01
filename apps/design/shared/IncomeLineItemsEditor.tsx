@@ -48,7 +48,7 @@ export const IncomeLineItemsEditor = ({
         const isExpanded = expandedSections[key];
         const sectionSum = sumIncomeLines(rows);
         const isPayment = key === 'payments';
-        const hasTaxColumn = isPayment && taxRecordingEnabled;
+        const hasTaxColumn = isPayment && taxRecordingEnabled && rows.some((row) => !row.itemId || Boolean(getIncomeLineItem(kind, key, row.itemId)?.taxStatus));
 
         const patchLine = (id: string, patch: Partial<IncomeLine>) =>
           onLinesChange(

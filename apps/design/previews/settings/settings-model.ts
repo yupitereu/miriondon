@@ -1,6 +1,7 @@
 import { ASSET_GROUP_ORDER, type AssetGroupKey, type AssetMarketQuote } from '@/previews/assets/assets-model';
 import { createIncomeLines, type IncomeDetails, type IncomeKind, type IncomeLine } from '@/previews/income/income-model';
 import type { CardBenefitGuideItem } from '@/shared/CardBenefitGuide';
+import type { CategoryIconKey } from '@/shared/CategoryIcon';
 import { KB_EASY_SHOPPING_GUIDE, KB_EASY_SHOPPING_URL } from '@/shared/card-benefit-examples';
 import { CASH_CURRENCY_OPTIONS, FX_CURRENCY_OPTIONS } from '@/shared/currency-options';
 import type { ExpenseTaxInfo } from '@/shared/expense-form/expense-form-model';
@@ -595,6 +596,7 @@ export type LedgerCategoryRecord = {
   id: string;
   name: string;
   color?: number;
+  iconKey?: CategoryIconKey;
   defaultBudget: number;
   disabled: boolean;
   hasTransactions: boolean;

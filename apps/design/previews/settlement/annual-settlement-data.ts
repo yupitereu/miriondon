@@ -92,6 +92,39 @@ const monthlyBudgets: AnnualBudget[] = Array.from({ length: 11 }, (_, index) => 
 }).flat();
 
 export const getAnnualExample = (year: number) => {
+  if (year === 2025) {
+    const prevIncomes: AnnualIncome[] = [
+      ...monthlyIncomes.map((income) => ({
+        ...income,
+        payments: income.payments.map((row) => ({ ...row, amount: Math.round((row.amount * 0.95) / 1000) * 1000 })),
+        deductions: income.deductions.map((row) => ({ ...row, amount: Math.round((row.amount * 0.95) / 1000) * 1000 }))
+      })),
+      ...monthlyIncomes
+        .filter((income) => income.month === 11)
+        .map((income) => ({
+          ...income,
+          month: 12,
+          payments: income.payments.map((row) => ({ ...row, amount: Math.round((row.amount * 0.95) / 1000) * 1000 })),
+          deductions: income.deductions.map((row) => ({ ...row, amount: Math.round((row.amount * 0.95) / 1000) * 1000 }))
+        }))
+    ];
+    const prevExpenses: AnnualExpense[] = [
+      ...monthlyExpenses.map((expense) => ({ ...expense, amount: Math.round((expense.amount * 0.93) / 1000) * 1000 })),
+      ...monthlyExpenses.filter((expense) => expense.month === 11).map((expense) => ({ ...expense, month: 12, amount: Math.round((expense.amount * 0.96) / 1000) * 1000 }))
+    ];
+    const prevBudgets: AnnualBudget[] = [
+      ...monthlyBudgets.map((budget) => ({ ...budget, amount: Math.round((budget.amount * 0.95) / 10000) * 10000 })),
+      ...monthlyBudgets.filter((budget) => budget.month === 11).map((budget) => ({ ...budget, month: 12, amount: Math.round((budget.amount * 0.95) / 10000) * 10000 }))
+    ];
+    return {
+      incomes: prevIncomes,
+      expenses: prevExpenses,
+      budgets: prevBudgets,
+      createdMonths: Array.from({ length: 12 }, (_, index) => index + 1),
+      remainingAsOfMonth: 12
+    };
+  }
+
   if (year !== 2026) {
     return { incomes: [] as AnnualIncome[], expenses: [] as AnnualExpense[], budgets: [] as AnnualBudget[], createdMonths: [] as number[], remainingAsOfMonth: year < 2026 ? 12 : null };
   }

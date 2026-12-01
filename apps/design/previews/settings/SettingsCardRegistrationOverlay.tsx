@@ -768,7 +768,7 @@ export const SettingsCardRegistrationOverlay = ({
 
               <NoticeBox variant="info">
                 {product.kind === 'credit'
-                  ? '결제 계좌와 송금 계좌가 같으면 지불 대기, 다르면 지불 준비 필요 상태로 자동 제안해요. 전체 카드번호·유효기간·CVC는 입력받지 않아요.'
+                  ? '결제 계좌와 송금 계좌가 같으면 납부 대기, 다르면 납부 준비 필요 상태로 자동 제안해요. 전체 카드번호·유효기간·CVC는 입력받지 않아요.'
                   : '체크카드 일반 결제는 연결 계좌에서 바로 출금되며 별도 준비 대상에 잡히지 않아요. 전체 카드번호·유효기간·CVC는 입력받지 않아요.'}
               </NoticeBox>
             </>

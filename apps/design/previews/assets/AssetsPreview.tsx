@@ -141,6 +141,16 @@ export const AssetsPreview = () => {
   const [diffDialogOpen, setDiffDialogOpen] = useState(false);
   const [receivablesDialogOpen, setReceivablesDialogOpen] = useState(false);
   const [flowDetailAssetId, setFlowDetailAssetId] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set(ASSET_GROUP_ORDER.filter((group) => group.key !== 'cash-liquid').map((group) => group.key)));
+
+  const toggleGroupCollapsed = (key: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const navigateWithQuery = (path: string) => {
     const query = new URLSearchParams(window.location.search).toString();
@@ -581,11 +591,21 @@ export const AssetsPreview = () => {
             const groupCurrentTotal = items.reduce((sum, item) => sum + getAssetCurrentValuation(item), 0);
             const groupHasExpected = isLiquid && items.some((item) => (item.expectedFlows?.length ?? 0) > 0);
             const groupProjectedTotal = isLiquid ? items.reduce((sum, item) => sum + getAssetProjectedBalance(item), 0) : groupCurrentTotal;
+            const isCollapsed = !hasActiveFilters && collapsedGroups.has(meta.key);
 
             return (
               <section key={meta.key} aria-label={meta.label} className="flex flex-col overflow-hidden rounded-xl border border-border-strong/75 bg-card">
-                {/* Category header with the current total beside its name */}
-                <div className={cn('flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 md:px-4', visual.headerBgClass)}>
+                {/* Category header with the current total beside its name (collapsible) */}
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={() => toggleGroupCollapsed(meta.key)}
+                  className={cn(
+                    'flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 md:px-4',
+                    !isCollapsed && 'border-b border-border',
+                    visual.headerBgClass
+                  )}
+                >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', visual.iconBoxClass)}>
                       <GroupIcon className="size-4" />
@@ -598,285 +618,277 @@ export const AssetsPreview = () => {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
-                    <span className={cn('text-[13px] font-extrabold tracking-tight min-[360px]:text-sm sm:text-lg', visual.totalTextClass)}>{formatWon(groupCurrentTotal)}</span>
-                    {groupHasExpected ? <span className="text-right text-[11px] font-bold text-primary min-[360px]:text-xs sm:text-sm">예상 잔액 {formatWon(groupProjectedTotal)}</span> : null}
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className={cn('text-[13px] font-extrabold tracking-tight min-[360px]:text-sm sm:text-lg', visual.totalTextClass)}>{formatWon(groupCurrentTotal)}</span>
+                      {groupHasExpected ? <span className="text-right text-[11px] font-bold text-primary min-[360px]:text-xs sm:text-sm">예상 잔액 {formatWon(groupProjectedTotal)}</span> : null}
+                    </div>
+                    <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', !isCollapsed && 'rotate-180')} />
                   </div>
-                </div>
+                </button>
 
-                {/* Mobile Stacked Rows (< 768px) */}
-                <div className="divide-y divide-border/80 md:hidden">
-                  {items.map((item) => {
-                    const currentVal = getAssetCurrentValuation(item);
-                    const { inflow, outflow } = getAssetExpectedTotals(item);
-                    const hasExpected = isLiquid && (inflow > 0 || outflow > 0);
-                    const projectedVal = getAssetProjectedBalance(item);
-                    const isFxAsset = item.marketQuote?.assetKind === 'fx';
-                    const isQuoteAsset = Boolean(item.marketQuote);
-                    const editActionLabel = isLiquid || meta.key === 'savings-invest' ? '보유량 수정' : isDebtGroup ? '남은 원금 수정' : '평가액 수정';
+                {!isCollapsed ? (
+                  <>
+                    {/* Mobile Stacked Rows (< 768px) */}
+                    <div className="divide-y divide-border/80 md:hidden">
+                      {items.map((item) => {
+                        const currentVal = getAssetCurrentValuation(item);
+                        const { inflow, outflow } = getAssetExpectedTotals(item);
+                        const hasExpected = isLiquid && (inflow > 0 || outflow > 0);
+                        const projectedVal = getAssetProjectedBalance(item);
+                        const isFxAsset = item.marketQuote?.assetKind === 'fx';
+                        const isQuoteAsset = Boolean(item.marketQuote);
+                        const editActionLabel = isLiquid || meta.key === 'savings-invest' ? '보유량 수정' : isDebtGroup ? '남은 원금 수정' : '평가액 수정';
 
-                    return (
-                      <div key={item.id} className="flex flex-col gap-0.5 px-3.5 py-3">
-                        <div className="flex min-w-0 items-center justify-between gap-2 text-left">
-                          <div className="min-w-0 flex-1">
-                            <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
-                              <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
-                              {item.includeInLivingBudget ? (
-                                <Badge variant="wine" className="max-[359px]:px-1.5 max-[359px]:py-0 max-[359px]:text-[10px]">
-                                  생활비
-                                </Badge>
-                              ) : null}
-                            </span>
-                          </div>
-                          <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
-                            <span className={cn('text-[13px] font-bold min-[360px]:text-sm', isDebtGroup && !isQuoteAsset ? 'text-destructive' : 'text-foreground')}>
-                              {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`${item.name} ${editActionLabel}`}
-                              title={editActionLabel}
-                              onClick={() => handleOpenEditAsset(item)}
-                              className="relative -mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors before:absolute before:-inset-3 before:content-[''] hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                            >
-                              <Pencil aria-hidden="true" className="size-3" />
-                            </button>
-                          </span>
-                        </div>
-                        <div className="min-w-0 flex flex-col gap-0.5">
-                          <div className="flex min-w-0 items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <AssetOwnerDescription
-                                assetName={item.name}
-                                owner={item.owner}
-                                profile={ownerProfiles[item.owner]}
-                                institution={item.institution || item.counterparty}
-                                typeLabel={item.typeLabel}
-                                memo={item.memo}
-                                className="text-[10px] min-[360px]:text-[11px]"
-                              />
-                            </div>
-                            {isQuoteAsset ? <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">≈ {formatWon(currentVal)}</span> : null}
-                          </div>
-                          {item.marketQuote ? (
-                            <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
-                              {isFxAsset
-                                ? `시세 1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
-                                : `시세 1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {hasExpected ? (
-                          <button
-                            type="button"
-                            onClick={() => setFlowDetailAssetId(item.id)}
-                            className="flex w-full cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-muted/35 px-3 py-2 text-left text-[11px] tabular-nums transition-colors hover:border-primary/40 hover:bg-primary-tint/30 min-[360px]:py-2.5 min-[360px]:text-xs"
-                          >
-                            <div className="flex flex-col gap-1">
-                              {inflow > 0 ? (
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10px] text-muted-foreground min-[360px]:text-[11px]">입금 예정</span>
-                                  <span className="font-semibold whitespace-nowrap text-income">{formatSignedWon(inflow)}</span>
-                                </div>
-                              ) : null}
-                              {outflow > 0 ? (
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10px] text-muted-foreground min-[360px]:text-[11px]">출금 예정</span>
-                                  <span className="font-semibold whitespace-nowrap text-expense">{formatSignedWon(-outflow)}</span>
-                                </div>
-                              ) : null}
-                            </div>
-                            <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-1.5">
-                              <span className="text-[10px] font-bold text-primary min-[360px]:text-[11px]">예상 잔액</span>
-                              <span className="inline-flex items-center gap-0.5 font-extrabold whitespace-nowrap text-primary">
-                                <span>{formatWon(projectedVal)}</span>
-                              </span>
-                            </div>
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Tablet / PC Table (>= 768px) */}
-                <div className="hidden overflow-x-auto md:block">
-                  {isLiquid ? (
-                    <table className="w-full table-fixed border-collapse text-sm">
-                      <thead>
-                        <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
-                          <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
-                          <th className="w-24 px-2 py-2 text-left font-medium whitespace-nowrap">유형</th>
-                          <th className="w-[136px] px-2 py-2 text-right font-medium whitespace-nowrap lg:w-[152px]">보유량</th>
-                          <th className="w-[108px] px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">입출금 예정</th>
-                          <th className="w-[104px] py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-32">예상 잔액(평가액)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/80">
-                        {items.map((item) => {
-                          const currentVal = getAssetCurrentValuation(item);
-                          const { inflow, outflow } = getAssetExpectedTotals(item);
-                          const hasExpected = inflow > 0 || outflow > 0;
-                          const projectedVal = getAssetProjectedBalance(item);
-                          return (
-                            <tr key={item.id} className="transition-colors hover:bg-muted/25">
-                              <td className="min-w-0 py-3 pl-4 pr-2">
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                    <span className="truncate text-left font-bold text-foreground">{item.name}</span>
-                                    {item.includeInLivingBudget ? <Badge variant="wine">생활비</Badge> : null}
-                                  </div>
-                                  <AssetOwnerDescription
-                                    assetName={item.name}
-                                    owner={item.owner}
-                                    profile={ownerProfiles[item.owner]}
-                                    institution={item.institution}
-                                    typeLabel={item.typeLabel}
-                                    memo={item.memo}
-                                    className="text-xs"
-                                  />
-                                </div>
-                              </td>
-                              <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{item.typeLabel}</td>
-                              <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
-                                <span className="inline-flex items-center justify-end gap-1">
-                                  <span className="font-bold text-foreground">
-                                    {item.typeLabel === '현금' && item.marketQuote?.assetKind === 'fx' ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
-                                  </span>
-                                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`${item.name} 보유량 수정`} title="보유량 수정" onClick={() => handleOpenEditAsset(item)}>
-                                    <Pencil aria-hidden="true" className="size-3.5" />
-                                  </Button>
-                                </span>
-                              </td>
-                              <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
-                                {hasExpected ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setFlowDetailAssetId(item.id)}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-muted/35 px-2 py-1 transition-colors hover:border-primary/40 hover:bg-primary-tint/50"
-                                  >
-                                    <span className="flex flex-col items-end gap-0.5">
-                                      {inflow > 0 ? <span className="font-semibold text-income">{formatSignedWon(inflow)}</span> : null}
-                                      {outflow > 0 ? <span className="font-semibold text-expense">{formatSignedWon(-outflow)}</span> : null}
-                                    </span>
-                                  </button>
-                                ) : (
-                                  <span className="text-muted-foreground">—</span>
-                                )}
-                              </td>
-                              <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
-                                <span className="flex flex-col items-end gap-0.5">
-                                  <span className={cn('font-bold', hasExpected || item.marketQuote ? 'text-primary' : 'text-foreground')}>
-                                    {item.marketQuote ? '≈ ' : ''}
-                                    {formatWon(projectedVal)}
-                                  </span>
-                                  {item.typeLabel === '현금' && item.marketQuote?.assetKind === 'fx' ? (
-                                    <span className="text-[10px] font-normal text-muted-foreground">
-                                      1 {item.marketQuote.unitLabel} = {formatWon(item.marketQuote.ratePerUnit)}
-                                    </span>
+                        return (
+                          <div key={item.id} className="flex flex-col gap-0.5 px-3.5 py-3">
+                            <div className="flex min-w-0 items-center justify-between gap-2 text-left">
+                              <div className="min-w-0 flex-1">
+                                <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
+                                  <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
+                                  {item.includeInLivingBudget ? (
+                                    <Badge variant="wine" className="max-[359px]:px-1.5 max-[359px]:py-0 max-[359px]:text-[10px]">
+                                      생활비
+                                    </Badge>
                                   ) : null}
                                 </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <table className="w-full table-fixed border-collapse text-sm">
-                      <thead>
-                        <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
-                          <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
-                          <th className="w-24 px-2 py-2 text-left font-medium whitespace-nowrap">유형</th>
-                          {meta.key === 'savings-invest' ? (
-                            <>
-                              <th className="w-32 px-2 py-2 text-right font-medium whitespace-nowrap">보유량</th>
-                              <th className="w-[128px] py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap">평가액</th>
-                            </>
-                          ) : (
-                            <>
-                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap">{getCounterpartyRoleLabel(meta.key)}</th>
-                              <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap">{isDebtGroup ? '남은 원금' : '평가액'}</th>
-                            </>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/80">
-                        {items.map((item) => {
-                          const currentVal = getAssetCurrentValuation(item);
-                          return (
-                            <tr key={item.id} className="transition-colors hover:bg-muted/25">
-                              <td className="min-w-0 py-3 pl-4 pr-2">
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                  <div className="flex min-w-0 items-center gap-1.5">
-                                    <span className="truncate text-left font-bold text-foreground">{item.name}</span>
-                                  </div>
+                              </div>
+                              <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
+                                <span className={cn('text-[13px] font-bold min-[360px]:text-sm', isDebtGroup && !isQuoteAsset ? 'text-destructive' : 'text-foreground')}>
+                                  {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`${item.name} ${editActionLabel}`}
+                                  title={editActionLabel}
+                                  onClick={() => handleOpenEditAsset(item)}
+                                  className="relative -mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors before:absolute before:-inset-3 before:content-[''] hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                                >
+                                  <Pencil aria-hidden="true" className="size-3" />
+                                </button>
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center justify-between gap-2">
+                                <div className="min-w-0">
                                   <AssetOwnerDescription
                                     assetName={item.name}
                                     owner={item.owner}
                                     profile={ownerProfiles[item.owner]}
-                                    institution={item.institution}
+                                    institution={item.institution || item.counterparty}
                                     typeLabel={item.typeLabel}
                                     memo={item.memo}
-                                    className="text-xs"
+                                    className="text-[10px] min-[360px]:text-[11px]"
                                   />
                                 </div>
-                              </td>
-                              <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{item.typeLabel}</td>
-                              {meta.key === 'savings-invest' ? (
-                                <>
-                                  <td className="px-2 py-3 text-right text-sm text-muted-foreground tabular-nums whitespace-nowrap">
-                                    <span className="inline-flex items-center gap-1 font-semibold text-foreground">
-                                      {item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
+                                {isQuoteAsset ? <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">≈ {formatWon(currentVal)}</span> : null}
+                              </div>
+                              {item.marketQuote ? (
+                                <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                  {isFxAsset
+                                    ? `시세 1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
+                                    : `시세 1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            {hasExpected ? (
+                              <button
+                                type="button"
+                                onClick={() => setFlowDetailAssetId(item.id)}
+                                className="mt-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-left text-[11px] tabular-nums transition-colors hover:bg-primary-tint/40"
+                              >
+                                <span className="font-semibold text-primary">예상 잔액 {formatWon(projectedVal)}</span>
+                                <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-muted-foreground">
+                                  <span>입출금 예정 보기</span>
+                                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                                </span>
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Tablet / PC Table (>= 768px) */}
+                    <div className="hidden overflow-x-auto md:block">
+                      {isLiquid ? (
+                        <table className="w-full table-fixed border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                              <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
+                              <th className="w-24 px-2 py-2 text-left font-medium whitespace-nowrap">유형</th>
+                              <th className="w-[136px] px-2 py-2 text-right font-medium whitespace-nowrap lg:w-[152px]">보유량</th>
+                              <th className="w-[108px] px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">입출금 예정</th>
+                              <th className="w-[104px] py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-32">예상 잔액(평가액)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/80">
+                            {items.map((item) => {
+                              const currentVal = getAssetCurrentValuation(item);
+                              const { inflow, outflow } = getAssetExpectedTotals(item);
+                              const hasExpected = inflow > 0 || outflow > 0;
+                              const projectedVal = getAssetProjectedBalance(item);
+                              return (
+                                <tr key={item.id} className="transition-colors hover:bg-muted/25">
+                                  <td className="min-w-0 py-3 pl-4 pr-2">
+                                    <div className="flex min-w-0 flex-col gap-0.5">
+                                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                        <span className="truncate text-left font-bold text-foreground">{item.name}</span>
+                                        {item.includeInLivingBudget ? <Badge variant="wine">생활비</Badge> : null}
+                                      </div>
+                                      <AssetOwnerDescription
+                                        assetName={item.name}
+                                        owner={item.owner}
+                                        profile={ownerProfiles[item.owner]}
+                                        institution={item.institution}
+                                        typeLabel={item.typeLabel}
+                                        memo={item.memo}
+                                        className="text-xs"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{item.typeLabel}</td>
+                                  <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
+                                    <span className="inline-flex items-center justify-end gap-1">
+                                      <span className="font-bold text-foreground">
+                                        {item.typeLabel === '현금' && item.marketQuote?.assetKind === 'fx' ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
+                                      </span>
                                       <Button type="button" variant="ghost" size="icon-xs" aria-label={`${item.name} 보유량 수정`} title="보유량 수정" onClick={() => handleOpenEditAsset(item)}>
                                         <Pencil aria-hidden="true" className="size-3.5" />
                                       </Button>
                                     </span>
                                   </td>
-                                  <td className={cn('py-3 pl-2 pr-4 text-right text-sm tabular-nums whitespace-nowrap', item.marketQuote ? 'text-primary' : 'text-foreground')}>
+                                  <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
+                                    {hasExpected ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setFlowDetailAssetId(item.id)}
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-muted/35 px-2 py-1 transition-colors hover:border-primary/40 hover:bg-primary-tint/50"
+                                      >
+                                        <span className="flex flex-col items-end gap-0.5">
+                                          {inflow > 0 ? <span className="font-semibold text-income">{formatSignedWon(inflow)}</span> : null}
+                                          {outflow > 0 ? <span className="font-semibold text-expense">{formatSignedWon(-outflow)}</span> : null}
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <span className="text-muted-foreground">—</span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
                                     <span className="flex flex-col items-end gap-0.5">
-                                      <span className="font-bold">
+                                      <span className={cn('font-bold', hasExpected || item.marketQuote ? 'text-primary' : 'text-foreground')}>
                                         {item.marketQuote ? '≈ ' : ''}
-                                        {formatWon(currentVal)}
+                                        {formatWon(projectedVal)}
                                       </span>
-                                      {item.marketQuote ? (
+                                      {item.typeLabel === '현금' && item.marketQuote?.assetKind === 'fx' ? (
                                         <span className="text-[10px] font-normal text-muted-foreground">
-                                          {item.marketQuote.assetKind === 'fx' ? `1 ${item.marketQuote.unitLabel}` : `1${item.marketQuote.unitLabel}`} = {formatWon(item.marketQuote.ratePerUnit)}
+                                          1 {item.marketQuote.unitLabel} = {formatWon(item.marketQuote.ratePerUnit)}
                                         </span>
                                       ) : null}
                                     </span>
                                   </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <table className="w-full table-fixed border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                              <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
+                              <th className="w-24 px-2 py-2 text-left font-medium whitespace-nowrap">유형</th>
+                              {meta.key === 'savings-invest' ? (
+                                <>
+                                  <th className="w-32 px-2 py-2 text-right font-medium whitespace-nowrap">보유량</th>
+                                  <th className="w-[128px] py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap">평가액</th>
                                 </>
                               ) : (
                                 <>
-                                  <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
-                                    {item.counterparty ? <span className="font-medium text-foreground break-keep">{item.counterparty}</span> : null}
-                                  </td>
-                                  <td className={cn('py-3 pl-2 pr-4 text-right text-sm font-bold tabular-nums whitespace-nowrap', isDebtGroup ? 'text-destructive' : 'text-foreground')}>
-                                    <span className="inline-flex items-center gap-1">
-                                      {formatWon(currentVal)}
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        aria-label={`${item.name} ${isDebtGroup ? '남은 원금' : '평가액'} 수정`}
-                                        title={isDebtGroup ? '남은 원금 수정' : '평가액 수정'}
-                                        onClick={() => handleOpenEditAsset(item)}
-                                      >
-                                        <Pencil aria-hidden="true" className="size-3.5" />
-                                      </Button>
-                                    </span>
-                                  </td>
+                                  <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap">{getCounterpartyRoleLabel(meta.key)}</th>
+                                  <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap">{isDebtGroup ? '남은 원금' : '평가액'}</th>
                                 </>
                               )}
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
+                          </thead>
+                          <tbody className="divide-y divide-border/80">
+                            {items.map((item) => {
+                              const currentVal = getAssetCurrentValuation(item);
+                              return (
+                                <tr key={item.id} className="transition-colors hover:bg-muted/25">
+                                  <td className="min-w-0 py-3 pl-4 pr-2">
+                                    <div className="flex min-w-0 flex-col gap-0.5">
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <span className="truncate text-left font-bold text-foreground">{item.name}</span>
+                                      </div>
+                                      <AssetOwnerDescription
+                                        assetName={item.name}
+                                        owner={item.owner}
+                                        profile={ownerProfiles[item.owner]}
+                                        institution={item.institution}
+                                        typeLabel={item.typeLabel}
+                                        memo={item.memo}
+                                        className="text-xs"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{item.typeLabel}</td>
+                                  {meta.key === 'savings-invest' ? (
+                                    <>
+                                      <td className="px-2 py-3 text-right text-sm text-muted-foreground tabular-nums whitespace-nowrap">
+                                        <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                                          {item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : formatWon(currentVal)}
+                                          <Button type="button" variant="ghost" size="icon-xs" aria-label={`${item.name} 보유량 수정`} title="보유량 수정" onClick={() => handleOpenEditAsset(item)}>
+                                            <Pencil aria-hidden="true" className="size-3.5" />
+                                          </Button>
+                                        </span>
+                                      </td>
+                                      <td className={cn('py-3 pl-2 pr-4 text-right text-sm tabular-nums whitespace-nowrap', item.marketQuote ? 'text-primary' : 'text-foreground')}>
+                                        <span className="flex flex-col items-end gap-0.5">
+                                          <span className="font-bold">
+                                            {item.marketQuote ? '≈ ' : ''}
+                                            {formatWon(currentVal)}
+                                          </span>
+                                          {item.marketQuote ? (
+                                            <span className="text-[10px] font-normal text-muted-foreground">
+                                              {item.marketQuote.assetKind === 'fx' ? `1 ${item.marketQuote.unitLabel}` : `1${item.marketQuote.unitLabel}`} = {formatWon(item.marketQuote.ratePerUnit)}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                      </td>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
+                                        {item.counterparty ? <span className="font-medium text-foreground break-keep">{item.counterparty}</span> : null}
+                                      </td>
+                                      <td className={cn('py-3 pl-2 pr-4 text-right text-sm font-bold tabular-nums whitespace-nowrap', isDebtGroup ? 'text-destructive' : 'text-foreground')}>
+                                        <span className="inline-flex items-center gap-1">
+                                          {formatWon(currentVal)}
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            aria-label={`${item.name} ${isDebtGroup ? '남은 원금' : '평가액'} 수정`}
+                                            title={isDebtGroup ? '남은 원금 수정' : '평가액 수정'}
+                                            onClick={() => handleOpenEditAsset(item)}
+                                          >
+                                            <Pencil aria-hidden="true" className="size-3.5" />
+                                          </Button>
+                                        </span>
+                                      </td>
+                                    </>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </>
+                ) : null}
               </section>
             );
           })}
@@ -915,6 +927,10 @@ export const AssetsPreview = () => {
           onOpenChange={(open) => setEditingAssetState((prev) => ({ ...prev, open }))}
           asset={editingAsset}
           onSave={handleSaveAssetBalance}
+          onOpenSettings={() => {
+            setEditingAssetState((prev) => ({ ...prev, open: false }));
+            navigateWithQuery('/preview/settings/assets');
+          }}
         />
       ) : null}
 

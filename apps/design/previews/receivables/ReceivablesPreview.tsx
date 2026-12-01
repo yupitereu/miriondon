@@ -40,18 +40,18 @@ const getVisibleReceivablePeople = (entries: readonly ReceivableEntry[], activeT
 };
 
 const TAB_ITEMS: ReadonlyArray<{ key: ReceivableTabKey; label: string }> = [
-  { key: 'waiting', label: '대기 중인 회수' },
-  { key: 'completed', label: '회수 완료' }
+  { key: 'waiting', label: '정산 대기' },
+  { key: 'completed', label: '정산 완료' }
 ];
 
 const EMPTY_STATE_COPY: Record<ReceivableTabKey, { title: string; description: string }> = {
   waiting: {
-    title: '대기 중인 회수 내역이 없어요',
-    description: '조건을 초기화하거나 지출 상세에서 회수금을 등록해 관리해 보세요.'
+    title: '정산 대기 내역이 없어요',
+    description: '조건을 초기화하거나 지출 상세에서 1/N 정산을 등록해 관리해 보세요.'
   },
   completed: {
-    title: '회수 완료된 내역이 없어요',
-    description: '대기 중인 회수에서 전액 입금 처리한 거래가 여기에 모여요.'
+    title: '정산 완료된 내역이 없어요',
+    description: '정산 대기에서 전액 입금 처리한 거래가 여기에 모여요.'
   }
 };
 
@@ -359,7 +359,7 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
   return (
     <DesignAppShell
       activeNav="expenses"
-      title="회수금 현황"
+      title="1/N 정산"
       back={{ label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', onClick: () => navigateWithQuery('/preview/expenses') }}
       onAddExpense={handleOpenCreateExpense}
       mobileActions={
@@ -378,15 +378,15 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
       {/* Top Hero Summary */}
       <SummaryHeroCard
         variant="hero-positive"
-        aria-label="미회수 현황 요약"
-        title="전체 미회수 금액"
-        helpLabel="미회수 금액 기준 안내"
-        helpText="전체 기간의 미회수 금액 합계예요. 회수금은 수입에 중복 집계되지 않아요."
+        aria-label="1/N 정산 현황 요약"
+        title="전체 정산 대기 금액"
+        helpLabel="정산 대기 금액 기준 안내"
+        helpText="더치페이·대신 결제·경비 청구 등 돌려받을 금액 합계예요. 1/N 정산은 수입에 중복 집계되지 않아요."
         value={formatWon(totalWaitingUncollected)}
         items={[
-          { label: '회수 대기', value: `${waitingRecords.length}건` },
-          { label: '부분 회수', value: `${partialSummary.count}건` },
-          { label: '부분 회수 완료', value: formatWon(partialSummary.receivedAmount) }
+          { label: '정산 대기', value: `${waitingRecords.length}건` },
+          { label: '부분 정산', value: `${partialSummary.count}건` },
+          { label: '부분 정산 완료', value: formatWon(partialSummary.receivedAmount) }
         ]}
       />
 

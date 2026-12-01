@@ -160,7 +160,7 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
                 <strong className="text-income tabular-nums">{formatWon(income)}</strong>
               </div>
               <div className="flex justify-between gap-4 py-1 text-sm">
-                <span>지불 {selectedItems.filter((item) => item.kind !== 'income').length}건</span>
+                <span>지출 {selectedItems.filter((item) => item.kind !== 'income').length}건</span>
                 <strong className="text-expense tabular-nums">{formatWon(expense)}</strong>
               </div>
             </div>

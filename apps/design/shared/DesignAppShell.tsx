@@ -3,7 +3,7 @@
 import { ProfileAvatar, dialog } from '@repo/ui-composition';
 import { Button, Popover, PopoverContent, PopoverTrigger, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { ArrowLeft, Check, ClipboardCheck, ChevronDown, ChevronRight, Landmark, LayoutGrid, List, Menu, Plus, Settings, Wallet } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { IncomeEditor } from '@/previews/income/IncomeEditor';
@@ -19,17 +19,34 @@ import { ExpenseFormOverlay, computeExpensePreview, createEmptyExpensePreset, ty
 
 export type AppNavKey = 'settlement' | 'expenses' | 'income' | 'assets' | 'settings';
 
+type NavSubItem = {
+  label: string;
+  href: string;
+};
+
 type NavItem = {
   key: AppNavKey;
   pcLabel: string;
   compactLabel: string;
   icon: typeof LayoutGrid;
   href?: string;
+  children?: readonly NavSubItem[];
 };
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'settlement', pcLabel: '결산', compactLabel: '결산', icon: LayoutGrid, href: '/preview/settlement' },
-  { key: 'expenses', pcLabel: '지출 내역', compactLabel: '지출', icon: List, href: '/preview/expenses' },
+  {
+    key: 'expenses',
+    pcLabel: '지출 내역',
+    compactLabel: '지출',
+    icon: List,
+    href: '/preview/expenses',
+    children: [
+      { label: '납부 관리', href: '/preview/funds' },
+      { label: '할부 현황', href: '/preview/installments' },
+      { label: '1/N 정산', href: '/preview/receivables' }
+    ]
+  },
   { key: 'income', pcLabel: '수입 내역', compactLabel: '수입', icon: Wallet, href: '/preview/income' },
   { key: 'assets', pcLabel: '자산 현황', compactLabel: '자산', icon: Landmark, href: '/preview/assets' },
   { key: 'settings', pcLabel: '가계부 설정', compactLabel: '설정', icon: Settings, href: '/preview/settings/assets' }
@@ -119,6 +136,7 @@ export const DesignAppShell = ({
   children
 }: DesignAppShellProps) => {
   const router = useRouter();
+  const pathname = usePathname();
   const ledgers = useDesignLedgers();
   const activeLedgerId = useActiveLedgerId();
   const [railLedgerMenuOpen, setRailLedgerMenuOpen] = useState(false);
@@ -157,6 +175,18 @@ export const DesignAppShell = ({
     setSheetLedgerMenuOpen(false);
   };
 
+  const navigateToHref = (href: string) => {
+    setMobileMoreOpen(false);
+    if (window.location.pathname === href) {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    params.delete('tab');
+    params.delete('openBudget');
+    const query = params.toString();
+    router.push(query ? `${href}?${query}` : href);
+  };
+
   const handleNavClick = async (key: AppNavKey) => {
     setMobileMoreOpen(false);
     const item = NAV_ITEMS.find((entry) => entry.key === key);
@@ -165,11 +195,7 @@ export const DesignAppShell = ({
     }
 
     if (item?.href) {
-      const params = new URLSearchParams(window.location.search);
-      params.delete('tab');
-      params.delete('openBudget');
-      const query = params.toString();
-      router.push(query ? `${item.href}?${query}` : item.href);
+      navigateToHref(item.href);
       return;
     }
 
@@ -354,9 +380,14 @@ export const DesignAppShell = ({
       {/* Tablet Icon Rail (768px ~ 1023px): 2-char compact labels */}
       <aside className="sticky top-0 hidden h-dvh w-sidebar-rail shrink-0 flex-col items-center justify-between border-r border-sidebar-border bg-sidebar py-4 md:flex lg:hidden">
         <div className="flex w-full flex-col items-center gap-3">
-          <span role="img" aria-label="미리온돈" className="inline-flex items-center justify-center">
+          <button
+            type="button"
+            aria-label="미리온돈 월간 결산으로 이동"
+            onClick={() => void handleNavClick('settlement')}
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
             <MiriondonSymbol className="size-8" />
-          </span>
+          </button>
 
           <div className="w-full px-2">{renderLedgerSwitcher('rail')}</div>
 
@@ -412,30 +443,61 @@ export const DesignAppShell = ({
       {/* PC Full Sidebar (>= 1024px): full descriptive labels */}
       <aside className="sticky top-0 hidden h-dvh w-sidebar-full shrink-0 flex-col justify-between border-r border-sidebar-border bg-sidebar p-4 lg:flex">
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 px-1 py-1">
+          <button
+            type="button"
+            aria-label="미리온돈 월간 결산으로 이동"
+            onClick={() => void handleNavClick('settlement')}
+            className="flex w-fit cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
             <MiriondonSymbol className="size-7 shrink-0" />
             <MiriondonWordmark size="md" />
-          </div>
+          </button>
 
           {renderLedgerSwitcher('full')}
 
           <nav aria-label="주 메뉴" className="flex flex-col gap-1 pt-2">
             {NAV_ITEMS.map((item) => {
               const NavIcon = item.icon;
-              const active = activeNav === item.key;
+              const activeSubHref = item.children?.find((sub) => pathname === sub.href)?.href;
+              const active = activeNav === item.key && !activeSubHref;
               return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => void handleNavClick(item.key)}
-                  className={cn(
-                    'flex min-h-control-md items-center gap-3 rounded-lg px-3.5 text-sm font-medium transition-colors',
-                    active ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground' : 'text-sidebar-foreground hover:bg-sidebar-accent/60'
-                  )}
-                >
-                  <NavIcon className="size-5 shrink-0" />
-                  <span>{item.pcLabel}</span>
-                </button>
+                <div key={item.key} className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleNavClick(item.key)}
+                    className={cn(
+                      'flex min-h-control-md items-center gap-3 rounded-lg px-3.5 text-sm font-medium transition-colors',
+                      active
+                        ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground'
+                        : activeSubHref
+                          ? 'font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent/60'
+                          : 'text-sidebar-foreground hover:bg-sidebar-accent/60'
+                    )}
+                  >
+                    <NavIcon className="size-5 shrink-0" />
+                    <span>{item.pcLabel}</span>
+                  </button>
+                  {item.children?.length ? (
+                    <div className="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border pl-2.5">
+                      {item.children.map((sub) => {
+                        const subActive = pathname === sub.href;
+                        return (
+                          <button
+                            key={sub.href}
+                            type="button"
+                            onClick={() => navigateToHref(sub.href)}
+                            className={cn(
+                              'flex min-h-8 items-center rounded-md px-2.5 text-xs font-medium transition-colors',
+                              subActive ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
+                            )}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </nav>
@@ -493,7 +555,15 @@ export const DesignAppShell = ({
           <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur md:hidden">
             <div className="flex h-12 items-center justify-between gap-2 px-page-mobile">
               <div className="flex min-w-0 items-center gap-2">
-                <MiriondonWordmark size="sm" className="shrink-0" />
+                <button
+                  type="button"
+                  aria-label="미리온돈 월간 결산으로 이동"
+                  onClick={() => void handleNavClick('settlement')}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <MiriondonSymbol className="hidden size-5 shrink-0 min-[360px]:block" />
+                  <MiriondonWordmark size="sm" />
+                </button>
                 {currentLedger ? (
                   <div
                     role="group"

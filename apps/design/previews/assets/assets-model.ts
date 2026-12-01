@@ -94,7 +94,7 @@ export type AssetReceivablePersonSummary = {
   count: number;
 };
 
-/** 전체 기간 미회수 요약 (회수금 현황 시안과 일치: 총 258,000원 · 4건) */
+/** 전체 기간 미회수 요약 (1/N 정산 시안과 일치: 총 258,000원 · 4건) */
 export const ASSET_RECEIVABLES_BY_PERSON: readonly AssetReceivablePersonSummary[] = [
   { person: '광수(미참여)', amount: 128000, count: 2 },
   { person: '옥순(미참여)', amount: 90000, count: 2 },
@@ -183,20 +183,20 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
         direction: 'inflow',
         kind: 'receivable',
         label: '미회수 정산 예정 (광수 · 옥순 · 영숙)',
-        subLabel: '회수금 현황 대기 3건 연결',
+        subLabel: '1/N 정산 대기 3건 연결',
         amount: 208000,
         linkPath: '/preview/receivables',
-        linkLabel: '회수금 현황'
+        linkLabel: '1/N 정산'
       },
       {
         id: 'ef-2',
         direction: 'outflow',
         kind: 'fund-reserve',
         label: '카드 결제 준비 필요',
-        subLabel: '국민카드 탄탄대로 · 신한카드 Deep Dream · 현대카드 ZERO · 지불 관리 4건',
+        subLabel: '국민카드 탄탄대로 · 신한카드 Deep Dream · 현대카드 ZERO · 납부 관리 4건',
         amount: 690000,
         linkPath: '/preview/funds',
-        linkLabel: '지불 관리'
+        linkLabel: '납부 관리'
       }
     ]
   },
@@ -217,10 +217,10 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
         direction: 'outflow',
         kind: 'fund-reserve',
         label: '국민카드 11월 청구 결제 대기',
-        subLabel: '확보된 준비금 · 지불 관리 연결',
+        subLabel: '확보된 준비금 · 납부 관리 연결',
         amount: 450000,
         linkPath: '/preview/funds',
-        linkLabel: '지불 관리'
+        linkLabel: '납부 관리'
       }
     ]
   },
@@ -384,17 +384,17 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
         subLabel: '추석 부모님 선물 세트 정산',
         amount: 50000,
         linkPath: '/preview/receivables',
-        linkLabel: '회수금 현황'
+        linkLabel: '1/N 정산'
       },
       {
         id: 'ef-5',
         direction: 'outflow',
         kind: 'fund-reserve',
         label: '신한카드 11월 청구 결제 대기',
-        subLabel: '확보된 준비금 · 지불 관리 연결',
+        subLabel: '확보된 준비금 · 납부 관리 연결',
         amount: 278000,
         linkPath: '/preview/funds',
-        linkLabel: '지불 관리'
+        linkLabel: '납부 관리'
       }
     ]
   },

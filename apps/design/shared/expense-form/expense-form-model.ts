@@ -5,7 +5,7 @@ import { formatWon } from '@/shared/design-format';
 
 export type PaymentPlan = 'lump-sum' | 'installment';
 export type InstallmentType = 'interest-free' | 'interest';
-export type PaymentStatus = '지불 준비 필요' | '지불 대기' | '지불 완료';
+export type PaymentStatus = '납부 준비 필요' | '납부 대기' | '납부 완료';
 export type PaymentMethodKind = 'card' | 'account' | 'cash';
 export type CardType = 'credit' | 'debit';
 
@@ -135,7 +135,7 @@ export type ExpenseDraft = {
   actualUser: string;
   paymentStatus: PaymentStatus;
   paymentStatusManuallySet?: boolean;
-  /** 현금·직접 계좌이체에서 '지불 준비 필요'를 선택했을 때 조건부로 지정하는 송금 계좌 */
+  /** 현금·직접 계좌이체에서 '납부 준비 필요'를 선택했을 때 조건부로 지정하는 송금 계좌 */
   transferSourceAccount?: string;
   includeInCardPerformance: boolean;
   recoveries: ExpenseRecoveryItem[];
@@ -178,7 +178,7 @@ export const isPastPeriodMonth = (ym: PeriodMonthValue, currentMonth: PeriodMont
   return ym.year * 12 + ym.month < currentMonth.year * 12 + currentMonth.month;
 };
 
-export const isCompletedEditLocked = (draft: ExpenseDraft): boolean => draft.mode === 'edit' && draft.initialPaymentStatus === '지불 완료';
+export const isCompletedEditLocked = (draft: ExpenseDraft): boolean => draft.mode === 'edit' && draft.initialPaymentStatus === '납부 완료';
 
 export const syncSingleSplitDraft = (draft: ExpenseDraft): ExpenseDraft => {
   if (draft.splits.length !== 1) {
@@ -220,7 +220,7 @@ export const createLumpSumSplitPreset = (): ExpenseDraft => ({
   installmentPrincipal: null,
   installmentFee: 0,
   actualUser: '영수',
-  paymentStatus: '지불 준비 필요',
+  paymentStatus: '납부 준비 필요',
   includeInCardPerformance: true,
   recoveries: [
     {
@@ -250,7 +250,7 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
   installmentPrincipal: 200000,
   installmentFee: 4200,
   actualUser: '영수',
-  paymentStatus: '지불 준비 필요',
+  paymentStatus: '납부 준비 필요',
   includeInCardPerformance: true,
   recoveries: []
 });
@@ -258,7 +258,7 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
 export const createValidationAndLockPreset = (): ExpenseDraft => ({
   id: 'preset-locked-error',
   mode: 'edit',
-  initialPaymentStatus: '지불 대기',
+  initialPaymentStatus: '납부 대기',
   viewedMonth: DEFAULT_VIEWED_MONTH,
   approvedAmount: 100000,
   cardDiscount: 5000,
@@ -277,7 +277,7 @@ export const createValidationAndLockPreset = (): ExpenseDraft => ({
   installmentPrincipal: null,
   installmentFee: 0,
   actualUser: '영수',
-  paymentStatus: '지불 대기',
+  paymentStatus: '납부 대기',
   includeInCardPerformance: true,
   recoveries: []
 });
@@ -294,12 +294,12 @@ export const getDefaultTransferSourceAccountForMethod = (meta: PaymentMethodMeta
 
 export const getDefaultPaymentStatusForMethod = (meta: PaymentMethodMeta, date: Date | null = null): PaymentStatus => {
   if (meta.kind === 'account' || meta.kind === 'cash') {
-    return date && !isFutureTransactionDate(date) ? '지불 완료' : '지불 준비 필요';
+    return date && !isFutureTransactionDate(date) ? '납부 완료' : '납부 준비 필요';
   }
   if (meta.kind === 'card' && meta.paymentAccountId && meta.transferSourceAccountId && meta.paymentAccountId === meta.transferSourceAccountId) {
-    return '지불 대기';
+    return '납부 대기';
   }
-  return '지불 준비 필요';
+  return '납부 준비 필요';
 };
 
 export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT_VIEWED_MONTH): ExpenseDraft => {

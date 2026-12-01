@@ -45,9 +45,9 @@ export const PREVIEW_ROUTES: PreviewRoute[] = [
   },
   {
     id: 'funds',
-    label: '지출 내역 · 지불 관리',
+    label: '지출 내역 · 납부 관리',
     path: '/preview/funds',
-    description: '계좌별 지불 준비 현황 · 보정 · 지불 상태 일괄 변경 시안'
+    description: '계좌별 납부 준비 현황 · 금액 조정 · 납부 상태 일괄 변경 시안'
   },
   {
     id: 'installments',
@@ -57,7 +57,7 @@ export const PREVIEW_ROUTES: PreviewRoute[] = [
   },
   {
     id: 'receivables',
-    label: '지출 내역 · 회수금 현황',
+    label: '지출 내역 · 1/N 정산',
     path: '/preview/receivables',
     description: '거래일 기준 전체 기간 미회수·완료 조회 · 기간(시작일·종료일)/상대/입금 계좌 필터 · 일괄 회수 처리 시안'
   },

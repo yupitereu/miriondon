@@ -265,7 +265,7 @@ export const LandingPreview = () => {
             </div>
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-              {/* 강점 1 (7컬럼 · 지불 준비) */}
+              {/* 강점 1 (7컬럼 · 납부 준비) */}
               <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-primary-tint/65 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/15 sm:p-7 lg:col-span-7">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
@@ -283,7 +283,7 @@ export const LandingPreview = () => {
                       <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
                         <span>11.24 마트 장보기</span>
                         <Badge variant="neutral" className="text-[10px]">
-                          지불 대기
+                          납부 대기
                         </Badge>
                       </span>
                       <span className="font-semibold text-muted-foreground tabular-nums">86,400원</span>
@@ -292,7 +292,7 @@ export const LandingPreview = () => {
                       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                         <span>11.25 주유</span>
                         <Badge variant="warning" className="text-[10px]">
-                          지불 준비 필요
+                          납부 준비 필요
                         </Badge>
                       </span>
                       <span className="font-semibold text-expense tabular-nums">50,000원</span>
@@ -329,13 +329,13 @@ export const LandingPreview = () => {
                 </div>
               </article>
 
-              {/* 강점 3 (5컬럼 · 회수금 관리) */}
+              {/* 강점 3 (5컬럼 · 1/N 정산) */}
               <article className="flex flex-col justify-between gap-6 rounded-3xl bg-card p-6 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.16)] ring-1 ring-inset ring-border/80 sm:p-7 lg:col-span-5">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-primary-tint text-primary ring-1 ring-inset ring-primary/15">
                     <HandCoins aria-hidden="true" className="size-5" />
                   </span>
-                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">대신 결제하고 받을 돈, 회수금으로 깔끔하게</h3>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">대신 결제하고 받을 돈, 1/N 정산으로 깔끔하게</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
                     모임 N빵·가족 대신 결제·경비 선결제 시 내 몫과 받을 돈을 나눠 기록하세요. 돌려받아도 수입 통계를 왜곡하지 않아요.
                   </p>

@@ -107,7 +107,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     memo: '팀 회식 · 2인 정산',
     paymentMethod: '신한카드 Deep Dream',
     actualUser: '영수',
-    status: '지불 준비 필요',
+    status: '납부 준비 필요',
     amount: 48000,
     actualAmount: 96000,
     livingAmount: 48000,
@@ -129,7 +129,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 준비 필요',
+      paymentStatus: '납부 준비 필요',
       includeInCardPerformance: true,
       recoveries: [
         {
@@ -151,7 +151,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     memo: '장보기 · 주말 식료품',
     paymentMethod: '국민카드 탄탄대로',
     actualUser: '영수',
-    status: '지불 대기',
+    status: '납부 대기',
     amount: 124000,
     actualAmount: 124000,
     livingAmount: 124000,
@@ -176,7 +176,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      paymentStatus: '지불 대기',
+      paymentStatus: '납부 대기',
       includeInCardPerformance: true,
       recoveries: []
     }
@@ -191,7 +191,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     memo: '의류 구매',
     paymentMethod: '현대카드 ZERO',
     actualUser: '영숙',
-    status: '지불 준비 필요',
+    status: '납부 준비 필요',
     amount: 100000,
     actualAmount: 100000,
     livingAmount: 100000,
@@ -213,7 +213,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentPrincipal: 100000,
       installmentFee: 0,
       actualUser: '영숙',
-      paymentStatus: '지불 준비 필요',
+      paymentStatus: '납부 준비 필요',
       includeInCardPerformance: true,
       recoveries: []
     }
@@ -227,7 +227,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
     memo: '월간 정기구독 · 고정',
     paymentMethod: '신한카드 Deep Dream',
     actualUser: '영수',
-    status: '지불 완료',
+    status: '납부 완료',
     amount: 17000,
     actualAmount: 17000,
     livingAmount: 17000,
@@ -249,9 +249,9 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       installmentPrincipal: null,
       installmentFee: 0,
       actualUser: '영수',
-      initialPaymentStatus: '지불 완료',
+      initialPaymentStatus: '납부 완료',
       isFixedExpenseGenerated: true,
-      paymentStatus: '지불 완료',
+      paymentStatus: '납부 완료',
       includeInCardPerformance: true,
       recoveries: []
     }
@@ -259,12 +259,12 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
 ];
 
 const STATUS_BADGE_PROPS: Record<PaymentStatus, { variant: 'wine' | 'neutral' | 'positive'; className?: string }> = {
-  '지불 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
-  '지불 대기': { variant: 'positive' },
-  '지불 완료': { variant: 'neutral' }
+  '납부 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
+  '납부 대기': { variant: 'positive' },
+  '납부 완료': { variant: 'neutral' }
 };
 
-const STATUS_FILTER_OPTIONS: readonly PaymentStatus[] = ['지불 준비 필요', '지불 대기', '지불 완료'] as const;
+const STATUS_FILTER_OPTIONS: readonly PaymentStatus[] = ['납부 준비 필요', '납부 대기', '납부 완료'] as const;
 
 const draftToRecord = (draft: ExpenseDraft, fallbackId?: string): ExpenseRecord => {
   const preview = computeExpensePreview(draft);
@@ -423,10 +423,10 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     }
 
     const currentInitialStatus = targetDraft.initialPaymentStatus ?? targetDraft.paymentStatus;
-    if (currentInitialStatus !== '지불 준비 필요') {
+    if (currentInitialStatus !== '납부 준비 필요') {
       await dialog.alert({
         title: '지출 삭제 불가',
-        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 지불 상태를 지불 준비 필요로 먼저 변경해 저장한 뒤 삭제해 주세요.`
+        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 납부 준비 필요로 먼저 변경해 저장한 뒤 삭제해 주세요.`
       });
       return;
     }
@@ -481,7 +481,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     setFormOpen(false);
   };
 
-  const prepareCount = expenses.filter((item) => item.status === '지불 준비 필요').length;
+  const prepareCount = expenses.filter((item) => item.status === '납부 준비 필요').length;
   const installmentCount =
     INITIAL_INSTALLMENT_PLANS.filter((plan) => plan.status === 'active').length +
     expenses.filter((item) => item.draft.paymentPlan === 'installment' && !INITIAL_EXPENSES.some((seed) => seed.id === item.id)).length;
@@ -522,7 +522,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     { key: 'category', label: '지출 분류', options: categoryOptions, selected: selectedCategories, onChange: setSelectedCategories },
     { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods },
     { key: 'user', label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption },
-    { key: 'status', label: '지불 상태', options: STATUS_FILTER_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses }
+    { key: 'status', label: '납부 상태', options: STATUS_FILTER_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses }
   ] as const;
 
   const handleResetDetailFilters = () => {
@@ -589,24 +589,10 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
       mobilePeriodInTitle
       onAddExpense={handleOpenCreate}
       desktopActions={
-        <>
-          <Button variant="outline" size="md" className="px-2.5 lg:px-3" onClick={handleOpenFixedExpenses}>
-            <Repeat className="size-4" />
-            <span>고정 지출 설정</span>
-          </Button>
-
-          <Button variant="outline" size="md" className="px-2.5 lg:px-3" asChild>
-            <Link href={cardImportHref}>
-              <Upload aria-hidden="true" className="size-4" />
-              <span>카드 내역 등록</span>
-            </Link>
-          </Button>
-
-          <Button variant="expense" size="md" className="px-2.5 lg:px-3" onClick={handleOpenCreate}>
-            <Plus className="size-4" />
-            <span>지출 추가</span>
-          </Button>
-        </>
+        <Button variant="expense" size="md" className="px-2.5 lg:px-3" onClick={handleOpenCreate}>
+          <Plus className="size-4" />
+          <span>지출 추가</span>
+        </Button>
       }
     >
       <SummaryHeroCard
@@ -659,9 +645,9 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
       <section aria-label="지출 세부 관리 이동" className="grid grid-cols-3 gap-2 md:gap-3">
         {[
           {
-            label: '지불 관리',
-            mobileValue: `지불 준비 필요 ${prepareCount}건`,
-            desktopValue: `지불 준비 필요 ${prepareCount}건`,
+            label: '납부 관리',
+            mobileValue: `준비 필요 ${prepareCount}건`,
+            desktopValue: `준비 필요 ${prepareCount}건`,
             icon: WalletCards,
             iconClass: 'bg-primary-tint text-primary',
             valueClass: 'text-primary',
@@ -677,7 +663,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
             onClick: handleGoInstallments
           },
           {
-            label: '회수금 현황',
+            label: '1/N 정산',
             mobileValue: formatWon(totalUncollected),
             desktopValue: `미회수 ${formatWon(totalUncollected)}`,
             icon: HandCoins,
@@ -764,7 +750,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
         <TransactionListHeader
           title="지출 목록"
           count={filteredExpenses.length}
-          actions={
+          trailing={
             <>
               <Button variant="outline" size="sm" className="relative px-2 min-[360px]:px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" asChild>
                 <Link href={cardImportHref} aria-label="카드 내역 등록">
@@ -849,7 +835,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
                     <th className="w-24 px-2 py-3 text-center font-medium whitespace-nowrap">지출 분류</th>
                     <th className="px-3 py-3 text-left font-medium">내역</th>
                     <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">지출 수단 · 구성원</th>
-                    <th className="w-24 px-3 py-3 text-center font-medium whitespace-nowrap">지불 상태</th>
+                    <th className="w-24 px-3 py-3 text-center font-medium whitespace-nowrap">납부 상태</th>
                     <th className="w-28 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap">금액</th>
                   </tr>
                 </thead>
@@ -899,7 +885,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
         <SheetContent side="bottom">
           <SheetHeader>
             <SheetTitle>상세 검색</SheetTitle>
-            <SheetDescription>분류·결제 수단·실사용자·지불 상태를 선택해 좁혀 볼 수 있어요.</SheetDescription>
+            <SheetDescription>분류·결제 수단·실사용자·납부 상태를 선택해 좁혀 볼 수 있어요.</SheetDescription>
           </SheetHeader>
           <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
             {filterGroups.map((group) => (

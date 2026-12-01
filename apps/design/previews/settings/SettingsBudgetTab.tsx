@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { sumIncomeLines } from '@/previews/income/income-model';
 import { INITIAL_INSTALLMENT_PLANS } from '@/previews/installments/installments-model';
 import { RECOMMENDED_CATEGORY_NAMES, buildPreviewHref, type FixedExpenseRuleRecord, type FixedIncomeRuleRecord, type LedgerCategoryRecord } from '@/previews/settings/settings-model';
+import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/shared/CategoryIcon';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
 
@@ -136,10 +137,12 @@ export const SettingsBudgetTab = ({
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryInvalid, setNewCategoryInvalid] = useState(false);
   const [newCategoryColor, setNewCategoryColor] = useState(0);
+  const [newCategoryIconKey, setNewCategoryIconKey] = useState<CategoryIconKey>('tag');
 
   const [renamingCategory, setRenamingCategory] = useState<LedgerCategoryRecord | null>(null);
   const [renameInput, setRenameInput] = useState('');
   const [renameColor, setRenameColor] = useState(0);
+  const [renameIconKey, setRenameIconKey] = useState<CategoryIconKey>('tag');
   const [renameInvalid, setRenameInvalid] = useState(false);
 
   const [disablingCategory, setDisablingCategory] = useState<LedgerCategoryRecord | null>(null);
@@ -246,6 +249,7 @@ export const SettingsBudgetTab = ({
       id: `cat-${Date.now()}`,
       name: trimmed,
       color: newCategoryColor,
+      iconKey: newCategoryIconKey,
       defaultBudget: 0,
       disabled: false,
       hasTransactions: false,
@@ -259,6 +263,7 @@ export const SettingsBudgetTab = ({
     onCategoriesChange((prev) => [...prev, created]);
     setDraftBudgets((prev) => ({ ...prev, [created.id]: 0 }));
     setNewCategoryName('');
+    setNewCategoryIconKey('tag');
     setNewCategoryInvalid(false);
     setAddOpen(false);
   };
@@ -276,7 +281,7 @@ export const SettingsBudgetTab = ({
       void showValidationAlert([`'${trimmed}' 분류가 이미 있어요.`]);
       return;
     }
-    onCategoriesChange((prev) => prev.map((item) => (item.id === renamingCategory.id ? { ...item, name: trimmed, color: renameColor } : item)));
+    onCategoriesChange((prev) => prev.map((item) => (item.id === renamingCategory.id ? { ...item, name: trimmed, color: renameColor, iconKey: renameIconKey } : item)));
     setRenamingCategory(null);
     setRenameInvalid(false);
   };
@@ -620,12 +625,14 @@ export const SettingsBudgetTab = ({
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 return (
                   <div key={category.id} className="flex flex-col gap-2.5 p-3">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="size-3 shrink-0 rounded-full"
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white"
                         style={{ backgroundColor: (categoryColors[(category.color ?? categories.indexOf(category) % 5) % categoryColors.length] ?? categoryColors[0]).value }}
-                      />
+                      >
+                        <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
+                      </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
                       <button
                         type="button"
@@ -636,6 +643,7 @@ export const SettingsBudgetTab = ({
                           setRenamingCategory(category);
                           setRenameInput(category.name);
                           setRenameColor(category.color ?? categories.indexOf(category) % 5);
+                          setRenameIconKey(category.iconKey ?? getCategoryIconKeyByName(category.name));
                           setRenameInvalid(false);
                         }}
                         className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -745,9 +753,11 @@ export const SettingsBudgetTab = ({
                           <div className="flex items-center gap-2">
                             <span
                               aria-hidden="true"
-                              className="size-3 shrink-0 rounded-full"
+                              className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white"
                               style={{ backgroundColor: (categoryColors[(category.color ?? categories.indexOf(category) % 5) % categoryColors.length] ?? categoryColors[0]).value }}
-                            />
+                            >
+                              <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
+                            </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>
                             <button
                               type="button"
@@ -758,6 +768,7 @@ export const SettingsBudgetTab = ({
                                 setRenamingCategory(category);
                                 setRenameInput(category.name);
                                 setRenameColor(category.color ?? categories.indexOf(category) % 5);
+                                setRenameIconKey(category.iconKey ?? getCategoryIconKeyByName(category.name));
                                 setRenameInvalid(false);
                               }}
                               className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -863,6 +874,7 @@ export const SettingsBudgetTab = ({
                       type="button"
                       onClick={() => {
                         setNewCategoryName(name);
+                        setNewCategoryIconKey(getCategoryIconKeyByName(name));
                         setNewCategoryInvalid(false);
                       }}
                       className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary"
@@ -889,6 +901,10 @@ export const SettingsBudgetTab = ({
                 }}
               />
             </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-xs font-semibold text-foreground">아이콘</legend>
+              <CategoryIconPicker value={newCategoryIconKey} onChange={setNewCategoryIconKey} />
+            </fieldset>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-xs font-semibold text-foreground">색상</legend>
               <div className="flex flex-wrap gap-1">
@@ -949,6 +965,10 @@ export const SettingsBudgetTab = ({
                   }}
                 />
               </div>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-xs font-semibold text-foreground">아이콘</legend>
+                <CategoryIconPicker value={renameIconKey} onChange={setRenameIconKey} />
+              </fieldset>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-xs font-semibold text-foreground">색상</legend>
                 <div className="flex flex-wrap gap-1">
