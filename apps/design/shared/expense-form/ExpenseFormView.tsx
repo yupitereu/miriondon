@@ -1304,7 +1304,7 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
               </div>
               <ResponsiveOverlayDescription className="sr-only">결제 캡처 또는 설명으로 지출 초안을 작성합니다.</ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="max-h-[calc(100dvh-11rem)] pr-1">
+            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
               {aiContent}
             </ResponsiveOverlayBody>
           </div>
@@ -1346,7 +1346,7 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
                 </button>
               </div>
             ) : null}
-            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="max-h-[calc(100dvh-11rem)] pr-1">
+            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
               {aiOpen ? (
                 aiContent
               ) : (

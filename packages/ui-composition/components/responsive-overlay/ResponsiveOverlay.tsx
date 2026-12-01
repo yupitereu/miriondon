@@ -57,7 +57,7 @@ export type ResponsiveOverlayContentProps = Omit<ComponentProps<typeof DialogCon
   dialogClassName?: string;
 };
 
-export const ResponsiveOverlayContent = ({ size = 'default', className, sheetClassName, dialogClassName, children, ...props }: ResponsiveOverlayContentProps) => {
+export const ResponsiveOverlayContent = ({ size = 'md', className, sheetClassName, dialogClassName, children, ...props }: ResponsiveOverlayContentProps) => {
   const isMobile = useResponsiveOverlayMobile();
 
   if (isMobile) {

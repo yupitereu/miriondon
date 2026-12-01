@@ -18,16 +18,17 @@ const DialogOverlay = ({ className, ...props }: ComponentProps<typeof DialogPrim
 };
 
 const dialogContentVariants = cva(
-  'fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl border border-border-strong bg-surface-elevated p-dialog-padding text-popover-foreground shadow-lg focus:outline-none',
+  'group/dialog fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl border border-border-strong bg-surface-elevated p-dialog-padding text-popover-foreground shadow-lg focus:outline-none',
   {
     variants: {
       size: {
-        default: 'max-w-dialog',
-        lg: 'max-w-[35rem] lg:max-w-[38.75rem]'
+        md: 'max-w-dialog',
+        lg: 'max-w-[35rem] lg:max-w-[38.75rem]',
+        xl: 'max-w-[44rem] lg:max-w-[48rem]'
       }
     },
     defaultVariants: {
-      size: 'default'
+      size: 'md'
     }
   }
 );
@@ -36,11 +37,11 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   showCloseButton?: boolean;
 }
 
-const DialogContent = ({ className, size = 'default', children, showCloseButton = true, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, ...props }: DialogContentProps) => {
   return (
     <DialogPortal>
       <DialogOverlay />
-      <DialogPrimitive.Content className={cn(dialogContentVariants({ size }), className)} {...props}>
+      <DialogPrimitive.Content data-size={size ?? 'md'} className={cn(dialogContentVariants({ size }), className)} {...props}>
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close
@@ -68,7 +69,15 @@ const DialogDescription = ({ className, ...props }: ComponentProps<typeof Dialog
 };
 
 const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex max-h-[min(30rem,calc(100dvh-10rem))] flex-col gap-3 overflow-y-auto', className)} {...props} />;
+  return (
+    <div
+      className={cn(
+        'flex max-h-[min(30rem,calc(100dvh-10rem))] group-data-[size=lg]/dialog:max-h-[min(46rem,calc(100dvh-10rem))] group-data-[size=xl]/dialog:max-h-[min(52rem,calc(100dvh-8rem))] flex-col gap-3 overflow-y-auto',
+        className
+      )}
+      {...props}
+    />
+  );
 };
 
 const DialogFooter = ({ className, ...props }: ComponentProps<'div'>) => {

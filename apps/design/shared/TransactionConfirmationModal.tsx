@@ -148,7 +148,7 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
       </ResponsiveOverlayContent>
 
       <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-        <DialogContent size="default">
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>실제로 입출금되었나요?</DialogTitle>
             <DialogDescription>완료 처리하면 선택한 예정 내역이 실제 입출금으로 확정돼요.</DialogDescription>
