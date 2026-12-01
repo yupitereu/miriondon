@@ -197,6 +197,13 @@ export const DesignWorkbench = ({ initialTheme, initialRouteId, initialViewportM
                 <Icon icon={Square} size="xs" />
                 <span>단독 보기</span>
               </Button>
+              <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+              <Button asChild size="sm" variant="ghost" className="min-h-7 gap-1 px-2.5 py-1 text-xs">
+                <a href={standaloneHref} target="_blank" rel="noopener noreferrer">
+                  <span>새 탭</span>
+                  <Icon icon={ExternalLink} size="xs" />
+                </a>
+              </Button>
             </div>
 
             <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-background p-0.5">
@@ -233,13 +240,6 @@ export const DesignWorkbench = ({ initialTheme, initialRouteId, initialViewportM
 
             <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((prev) => prev + 1)} aria-label="프리뷰 새로고침" className="min-h-8 px-2.5">
               <Icon icon={RotateCw} size="sm" />
-            </Button>
-
-            <Button asChild size="sm" variant="outline" className="min-h-8 gap-1 px-2.5 text-xs">
-              <a href={standaloneHref} target="_blank" rel="noopener noreferrer">
-                <span>새 탭</span>
-                <Icon icon={ExternalLink} size="xs" />
-              </a>
             </Button>
           </div>
         </div>
