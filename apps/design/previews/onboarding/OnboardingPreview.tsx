@@ -50,7 +50,7 @@ const ONBOARDING_STEPS = [
     key: 'living-account',
     label: '생활비 계좌',
     title: '생활비로 쓸 계좌나 현금을 등록해요',
-    description: '생활비로 사용하는 계좌나 현금 1개만 등록하면 바로 시작할 수 있어요. 카드·고정 내역·예산은 시작 후 가이드에서 차근차근 설정해요.',
+    description: '생활비로 사용하는 계좌나 현금을 1개 이상 등록하면 바로 시작할 수 있어요. 카드·고정 내역·예산은 시작 후 가이드에서 차근차근 설정해요.',
     icon: Wallet
   }
 ] as const;
