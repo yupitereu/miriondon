@@ -72,7 +72,7 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
       <ResponsiveOverlayContent size="lg">
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>입출금 확인</ResponsiveOverlayTitle>
-          <ResponsiveOverlayDescription>예정일이 도래한 수입·지출 내역이 실제로 입출금되었는지 확인해 주세요.</ResponsiveOverlayDescription>
+          <ResponsiveOverlayDescription>예정일이 지난 내역을 확인하면 지출·수입 상태와 계좌 잔액에 함께 반영돼요.</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
 
         <ResponsiveOverlayBody className="flex flex-col gap-3">
