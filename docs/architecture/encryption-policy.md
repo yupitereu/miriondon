@@ -4,7 +4,7 @@
 
 적용 방식: KMS 봉투 암호화와 별도 세션 쿠키로 보호한 Redis 데이터 키 캐시. 원본 파일은 보관하지 않는다.
 
-관련 문서: [제품 기획안](./product-plan.md), [스프레드시트 분석](./spreadsheet-analysis.md).
+관련 문서: [제품 기획안](../product/product-plan.md), [스프레드시트 분석](../product/spreadsheet-analysis.md).
 
 ## 1. 보호 목표
 

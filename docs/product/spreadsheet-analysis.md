@@ -2,7 +2,7 @@
 
 분석 기준일: 2026-11-04
 
-관련 문서: [제품 기획안](./product-plan.md), [MVP 기능 명세서](./mvp-functional-spec.md).
+관련 문서: [제품 기획안](./product-plan.md), [기능 명세서](./functional-spec.md).
 
 ## 1. 자료와 분석 범위
 

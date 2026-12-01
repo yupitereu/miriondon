@@ -5,7 +5,7 @@
 - 서비스명: 미리온돈
 - 프로젝트 식별자: `miriondon`
 - 앱 패키지: `miriondon-client`, `miriondon-server`
-- [제품 기획안](docs/product-plan.md) · [MVP 기능 명세서](docs/mvp-functional-spec.md) · [화면설계서](docs/screen-design.html) · [성장 검증 전략](docs/growth-strategy.md)
+- [제품 기획안](docs/product/product-plan.md) · [기능 명세서](docs/product/functional-spec.md) · [디자인 시스템](docs/design/design-system.md) · [성장 검증 전략](docs/product/growth-strategy.md)
 
 ## Getting started
 

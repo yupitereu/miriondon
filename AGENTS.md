@@ -4,7 +4,7 @@
 
 - Core dev rules: [`.ai/dev-rule.md`](.ai/dev-rule.md)
 - Domain rules (finance/ledger): [`.ai/domain-rule.md`](.ai/domain-rule.md)
-- Design & UI rules: [`.ai/design-rule.md`](.ai/design-rule.md) (consult [`docs/design-system.md`](docs/design-system.md) for tokens, components, and responsive patterns)
+- Design & UI rules: [`.ai/design-rule.md`](.ai/design-rule.md) (consult [`docs/design/design-system.md`](docs/design/design-system.md) for tokens, components, and responsive patterns)
 - Git & commit rules: [`.ai/git-rule.md`](.ai/git-rule.md)
 - Scope rules:
   - Client (`apps/client/**`): [`.ai/scopes/client.md`](.ai/scopes/client.md)

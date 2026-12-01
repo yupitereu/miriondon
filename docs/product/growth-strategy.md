@@ -1,6 +1,6 @@
 # 서비스 포지셔닝·성장 검증 전략
 
-관련 문서: [제품 기획안](./product-plan.md), [MVP 기능 명세서](./mvp-functional-spec.md), [금융 데이터 보호 기준](./encryption-policy.md).
+관련 문서: [제품 기획안](./product-plan.md), [기능 명세서](./functional-spec.md), [금융 데이터 보호 기준](../architecture/encryption-policy.md).
 
 이 문서는 핵심 가치 전달, 후속 UX 실험, 사용자 유입과 유료화 검증 기준을 정의한다. 현재 제공 범위는 누구나 카카오로 가입할 수 있는 무료 알파이며, 캡처·글 기반 단건 입력 보조는 MVP 범위다. 가입 전 체험·유료 요금제의 출시 여부와 순서는 검증 결과로 결정한다. 가격·체험 기간·과금 단위는 확정된 판매 조건이 아니다.
 

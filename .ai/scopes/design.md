@@ -1,6 +1,6 @@
 # Design 앱 규칙
 
-`apps/design/**` 작업에는 [`.ai/dev-rule.md`](../dev-rule.md), [`.ai/design-rule.md`](../design-rule.md), [`docs/design-system.md`](../../docs/design-system.md)와 이 문서를 함께 적용합니다.
+`apps/design/**` 작업에는 [`.ai/dev-rule.md`](../dev-rule.md), [`.ai/design-rule.md`](../design-rule.md), [`docs/design/design-system.md`](../../docs/design/design-system.md)와 이 문서를 함께 적용합니다.
 
 ## 역할과 경계
 
