@@ -781,8 +781,9 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="text-sm font-bold text-foreground tabular-nums">{row.yearMonth}</span>
-                        {isCurrentMonth ? <span className="shrink-0 rounded bg-primary-tint px-1.5 py-0.5 text-[10px] font-semibold text-primary">이번 달</span> : null}
-                        <span className="text-xs font-medium text-muted-foreground tabular-nums">· {row.entries.length}건</span>
+                        <Badge variant="count" className="tabular-nums">
+                          {row.entries.length}건
+                        </Badge>
                       </span>
 
                       <span className="flex shrink-0 items-center gap-1.5">
