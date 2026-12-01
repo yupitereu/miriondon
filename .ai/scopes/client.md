@@ -1,6 +1,6 @@
 # Client 규칙
 
-`apps/client/**` 작업에는 [`.ai/dev-rule.md`](../dev-rule.md)와 이 문서를 함께 적용합니다.
+`apps/client/**` 작업에는 [`.ai/dev-rule.md`](../dev-rule.md), [`.ai/design-rule.md`](../design-rule.md)와 이 문서를 함께 적용합니다.
 
 ## 아키텍처 (FSD · 루트 직하)
 
@@ -29,9 +29,7 @@
 
 - API 호출은 [`@/shared/api`](../../apps/client/shared/api/index.ts)의 `apiClient` Axios 인스턴스를 우선 사용합니다. 서버 URL은 `NEXT_PUBLIC_API_SERVER_URL`로만 설정하며, 비밀값을 `NEXT_PUBLIC_` 환경 변수에 넣지 않습니다.
 - 새 API 호출은 요청의 성격에 필요한 로딩·오류·빈 상태·성공 상태만 처리하고, 기존 공통 처리나 상위 화면의 상태를 우선 재사용합니다. 금융 요약 화면은 선택한 계좌와 기간을 항상 드러냅니다.
-- 공용 버튼·아이콘·스타일 토큰은 shadcn/ui 기반 `@repo/ui-core`의 public export와 `@repo/ui-core/globals.css`를 우선 사용합니다. 화면에 필요한 primitive가 없다면 앱에 복사하지 말고 `@repo/ui-core` 추가가 적절한지 먼저 판단합니다.
 - `next/image`의 새 원격 이미지는 `next.config.mjs`의 허용 설정과 이미지 제공자 신뢰성을 함께 검토합니다.
-- 다크 모드와 색상 토큰을 변경하면 `html.dark`, `color-scheme`, `@repo/ui-core`의 전역 테마에 미치는 영향을 확인합니다.
 
 ## 검증
 

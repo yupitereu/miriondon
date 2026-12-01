@@ -1,0 +1,17 @@
+# 디자인 및 UI 규칙
+
+`apps/client/**`, `apps/design/**`, `packages/ui-core/**`, `packages/ui-composition/**`의 UI 설계·구현에는 [`docs/design-system.md`](../docs/design-system.md)와 이 문서를 함께 적용합니다.
+
+## 공용 컴포넌트 및 규격 준수
+
+- `[필수]` 도메인 중립 기본 UI는 `@repo/ui-core`, 화면 간 공용 조합 UI는 `@repo/ui-composition`의 공개 export를 우선 사용하며 앱 내부에 중복 복사하지 않습니다.
+- `[필수]` 디자인 시스템 컴포넌트(`Badge`, `Button`, `Card`, `Input`, `NumberInput`, `Select`, `NoticeBox` 등)에 정의된 `variant`·`size`·스타일 토큰 규격을 `className`으로 임의 오버라이드하거나 `<span>` 등으로 수동 복제하지 않습니다.
+- `[필수]` 현재 디자인 시스템이 허용하는 규격으로 표현할 수 없을 때는 임의로 우회 적용하지 말고, 먼저 사용자에게 디자인 시스템 규격 확장 여부를 확인한 뒤 반영합니다.
+
+## 테마 · 폼 · 카피 기준
+
+- `[필수]` 스타일과 색상은 `@repo/ui-core/globals.css`의 시맨틱 토큰을 사용하며, Light/Dark 테마(`html.dark`, `color-scheme`) 변경 시 대비와 일관성을 함께 확인합니다.
+- `[필수]` 폼 유효성 검사·저장 실패 등 에러 안내는 하단 인라인 박스 대신 기본적으로 `dialog.alert`로 표시하고, 실패 원인이 된 모든 폼 컨트롤(`Input`, `NumberInput`, `Select`, `DatePicker`, `PeriodPicker`)은 `invalid` prop으로 빨간 테두리(`border-destructive`)·`aria-invalid="true"`를 표시하며 수정 시 즉시 해제합니다([`docs/design-system.md` §3.3](../docs/design-system.md#33-폼-유효성-검증--에러-표기)).
+- `[필수]` UI 문구와 설명에는 기능 정의 과정의 변화·개선 내역·설계 결정 사항을 작성하지 않으며, 불필요한 부연 설명·`NoticeBox` 없이 사용자가 기능을 이용하는 데 꼭 필요한 안내만 크리티컬 액션 시점(저장·삭제·비활성화 확인 등)에 간결하게 표현합니다([`docs/design-system.md` §3.2](../docs/design-system.md#32-검색--상세-필터--액션-카드--보조-안내-규격)).
+- `[필수]` 금액·수치에는 `tabular-nums`와 원화 정수 표기(음수는 유니코드 `−`)를, 거래일에는 `MM.DD`와 할부 회차 분리 배지를 적용합니다. 호버 전용 툴팁 대신 `?` `Popover`를 사용하고, 내비게이션 라벨(모바일·태블릿 2자, PC 전체 명칭)·다이얼로그 버튼(2~4자 단일 단어)·표준 도메인 용어를 준수합니다([`docs/design-system.md` §5](../docs/design-system.md)).
+- `[권장]` 반응형 최소 폭(`320px`)부터 데스크톱(`1280px`)까지 잘림·가로 오버플로우·터치 영역(`44px`, 라벨 없는 `Checkbox` 열 최소 `48px`) 미달·인터랙티브 요소 `cursor-pointer` 누락이 없도록 유지합니다.

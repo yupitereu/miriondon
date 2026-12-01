@@ -4,8 +4,8 @@
 
 - Core dev rules: [`.ai/dev-rule.md`](.ai/dev-rule.md)
 - Domain rules (finance/ledger): [`.ai/domain-rule.md`](.ai/domain-rule.md)
+- Design & UI rules: [`.ai/design-rule.md`](.ai/design-rule.md) (consult [`docs/design-system.md`](docs/design-system.md) for tokens, components, and responsive patterns)
 - Git & commit rules: [`.ai/git-rule.md`](.ai/git-rule.md)
-- Design system: For UI design and implementation, consult the relevant sections of [`docs/design-system.md`](docs/design-system.md) for tokens, components, and responsive patterns.
 - Scope rules:
   - Client (`apps/client/**`): [`.ai/scopes/client.md`](.ai/scopes/client.md)
   - Design (`apps/design/**`): [`.ai/scopes/design.md`](.ai/scopes/design.md)
@@ -13,7 +13,6 @@
   - Shared (`packages/**`): [`.ai/scopes/shared-packages.md`](.ai/scopes/shared-packages.md)
 - Specific skills:
   - React/Next.js components (create, extract, refactor): [`.ai/skills/react-component/SKILL.md`](.ai/skills/react-component/SKILL.md)
-  - Design app screen & token workflow: [`.ai/skills/design-app/SKILL.md`](.ai/skills/design-app/SKILL.md)
   - PR creation: [`.ai/skills/create-pr/SKILL.md`](.ai/skills/create-pr/SKILL.md)
 
 Precedence: Specific skills > Scope rules > This file > Common rules.

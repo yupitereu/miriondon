@@ -7,15 +7,14 @@
 
 - [`.ai/dev-rule.md`](.ai/dev-rule.md)는 저장소 공통 코드 규칙, 모노레포 경계, 검증 기준의 기준 문서입니다.
 - [`.ai/domain-rule.md`](.ai/domain-rule.md)는 금융 데이터·금액·거래 처리 등 제품 도메인 핵심 원칙의 기준 문서입니다.
+- [`.ai/design-rule.md`](.ai/design-rule.md)는 디자인 시스템 규격 준수·테마·폼·카피 등 공통 UI 규칙의 기준 문서입니다([`docs/design-system.md`](docs/design-system.md)의 토큰·컴포넌트·반응형 규칙과 함께 적용).
 - [`.ai/git-rule.md`](.ai/git-rule.md)는 Git 브랜치, 스테이징, 커밋 메시지 컨벤션의 기준 문서입니다.
-- UI 디자인과 구현 시 [`docs/design-system.md`](docs/design-system.md)의 관련 구간을 확인하여 디자인 토큰, 컴포넌트와 반응형 규칙을 적용합니다.
 - 경로별 구현 규칙은 다음 문서를 함께 적용합니다.
   - [`apps/client/**`](.ai/scopes/client.md): Next.js 클라이언트
   - [`apps/design/**`](.ai/scopes/design.md): 디자인 시스템 카탈로그 및 화면 시안 워크벤치
   - [`apps/server/**`](.ai/scopes/server.md): NestJS API와 Vercel 함수
   - [`packages/**`](.ai/scopes/shared-packages.md): 공용 UI와 프로젝트 설정
 - React/Next.js 컴포넌트를 생성·분리·리팩터링할 때는 [`.ai/skills/react-component/SKILL.md`](.ai/skills/react-component/SKILL.md)를 적용합니다.
-- 디자인 앱 화면 시안 및 토큰·카탈로그 작업에는 [`.ai/skills/design-app/SKILL.md`](.ai/skills/design-app/SKILL.md)를 적용합니다.
 - PR 생성 요청에는 [`.ai/skills/create-pr/SKILL.md`](.ai/skills/create-pr/SKILL.md)를 적용합니다.
 
 규칙이 충돌하면 작업별 스킬, 경로별 규칙, 이 문서, 공통 규칙 문서 순으로 적용합니다. 규칙의 강도는 다음과 같이 구분합니다.
