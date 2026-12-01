@@ -2,6 +2,7 @@
 
 import { FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -168,16 +169,51 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   // 당월 말일(2/28·2/29·30·31일)이거나 전월에 해당 일자가 없으면 전월 말일과 비교
   const prevReferenceDay = referenceDay >= currMonthLastDay ? prevMonthLastDay : Math.min(referenceDay, prevMonthLastDay);
   const isMonthEndComparison = referenceDay >= currMonthLastDay || prevReferenceDay >= prevMonthLastDay;
-  // 누적 지출 비교 꺾은선 포인트 (1일 · 5일 · 10일 · 15일 · 20일 · 24일 · 말일)
-  const cumulativePaceCheckpoints = [
-    { day: 1, prevRatio: 0.08, currRatio: 0.1 },
-    { day: 5, prevRatio: 0.22, currRatio: 0.26 },
-    { day: 10, prevRatio: 0.41, currRatio: 0.44 },
-    { day: 15, prevRatio: 0.58, currRatio: 0.62 },
-    { day: 20, prevRatio: 0.74, currRatio: 0.84 },
-    { day: 24, prevRatio: 0.86, currRatio: 1.0 },
-    { day: currMonthLastDay, prevRatio: 1.0, currRatio: 1.0 }
-  ] as const;
+  // 일별 누적 지출 비교 포인트 (1일 ~ 말일, 자연스러운 일별 지출 변동 반영)
+  const cumulativePaceCheckpoints = (() => {
+    const prevAnchors = [
+      { day: 1, ratio: 0.08 },
+      { day: 5, ratio: 0.22 },
+      { day: 10, ratio: 0.41 },
+      { day: 15, ratio: 0.58 },
+      { day: 20, ratio: 0.74 },
+      { day: 24, ratio: 0.86 },
+      { day: currMonthLastDay, ratio: 1.0 }
+    ];
+    const currAnchors = [
+      { day: 1, ratio: 0.1 },
+      { day: 5, ratio: 0.26 },
+      { day: 10, ratio: 0.44 },
+      { day: 15, ratio: 0.62 },
+      { day: 20, ratio: 0.84 },
+      { day: referenceDay, ratio: 1.0 },
+      { day: currMonthLastDay, ratio: 1.0 }
+    ];
+    const interpolate = (day: number, anchors: Array<{ day: number; ratio: number }>, jitterSeed: number) => {
+      for (let i = 0; i < anchors.length - 1; i += 1) {
+        const a = anchors[i]!;
+        const b = anchors[i + 1]!;
+        if (day <= a.day) return a.ratio;
+        if (day <= b.day) {
+          if (b.day === a.day) return b.ratio;
+          const t = (day - a.day) / (b.day - a.day);
+          const base = a.ratio + (b.ratio - a.ratio) * t;
+          const isExactAnchor = day === a.day || day === b.day;
+          const wave = isExactAnchor ? 0 : Math.sin((day + jitterSeed) * 1.35) * 0.012;
+          return Math.min(b.ratio, Math.max(a.ratio, base + wave));
+        }
+      }
+      return 1.0;
+    };
+    return Array.from({ length: currMonthLastDay }, (_, idx) => {
+      const day = idx + 1;
+      return {
+        day,
+        prevRatio: interpolate(day, prevAnchors, 1),
+        currRatio: interpolate(day, currAnchors, 4)
+      };
+    });
+  })();
   const prevSameDayAmount = Math.round(filteredPrevExpenseTotal * (isMonthEndComparison ? 1 : 0.86));
   const expenseSameDayDiff = filteredPrevExpenseTotal > 0 ? totals.filteredSpent - prevSameDayAmount : null;
 
@@ -567,9 +603,9 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-bold text-foreground">수입 대비 지출</h3>
                         {spendToIncomePct !== null ? (
-                          <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', spendToIncomePct > 100 ? 'bg-expense-tint text-expense' : 'bg-income-tint text-income')}>
+                          <Badge variant={spendToIncomePct > 100 ? 'expense' : 'income'} className="font-bold tabular-nums">
                             수입의 {spendToIncomePct}%
-                          </span>
+                          </Badge>
                         ) : (
                           <span className="text-xs text-muted-foreground">수입 미등록</span>
                         )}
@@ -669,6 +705,8 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                 );
               })()}
 
+              <MonthlyCardAccountPayments cards={MONTHLY_CARDS} period={periodMonth} selectedOwners={isAllOwners ? null : selectedOwners} />
+
               {/* Section 2: Category Budget & Spending */}
               <Card>
                 <CardHeader className="flex flex-col gap-1 pb-3">
@@ -700,77 +738,143 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                           </div>
                           {(() => {
                             const maxLineVal = Math.max(filteredPrevExpenseTotal, totals.filteredSpent, 1);
-                            const width = 320;
-                            const height = 74;
-                            const padX = 12;
-                            const padTop = 10;
+                            const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000)}만` : formatWon(amount));
+                            const padTop = 18;
                             const padBottom = 10;
-                            const plotW = width - padX * 2;
-                            const plotH = height - padTop - padBottom;
-                            const toX = (day: number) => padX + ((day - 1) / Math.max(1, currMonthLastDay - 1)) * plotW;
+                            const plotH = 100 - padTop - padBottom;
+                            const toXPct = (day: number) => 2 + ((day - 1) / Math.max(1, currMonthLastDay - 1)) * 96;
+                            const toX = (day: number) => toXPct(day) * 12;
                             const toY = (val: number) => padTop + plotH - (val / maxLineVal) * plotH;
 
-                            const prevPoints = cumulativePaceCheckpoints.map((pt) => ({
-                              day: pt.day,
-                              x: toX(pt.day),
-                              y: toY(filteredPrevExpenseTotal * pt.prevRatio)
-                            }));
+                            const prevPoints = cumulativePaceCheckpoints.map((pt) => {
+                              const amount = Math.round(filteredPrevExpenseTotal * pt.prevRatio);
+                              return { day: pt.day, amount, x: toX(pt.day), xPct: toXPct(pt.day), y: toY(amount) };
+                            });
                             const currPoints = cumulativePaceCheckpoints
                               .filter((pt) => pt.day <= referenceDay)
-                              .map((pt) => ({
-                                day: pt.day,
-                                x: toX(pt.day),
-                                y: toY(totals.filteredSpent * pt.currRatio)
-                              }));
+                              .map((pt) => {
+                                const amount = Math.round(totals.filteredSpent * pt.currRatio);
+                                return { day: pt.day, amount, x: toX(pt.day), xPct: toXPct(pt.day), y: toY(amount) };
+                              });
                             const lastCurr = currPoints[currPoints.length - 1];
+                            const lastPrev = prevPoints[prevPoints.length - 1];
+                            const tickClassForDay = (day: number) => {
+                              if (day === 1 || day === currMonthLastDay) return 'inline';
+                              const nearEnd = day >= currMonthLastDay - 1;
+                              const onMobile = day === 15;
+                              const onSm = !nearEnd && day % 5 === 0;
+                              const onMd = !nearEnd && (day - 1) % 3 === 0;
+                              const onLg = !nearEnd && day % 2 === 1;
+                              return cn(onMobile ? 'inline' : 'hidden', onSm ? 'sm:inline' : 'sm:hidden', onMd ? 'md:inline' : 'md:hidden', onLg ? 'lg:inline' : 'lg:hidden', 'xl:inline');
+                            };
+                            const dotVisibleClass = (day: number, isEnd: boolean) => {
+                              if (isEnd || day === 1 || day === currMonthLastDay) return 'block';
+                              const nearEnd = day >= currMonthLastDay - 1;
+                              const onMobile = day === 15;
+                              const onSm = !nearEnd && day % 5 === 0;
+                              const onMd = !nearEnd && (day - 1) % 3 === 0;
+                              const onLg = !nearEnd && day % 2 === 1;
+                              return cn(onMobile ? 'block' : 'hidden', onSm ? 'sm:block' : 'sm:hidden', onMd ? 'md:block' : 'md:hidden', onLg ? 'lg:block' : 'lg:hidden', 'xl:block');
+                            };
 
                             return (
                               <div className="mt-2">
-                                <svg viewBox={`0 0 ${width} ${height}`} className="h-[74px] w-full overflow-visible" role="img" aria-label="전월 대비 누적 지출 추이 그래프">
-                                  <line x1={padX} y1={padTop + plotH} x2={width - padX} y2={padTop + plotH} stroke="hsl(var(--border))" strokeWidth="1" />
-                                  <polyline
-                                    fill="none"
-                                    stroke="hsl(var(--muted-foreground) / 0.45)"
-                                    strokeWidth="1.75"
-                                    strokeDasharray="4 3"
-                                    points={prevPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                  />
-                                  {prevPoints.map((p) => (
-                                    <circle key={`prev-${p.day}`} cx={p.x} cy={p.y} r="2.2" fill="hsl(var(--muted-foreground) / 0.55)" />
-                                  ))}
-                                  <polyline
-                                    fill="none"
-                                    stroke="hsl(var(--expense))"
-                                    strokeWidth="2.25"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    points={currPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                  />
-                                  {currPoints.map((p) => (
-                                    <circle
-                                      key={`curr-${p.day}`}
-                                      cx={p.x}
-                                      cy={p.y}
-                                      r={lastCurr && p.day === lastCurr.day ? 4 : 2.6}
-                                      fill={lastCurr && p.day === lastCurr.day ? 'hsl(var(--expense))' : 'hsl(var(--card))'}
-                                      stroke="hsl(var(--expense))"
+                                <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                                  <span className="inline-flex items-center gap-1">
+                                    <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
+                                    {previousMonth.month}월 누적
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-expense">
+                                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
+                                    {periodMonth.month}월 누적{isCurrentDemoMonth ? ` (~${referenceDay}일)` : ''}
+                                  </span>
+                                </div>
+                                <div className="relative h-24 w-full md:h-28" role="img" aria-label="전월 대비 누적 지출 추이 그래프">
+                                  <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+                                    <line
+                                      x1="0"
+                                      y1={padTop + plotH / 2}
+                                      x2="1200"
+                                      y2={padTop + plotH / 2}
+                                      stroke="hsl(var(--border))"
+                                      strokeWidth="1"
+                                      strokeDasharray="3 3"
+                                      vectorEffect="non-scaling-stroke"
+                                    />
+                                    <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                                    <polyline
+                                      fill="none"
+                                      stroke="hsl(var(--muted-foreground) / 0.5)"
                                       strokeWidth="2"
+                                      strokeDasharray="5 4"
+                                      vectorEffect="non-scaling-stroke"
+                                      points={prevPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                    />
+                                    <polyline
+                                      fill="none"
+                                      stroke="hsl(var(--expense))"
+                                      strokeWidth="2.5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      vectorEffect="non-scaling-stroke"
+                                      points={currPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                    />
+                                  </svg>
+                                  {prevPoints.map((p) => (
+                                    <span
+                                      key={`prev-${p.day}`}
+                                      aria-hidden="true"
+                                      className={cn(
+                                        'pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/55',
+                                        dotVisibleClass(p.day, p.day === currMonthLastDay)
+                                      )}
+                                      style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
                                     />
                                   ))}
-                                </svg>
-                                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground tabular-nums">
-                                  <span>1일</span>
-                                  <span className="inline-flex items-center gap-3">
-                                    <span className="inline-flex items-center gap-1">
-                                      <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                      {previousMonth.month}월 누적
+                                  {currPoints.map((p) => {
+                                    const isLast = Boolean(lastCurr && p.day === lastCurr.day);
+                                    return (
+                                      <span
+                                        key={`curr-${p.day}`}
+                                        aria-hidden="true"
+                                        className={cn(
+                                          'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense',
+                                          isLast ? 'size-2.5 bg-expense' : 'size-1.5 bg-card',
+                                          dotVisibleClass(p.day, isLast)
+                                        )}
+                                        style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                                      />
+                                    );
+                                  })}
+                                  {lastCurr ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums"
+                                      style={{ left: `${Math.min(94, Math.max(6, lastCurr.xPct))}%`, top: `${lastCurr.y}%` }}
+                                    >
+                                      {compactWon(lastCurr.amount)}
                                     </span>
-                                    <span className="inline-flex items-center gap-1 font-semibold text-expense">
-                                      <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
-                                      {periodMonth.month}월 누적{isCurrentDemoMonth ? ` (~${referenceDay}일)` : ''}
+                                  ) : null}
+                                  {lastPrev && (!lastCurr || lastPrev.day !== lastCurr.day) ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="pointer-events-none absolute -translate-x-1/2 mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums"
+                                      style={{ left: `${Math.min(94, Math.max(6, lastPrev.xPct))}%`, top: `${lastPrev.y}%` }}
+                                    >
+                                      {compactWon(lastPrev.amount)}
                                     </span>
-                                  </span>
-                                  <span>말일</span>
+                                  ) : null}
+                                </div>
+                                <div aria-hidden="true" className="relative mt-1.5 h-4 text-[10px] text-muted-foreground tabular-nums">
+                                  {cumulativePaceCheckpoints.map(({ day }) => (
+                                    <span
+                                      key={day}
+                                      className={cn('absolute whitespace-nowrap', day === 1 ? 'left-0' : day === currMonthLastDay ? 'right-0' : '-translate-x-1/2', tickClassForDay(day))}
+                                      style={day === 1 || day === currMonthLastDay ? undefined : { left: `${toXPct(day)}%` }}
+                                    >
+                                      {day === 1 ? '1일' : day === currMonthLastDay ? `${currMonthLastDay}일` : day}
+                                    </span>
+                                  ))}
                                 </div>
                               </div>
                             );
@@ -938,8 +1042,6 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
           )}
 
           {monthIncomeSection}
-
-          <MonthlyCardAccountPayments cards={MONTHLY_CARDS} period={periodMonth} selectedOwners={isAllOwners ? null : selectedOwners} />
 
           {hasCreditCard ? (
             <Card>

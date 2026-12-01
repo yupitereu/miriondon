@@ -50,11 +50,11 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
     owner: '영수',
     company: 'KB국민카드',
     last4: '1234',
-    paymentAccountId: 'account-kb-card',
+    paymentAccountId: 'account-shinhan-card',
     bills: {
-      '2026.10': { amount: 285400, date: '10.14', usagePeriod: '09.01–09.30' },
-      '2026.11': { amount: 482300, date: '11.14', usagePeriod: '10.01–10.31' },
-      '2026.12': { amount: 526500, date: '12.14', usagePeriod: '11.01–11.30' }
+      '2026.10': { amount: 285400, date: '10.25', usagePeriod: '09.01–09.30' },
+      '2026.11': { amount: 482300, date: '11.25', usagePeriod: '10.01–10.31' },
+      '2026.12': { amount: 526500, date: '12.25', usagePeriod: '11.01–11.30' }
     },
     performance: { '2026.09': 280000, '2026.10': 650000, '2026.11': 480000 },
     benefitGuide: KB_EASY_SHOPPING_GUIDE,

@@ -1,7 +1,7 @@
 'use client';
 
 import { SummaryHeroCard } from '@repo/ui-composition';
-import { Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, NoticeBox, ProgressBar, cn } from '@repo/ui-core';
+import { Badge, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, NoticeBox, ProgressBar, cn } from '@repo/ui-core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 
@@ -517,9 +517,9 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-foreground">월평균 수입 · 지출</h3>
                     {spendToIncomePct !== null ? (
-                      <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', spendToIncomePct > 100 ? 'bg-expense-tint text-expense' : 'bg-income-tint text-income')}>
+                      <Badge variant={spendToIncomePct > 100 ? 'expense' : 'income'} className="font-bold tabular-nums">
                         수입의 {spendToIncomePct}% 지출
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
 
@@ -765,67 +765,109 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                         </div>
                         {(() => {
                           const maxLineVal = Math.max(prevCumulativePoints[prevCumulativePoints.length - 1]?.amount ?? 0, currCumulativePoints[currCumulativePoints.length - 1]?.amount ?? 0, 1);
-                          const width = 320;
-                          const height = 74;
-                          const padX = 12;
-                          const padTop = 10;
+                          const padTop = 18;
                           const padBottom = 10;
-                          const plotW = width - padX * 2;
-                          const plotH = height - padTop - padBottom;
-                          const toX = (month: number) => padX + ((month - 1) / 11) * plotW;
+                          const plotH = 100 - padTop - padBottom;
+                          const toX = (month: number) => 50 + (month - 1) * 100;
+                          const toXPct = (month: number) => (toX(month) / 1200) * 100;
                           const toY = (val: number) => padTop + plotH - (val / maxLineVal) * plotH;
 
-                          const prevCoords = prevCumulativePoints.map((pt) => ({ month: pt.month, x: toX(pt.month), y: toY(pt.amount) }));
-                          const currCoords = currCumulativePoints.map((pt) => ({ month: pt.month, x: toX(pt.month), y: toY(pt.amount) }));
+                          const prevCoords = prevCumulativePoints.map((pt) => ({ month: pt.month, amount: pt.amount, x: toX(pt.month), xPct: toXPct(pt.month), y: toY(pt.amount) }));
+                          const currCoords = currCumulativePoints.map((pt) => ({ month: pt.month, amount: pt.amount, x: toX(pt.month), xPct: toXPct(pt.month), y: toY(pt.amount) }));
                           const lastCurr = currCoords[currCoords.length - 1];
+                          const lastPrev = prevCoords[prevCoords.length - 1];
 
                           return (
                             <div className="mt-2">
-                              <svg viewBox={`0 0 ${width} ${height}`} className="h-[74px] w-full overflow-visible" role="img" aria-label="전년 대비 누적 지출 추이 그래프">
-                                <line x1={padX} y1={padTop + plotH} x2={width - padX} y2={padTop + plotH} stroke="hsl(var(--border))" strokeWidth="1" />
-                                <polyline
-                                  fill="none"
-                                  stroke="hsl(var(--muted-foreground) / 0.45)"
-                                  strokeWidth="1.75"
-                                  strokeDasharray="4 3"
-                                  points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                />
-                                {prevCoords.map((p) => (
-                                  <circle key={`prev-${p.month}`} cx={p.x} cy={p.y} r="2.2" fill="hsl(var(--muted-foreground) / 0.55)" />
-                                ))}
-                                <polyline
-                                  fill="none"
-                                  stroke="hsl(var(--expense))"
-                                  strokeWidth="2.25"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                />
-                                {currCoords.map((p) => (
-                                  <circle
-                                    key={`curr-${p.month}`}
-                                    cx={p.x}
-                                    cy={p.y}
-                                    r={lastCurr && p.month === lastCurr.month ? 4 : 2.6}
-                                    fill={lastCurr && p.month === lastCurr.month ? 'hsl(var(--expense))' : 'hsl(var(--card))'}
-                                    stroke="hsl(var(--expense))"
+                              <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                                <span className="inline-flex items-center gap-1">
+                                  <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
+                                  {year - 1}년 누적
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-semibold text-expense">
+                                  <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
+                                  {year}년 누적{comparisonThroughMonth < 12 ? ` (~${comparisonThroughMonth}월)` : ''}
+                                </span>
+                              </div>
+                              <div className="relative h-24 w-full md:h-28" role="img" aria-label="전년 대비 누적 지출 추이 그래프">
+                                <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+                                  <line
+                                    x1="0"
+                                    y1={padTop + plotH / 2}
+                                    x2="1200"
+                                    y2={padTop + plotH / 2}
+                                    stroke="hsl(var(--border))"
+                                    strokeWidth="1"
+                                    strokeDasharray="3 3"
+                                    vectorEffect="non-scaling-stroke"
+                                  />
+                                  <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                                  <polyline
+                                    fill="none"
+                                    stroke="hsl(var(--muted-foreground) / 0.5)"
                                     strokeWidth="2"
+                                    strokeDasharray="5 4"
+                                    vectorEffect="non-scaling-stroke"
+                                    points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                  />
+                                  <polyline
+                                    fill="none"
+                                    stroke="hsl(var(--expense))"
+                                    strokeWidth="2.5"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    vectorEffect="non-scaling-stroke"
+                                    points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                  />
+                                </svg>
+                                {prevCoords.map((p) => (
+                                  <span
+                                    key={`prev-${p.month}`}
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/55"
+                                    style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
                                   />
                                 ))}
-                              </svg>
-                              <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground tabular-nums">
-                                <span>1월</span>
-                                <span className="inline-flex items-center gap-3">
-                                  <span className="inline-flex items-center gap-1">
-                                    <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                    {year - 1}년 누적
+                                {currCoords.map((p) => {
+                                  const isLast = lastCurr && p.month === lastCurr.month;
+                                  return (
+                                    <span
+                                      key={`curr-${p.month}`}
+                                      aria-hidden="true"
+                                      className={cn(
+                                        'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense',
+                                        isLast ? 'size-2.5 bg-expense' : 'size-2 bg-card'
+                                      )}
+                                      style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                                    />
+                                  );
+                                })}
+                                {lastCurr ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums"
+                                    style={{ left: `${Math.min(94, Math.max(6, lastCurr.xPct))}%`, top: `${lastCurr.y}%` }}
+                                  >
+                                    {compactChartWon(lastCurr.amount)}
                                   </span>
-                                  <span className="inline-flex items-center gap-1 font-semibold text-expense">
-                                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
-                                    {year}년 누적{comparisonThroughMonth < 12 ? ` (~${comparisonThroughMonth}월)` : ''}
+                                ) : null}
+                                {lastPrev && (!lastCurr || lastPrev.month !== lastCurr.month) ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute -translate-x-1/2 mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums"
+                                    style={{ left: `${Math.min(94, Math.max(6, lastPrev.xPct))}%`, top: `${lastPrev.y}%` }}
+                                  >
+                                    {compactChartWon(lastPrev.amount)}
                                   </span>
-                                </span>
-                                <span>12월</span>
+                                ) : null}
+                              </div>
+                              <div aria-hidden="true" className="mt-1.5 grid grid-cols-12 gap-1 text-center text-[10px] text-muted-foreground tabular-nums sm:text-xs">
+                                {months.map((m) => (
+                                  <span key={m} className="whitespace-nowrap">
+                                    {m}
+                                    <span className="hidden sm:inline">월</span>
+                                  </span>
+                                ))}
                               </div>
                             </div>
                           );
