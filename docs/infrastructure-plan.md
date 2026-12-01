@@ -6,9 +6,9 @@
 
 | 영역                   | 구성·방향                                      | 현재 상태                                                                                                 |
 | ---------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.vercel.app`, Preview `dev-miriondon.vercel.app` 연결. Preview 배포 생성 확인 필요    |
-| 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결. Production 오류 해결   |
-| 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결                  |
+| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.vercel.app`, Preview `dev-miriondon.vercel.app` 연결·배포 완료                       |
+| 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결·배포 완료               |
+| 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결·배포 완료         |
 | 개발 데이터베이스      | Supabase `miriondon-dev`, 서울 리전 PostgreSQL | 프로젝트 정상. Vercel 서버 Preview에 `DATABASE_URL` 등록 확인. 실제 연결 및 스키마 검증 필요              |
 | 기존 Supabase 연동     | Vercel의 이전 Supabase 연동                    | Vercel 연동 삭제 확인. 개발 DB는 별도 Supabase 프로젝트로 관리                                            |
 | Redis                  | 독립 Upstash `miriondon-dev`                   | 데이터베이스 생성. Vercel 서버 Preview에 REST URL·토큰 변수 등록 확인. 실제 연결 검증 필요                |
@@ -25,7 +25,7 @@
 
 ## 2. 진행 순서
 
-1. **기존 배포 보안 점검 — 부분 완료**
+1. **기존 배포 보안 점검 — 조치 완료, 인증 설계 잔여**
    - 서버 Preview에 Vercel 인증의 Standard Protection을 적용했다. 미인증 접근은 Vercel 로그인으로 리디렉션된다.
    - Production `ERR_REQUIRE_ESM`은 Vercel 문서의 `NODE_OPTIONS=--experimental-require-module` 설정으로 해결했다. `miriondon-api.vercel.app/`은 `200`, `/users`와 `/users/test/security`는 인증 미구현 차단 응답 `503`을 반환함을 확인했다.
    - 카카오 로그인과 세션은 아직 미구현이다. 사용자·보안 API의 임시 `503` 차단은 인증 구현 후 실제 세션 검사로 교체해야 한다.
@@ -57,6 +57,6 @@
 
 ## 3. 현재 우선순위
 
-- 1순위: `deploy/dev` Preview 배포 생성 여부 및 3개 앱 도메인 동작 확인.
-- 2순위: Vercel 인증을 거친 Preview의 DB·Redis 연결 검증.
+- 1순위: Vercel 인증을 거친 Preview의 Supabase·Redis 실제 연결 검증.
+- 2순위: DB 스키마·마이그레이션 방식 결정 및 인증·세션 설계.
 - 이후 DB 스키마·마이그레이션 방식을 결정하고 인증·OpenAI API·운영 환경 구성을 진행한다.
