@@ -731,7 +731,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
           <div className="flex min-w-0 items-center gap-1.5">
             <CardTitle className="truncate text-sm font-bold text-foreground md:text-base">월별 청구 예정</CardTitle>
             {timelineRows.length > 0 ? (
-              <Badge variant="count" className="shrink-0 px-1.5 py-0 text-[10px] tabular-nums sm:px-2 sm:py-0.5 sm:text-xs">
+              <Badge size="sm" variant="count" className="shrink-0">
                 총 {timelineRows.length}개월
               </Badge>
             ) : null}

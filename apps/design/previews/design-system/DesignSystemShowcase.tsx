@@ -360,6 +360,24 @@ export const DesignSystemShowcase = () => {
                   <Badge variant="neutral">현금</Badge>
                   <Badge variant="count">12</Badge>
                 </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">size=&quot;sm&quot;</span>
+                  <Badge size="sm" variant="positive">
+                    충분
+                  </Badge>
+                  <Badge size="sm" variant="destructive">
+                    226,500원 부족
+                  </Badge>
+                  <Badge size="sm" variant="wine">
+                    1단계 달성
+                  </Badge>
+                  <Badge size="sm" variant="neutral">
+                    총 6개월
+                  </Badge>
+                  <Badge size="sm" variant="count">
+                    3
+                  </Badge>
+                </div>
               </CardContent>
             </Card>
 

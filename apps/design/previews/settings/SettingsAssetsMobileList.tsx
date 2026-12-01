@@ -48,7 +48,7 @@ export const SettingsAssetsMobileList = ({ assets, showOwnerOnRows, isFiltered, 
                         <div className="flex min-w-0 items-center gap-1.5">
                           <strong className={cn('truncate text-[13px] font-bold text-foreground min-[360px]:text-sm', item.inactive && 'text-muted-foreground line-through')}>{item.name}</strong>
                           {item.includeInLivingBudget ? (
-                            <Badge variant="wine" className="shrink-0 max-[359px]:px-1.5 max-[359px]:py-0 max-[359px]:text-[10px]">
+                            <Badge size="sm" variant="wine" className="shrink-0">
                               생활비
                             </Badge>
                           ) : null}

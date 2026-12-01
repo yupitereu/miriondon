@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Button, NumberInput, cn } from '@repo/ui-core';
+import { Badge, Button, NumberInput, cn } from '@repo/ui-core';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useId, type SubmitEvent } from 'react';
 
@@ -129,20 +129,9 @@ export const BudgetEditOverlay = ({
               )}
             >
               <span className="tabular-nums">{tab.label}</span>
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
-                  tab.hasError
-                    ? 'bg-destructive/15 text-destructive'
-                    : tab.isBalanced
-                      ? 'bg-positive/15 text-positive'
-                      : active
-                        ? 'bg-warning/15 text-warning'
-                        : 'bg-background/80 text-muted-foreground'
-                )}
-              >
+              <Badge size="sm" variant={tab.hasError ? 'destructive' : tab.isBalanced ? 'positive' : active ? 'warning' : 'neutral'} className="font-bold">
                 {tab.hasError ? '확인' : tab.isBalanced ? '일치' : '차액'}
-              </span>
+              </Badge>
             </button>
           );
         })}

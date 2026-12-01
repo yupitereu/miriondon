@@ -62,9 +62,7 @@ export const InvitePreview = () => {
             <MiriondonSymbol className="size-7 shrink-0" />
             <MiriondonWordmark size="sm" />
           </div>
-          <Badge variant="neutral" className="text-[11px]">
-            가계부 초대
-          </Badge>
+          <Badge variant="neutral">가계부 초대</Badge>
         </div>
 
         {/* 본문 */}

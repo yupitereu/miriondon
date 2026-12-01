@@ -612,7 +612,7 @@ export const AssetsPreview = () => {
                     </span>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 md:gap-1.5">
                       <h3 className="text-[13px] font-extrabold tracking-tight break-keep text-foreground min-[360px]:text-sm min-[360px]:whitespace-nowrap sm:text-base">{meta.label}</h3>
-                      <Badge variant="count" className="shrink-0 px-1.5 py-0 text-[10px] tabular-nums sm:px-2 sm:py-0.5 sm:text-xs">
+                      <Badge size="sm" variant="count" className="shrink-0">
                         {items.length}건
                       </Badge>
                     </div>
@@ -647,7 +647,7 @@ export const AssetsPreview = () => {
                                 <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
                                   <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
                                   {item.includeInLivingBudget ? (
-                                    <Badge variant="wine" className="max-[359px]:px-1.5 max-[359px]:py-0 max-[359px]:text-[10px]">
+                                    <Badge size="sm" variant="wine">
                                       생활비
                                     </Badge>
                                   ) : null}

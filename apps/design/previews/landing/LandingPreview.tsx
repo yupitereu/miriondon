@@ -205,7 +205,7 @@ export const LandingPreview = () => {
                   <div className="rounded-2xl bg-muted/55 p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-muted-foreground">결제 계좌 송금 예정</span>
-                      <Badge variant="positive" className="text-[10px]">
+                      <Badge size="sm" variant="positive">
                         준비 완료
                       </Badge>
                     </div>
@@ -245,7 +245,9 @@ export const LandingPreview = () => {
               {PAIN_POINTS.map((item) => (
                 <article key={item.tag} className="flex flex-col justify-between gap-5 rounded-3xl bg-card p-6 shadow-[0_10px_32px_-20px_rgba(15,23,42,0.16)] ring-1 ring-inset ring-border/70">
                   <div className="space-y-3">
-                    <span className="inline-block rounded-full bg-primary-tint px-2.5 py-0.5 text-[11px] font-bold text-primary">{item.tag}</span>
+                    <Badge variant="wine" className="font-bold">
+                      {item.tag}
+                    </Badge>
                     <p className="text-[15px] font-bold leading-snug text-foreground break-keep">“{item.problem}”</p>
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{item.solution}</p>
@@ -282,7 +284,7 @@ export const LandingPreview = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
                         <span>11.24 마트 장보기</span>
-                        <Badge variant="neutral" className="text-[10px]">
+                        <Badge size="sm" variant="neutral">
                           납부 대기
                         </Badge>
                       </span>
@@ -291,7 +293,7 @@ export const LandingPreview = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                         <span>11.25 주유</span>
-                        <Badge variant="warning" className="text-[10px]">
+                        <Badge size="sm" variant="warning">
                           납부 준비 필요
                         </Badge>
                       </span>
@@ -321,7 +323,7 @@ export const LandingPreview = () => {
                   <div className="flex items-center gap-2 text-foreground">
                     <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-primary" />
                     <span className="truncate font-semibold">KB국민_11월_이용내역.csv</span>
-                    <Badge variant="positive" className="ml-auto shrink-0 text-[10px]">
+                    <Badge size="sm" variant="positive" className="ml-auto shrink-0">
                       24건 초안
                     </Badge>
                   </div>
@@ -354,7 +356,7 @@ export const LandingPreview = () => {
                     <div className="rounded-xl bg-card px-3 py-2 ring-1 ring-inset ring-border/70">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[11px] text-muted-foreground">받을 돈</span>
-                        <Badge variant="warning" className="text-[10px]">
+                        <Badge size="sm" variant="warning">
                           미회수
                         </Badge>
                       </div>
@@ -382,7 +384,7 @@ export const LandingPreview = () => {
                       <span className="font-bold text-foreground">11월 실적</span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="font-semibold text-foreground tabular-nums">740,000원</span>
-                        <Badge variant="positive" className="text-[10px]">
+                        <Badge size="sm" variant="positive">
                           1단계 달성
                         </Badge>
                       </span>
