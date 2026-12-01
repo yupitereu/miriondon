@@ -47,10 +47,12 @@ const monthlyIncomes: AnnualIncome[] = Array.from({ length: 11 }, (_, index) => 
       status: 'completed' as const,
       payments: [{ name: '급여', amount: 3750000 }],
       deductions: [
-        { name: '소득세', amount: 110000 },
-        { name: '건강보험', amount: 160000 },
-        { name: '국민연금', amount: 220000 },
-        { name: '장기요양보험료', amount: 60000 }
+        { name: '소득세', amount: 180000 },
+        { name: '지방소득세', amount: 18000 },
+        { name: '국민연금', amount: 168000 },
+        { name: '건강보험료', amount: 133000 },
+        { name: '장기요양보험료', amount: 17000 },
+        { name: '고용보험료', amount: 34000 }
       ]
     },
     {
@@ -60,9 +62,12 @@ const monthlyIncomes: AnnualIncome[] = Array.from({ length: 11 }, (_, index) => 
       status: month === 11 ? ('planned' as const) : ('completed' as const),
       payments: [{ name: '급여', amount: 3100000 }],
       deductions: [
-        { name: '소득세', amount: 90000 },
-        { name: '건강보험', amount: 100000 },
-        { name: '국민연금', amount: 160000 }
+        { name: '소득세', amount: 70000 },
+        { name: '지방소득세', amount: 7000 },
+        { name: '국민연금', amount: 139000 },
+        { name: '건강보험료', amount: 100000 },
+        { name: '장기요양보험료', amount: 13000 },
+        { name: '고용보험료', amount: 21000 }
       ]
     }
   ];

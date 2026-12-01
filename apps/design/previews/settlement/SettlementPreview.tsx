@@ -224,35 +224,13 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const prevSameDayAmount = Math.round(filteredPrevExpenseTotal * (isMonthEndComparison ? 1 : 0.86));
   const expenseSameDayDiff = filteredPrevExpenseTotal > 0 ? totals.filteredSpent - prevSameDayAmount : null;
 
-  const INCOME_KIND_COLORS: Record<string, string> = {
-    근로소득: 'hsl(var(--income))',
-    사업소득: 'hsl(var(--positive))',
-    이자소득: 'hsl(var(--chart-3))',
-    배당소득: 'hsl(var(--chart-4))',
-    연금소득: 'hsl(var(--chart-1))',
-    기타소득: 'hsl(var(--chart-5))',
-    퇴직소득: 'hsl(var(--brand-secondary))',
-    '자산 처분': '#64748B',
-    '그 밖의 입금': '#94A3B8'
-  };
-  const groupIncomeByKind = (records: typeof filteredMonthIncomes) => {
-    const map = new Map<string, number>();
-    for (const record of records) {
-      map.set(record.kind, (map.get(record.kind) ?? 0) + annualIncomeNet(record));
-    }
-    return [...map.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort((a, b) => b[1] - a[1])
-      .map(([kind, amount]) => ({ kind, amount, color: INCOME_KIND_COLORS[kind] ?? 'hsl(var(--income))' }));
-  };
-  const currIncomeByKind = groupIncomeByKind(filteredMonthIncomes);
-  const prevIncomeByKind = groupIncomeByKind(filteredPrevMonthIncomes);
-  const incomeKindLegend = [...new Map([...currIncomeByKind, ...prevIncomeByKind].map((item) => [item.kind, item.color])).entries()];
-  const maxCompareIncome = Math.max(filteredIncomeTotal, filteredPrevIncomeTotal, 1);
-
   const incomeOwners = [...new Set(filteredMonthIncomes.map((income) => income.owner))];
   const totalPayments = filteredMonthIncomes.flatMap((income) => income.payments);
   const totalDeductions = filteredMonthIncomes.flatMap((income) => income.deductions);
+  const totalPaymentAmount = totalPayments.reduce((sum, item) => sum + item.amount, 0);
+  const totalDeductionAmount = totalDeductions.reduce((sum, item) => sum + item.amount, 0);
+  const deductionRate = totalPaymentAmount > 0 ? Math.round((totalDeductionAmount / totalPaymentAmount) * 100) : null;
+  const netIncomeRate = deductionRate !== null ? Math.max(0, 100 - deductionRate) : null;
   const monthIncomeSection = (
     <Card>
       <CardHeader className="pb-3">
@@ -262,47 +240,36 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
         {filteredMonthIncomes.length ? (
           <div>
             <div>
-              {incomeMonthDiff !== null ? (
+              {deductionRate !== null && netIncomeRate !== null ? (
                 <div className="mb-3.5 border-b border-border pb-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                    <span className="font-semibold text-muted-foreground">{previousMonth.month}월 대비 소득 구성</span>
-                    <span className={cn('font-bold', incomeMonthDiff > 0 ? 'text-income' : incomeMonthDiff < 0 ? 'text-expense' : 'text-foreground')}>
-                      {incomeMonthDiff === 0 ? '전월과 동일' : formatSignedWon(incomeMonthDiff)}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs tabular-nums">
+                    <span className="font-semibold text-muted-foreground">지급액 대비 실수령 · 공제</span>
+                    {incomeMonthDiff !== null ? (
+                      <Badge size="sm" variant={incomeMonthDiff < 0 ? 'expense' : 'income'} className="font-bold tabular-nums">
+                        {incomeMonthDiff === 0 ? `${previousMonth.month}월과 동일` : `${previousMonth.month}월 대비 ${formatSignedWon(incomeMonthDiff)}`}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div title={`실수령 ${netIncomeRate}%`} className="h-full bg-income first:rounded-l-full last:rounded-r-full" style={{ width: `${netIncomeRate}%` }} />
+                    {deductionRate > 0 ? (
+                      <div title={`공제 ${deductionRate}%`} className="h-full bg-muted-foreground/45 first:rounded-l-full last:rounded-r-full" style={{ width: `${deductionRate}%` }} />
+                    ) : null}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
+                      <span>
+                        실수령 <strong className="font-semibold text-foreground">{netIncomeRate}%</strong>
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-muted-foreground/45" />
+                      <span>
+                        공제 <strong className="font-semibold text-foreground">{deductionRate}%</strong>
+                      </span>
                     </span>
                   </div>
-                  <div className="mt-2.5 flex flex-col gap-2 text-xs tabular-nums">
-                    {[
-                      { label: `${previousMonth.month}월`, total: filteredPrevIncomeTotal, segments: prevIncomeByKind, isCurrent: false },
-                      { label: `${periodMonth.month}월`, total: filteredIncomeTotal, segments: currIncomeByKind, isCurrent: true }
-                    ].map((row) => (
-                      <div key={row.label} className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={cn('text-[11px]', row.isCurrent ? 'font-bold text-foreground' : 'font-medium text-muted-foreground')}>{row.label}</span>
-                          <span className={cn('text-[11px]', row.isCurrent ? 'font-bold text-income' : 'font-medium text-muted-foreground')}>{formatWon(row.total)}</span>
-                        </div>
-                        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                          {row.segments.map((seg) => (
-                            <div
-                              key={`${row.label}-${seg.kind}`}
-                              title={`${seg.kind} ${formatWon(seg.amount)}`}
-                              className={cn('h-full first:rounded-l-full last:rounded-r-full', !row.isCurrent && 'opacity-55')}
-                              style={{ width: `${(seg.amount / maxCompareIncome) * 100}%`, backgroundColor: seg.color }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {incomeKindLegend.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
-                      {incomeKindLegend.map(([kind, color]) => (
-                        <span key={kind} className="inline-flex items-center gap-1">
-                          <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                          <span>{kind}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
