@@ -25,7 +25,7 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const sumOrNull = (values: number[]) => (values.length ? sum(values) : null);
 const amountText = (amount: number | null) => (amount === null ? '—' : formatWon(amount));
 const tableAmount = (amount: number | null) => (amount === null ? '—' : formatWon(amount).replace(/원$/, ''));
-const compactChartWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000)}만` : formatWon(amount));
+const compactChartWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
 type OwnerId = Exclude<AnnualOwner, 'all'>;
 
 const INCOME_KIND_COLORS: Record<string, string> = {
@@ -272,14 +272,16 @@ const AnnualChart = ({
                   ];
 
                   return extremaLabels.map((item) => {
-                    const leftPct = Math.min(94, Math.max(6, ((50 + item.index * 100) / 1200) * 100));
+                    const leftPct = ((50 + item.index * 100) / 1200) * 100;
                     const topPct = (yForAmount(item.value) / 160) * 100;
+                    const alignClass = leftPct > 88 ? '-translate-x-full' : leftPct < 12 ? 'translate-x-0' : '-translate-x-1/2';
                     return (
                       <span
                         key={item.key}
                         aria-hidden="true"
                         className={cn(
-                          'pointer-events-none absolute -translate-x-1/2 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap tabular-nums',
+                          'pointer-events-none absolute rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap tabular-nums',
+                          alignClass,
                           item.position === 'top' ? '-translate-y-full -mt-1.5' : 'mt-1.5',
                           item.toneClass
                         )}
@@ -757,7 +759,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                       <div className="mb-3.5 border-b border-border pb-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
                           <span className="font-semibold text-muted-foreground">
-                            {comparisonThroughMonth < 12 ? `전년 같은 달(${year - 1}.${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
+                            {comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
                           </span>
                           <span className={cn('font-bold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
                             {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
@@ -776,13 +778,16 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                           const currCoords = currCumulativePoints.map((pt) => ({ month: pt.month, amount: pt.amount, x: toX(pt.month), xPct: toXPct(pt.month), y: toY(pt.amount) }));
                           const lastCurr = currCoords[currCoords.length - 1];
                           const lastPrev = prevCoords[prevCoords.length - 1];
+                          const prevRefCoord = comparisonThroughMonth < 12 ? prevCoords.find((p) => p.month === comparisonThroughMonth) : undefined;
+                          const prevCompareCoord = prevRefCoord ?? lastPrev;
+                          const pointAlignClass = (xPct: number) => (xPct > 88 ? '-translate-x-full' : xPct < 12 ? 'translate-x-0' : '-translate-x-1/2');
 
                           return (
                             <div className="mt-2">
                               <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
                                 <span className="inline-flex items-center gap-1">
                                   <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                  {year - 1}년 누적
+                                  {year - 1}년 누적{lastPrev ? ` (${compactChartWon(lastPrev.amount)})` : ''}
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-semibold text-expense">
                                   <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
@@ -820,14 +825,20 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
                                   />
                                 </svg>
-                                {prevCoords.map((p) => (
-                                  <span
-                                    key={`prev-${p.month}`}
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/55"
-                                    style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
-                                  />
-                                ))}
+                                {prevCoords.map((p) => {
+                                  const isRef = Boolean(prevRefCoord && p.month === prevRefCoord.month);
+                                  return (
+                                    <span
+                                      key={`prev-${p.month}`}
+                                      aria-hidden="true"
+                                      className={cn(
+                                        'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
+                                        isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55'
+                                      )}
+                                      style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                                    />
+                                  );
+                                })}
                                 {currCoords.map((p) => {
                                   const isLast = lastCurr && p.month === lastCurr.month;
                                   return (
@@ -845,19 +856,25 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                 {lastCurr ? (
                                   <span
                                     aria-hidden="true"
-                                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums"
-                                    style={{ left: `${Math.min(94, Math.max(6, lastCurr.xPct))}%`, top: `${lastCurr.y}%` }}
+                                    className={cn(
+                                      'pointer-events-none absolute -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums',
+                                      pointAlignClass(lastCurr.xPct)
+                                    )}
+                                    style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
                                   >
                                     {compactChartWon(lastCurr.amount)}
                                   </span>
                                 ) : null}
-                                {lastPrev && (!lastCurr || lastPrev.month !== lastCurr.month) ? (
+                                {prevCompareCoord ? (
                                   <span
                                     aria-hidden="true"
-                                    className="pointer-events-none absolute -translate-x-1/2 mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums"
-                                    style={{ left: `${Math.min(94, Math.max(6, lastPrev.xPct))}%`, top: `${lastPrev.y}%` }}
+                                    className={cn(
+                                      'pointer-events-none absolute mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums',
+                                      pointAlignClass(prevCompareCoord.xPct)
+                                    )}
+                                    style={{ left: `${prevCompareCoord.xPct}%`, top: `${prevCompareCoord.y}%` }}
                                   >
-                                    {compactChartWon(lastPrev.amount)}
+                                    {compactChartWon(prevCompareCoord.amount)}
                                   </span>
                                 ) : null}
                               </div>
@@ -1088,7 +1105,9 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                 <div>
                   <div className="mb-3.5 border-b border-border pb-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                      <span className="font-semibold text-muted-foreground">{hasPrevYearData ? `${yoyScopeLabel} 소득 구성` : '연간 소득 구성'}</span>
+                      <span className="font-semibold text-muted-foreground">
+                        {hasPrevYearData ? (comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`) : '소득 종류별 구성'}
+                      </span>
                       {yoyIncomeDiff !== null ? (
                         <span className={cn('font-bold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
                           {yoyIncomeDiff === 0 ? '전년과 동일' : formatSignedWon(yoyIncomeDiff)}
