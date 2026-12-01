@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { AppModule } from '../src/app.module';
 
 let serverPromise: Promise<(req: Request, res: Response) => void> | null = null;
-const corsOrigins = (process.env.CORS_ALLOW_ORIGINS ?? 'https://moneiet.vercel.app')
+const corsOrigins = (process.env.CORS_ALLOW_ORIGINS ?? 'https://miriondon.vercel.app')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);

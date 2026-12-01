@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
 const port = Number(process.env.PORT ?? 8000);
-const corsOrigins = (process.env.CORS_ALLOW_ORIGINS ?? 'https://moneiet.vercel.app')
+const corsOrigins = (process.env.CORS_ALLOW_ORIGINS ?? 'https://miriondon.vercel.app')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
