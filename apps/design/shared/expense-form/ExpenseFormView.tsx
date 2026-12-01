@@ -624,8 +624,8 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
             {siblingRoundsLocked || laterRoundLocked ? (
               <NoticeBox variant="info" className="text-xs">
                 {siblingRoundsLocked
-                  ? '납부 대기·납부 완료된 다른 회차가 있어 결제 수단·결제 금액·할인·납부방식·개월 수·회차는 잠겨 있어요. 할부 유형과 남은 회차의 납부원금·수수료는 수정할 수 있어요.'
-                  : '2회차 이후 회차는 원거래 기준(결제 수단·결제 금액·할인·납부방식·개월 수·회차)을 변경할 수 없어요. 할부 유형과 납부원금·수수료는 수정할 수 있어요.'}
+                  ? '납부 대기·납부 완료된 다른 회차가 있어 결제 수단·결제 금액·할인·납부방식·할부 유형·개월 수·회차는 잠겨 있어요. 남은 회차의 납부원금·수수료는 수정할 수 있어요.'
+                  : '2회차 이후 회차는 원거래 기준(결제 수단·결제 금액·할인·납부방식·할부 유형·개월 수·회차)을 변경할 수 없어요. 납부원금·수수료는 수정할 수 있어요.'}
               </NoticeBox>
             ) : null}
 
@@ -634,7 +634,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                 <span className="text-xs font-semibold text-foreground">할부 유형</span>
                 <Select
                   value={draft.installmentType}
-                  disabled={doneLocked}
+                  disabled={baseFieldsLocked}
                   onValueChange={(value) => {
                     const nextType = value as InstallmentType;
                     onChange(
@@ -659,7 +659,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
 
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${idPrefix}-inst-months`} className="text-xs font-semibold text-foreground">
-                  개월 수 (2~36)
+                  할부 개월
                 </label>
                 <NumberInput
                   id={`${idPrefix}-inst-months`}
@@ -1199,7 +1199,6 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const title = aiOpen ? 'AI로 초안 작성' : draft.mode === 'edit' ? '지출 수정' : '지출 추가';
   const showDeleteButton = draft.mode === 'edit' && Boolean(onDelete);
   const currentInitialStatus = draft.initialPaymentStatus ?? draft.paymentStatus;
   const deleteDisabledReason =
@@ -1207,9 +1206,11 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
       ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
       : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2
         ? '2회차 이후 할부 거래는 삭제할 수 없어요.'
-        : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
-          ? '이미 회수한 금액이 기록된 지출은 삭제할 수 없어요. 회수한 금액을 0원으로 먼저 정정해 주세요.'
-          : null;
+        : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds
+          ? '납부 대기·납부 완료 상태의 다른 회차가 있어 삭제할 수 없어요.'
+          : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
+            ? '이미 회수한 금액이 기록된 지출은 삭제할 수 없어요. 회수한 금액을 0원으로 먼저 정정해 주세요.'
+            : null;
 
   const renderDeleteButton = (size: 'lg' | 'md') => {
     if (!showDeleteButton) {
@@ -1283,111 +1284,89 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   };
 
   const showEntryTabs = draft.mode === 'create' && !draft.fixedPaymentMethod;
+  const aiActive = showEntryTabs && aiOpen;
   const aiContent = <ExpenseAiAssist draft={draft} onApplyCandidate={handleApplyAiCandidate} />;
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
       <ResponsiveOverlayContent size="lg">
-        {aiOpen && !showEntryTabs ? (
-          <div className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
-            <ResponsiveOverlayHeader>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label={`${draft.mode === 'edit' ? '지출 수정' : '지출 추가'}로 돌아가기`}
-                  onClick={() => setAiOpen(false)}
-                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <ArrowLeft className="size-4" />
-                </button>
-                <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
+        <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
+          <ResponsiveOverlayHeader>
+            <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
+            <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
+          </ResponsiveOverlayHeader>
+          {showEntryTabs ? (
+            <div role="tablist" aria-label="지출 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={aiActive}
+                onClick={() => setAiOpen(true)}
+                className={cn(
+                  'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
+                  aiActive ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
+                  <Sparkles aria-hidden="true" className="size-3.5" />
+                  <span>AI 자동 입력</span>
+                </span>
+                <span className={cn('text-[10px] leading-none font-medium', aiActive ? 'text-primary/75' : 'text-muted-foreground/80')}>영수증·문자 (이미지)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!aiActive}
+                onClick={() => setAiOpen(false)}
+                className={cn(
+                  'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
+                  !aiActive ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                직접 입력
+              </button>
+            </div>
+          ) : null}
+          <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
+            {aiActive ? (
+              aiContent
+            ) : (
+              <ExpenseFormFields
+                draft={draft}
+                onChange={onDraftChange}
+                idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
+                aiAppliedNotice={aiNotice}
+                showFieldErrors={showFieldErrors}
+                actualUsers={actualUsers}
+              />
+            )}
+          </ResponsiveOverlayBody>
+          {!aiActive ? beforeFooter : null}
+          <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
+            {aiActive ? (
+              <div className="flex w-full items-center justify-end gap-2">
+                <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
+                  취소
+                </Button>
+                <Button type="button" variant="secondary" size="md" onClick={() => setAiOpen(false)}>
+                  직접 입력하기
+                </Button>
               </div>
-              <ResponsiveOverlayDescription className="sr-only">결제 캡처 또는 설명으로 지출 초안을 작성합니다.</ResponsiveOverlayDescription>
-            </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
-              {aiContent}
-            </ResponsiveOverlayBody>
-          </div>
-        ) : (
-          <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
-            <ResponsiveOverlayHeader>
-              <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
-              <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
-            </ResponsiveOverlayHeader>
-            {showEntryTabs ? (
-              <div role="tablist" aria-label="지출 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={aiOpen}
-                  onClick={() => setAiOpen(true)}
-                  className={cn(
-                    'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
-                    aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
-                    <Sparkles aria-hidden="true" className="size-3.5" />
-                    <span>AI 자동 입력</span>
-                  </span>
-                  <span className={cn('text-[10px] leading-none font-medium', aiOpen ? 'text-primary/75' : 'text-muted-foreground/80')}>영수증·문자 (이미지)</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!aiOpen}
-                  onClick={() => setAiOpen(false)}
-                  className={cn(
-                    'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
-                    !aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  직접 입력
-                </button>
-              </div>
-            ) : null}
-            <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
-              {aiOpen ? (
-                aiContent
-              ) : (
-                <ExpenseFormFields
-                  draft={draft}
-                  onChange={onDraftChange}
-                  idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
-                  onOpenAi={showEntryTabs || draft.fixedPaymentMethod ? undefined : () => setAiOpen(true)}
-                  aiAppliedNotice={aiNotice}
-                  showFieldErrors={showFieldErrors}
-                  actualUsers={actualUsers}
-                />
-              )}
-            </ResponsiveOverlayBody>
-            {!aiOpen ? beforeFooter : null}
-            <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
-              {aiOpen ? (
-                <div className="flex w-full items-center justify-end gap-2">
+            ) : (
+              <>
+                {renderDeleteButton('md')}
+                <div className="flex items-center gap-2">
                   <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
                     취소
                   </Button>
-                  <Button type="button" variant="secondary" size="md" onClick={() => setAiOpen(false)}>
-                    직접 입력하기
+                  <Button type="submit" variant="primary" size="md">
+                    {saveLabel}
                   </Button>
                 </div>
-              ) : (
-                <>
-                  {renderDeleteButton('md')}
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
-                      취소
-                    </Button>
-                    <Button type="submit" variant="primary" size="md">
-                      {saveLabel}
-                    </Button>
-                  </div>
-                </>
-              )}
-            </ResponsiveOverlayFooter>
-          </form>
-        )}
+              </>
+            )}
+          </ResponsiveOverlayFooter>
+        </form>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );
@@ -1538,7 +1517,15 @@ export const ExpenseEditPreview = ({ initialPreset }: { initialPreset?: string }
             </button>
           </div>
 
-          <ExpenseFormFields key={preset} draft={draft} onChange={setDraft} idPrefix="preview-expense" onOpenAi={() => setAiOpen(true)} aiAppliedNotice={aiNotice} showFieldErrors={showFieldErrors} />
+          <ExpenseFormFields
+            key={preset}
+            draft={draft}
+            onChange={setDraft}
+            idPrefix="preview-expense"
+            onOpenAi={draft.mode === 'create' ? () => setAiOpen(true) : undefined}
+            aiAppliedNotice={aiNotice}
+            showFieldErrors={showFieldErrors}
+          />
 
           <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
             <Button type="button" variant="outline" size="lg" className="flex-1 md:flex-none" onClick={() => handleSelectPreset(preset)}>

@@ -646,8 +646,8 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
       errors.push('신용카드만 할부를 선택할 수 있어요.');
     }
     const rawMonths = draft.installmentMonths ?? 0;
-    if (!Number.isInteger(rawMonths) || rawMonths < 2 || rawMonths > 36) {
-      errors.push('할부 개월 수는 2~36개월 사이의 정수로 입력해 주세요.');
+    if (!Number.isInteger(rawMonths) || rawMonths < 2 || rawMonths > 120) {
+      errors.push('할부 개월은 2~120개월 사이의 정수로 입력해 주세요.');
       fieldErrors.installmentMonths = true;
     }
     const rawRound = draft.installmentRound ?? 0;

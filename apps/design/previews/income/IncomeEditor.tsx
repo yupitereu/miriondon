@@ -579,7 +579,7 @@ export const IncomeEditor = ({
             </button>
           </div>
         ) : null}
-        <ResponsiveOverlayBody dialogClassName="max-h-[calc(100dvh-11rem)]">{aiOpen ? aiContent : fields}</ResponsiveOverlayBody>
+        <ResponsiveOverlayBody>{aiOpen ? aiContent : fields}</ResponsiveOverlayBody>
         <ResponsiveOverlayFooter>
           {aiOpen ? (
             <div className="flex w-full items-center justify-end gap-2">

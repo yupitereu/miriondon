@@ -431,7 +431,8 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
       return;
     }
 
-    if (targetDraft.paymentPlan === 'installment') {
+    const isInstallmentDelete = targetDraft.paymentPlan === 'installment';
+    if (isInstallmentDelete) {
       if ((targetDraft.initialInstallmentRound ?? targetDraft.installmentRound ?? 1) >= 2) {
         await dialog.alert({
           title: '지출 삭제 불가',
@@ -439,24 +440,19 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
         });
         return;
       }
-
-      const goInstallments = await dialog.confirm({
-        title: '할부 거래 삭제 안내',
-        description: '할부 회차는 한 건만 따로 삭제할 수 없어요. 할부 현황에서 할부 삭제 또는 조기 완납으로 정리해 주세요.',
-        cancelText: '닫기',
-        confirmText: '이동'
-      });
-      if (goInstallments) {
-        setFormOpen(false);
-        handleGoInstallments();
+      if (targetDraft.hasLockedSiblingRounds) {
+        await dialog.alert({
+          title: '지출 삭제 불가',
+          description: '납부 대기·납부 완료 상태의 다른 회차가 있어 삭제할 수 없어요.'
+        });
+        return;
       }
-      return;
     }
 
     if (targetDraft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)) {
       await dialog.alert({
         title: '지출 삭제 불가',
-        description: '이미 회수한 금액이 기록된 지출은 삭제할 수 없어요. 회수한 금액을 0원으로 먼저 정정한 뒤 삭제해 주세요.'
+        description: '이미 회수한 금액이 기록된 지출은 삭제할 수 없어요. 회수한 금액을 0원으로 먼저 정정해 주세요.'
       });
       return;
     }
@@ -465,8 +461,10 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     const notice = targetDraft.isFixedExpenseGenerated ? '이 달의 고정 지출 1건만 삭제되며 가계부 설정의 고정 지출 설정은 유지돼요.' : undefined;
 
     const ok = await dialog.confirm({
-      title: `${label} 내역을 삭제할까요?`,
-      description: '삭제한 지출 내역은 목록과 이 달 생활비·카드 실적 합계에서 제외돼요.',
+      title: isInstallmentDelete ? `${label} 할부 전체를 삭제할까요?` : `${label} 내역을 삭제할까요?`,
+      description: isInstallmentDelete
+        ? '1회차와 함께 등록된 남은 할부 회차도 모두 삭제되며 목록과 생활비·카드 실적 합계에서 제외돼요.'
+        : '삭제한 지출 내역은 목록과 이 달 생활비·카드 실적 합계에서 제외돼요.',
       notice,
       cancelText: '취소',
       confirmText: '삭제',
