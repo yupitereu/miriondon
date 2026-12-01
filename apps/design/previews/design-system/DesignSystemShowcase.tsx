@@ -146,6 +146,7 @@ const CARD_PERFORMANCE_STATES: Array<{ stateLabel: string; card: CardPerformance
 const COLOR_TOKENS = [
   { name: 'primary', swatchClass: 'bg-primary text-primary-foreground' },
   { name: 'primary-tint', swatchClass: 'bg-primary-tint text-primary border border-primary/20' },
+  { name: 'brand-secondary', swatchClass: 'bg-brand-secondary text-primary-foreground' },
   { name: 'background', swatchClass: 'bg-background text-foreground border border-border' },
   { name: 'card', swatchClass: 'bg-card text-card-foreground border border-border' },
   { name: 'surface-elevated', swatchClass: 'bg-surface-elevated text-popover-foreground border border-border-strong' },

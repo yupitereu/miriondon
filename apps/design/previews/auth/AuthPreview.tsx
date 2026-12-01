@@ -4,7 +4,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
-import { BRAND_SECONDARY_TEXT_CLASS, MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
+import { MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
 
 const subscribeNoop = () => () => {};
 const getClientSearch = () => window.location.search;
@@ -28,7 +28,7 @@ export const AuthPreview = () => {
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 h-[320px] w-[520px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/10 via-primary-tint/50 to-[#2F4E6E]/10 blur-3xl"
+        className="pointer-events-none absolute -top-32 left-1/2 h-[320px] w-[520px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/10 via-primary-tint/50 to-brand-secondary/10 blur-3xl"
       />
 
       <div className="relative flex w-full max-w-[360px] flex-col items-center">
@@ -39,8 +39,7 @@ export const AuthPreview = () => {
             <MiriondonWordmark size="lg" className="text-[28px]" />
           </div>
           <p className="mt-2.5 text-[15px] font-semibold tracking-[-0.02em] text-muted-foreground break-keep">
-            나갈 돈 <span className="font-bold text-primary">미리</span> 뺀 <span className={`font-bold ${BRAND_SECONDARY_TEXT_CLASS}`}>온</span>전한 내{' '}
-            <span className={`font-bold ${BRAND_SECONDARY_TEXT_CLASS}`}>돈</span>
+            나갈 돈 <span className="font-bold text-primary">미리</span> 뺀 <span className="font-bold text-brand-secondary">온</span>전한 내 <span className="font-bold text-brand-secondary">돈</span>
           </p>
         </div>
 

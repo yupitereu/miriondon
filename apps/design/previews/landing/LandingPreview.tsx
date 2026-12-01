@@ -5,7 +5,7 @@ import { ArrowRight, BarChart3, Check, ChevronDown, CreditCard, FileSpreadsheet,
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
-import { BRAND_SECONDARY_TEXT_CLASS, MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
+import { MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
 
 const subscribeNoop = () => () => {};
 const getClientSearch = () => window.location.search;
@@ -134,7 +134,7 @@ export const LandingPreview = () => {
         <section className="relative overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/12 via-primary-tint/55 to-[#2F4E6E]/10 blur-3xl"
+            className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/12 via-primary-tint/55 to-brand-secondary/10 blur-3xl"
           />
 
           <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 lg:grid-cols-[1.06fr_0.94fr] lg:gap-14 lg:pt-24 lg:pb-28">
@@ -147,7 +147,7 @@ export const LandingPreview = () => {
               <h1 className="text-[32px] font-extrabold leading-[1.18] tracking-[-0.03em] text-foreground break-keep sm:text-[42px] lg:text-[46px]">
                 나갈 돈 <span className="text-primary">미리</span> 뺀,
                 <br />
-                <span className={BRAND_SECONDARY_TEXT_CLASS}>온</span>전한 내 <span className={BRAND_SECONDARY_TEXT_CLASS}>돈</span>
+                <span className="text-brand-secondary">온</span>전한 내 <span className="text-brand-secondary">돈</span>
               </h1>
 
               <p className="max-w-md text-[15px] leading-[1.65] text-muted-foreground break-keep sm:text-base">
@@ -178,7 +178,7 @@ export const LandingPreview = () => {
 
             {/* 히어로 제품 프리뷰 카드 */}
             <div className="relative">
-              <div aria-hidden="true" className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-br from-primary/15 via-transparent to-[#2F4E6E]/15 blur-xl" />
+              <div aria-hidden="true" className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-br from-primary/15 via-transparent to-brand-secondary/15 blur-xl" />
               <div className="relative flex flex-col gap-3 rounded-3xl border border-border/80 bg-card/95 p-4 shadow-[0_24px_60px_-24px_rgba(106,41,82,0.22)] backdrop-blur-sm sm:p-5">
                 <div className="rounded-2xl bg-gradient-to-br from-[hsl(var(--hero-from))] to-[hsl(var(--hero-to))] p-5 text-hero-foreground shadow-sm">
                   <div className="flex items-center justify-between gap-2">
@@ -423,9 +423,9 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 5 (12컬럼 와이드 벤토 · 함께 쓰는 가계부) */}
-              <article className="grid grid-cols-1 items-center gap-6 rounded-3xl bg-gradient-to-br from-[#2F4E6E]/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-[#2F4E6E]/15 sm:p-7 lg:col-span-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
+              <article className="grid grid-cols-1 items-center gap-6 rounded-3xl bg-gradient-to-br from-brand-secondary/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-brand-secondary/15 sm:p-7 lg:col-span-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
                 <div className="space-y-2.5">
-                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-[#2F4E6E] shadow-xs ring-1 ring-inset ring-[#2F4E6E]/15 dark:text-[#8BA9C7]">
+                  <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-brand-secondary shadow-xs ring-1 ring-inset ring-brand-secondary/15">
                     <Users aria-hidden="true" className="size-5" />
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">혼자 써도, 가족과 함께 써도 딱 맞게</h3>
@@ -441,7 +441,7 @@ export const LandingPreview = () => {
                       영수 · 소유자
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 font-semibold text-foreground">
-                      <span className="size-2 rounded-full bg-[#2F4E6E] dark:bg-[#8BA9C7]" />
+                      <span className="size-2 rounded-full bg-brand-secondary" />
                       영숙 · 관리자
                     </span>
                   </div>

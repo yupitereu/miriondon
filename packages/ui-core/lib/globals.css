@@ -13,6 +13,7 @@
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-primary-tint: hsl(var(--primary-tint));
+  --color-brand-secondary: hsl(var(--brand-secondary));
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-muted: hsl(var(--muted));
@@ -127,6 +128,7 @@
     --primary: 306 44% 29%;
     --primary-foreground: 0 0% 98%;
     --primary-tint: 306 48% 97%;
+    --brand-secondary: 210 40% 31%;
     --secondary: 345 16% 94%;
     --secondary-foreground: 345 12% 14%;
     --muted: 345 14% 95%;
@@ -188,6 +190,7 @@
     --primary: 284 54% 72%;
     --primary-foreground: 284 26% 10%;
     --primary-tint: 284 26% 15%;
+    --brand-secondary: 210 35% 66%;
     --secondary: 345 12% 16%;
     --secondary-foreground: 0 10% 97%;
     --muted: 345 12% 16%;
