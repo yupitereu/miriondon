@@ -1,7 +1,15 @@
 'use client';
 
-import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
-import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, cn } from '@repo/ui-core';
+import {
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, cn } from '@repo/ui-core';
 import { CheckCircle2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -61,9 +69,10 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
 
   return (
     <>
-      <ResponsiveOverlayContent size="lg" aria-describedby={undefined}>
+      <ResponsiveOverlayContent size="lg">
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>입출금 확인</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription>예정일이 도래한 수입·지출 내역이 실제로 입출금되었는지 확인해 주세요.</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
 
         <ResponsiveOverlayBody className="flex flex-col gap-3">
@@ -139,9 +148,10 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
       </ResponsiveOverlayContent>
 
       <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-        <DialogContent size="default" aria-describedby={undefined}>
+        <DialogContent size="default">
           <DialogHeader>
             <DialogTitle>실제로 입출금되었나요?</DialogTitle>
+            <DialogDescription>완료 처리하면 선택한 예정 내역이 실제 입출금으로 확정돼요.</DialogDescription>
           </DialogHeader>
           <DialogBody className="flex flex-col gap-4">
             <div className="shrink-0 rounded-lg bg-muted/50 p-4">
