@@ -1,7 +1,10 @@
 const path = require('path');
 
 module.exports = {
-  externals: { '@google-cloud/kms': 'commonjs @google-cloud/kms' },
+  externals: {
+    '@google-cloud/kms': 'commonjs @google-cloud/kms',
+    '@fastify/static': 'commonjs @fastify/static'
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')

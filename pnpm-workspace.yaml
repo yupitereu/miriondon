@@ -4,6 +4,7 @@ packages:
 minimumReleaseAge: 0
 allowBuilds:
   '@parcel/watcher': true
+  '@scarf/scarf': false
   esbuild: true
   protobufjs: true
   unrs-resolver: true

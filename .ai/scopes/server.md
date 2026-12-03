@@ -17,7 +17,8 @@
 
 - Controller의 route parameter, query, body는 신뢰하지 않고 API 경계에서 형식을 검증합니다. 인증과 권한은 guard·service 등 서버의 적절한 경계에서 검증합니다.
 - 응답에는 필요한 필드만 포함하고 데이터베이스 row나 내부 security state를 무심코 그대로 노출하지 않습니다.
-- `main.ts`의 로컬 서버와 `api/index.ts`의 Vercel handler는 같은 `AppModule`과 CORS 정책을 사용합니다. CORS·보안 미들웨어·전역 pipe를 바꾸면 두 진입점의 동작을 함께 맞춥니다.
+- `main.ts`의 로컬 서버와 `api/index.ts`의 Vercel handler는 [`src/app.setup.ts`](../../apps/server/src/app.setup.ts)의 `configureApp`으로 동일한 `AppModule`, CORS, Swagger 설정을 공유합니다. 부트스트랩·CORS·보안 미들웨어·전역 pipe를 바꾸면 `app.setup.ts`를 단일 기준으로 수정합니다.
+- 새 Controller·엔드포인트·DTO를 추가하거나 변경할 때는 `@nestjs/swagger`(`@ApiTags`, `@ApiOperation`, `@ApiCookieAuth`, 요청/응답 스키마)를 함께 작성해 OpenAPI(`/docs`, `/docs-json`) 문서를 유지합니다. Swagger UI는 로컬·Preview 환경에서만 활성화하며 운영(`VERCEL_ENV === 'production'`)에서는 비활성화를 유지합니다.
 - `CORS_ALLOW_ORIGINS`는 쉼표 구분 allowlist입니다. 와일드카드로 완화하거나 credentials와 함께 임의 origin을 허용하지 않습니다.
 - 데이터베이스 URL, Redis URL/token, 허용 origin은 환경 변수로만 주입합니다. 값 자체나 연결 문자열을 로그에 기록하지 않습니다.
 

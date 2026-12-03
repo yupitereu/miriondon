@@ -1,15 +1,19 @@
 import { Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { ApiCookieAuth, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
 import { AuthService } from './auth.service';
 import { cookie, Public, type AuthenticatedRequest } from './session.guard';
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Get('kakao/start')
   @Public()
+  @ApiOperation({ summary: '카카오 OAuth 로그인 시작 (302 리다이렉트)' })
+  @ApiResponse({ status: 302, description: 'oauth_state 쿠키 발급 후 카카오 인가 화면으로 이동' })
   async start(@Res() res: Response) {
     try {
       const result = await this.auth.start();
@@ -23,6 +27,10 @@ export class AuthController {
 
   @Get('kakao/callback')
   @Public()
+  @ApiOperation({ summary: '카카오 OAuth 콜백 (세션·키 쿠키 발급 후 프론트 이동)' })
+  @ApiQuery({ name: 'state', required: true, type: String })
+  @ApiQuery({ name: 'code', required: true, type: String })
+  @ApiResponse({ status: 303, description: '로그인 완료/실패 결과와 함께 클라이언트 /auth로 이동' })
   async callback(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -44,6 +52,9 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiCookieAuth('session')
+  @ApiOperation({ summary: '현재 로그인 사용자 프로필 조회' })
+  @ApiOkResponse({ schema: { example: { id: 'uuid', displayName: '영수' } } })
   async me(@Req() req: AuthenticatedRequest, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     try {
@@ -60,6 +71,8 @@ export class AuthController {
 
   @Post('logout')
   @Public()
+  @ApiOperation({ summary: '로그아웃 (세션 삭제 및 쿠키 제거)' })
+  @ApiNoContentResponse({ description: '로그아웃 완료' })
   async logout(@Req() req: Request, @Res() res: Response) {
     try {
       if (req.headers.origin !== this.auth.origin()) return res.status(403).json({ message: '요청을 확인할 수 없습니다.' });
@@ -74,6 +87,9 @@ export class AuthController {
 
   @Post('clear-invalid-session')
   @Public()
+  @ApiOperation({ summary: '만료·무효 세션 쿠키 정리' })
+  @ApiNoContentResponse({ description: '무효 쿠키 정리 완료' })
+  @ApiResponse({ status: 409, description: '유효한 세션이 이미 존재함' })
   async clearInvalidSession(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     try {
