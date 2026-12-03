@@ -1,0 +1,2115 @@
+{
+  "id": "85d8478e-2897-4d89-bd79-5dae9a16f43b",
+  "prevId": "da50610e-ef63-4ffb-a34a-7e193be02553",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "app.account_keys": {
+      "name": "account_keys",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_version": {
+          "name": "key_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kms_key_ref": {
+          "name": "kms_key_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wrapped_key": {
+          "name": "wrapped_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recovery_wrapped_key": {
+          "name": "recovery_wrapped_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery_key_fingerprint": {
+          "name": "recovery_key_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "retired_at": {
+          "name": "retired_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "account_keys_one_active_per_user": {
+          "name": "account_keys_one_active_per_user",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"account_keys\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_keys_user_id_users_id_fk": {
+          "name": "account_keys_user_id_users_id_fk",
+          "tableFrom": "account_keys",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "account_keys_user_version_unique": {
+          "name": "account_keys_user_version_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "key_version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "account_keys_recovery_pair_check": {
+          "name": "account_keys_recovery_pair_check",
+          "value": "(\"app\".\"account_keys\".\"recovery_wrapped_key\" IS NULL AND \"app\".\"account_keys\".\"recovery_key_fingerprint\" IS NULL) OR (\"app\".\"account_keys\".\"recovery_wrapped_key\" IS NOT NULL AND \"app\".\"account_keys\".\"recovery_key_fingerprint\" IS NOT NULL AND \"app\".\"account_keys\".\"recovery_key_fingerprint\" ~ '^[0-9a-f]{64}$')"
+        },
+        "account_keys_key_version_check": {
+          "name": "account_keys_key_version_check",
+          "value": "\"app\".\"account_keys\".\"key_version\" > 0"
+        },
+        "account_keys_status_check": {
+          "name": "account_keys_status_check",
+          "value": "\"app\".\"account_keys\".\"status\" IN ('active', 'retired')"
+        },
+        "account_keys_retirement_consistent": {
+          "name": "account_keys_retirement_consistent",
+          "value": "(\"app\".\"account_keys\".\"status\" = 'active' AND \"app\".\"account_keys\".\"retired_at\" IS NULL) OR (\"app\".\"account_keys\".\"status\" = 'retired' AND \"app\".\"account_keys\".\"retired_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.asset_events": {
+      "name": "asset_events",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asset_id": {
+          "name": "asset_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_kind": {
+          "name": "value_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effect_role": {
+          "name": "effect_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before_cipher": {
+          "name": "before_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after_cipher": {
+          "name": "after_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delta_cipher": {
+          "name": "delta_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_member_id": {
+          "name": "actor_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reverses_id": {
+          "name": "reverses_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "asset_events_ledger_asset_occurred_idx": {
+          "name": "asset_events_ledger_asset_occurred_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "asset_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "asset_events_operation_asset_role_unique": {
+          "name": "asset_events_operation_asset_role_unique",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "asset_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "value_kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "effect_role",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"asset_events\".\"operation_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "asset_events_ledger_operation_idx": {
+          "name": "asset_events_ledger_operation_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "asset_events_ledger_actor_member_idx": {
+          "name": "asset_events_ledger_actor_member_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "actor_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "asset_events_ledger_reverses_idx": {
+          "name": "asset_events_ledger_reverses_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reverses_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "asset_events_ledger_id_ledgers_id_fk": {
+          "name": "asset_events_ledger_id_ledgers_id_fk",
+          "tableFrom": "asset_events",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "asset_events_ledger_asset_fk": {
+          "name": "asset_events_ledger_asset_fk",
+          "tableFrom": "asset_events",
+          "tableTo": "assets",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "asset_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "asset_events_ledger_operation_fk": {
+          "name": "asset_events_ledger_operation_fk",
+          "tableFrom": "asset_events",
+          "tableTo": "operations",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "operation_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "asset_events_ledger_actor_member_fk": {
+          "name": "asset_events_ledger_actor_member_fk",
+          "tableFrom": "asset_events",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "actor_member_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "asset_events_ledger_reverses_fk": {
+          "name": "asset_events_ledger_reverses_fk",
+          "tableFrom": "asset_events",
+          "tableTo": "asset_events",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "reverses_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "asset_events_ledger_id_id_unique": {
+          "name": "asset_events_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "asset_events_value_kind_check": {
+          "name": "asset_events_value_kind_check",
+          "value": "\"app\".\"asset_events\".\"value_kind\" IN ('balance', 'quantity', 'manual_valuation')"
+        },
+        "asset_events_effect_role_check": {
+          "name": "asset_events_effect_role_check",
+          "value": "\"app\".\"asset_events\".\"effect_role\" IN ('source', 'destination', 'single')"
+        },
+        "asset_events_no_self_reverse_check": {
+          "name": "asset_events_no_self_reverse_check",
+          "value": "\"app\".\"asset_events\".\"reverses_id\" IS NULL OR \"app\".\"asset_events\".\"reverses_id\" <> \"app\".\"asset_events\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.assets": {
+      "name": "assets",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_member_id": {
+          "name": "owner_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subtype": {
+          "name": "subtype",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_cipher": {
+          "name": "name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "institution_cipher": {
+          "name": "institution_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "living_expense": {
+          "name": "living_expense",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "counterparty_person_id": {
+          "name": "counterparty_person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterparty_name_cipher": {
+          "name": "counterparty_name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note_cipher": {
+          "name": "note_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "balance_cipher": {
+          "name": "balance_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity_cipher": {
+          "name": "quantity_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity_unit": {
+          "name": "quantity_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valuation_mode": {
+          "name": "valuation_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
+        "manual_valuation_cipher": {
+          "name": "manual_valuation_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assets_ledger_status_owner_idx": {
+          "name": "assets_ledger_status_owner_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assets_ledger_owner_member_idx": {
+          "name": "assets_ledger_owner_member_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assets_ledger_created_by_idx": {
+          "name": "assets_ledger_created_by_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assets_ledger_counterparty_person_idx": {
+          "name": "assets_ledger_counterparty_person_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "counterparty_person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assets_ledger_id_ledgers_id_fk": {
+          "name": "assets_ledger_id_ledgers_id_fk",
+          "tableFrom": "assets",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "assets_ledger_owner_member_fk": {
+          "name": "assets_ledger_owner_member_fk",
+          "tableFrom": "assets",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "owner_member_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "assets_ledger_created_by_fk": {
+          "name": "assets_ledger_created_by_fk",
+          "tableFrom": "assets",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "assets_ledger_counterparty_person_fk": {
+          "name": "assets_ledger_counterparty_person_fk",
+          "tableFrom": "assets",
+          "tableTo": "persons",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "counterparty_person_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assets_ledger_id_id_unique": {
+          "name": "assets_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "assets_kind_subtype_check": {
+          "name": "assets_kind_subtype_check",
+          "value": "(\"app\".\"assets\".\"kind\" = 'cash_account' AND \"app\".\"assets\".\"subtype\" IN ('cash', 'bank_account'))\n        OR (\"app\".\"assets\".\"kind\" = 'savings_investment' AND \"app\".\"assets\".\"subtype\" IN ('savings', 'investment', 'pension', 'foreign_currency_account', 'gold_account', 'physical_gold', 'real_estate'))\n        OR (\"app\".\"assets\".\"kind\" = 'receivable_deposit' AND \"app\".\"assets\".\"subtype\" IN ('loan_receivable', 'rental_deposit_asset'))\n        OR (\"app\".\"assets\".\"kind\" = 'liability' AND \"app\".\"assets\".\"subtype\" IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))"
+        },
+        "assets_status_check": {
+          "name": "assets_status_check",
+          "value": "\"app\".\"assets\".\"status\" IN ('active', 'inactive', 'deleted')"
+        },
+        "assets_valuation_mode_check": {
+          "name": "assets_valuation_mode_check",
+          "value": "\"app\".\"assets\".\"valuation_mode\" IN ('market', 'manual')"
+        },
+        "assets_version_check": {
+          "name": "assets_version_check",
+          "value": "\"app\".\"assets\".\"version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.businesses": {
+      "name": "businesses",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_cipher": {
+          "name": "name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details_cipher": {
+          "name": "details_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "businesses_user_status_idx": {
+          "name": "businesses_user_status_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "businesses_user_id_users_id_fk": {
+          "name": "businesses_user_id_users_id_fk",
+          "tableFrom": "businesses",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "businesses_status_check": {
+          "name": "businesses_status_check",
+          "value": "\"app\".\"businesses\".\"status\" IN ('active', 'inactive', 'deleted')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.invitations": {
+      "name": "invitations",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_cipher": {
+          "name": "email_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invitations_ledger_status_expires_idx": {
+          "name": "invitations_ledger_status_expires_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invitations_ledger_member_idx": {
+          "name": "invitations_ledger_member_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invitations_ledger_created_by_idx": {
+          "name": "invitations_ledger_created_by_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invitations_ledger_id_ledgers_id_fk": {
+          "name": "invitations_ledger_id_ledgers_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "invitations_ledger_member_fk": {
+          "name": "invitations_ledger_member_fk",
+          "tableFrom": "invitations",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "member_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "invitations_ledger_created_by_fk": {
+          "name": "invitations_ledger_created_by_fk",
+          "tableFrom": "invitations",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invitations_token_hash_unique": {
+          "name": "invitations_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        },
+        "invitations_ledger_id_id_unique": {
+          "name": "invitations_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "invitations_status_check": {
+          "name": "invitations_status_check",
+          "value": "\"app\".\"invitations\".\"status\" IN ('pending', 'accepted', 'declined', 'revoked', 'expired')"
+        },
+        "invitations_accepted_at_consistent": {
+          "name": "invitations_accepted_at_consistent",
+          "value": "(\"app\".\"invitations\".\"status\" = 'accepted' AND \"app\".\"invitations\".\"accepted_at\" IS NOT NULL) OR (\"app\".\"invitations\".\"status\" <> 'accepted' AND \"app\".\"invitations\".\"accepted_at\" IS NULL)"
+        },
+        "invitations_pending_email_check": {
+          "name": "invitations_pending_email_check",
+          "value": "\"app\".\"invitations\".\"status\" <> 'pending' OR \"app\".\"invitations\".\"email_cipher\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.ledger_keys": {
+      "name": "ledger_keys",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_version": {
+          "name": "key_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kms_key_ref": {
+          "name": "kms_key_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wrapped_key": {
+          "name": "wrapped_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recovery_wrapped_key": {
+          "name": "recovery_wrapped_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery_key_fingerprint": {
+          "name": "recovery_key_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "retired_at": {
+          "name": "retired_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ledger_keys_one_active_per_ledger": {
+          "name": "ledger_keys_one_active_per_ledger",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"ledger_keys\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ledger_keys_ledger_id_ledgers_id_fk": {
+          "name": "ledger_keys_ledger_id_ledgers_id_fk",
+          "tableFrom": "ledger_keys",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ledger_keys_ledger_id_id_unique": {
+          "name": "ledger_keys_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        },
+        "ledger_keys_ledger_version_unique": {
+          "name": "ledger_keys_ledger_version_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "key_version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ledger_keys_recovery_pair_check": {
+          "name": "ledger_keys_recovery_pair_check",
+          "value": "(\"app\".\"ledger_keys\".\"recovery_wrapped_key\" IS NULL AND \"app\".\"ledger_keys\".\"recovery_key_fingerprint\" IS NULL) OR (\"app\".\"ledger_keys\".\"recovery_wrapped_key\" IS NOT NULL AND \"app\".\"ledger_keys\".\"recovery_key_fingerprint\" IS NOT NULL AND \"app\".\"ledger_keys\".\"recovery_key_fingerprint\" ~ '^[0-9a-f]{64}$')"
+        },
+        "ledger_keys_key_version_check": {
+          "name": "ledger_keys_key_version_check",
+          "value": "\"app\".\"ledger_keys\".\"key_version\" > 0"
+        },
+        "ledger_keys_status_check": {
+          "name": "ledger_keys_status_check",
+          "value": "\"app\".\"ledger_keys\".\"status\" IN ('active', 'retired')"
+        },
+        "ledger_keys_retirement_consistent": {
+          "name": "ledger_keys_retirement_consistent",
+          "value": "(\"app\".\"ledger_keys\".\"status\" = 'active' AND \"app\".\"ledger_keys\".\"retired_at\" IS NULL) OR (\"app\".\"ledger_keys\".\"status\" = 'retired' AND \"app\".\"ledger_keys\".\"retired_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.ledgers": {
+      "name": "ledgers",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name_cipher": {
+          "name": "name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "icon": {
+          "name": "icon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_recording_enabled": {
+          "name": "tax_recording_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "onboarding_checked_steps": {
+          "name": "onboarding_checked_steps",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "ARRAY['members']::text[]"
+        },
+        "onboarding_dismissed_at": {
+          "name": "onboarding_dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_owner_user_id": {
+          "name": "deleted_owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery_allowed": {
+          "name": "recovery_allowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ledgers_deleted_owner_user_id_idx": {
+          "name": "ledgers_deleted_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "deleted_owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ledgers_deleted_owner_user_id_users_id_fk": {
+          "name": "ledgers_deleted_owner_user_id_users_id_fk",
+          "tableFrom": "ledgers",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "deleted_owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ledgers_version_check": {
+          "name": "ledgers_version_check",
+          "value": "\"app\".\"ledgers\".\"version\" > 0"
+        },
+        "ledgers_deleted_recovery_consistent": {
+          "name": "ledgers_deleted_recovery_consistent",
+          "value": "\"app\".\"ledgers\".\"deleted_at\" IS NOT NULL OR (\"app\".\"ledgers\".\"deleted_owner_user_id\" IS NULL AND \"app\".\"ledgers\".\"recovery_allowed\" = true)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.members": {
+      "name": "members",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "display_name_cipher": {
+          "name": "display_name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_profile_cipher": {
+          "name": "tax_profile_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "members_one_active_user_per_ledger": {
+          "name": "members_one_active_user_per_ledger",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"members\".\"status\" = 'active' AND \"app\".\"members\".\"user_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "members_one_active_owner_per_ledger": {
+          "name": "members_one_active_owner_per_ledger",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"members\".\"role\" = 'owner' AND \"app\".\"members\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "members_user_id_idx": {
+          "name": "members_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "members_ledger_id_ledgers_id_fk": {
+          "name": "members_ledger_id_ledgers_id_fk",
+          "tableFrom": "members",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "members_user_id_users_id_fk": {
+          "name": "members_user_id_users_id_fk",
+          "tableFrom": "members",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "members_ledger_id_id_unique": {
+          "name": "members_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "members_role_check": {
+          "name": "members_role_check",
+          "value": "\"app\".\"members\".\"role\" IN ('owner', 'admin', 'member')"
+        },
+        "members_status_check": {
+          "name": "members_status_check",
+          "value": "\"app\".\"members\".\"status\" IN ('invited', 'active', 'left')"
+        },
+        "members_invited_no_user_check": {
+          "name": "members_invited_no_user_check",
+          "value": "\"app\".\"members\".\"status\" <> 'invited' OR (\"app\".\"members\".\"user_id\" IS NULL AND \"app\".\"members\".\"joined_at\" IS NULL AND \"app\".\"members\".\"left_at\" IS NULL)"
+        },
+        "members_left_at_consistent": {
+          "name": "members_left_at_consistent",
+          "value": "(\"app\".\"members\".\"status\" = 'left' AND \"app\".\"members\".\"left_at\" IS NOT NULL) OR (\"app\".\"members\".\"status\" <> 'left' AND \"app\".\"members\".\"left_at\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.operations": {
+      "name": "operations",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_member_id": {
+          "name": "actor_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation_type": {
+          "name": "operation_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash_key_version": {
+          "name": "request_hash_key_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reversal_of_id": {
+          "name": "reversal_of_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_cipher": {
+          "name": "result_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_expires_at": {
+          "name": "result_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "operations_ledger_actor_created_idx": {
+          "name": "operations_ledger_actor_created_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "actor_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "operations_ledger_reversal_of_idx": {
+          "name": "operations_ledger_reversal_of_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reversal_of_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "operations_ledger_id_ledgers_id_fk": {
+          "name": "operations_ledger_id_ledgers_id_fk",
+          "tableFrom": "operations",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "operations_ledger_actor_member_fk": {
+          "name": "operations_ledger_actor_member_fk",
+          "tableFrom": "operations",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "actor_member_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "operations_ledger_reversal_of_fk": {
+          "name": "operations_ledger_reversal_of_fk",
+          "tableFrom": "operations",
+          "tableTo": "operations",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "reversal_of_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "operations_ledger_id_id_unique": {
+          "name": "operations_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        },
+        "operations_ledger_idempotency_unique": {
+          "name": "operations_ledger_idempotency_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "operations_request_hash_key_version_check": {
+          "name": "operations_request_hash_key_version_check",
+          "value": "\"app\".\"operations\".\"request_hash_key_version\" > 0"
+        },
+        "operations_no_self_reversal_check": {
+          "name": "operations_no_self_reversal_check",
+          "value": "\"app\".\"operations\".\"reversal_of_id\" IS NULL OR \"app\".\"operations\".\"reversal_of_id\" <> \"app\".\"operations\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.persons": {
+      "name": "persons",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ledger_id": {
+          "name": "ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_cipher": {
+          "name": "name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_profile_cipher": {
+          "name": "tax_profile_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "persons_one_active_per_member": {
+          "name": "persons_one_active_per_member",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"persons\".\"member_id\" IS NOT NULL AND \"app\".\"persons\".\"state\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "persons_ledger_member_idx": {
+          "name": "persons_ledger_member_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "persons_ledger_merged_into_idx": {
+          "name": "persons_ledger_merged_into_idx",
+          "columns": [
+            {
+              "expression": "ledger_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "merged_into_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "persons_ledger_id_ledgers_id_fk": {
+          "name": "persons_ledger_id_ledgers_id_fk",
+          "tableFrom": "persons",
+          "tableTo": "ledgers",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "persons_ledger_member_fk": {
+          "name": "persons_ledger_member_fk",
+          "tableFrom": "persons",
+          "tableTo": "members",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "member_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "persons_ledger_merged_into_fk": {
+          "name": "persons_ledger_merged_into_fk",
+          "tableFrom": "persons",
+          "tableTo": "persons",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "ledger_id",
+            "merged_into_id"
+          ],
+          "columnsTo": [
+            "ledger_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "persons_ledger_id_id_unique": {
+          "name": "persons_ledger_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ledger_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "persons_state_check": {
+          "name": "persons_state_check",
+          "value": "\"app\".\"persons\".\"state\" IN ('active', 'inactive', 'merged')"
+        },
+        "persons_source_consistent": {
+          "name": "persons_source_consistent",
+          "value": "(\"app\".\"persons\".\"member_id\" IS NOT NULL AND \"app\".\"persons\".\"name_cipher\" IS NULL AND \"app\".\"persons\".\"tax_profile_cipher\" IS NULL) OR (\"app\".\"persons\".\"member_id\" IS NULL AND \"app\".\"persons\".\"name_cipher\" IS NOT NULL)"
+        },
+        "persons_merge_consistent": {
+          "name": "persons_merge_consistent",
+          "value": "(\"app\".\"persons\".\"state\" = 'merged' AND \"app\".\"persons\".\"merged_into_id\" IS NOT NULL AND \"app\".\"persons\".\"merged_into_id\" <> \"app\".\"persons\".\"id\") OR (\"app\".\"persons\".\"state\" <> 'merged' AND \"app\".\"persons\".\"merged_into_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.users": {
+      "name": "users",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kakao_subject_cipher": {
+          "name": "kakao_subject_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kakao_lookup_hash": {
+          "name": "kakao_lookup_hash",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name_cipher": {
+          "name": "display_name_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_cipher": {
+          "name": "email_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_profile_cipher": {
+          "name": "tax_profile_cipher",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auth_version": {
+          "name": "auth_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "session_user_ref": {
+          "name": "session_user_ref",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_status": {
+          "name": "account_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "users_kakao_lookup_hash_unique": {
+          "name": "users_kakao_lookup_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "kakao_lookup_hash"
+          ]
+        },
+        "users_session_user_ref_unique": {
+          "name": "users_session_user_ref_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "session_user_ref"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "users_auth_version_check": {
+          "name": "users_auth_version_check",
+          "value": "\"app\".\"users\".\"auth_version\" > 0"
+        },
+        "users_account_status_check": {
+          "name": "users_account_status_check",
+          "value": "\"app\".\"users\".\"account_status\" IN ('active', 'locked', 'withdrawn')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "app": "app"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

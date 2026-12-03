@@ -15,6 +15,13 @@
       "when": 1796311291587,
       "tag": "0001_account_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796318466063,
+      "tag": "0002_onboarding_tables",
+      "breakpoints": true
     }
   ]
 }
