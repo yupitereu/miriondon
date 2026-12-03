@@ -23,14 +23,14 @@
 
 세부 테이블과 컬럼은 인증·키 분리 단위, 필드별 암호화 및 검색 방식을 정한 뒤 확정한다. 개인 금액에 대한 평문 SQL 합계나 인덱스를 전제로 설계하지 않는다. 공용 시세·공용 카드 조건은 평문으로 저장한다.
 
-## 3. 마이그레이션 방식 추천
+## 3. 데이터 접근 및 마이그레이션 방식
 
-- **추천: SQL 마이그레이션 파일을 Git으로 관리하고 Supabase CLI로 적용.** 현재 서버가 `pg`를 직접 사용하고 있어 ORM 도입 없이 PostgreSQL 제약과 SQL 변경 내용을 직접 검토할 수 있다.
-- 각 변경은 버전이 있는 SQL 파일로 관리하고, 전용 테스트 DB에서 새 DB 적용과 기존 스키마에서의 업그레이드를 검증한다. 이미 적용한 마이그레이션은 수정하지 않고 후속 변경으로 보정한다.
+- **채택: Drizzle ORM + Drizzle Kit SQL 마이그레이션.** 기존 서버의 `pg` 풀 위에서 TypeScript 스키마 기반 타입 검증을 유지하고, `drizzle-kit`으로 버전 관리되는 SQL 마이그레이션 파일을 생성·검토한 뒤 적용한다. [Drizzle 마이그레이션 안내](https://orm.drizzle.team/docs/migrations)
+- 각 변경은 버전이 있는 SQL 파일로 Git에 관리하고, 전용 테스트 DB에서 새 DB 적용과 기존 스키마에서의 업그레이드를 검증한다. 이미 적용한 마이그레이션은 수정하지 않고 후속 변경으로 보정한다.
 - 개발 DB와 운영 DB는 분리하며, 운영 반영은 검토된 마이그레이션을 별도 배포 단계에서 한 번만 실행한다. 서버 시작이나 요청 처리 중에 DDL을 실행하지 않는다.
 - 복구는 백업 및 복구 절차를 기본으로 하고, 데이터 손실 가능 변경은 사전에 영향·복구 방안을 확인한다. 모든 변경에 자동 롤백이 가능하다고 가정하지 않는다.
-- Supabase CLI의 GitHub 연동·CLI 배포는 무료 플랜에서도 사용할 수 있지만, PR별 Supabase Branching은 Pro 플랜이 필요하다. 별도 테스트 DB의 구성과 비용은 실제 선택 전 확인한다. [Supabase 배포 안내](https://supabase.com/docs/guides/deployment)
-- 대안: Drizzle Kit은 TypeScript 스키마에서 SQL 마이그레이션을 생성·적용한다. 타입 기반 스키마 관리가 필요해지면 도입 비용과 중복 관리 여부를 비교한다. [Drizzle 마이그레이션 안내](https://orm.drizzle.team/docs/migrations)
+- 복잡한 잠금(`FOR UPDATE`)이나 특수 쿼리만 Drizzle `sql` 템플릿(parameterized query)으로 작성한다.
+- 적용 도구는 Supabase CLI 또는 Drizzle Kit(`migrate`) 중 배포 파이프라인에 맞는 한 가지로 통일하며, PR별 Supabase Branching이 필요한 경우 Pro 플랜 비용을 사전 확인한다. [Supabase 배포 안내](https://supabase.com/docs/guides/deployment)
 
 ## 4. 결정 전 확인 사항
 

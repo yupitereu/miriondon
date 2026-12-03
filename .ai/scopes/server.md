@@ -4,10 +4,14 @@
 
 ## 범위와 구조
 
-- 기능 코드는 `src/features/<feature>/` 아래에 두고, NestJS에서 필요한 module 구조를 유지합니다. Controller는 HTTP 요청·응답과 경계 검증에 집중하며, 비즈니스 규칙이나 데이터 접근이 있어 책임 분리가 필요한 경우 service를 둡니다. 단순 전달만 하는 service나 별도 파일은 만들지 않습니다. 기능이 공용 인프라에 의존하면 `src/infra/`의 module을 통해 주입받습니다.
-- 새 module은 `AppModule`에 등록하고, 재사용해야 하는 infrastructure service는 해당 module에서 명시적으로 export합니다.
-- PostgreSQL은 `DatabaseService`, Upstash Redis는 `RedisService`를 통해 접근합니다. 직접 client를 새로 만들거나 자격 증명을 중복 해석하지 않습니다.
-- 스키마·마이그레이션 방식은 아직 확정되지 않았습니다. 테이블 구조를 변경해야 하면 적용·롤백·배포 방법을 먼저 합의하고, 임의의 런타임 DDL을 제품 코드에 추가하지 않습니다.
+- 기능 코드는 `src/features/<feature>/` 아래에 두고, NestJS에서 필요한 module 구조(`*.module.ts`, `*.controller.ts`, `*.service.ts`, `dto/`)를 유지합니다.
+- Controller는 HTTP 요청·응답과 경계 검증에 집중하며, 비즈니스 규칙·권한 확인·트랜잭션·데이터 접근 조율이 필요한 경우 service를 둡니다. 단순 전달만 하는 service나 별도 파일은 만들지 않습니다.
+- 복잡하거나 독립 검증이 필요한 **금융 계산 및 상태 전이 규칙**(할부·할인·1/N 정산 배분, 월별 이월, 카드 실적 판정 등)은 NestJS DI·DB에 의존하지 않는 순수 TypeScript 모듈(`*.calculator.ts` 등)로 분리합니다.
+- 기능이 공용 인프라에 의존하면 `src/infra/`의 module을 통해 주입받습니다. 새 module은 `AppModule`에 등록하고, 타 모듈이 재사용하는 service는 해당 module의 `exports`로 명시적으로 공개합니다.
+- 모듈 간 의존성은 단방향으로 유지하며 `forwardRef`를 통한 순환 참조를 금지합니다.
+- PostgreSQL은 `DatabaseService`의 `pg` 풀 위에서 **Drizzle ORM**으로 접근하고, Upstash Redis는 `RedisService`를 통해 접근합니다. 직접 client를 새로 만들거나 자격 증명을 중복 해석하지 않습니다.
+- 복잡한 잠금(`FOR UPDATE`)·특수 쿼리만 Drizzle `sql` 템플릿(parameterized query)으로 작성하며 문자열 보간 SQL을 금지합니다.
+- 스키마 변경은 Drizzle 스키마 정의와 `drizzle-kit` SQL 마이그레이션 생성·검토 절차로 관리하며, 임의의 런타임 DDL을 제품 코드에 추가하지 않습니다.
 
 ## HTTP, 보안, 배포 경계
 
@@ -19,7 +23,7 @@
 
 ## 테스트
 
-- service가 있는 controller의 단위 테스트는 service를 mock하여 route-to-service 계약을 검증합니다. 통합 테스트는 검증 대상에 따라 실제 service를 포함할 수 있습니다. service의 계산·권한·상태 전이 규칙은 해당 service 단위 테스트로 검증합니다.
+- service가 있는 controller의 단위 테스트는 service를 mock하여 route-to-service 계약을 검증합니다. 통합 테스트는 검증 대상에 따라 실제 service를 포함할 수 있습니다. 계산·상태 전이 규칙은 분리된 순수 모듈 단위 테스트로, 권한·조율 규칙은 service 단위 테스트로 검증합니다.
 - HTTP 계약 변경은 필요한 통합 테스트를 추가 또는 갱신합니다. 현재 `test:e2e`는 DB·Redis를 대체하며, PostgreSQL 연동 변경은 별도 연동 테스트를 마련해 전용 테스트 DB에서 검증합니다.
 
 ```bash
