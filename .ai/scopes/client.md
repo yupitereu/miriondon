@@ -27,6 +27,8 @@
 
 ## API와 UI
 
+- `[필수]` `apps/design`에 해당 화면·흐름의 프로토타입이 존재할 때는 레이아웃·섹션 구성·시각 요소·문구·인터랙션을 임의로 새로 설계하지 않고 **`apps/design`의 UI를 그대로 구현**합니다.
+- `[필수]` 단, `apps/design`의 코드·인메모리 목업·전역 스토어를 그대로 복사하거나 직접 참조하지 않으며, **`apps/client`의 개발 규칙(FSD 계층·Public API·Server/Client 경계·실제 API 연동)에 맞게 코드를 새로 구성**합니다.
 - API 호출은 [`@/shared/api`](../../apps/client/shared/api/index.ts)의 `apiClient` Axios 인스턴스를 우선 사용합니다. 서버 URL은 `NEXT_PUBLIC_API_SERVER_URL`로만 설정하며, 비밀값을 `NEXT_PUBLIC_` 환경 변수에 넣지 않습니다.
 - 새 API 호출은 요청의 성격에 필요한 로딩·오류·빈 상태·성공 상태만 처리하고, 기존 공통 처리나 상위 화면의 상태를 우선 재사용합니다. 금융 요약 화면은 선택한 계좌와 기간을 항상 드러냅니다.
 - `next/image`의 새 원격 이미지는 `next.config.mjs`의 허용 설정과 이미지 제공자 신뢰성을 함께 검토합니다.
