@@ -3,7 +3,8 @@ const path = require('path');
 module.exports = {
   externals: {
     '@google-cloud/kms': 'commonjs @google-cloud/kms',
-    '@fastify/static': 'commonjs @fastify/static'
+    '@fastify/static': 'commonjs @fastify/static',
+    '@nestjs/swagger': 'commonjs @nestjs/swagger'
   },
   resolve: {
     alias: {

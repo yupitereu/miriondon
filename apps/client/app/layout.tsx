@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 
 import '@repo/ui-core/globals.css';
 
+import { Providers } from './providers';
+
 const notoSansKr = Noto_Sans_KR({
   subsets: ['latin'],
   display: 'swap',
@@ -24,7 +26,7 @@ export default function RootLayout({
   return (
     <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light' }}>
       <body className="font-sans bg-background text-foreground antialiased">
-        {children}
+        <Providers>{children}</Providers>
         <CommonDialogHost />
       </body>
     </html>

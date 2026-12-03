@@ -4,7 +4,7 @@ import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, Res
 import { Badge, Button, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { useState } from 'react';
 
-import { useOnboardingDraft } from '../model/OnboardingDraftContext';
+import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
 import { MemberAvatar, type LedgerMember, type LedgerRole, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberInviteDialog, MemberTaxFields, OutsiderAddDialog, useMemberBusinessSubView } from '@/features/ledger-members';

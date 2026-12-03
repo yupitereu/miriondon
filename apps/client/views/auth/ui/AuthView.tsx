@@ -1,23 +1,31 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import { apiClient } from '@/shared/api';
+import type { AuthMeResponseDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
-type Profile = { id: string; displayName: string | null };
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
 
 export const AuthView = () => {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const { isSuccess, isError, isFetching } = useQuery({
+    queryKey: ['auth', 'me'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: async () => {
+      const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
+      return data;
+    }
+  });
 
   useEffect(() => {
-    let active = true;
     const url = new URL(window.location.href);
     const loginFailed = url.searchParams.get('login') === 'failed';
     if (loginFailed) {
@@ -25,18 +33,13 @@ export const AuthView = () => {
       window.history.replaceState(window.history.state, '', url.toString());
       void dialog.alert({ title: '로그인을 완료하지 못했어요', description: '다시 시도해 주세요.' });
     }
-    apiClient
-      .get<Profile>('/auth/me', { session: 'optional' })
-      .then(() => {
-        if (active) router.replace('/onboarding');
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [router]);
+  }, []);
+
+  useEffect(() => {
+    if (isSuccess && !isFetching) router.replace('/onboarding');
+  }, [isSuccess, isFetching, router]);
+
+  const loading = isFetching || (!isSuccess && !isError);
 
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">

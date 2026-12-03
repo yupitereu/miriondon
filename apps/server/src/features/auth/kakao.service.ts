@@ -1,7 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { z } from 'zod';
 
 type KakaoProfile = { id: string; nickname: string | null; email: string | null };
+const tokenSchema = z.object({ access_token: z.string() });
+const profileSchema = z.object({
+  id: z.string().regex(/^[1-9]\d{0,18}$/),
+  kakao_account: z
+    .object({
+      email: z.string().nullish().catch(null),
+      profile: z
+        .object({ nickname: z.string().nullish().catch(null) })
+        .nullish()
+        .catch(null)
+    })
+    .nullish()
+    .catch(null)
+});
 
 @Injectable()
 export class KakaoService {
@@ -35,20 +50,21 @@ export class KakaoService {
       signal: AbortSignal.timeout(10000)
     });
     if (!tokenResponse.ok) throw new Error('Kakao token request failed');
-    const token: unknown = await tokenResponse.json();
-    if (!token || typeof token !== 'object' || !('access_token' in token) || typeof token.access_token !== 'string') throw new Error('Invalid Kakao token');
-    const response = await fetch('https://kapi.kakao.com/v2/user/me', { method: 'GET', headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(10000) });
+    const token = tokenSchema.safeParse(await tokenResponse.json());
+    if (!token.success) throw new Error('Invalid Kakao token');
+    const response = await fetch('https://kapi.kakao.com/v2/user/me', { method: 'GET', headers: { Authorization: `Bearer ${token.data.access_token}` }, signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('Kakao profile request failed');
     const body = await response.text();
-    const profile = JSON.parse(body, (key: string, value: unknown, context?: { source?: string }) => {
+    const parsed: unknown = JSON.parse(body, (key: string, value: unknown, context?: { source?: string }) => {
       if (key === 'id' && typeof value === 'number' && context?.source && /^\d+$/.test(context.source)) return context.source;
       return value;
-    }) as { id?: unknown; kakao_account?: { email?: unknown; profile?: { nickname?: unknown } } };
-    if (typeof profile.id !== 'string' || !/^[1-9]\d{0,18}$/.test(profile.id)) throw new Error('Invalid Kakao user identifier');
+    });
+    const profile = profileSchema.safeParse(parsed);
+    if (!profile.success) throw new Error('Invalid Kakao user identifier');
     return {
-      id: profile.id,
-      nickname: typeof profile.kakao_account?.profile?.nickname === 'string' ? profile.kakao_account.profile.nickname : null,
-      email: typeof profile.kakao_account?.email === 'string' ? profile.kakao_account.email : null
+      id: profile.data.id,
+      nickname: profile.data.kakao_account?.profile?.nickname ?? null,
+      email: profile.data.kakao_account?.email ?? null
     };
   }
 }

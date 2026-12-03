@@ -4,7 +4,7 @@ import { Badge, Button, Input, NoticeBox, NumberInput, Select, SelectContent, Se
 import { Landmark, Plus, Trash2 } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 
-import { useOnboardingDraft } from '../model/OnboardingDraftContext';
+import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
 import { MemberAvatar } from '@/entities/ledger';
 import { formatWon, showValidationAlert } from '@/shared/lib';

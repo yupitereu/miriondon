@@ -20,4 +20,26 @@ describe('KakaoService', () => {
     await expect(service.getProfile('code')).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects malformed token responses without requesting the profile', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 123 }) } as Response);
+    await expect(service.getProfile('code')).rejects.toThrow('Invalid Kakao token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores malformed optional profile fields without losing the identifier', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'token' }) } as Response)
+      .mockResolvedValueOnce({ ok: true, text: async () => '{"id":123,"kakao_account":{"email":123,"profile":{"nickname":false}}}' } as Response);
+    await expect(service.getProfile('code')).resolves.toEqual({ id: '123', nickname: null, email: null });
+  });
+
+  it('rejects a malformed profile identifier', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'token' }) } as Response)
+      .mockResolvedValueOnce({ ok: true, text: async () => '{"id":0}' } as Response);
+    await expect(service.getProfile('code')).rejects.toThrow('Invalid Kakao user identifier');
+  });
 });

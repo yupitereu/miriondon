@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-import { OnboardingDraftProvider, OnboardingShell } from '@/views/onboarding';
+import { OnboardingShell } from '@/views/onboarding';
 
 export const metadata: Metadata = {
   title: '가계부 초기 설정 | 미리온돈',
@@ -9,9 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function OnboardingLayout({ children }: { children: ReactNode }) {
-  return (
-    <OnboardingDraftProvider>
-      <OnboardingShell>{children}</OnboardingShell>
-    </OnboardingDraftProvider>
-  );
+  return <OnboardingShell>{children}</OnboardingShell>;
 }

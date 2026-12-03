@@ -39,3 +39,6 @@ yarn-error.log*
 
 # Local feedback notes
 docs/feedback/
+
+# Generated OpenAPI intermediate spec
+apps/server/openapi/

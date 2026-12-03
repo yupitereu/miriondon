@@ -1,13 +1,30 @@
 import type { INestApplication } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule, type SwaggerDocumentOptions } from '@nestjs/swagger';
+import helmet from 'helmet';
 
 type CorsCallback = (error: Error | null, allow?: boolean) => void;
+
+const API_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <rect width="48" height="48" rx="12" fill="#19364A" />
+  <rect x="8.5" y="10" width="18.5" height="28" rx="4.5" transform="rotate(-10 17.75 24)" fill="#F8FAFC" />
+  <rect x="12.5" y="17" width="8" height="3.2" rx="1.6" transform="rotate(-10 16.5 18.6)" fill="#19364A" />
+  <path d="M30 16H35M30 24H35M30 32H35" stroke="#5EEAD4" stroke-width="2.8" stroke-linecap="round" />
+  <circle cx="38" cy="16" r="2.5" fill="#5EEAD4" />
+  <circle cx="38" cy="24" r="2.5" fill="#5EEAD4" />
+  <circle cx="38" cy="32" r="2.5" fill="#5EEAD4" />
+</svg>`;
+const API_FAVICON_URL = `data:image/svg+xml,${encodeURIComponent(API_FAVICON_SVG)}`;
 
 export const getAllowedCorsOrigins = (): string[] =>
   (process.env.CORS_ALLOW_ORIGINS ?? 'https://miriondon.vercel.app')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+export const createSwaggerDocument = (app: INestApplication, options?: SwaggerDocumentOptions) => {
+  const config = new DocumentBuilder().setTitle('미리온돈 API').setDescription('미리온돈 서비스 백엔드 OpenAPI 명세').setVersion('1.0.0').addCookieAuth('session').build();
+  return SwaggerModule.createDocument(app, config, options);
+};
 
 export const configureApp = (app: INestApplication): { corsOrigins: string[]; swaggerEnabled: boolean } => {
   const corsOrigins = getAllowedCorsOrigins();
@@ -26,11 +43,12 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
   });
 
   const swaggerEnabled = process.env.VERCEL_ENV !== 'production' && (process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview' || process.env.ENABLE_SWAGGER === 'true');
+  app.use(helmet({ contentSecurityPolicy: swaggerEnabled ? false : undefined }));
   if (swaggerEnabled) {
-    const config = new DocumentBuilder().setTitle('미리온돈 API').setDescription('미리온돈 서비스 백엔드 OpenAPI 명세').setVersion('1.0.0').addCookieAuth('session').build();
-    const document = SwaggerModule.createDocument(app, config);
+    const document = createSwaggerDocument(app);
     SwaggerModule.setup('docs', app, document, {
       customSiteTitle: '미리온돈 API 명세',
+      customfavIcon: API_FAVICON_URL,
       swaggerOptions: {
         withCredentials: true,
         persistAuthorization: true

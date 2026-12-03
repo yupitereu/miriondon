@@ -1,6 +1,6 @@
 'use client';
 
-import { useOnboardingDraft } from '../model/OnboardingDraftContext';
+import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
 import { LedgerBasicForm } from '@/features/ledger-basic';
 

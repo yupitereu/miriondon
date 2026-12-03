@@ -7,6 +7,7 @@
     "lint": "turbo lint",
     "deploy:dev": "bash scripts/deploy.sh dev",
     "deploy:prd": "bash scripts/deploy.sh prd",
+    "api:types": "pnpm --filter miriondon-server openapi:export && pnpm --filter miriondon-client api:types",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,md}\""
   },
   "devDependencies": {
