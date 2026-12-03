@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button } from '@repo/ui-core';
+import { Badge, Button, cn } from '@repo/ui-core';
 import { ArrowRight, BarChart3, Check, ChevronDown, CreditCard, FileSpreadsheet, HandCoins, Landmark, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
@@ -515,20 +515,23 @@ export const LandingPreview = () => {
               <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드와 예산은 쓰면서 천천히 추가할 수 있어요.</p>
             </div>
 
-            <ol className="relative grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-6">
-              <div aria-hidden="true" className="pointer-events-none absolute top-5 bottom-5 left-5 border-l border-dashed border-primary/25 md:hidden" />
+            <ol className="relative grid grid-cols-1 md:grid-cols-3 md:gap-6">
               <div aria-hidden="true" className="pointer-events-none absolute top-5 right-16 left-16 hidden border-t border-dashed border-primary/25 md:block" />
-              {START_STEPS.map((item) => (
-                <li key={item.step} className="relative flex flex-row items-start gap-3.5 md:flex-col md:items-center md:gap-3 md:text-center">
-                  <span className="relative z-10 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-extrabold text-primary shadow-sm ring-1 ring-inset ring-primary/20 tabular-nums">
-                    {item.step}
-                  </span>
-                  <div className="space-y-1 pt-0.5 md:pt-0">
-                    <h3 className="text-base font-bold text-foreground break-keep">{item.title}</h3>
-                    <p className="max-w-xs text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{item.description}</p>
-                  </div>
-                </li>
-              ))}
+              {START_STEPS.map((item, index) => {
+                const hasNext = index < START_STEPS.length - 1;
+                return (
+                  <li key={item.step} className={cn('relative flex flex-row items-start gap-3.5 md:flex-col md:items-center md:gap-3 md:text-center', hasNext && 'pb-6 md:pb-0')}>
+                    {hasNext ? <span aria-hidden="true" className="pointer-events-none absolute top-10 bottom-0 left-5 border-l border-dashed border-primary/25 md:hidden" /> : null}
+                    <span className="relative z-10 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-extrabold text-primary shadow-sm ring-1 ring-inset ring-primary/20 tabular-nums">
+                      {item.step}
+                    </span>
+                    <div className={cn('space-y-1 pt-0.5 md:pt-0', hasNext && 'min-h-[3.75rem] md:min-h-0')}>
+                      <h3 className="text-base font-bold text-foreground break-keep">{item.title}</h3>
+                      <p className="max-w-xs text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{item.description}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </section>
