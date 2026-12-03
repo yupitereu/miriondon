@@ -400,7 +400,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                       <strong className="text-foreground">납부 준비 필요</strong>: 납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.
                     </li>
                     <li>
-                      <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 납부을 기다리는 상태예요.
+                      <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.
                     </li>
                     <li>
                       <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.

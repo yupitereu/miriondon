@@ -75,6 +75,9 @@ const ColumnHelpPopover = ({ label, description }: { label: string; description:
   </Popover>
 );
 
+const ADJUSTMENT_HELP_TEXT = '이미 계좌에 남아 있는 돈이나 취소·환급분만큼 준비할 금액을 덜거나 더할 때 입력해요.';
+const PREPARE_NEEDED_HELP_TEXT = '확정된 지출을 결제하기 위해 결제 계좌로 옮기거나 현금으로 마련해 둘 금액이에요.';
+
 const STATUS_ORDER: readonly PaymentStatus[] = ['납부 준비 필요', '납부 대기', '납부 완료'] as const;
 
 type FundPeriodScope = 'all-unpaid' | 'current-only' | 'past-only';
@@ -497,9 +500,7 @@ export const FundsPreview = () => {
         value={formatWon(allPrepareNeededTotal)}
         items={(['납부 대기', '납부 완료'] as const).map((status) => ({
           label: `${status} (${summaryByStatus[status].count}건)`,
-          value: formatWon(summaryByStatus[status].total),
-          helpLabel: `${status} 안내`,
-          helpText: status === '납부 대기' ? '결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.' : '카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.'
+          value: formatWon(summaryByStatus[status].total)
         }))}
       />
 
@@ -547,6 +548,31 @@ export const FundsPreview = () => {
               >
                 <span className="break-keep">{accountSummaryTitle}</span>
               </button>
+              {activeStatus === '납부 준비 필요' ? (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="조정 금액 및 납부 준비 금액 안내"
+                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:hidden"
+                    >
+                      <HelpCircle aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" collisionPadding={8} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-left text-xs leading-relaxed font-normal text-foreground break-keep">
+                    <dl className="space-y-2 text-[11px] leading-relaxed">
+                      <div>
+                        <dt className="font-bold text-foreground">조정 금액</dt>
+                        <dd className="text-muted-foreground">{ADJUSTMENT_HELP_TEXT}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-bold text-foreground">납부 준비 금액</dt>
+                        <dd className="text-muted-foreground">{PREPARE_NEEDED_HELP_TEXT}</dd>
+                      </div>
+                    </dl>
+                  </PopoverContent>
+                </Popover>
+              ) : null}
               {selectedItems.length > 0 && selectedItems.length < visibleItems.length ? (
                 <Badge variant="wine" className="tabular-nums">
                   선택 {selectedItems.length}건 기준
@@ -602,10 +628,10 @@ export const FundsPreview = () => {
                           거래 합계
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
-                          <ColumnHelpPopover label="조정 금액" description="결제 계좌에 남은 잔돈이나 차액을 맞추기 위해 더하거나 뺄 금액이에요." />
+                          <ColumnHelpPopover label="조정 금액" description={ADJUSTMENT_HELP_TEXT} />
                         </th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
-                          <ColumnHelpPopover label="납부 준비 금액" description="확정된 지출을 결제하기 위해 결제 계좌로 옮기거나 현금으로 마련해 둘 금액이에요." />
+                          <ColumnHelpPopover label="납부 준비 금액" description={PREPARE_NEEDED_HELP_TEXT} />
                         </th>
                       </tr>
                     </thead>

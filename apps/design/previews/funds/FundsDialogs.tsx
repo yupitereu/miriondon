@@ -52,10 +52,11 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md" aria-describedby={undefined}>
+      <DialogContent size="md">
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
             <DialogTitle>계좌별 금액 조정</DialogTitle>
+            <DialogDescription>계좌에 이미 여유 돈이 있으면 음수(−)로 덜 준비하고, 부족분이 있으면 양수(+)로 더 준비해요.</DialogDescription>
           </DialogHeader>
 
           <DialogBody className="flex flex-col gap-3">
@@ -75,7 +76,6 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
               </div>
 
               <NumberInput allowNegative aria-label="조정 금액" value={amount} onValueChange={setAmount} suffix="원" placeholder="예: -15,000 또는 15,000" />
-              <p className="text-[11px] leading-snug text-muted-foreground break-keep">결제 계좌나 현금의 입금·준비 오차가 발생한 경우 이를 맞추기 위해 입력해요.</p>
             </div>
 
             <div className="flex flex-col gap-1.5">

@@ -9,10 +9,12 @@ import {
   ResponsiveOverlayFooter,
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle,
+  dialog,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useIsMobileView } from '@repo/ui-core';
-import { ArrowLeft, Clock, ImagePlus, X } from 'lucide-react';
+import { ArrowLeft, Clock, ImagePlus, LogOut, UserX, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 
 import { MemberTaxSettings, useMemberBusinessSubView } from '@/shared/MemberTaxSettings';
@@ -20,6 +22,7 @@ import { DEFAULT_ENTRY_LAST_VISITED, LedgerIcon, setDefaultEntryLedgerId, useDef
 import { DESIGN_PROFILE_NAME, updatePersonalProfile, usePersonalProfile } from '@/shared/design-personal-businesses';
 
 export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => {
+  const router = useRouter();
   const isMobile = useIsMobileView();
   const [open, setOpen] = useState(true);
   const businessSubView = useMemberBusinessSubView(DESIGN_PROFILE_NAME);
@@ -33,6 +36,41 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
     if (!open) return;
     setOpen(false);
     closeTimerRef.current = setTimeout(onClose, 220);
+  };
+  const closeOverlay = () => {
+    if (isMobile) handleMobileClose();
+    else onClose();
+  };
+
+  const handleLogout = async () => {
+    const confirmed = await dialog.confirm({
+      title: '로그아웃할까요?',
+      description: '현재 기기에서 로그아웃하고 로그인 화면으로 이동해요.',
+      confirmText: '로그아웃',
+      cancelText: '취소'
+    });
+    if (!confirmed) return;
+    closeOverlay();
+    router.push('/preview/login');
+  };
+
+  const handleWithdraw = async () => {
+    const confirmed = await dialog.confirm({
+      title: '정말 회원 탈퇴할까요?',
+      description: '탈퇴하면 계정 정보는 즉시 삭제되며 복구할 수 없어요.\n공동 가계부의 기존 거래·합계 내역은 장부 정합성을 위해 유지돼요.',
+      notice: '유일한 소유자인 공동 가계부가 있다면 먼저 소유권을 이전하거나 가계부를 삭제해야 탈퇴할 수 있어요.',
+      confirmText: '탈퇴',
+      cancelText: '취소',
+      variant: 'destructive',
+      primaryAction: 'cancel'
+    });
+    if (!confirmed) return;
+    closeOverlay();
+    await dialog.alert({
+      title: '회원 탈퇴가 완료되었어요',
+      description: '그동안 미리온돈을 이용해 주셔서 감사합니다.'
+    });
+    router.push('/preview/landing');
   };
 
   const profile = usePersonalProfile();
@@ -257,6 +295,17 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
       </section>
 
       <MemberTaxSettings owner={DESIGN_PROFILE_NAME} onAddBusiness={businessSubView.openAdd} onEditBusiness={businessSubView.openEdit} />
+
+      <section aria-label="계정 작업" className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
+          <LogOut aria-hidden="true" className="size-3.5" />
+          <span>로그아웃</span>
+        </Button>
+        <Button type="button" variant="destructive" size="sm" onClick={() => void handleWithdraw()}>
+          <UserX aria-hidden="true" className="size-3.5" />
+          <span>회원 탈퇴</span>
+        </Button>
+      </section>
     </div>
   );
 
@@ -268,10 +317,7 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
     <ResponsiveOverlay
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          if (isMobile) handleMobileClose();
-          else onClose();
-        }
+        if (!nextOpen) closeOverlay();
       }}
     >
       <ResponsiveOverlayContent aria-describedby={undefined}>
