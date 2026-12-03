@@ -1,7 +1,8 @@
 'use client';
 
+import { FaqAccordion } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
-import { ArrowRight, BarChart3, Check, ChevronDown, CreditCard, FileSpreadsheet, HandCoins, Landmark, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
+import { ArrowRight, BarChart3, Check, CreditCard, FileSpreadsheet, HandCoins, Landmark, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
@@ -134,7 +135,7 @@ export const LandingPreview = () => {
         <section className="relative overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/12 via-primary-tint/55 to-brand-secondary/10 blur-3xl"
+            className="pointer-events-none absolute -top-24 left-1/2 h-105 w-190 -translate-x-1/2 rounded-full bg-linear-to-tr from-primary/12 via-primary-tint/55 to-brand-secondary/10 blur-3xl"
           />
 
           <div className="relative mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 md:grid-cols-[0.8fr_1.2fr] md:gap-6 lg:grid-cols-[1.06fr_0.94fr] lg:gap-14 lg:pt-24 lg:pb-28">
@@ -178,9 +179,9 @@ export const LandingPreview = () => {
 
             {/* 히어로 제품 프리뷰 카드 */}
             <div className="relative">
-              <div aria-hidden="true" className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-br from-primary/15 via-transparent to-brand-secondary/15 blur-xl" />
+              <div aria-hidden="true" className="pointer-events-none absolute -inset-3 rounded-[28px] bg-linear-to-br from-primary/15 via-transparent to-brand-secondary/15 blur-xl" />
               <div className="relative flex flex-col gap-3 rounded-3xl border border-border/80 bg-card/95 p-4 shadow-[0_24px_60px_-24px_rgba(106,41,82,0.22)] backdrop-blur-sm sm:p-5">
-                <div className="rounded-2xl bg-gradient-to-br from-[hsl(var(--hero-from))] to-[hsl(var(--hero-to))] p-5 text-hero-foreground shadow-sm">
+                <div className="rounded-2xl bg-linear-to-br from-[hsl(var(--hero-from))] to-[hsl(var(--hero-to))] p-5 text-hero-foreground shadow-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-hero-foreground">남은 생활비</span>
                   </div>
@@ -235,7 +236,7 @@ export const LandingPreview = () => {
           <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
             <div className="mx-auto max-w-xl space-y-2 text-center">
               <p className="text-xs font-bold tracking-wide text-primary">왜 매달 통장이 빠듯할까요?</p>
-              <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-foreground break-keep sm:text-3xl">
+              <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">
                 기존 가계부가 놓치고 있던
                 <br className="sm:hidden" /> 3가지 고민
               </h2>
@@ -262,13 +263,13 @@ export const LandingPreview = () => {
           <div className="mx-auto w-full max-w-5xl space-y-12 px-4 sm:px-6">
             <div className="mx-auto max-w-xl space-y-2 text-center">
               <p className="text-xs font-bold tracking-wide text-primary">핵심 기능</p>
-              <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-foreground break-keep sm:text-[34px] sm:leading-tight">기록은 가볍게, 돈 관리는 빈틈없이</h2>
+              <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[34px] sm:leading-tight">기록은 가볍게, 돈 관리는 빈틈없이</h2>
               <p className="text-sm text-muted-foreground break-keep sm:text-[15px]">복잡한 가계부 규칙을 외울 필요 없어요. 미리온돈이 흐름을 잡아드려요.</p>
             </div>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
               {/* 강점 1 (7컬럼 · 납부 준비) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-primary-tint/65 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/15 sm:p-7 md:col-span-7">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-primary-tint/65 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/15 sm:p-7 md:col-span-7">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
                     <Wallet aria-hidden="true" className="size-5" />
@@ -308,7 +309,7 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 2 (5컬럼 · AI 간편 입력) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-income-tint/75 via-income-tint/30 to-card p-6 ring-1 ring-inset ring-income/15 sm:p-7 md:col-span-5">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-income-tint/75 via-income-tint/30 to-card p-6 ring-1 ring-inset ring-income/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-income shadow-xs ring-1 ring-inset ring-income/15">
                     <Sparkles aria-hidden="true" className="size-5" />
@@ -332,7 +333,7 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 3 (5컬럼 · 1/N 정산) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-positive-tint/55 via-positive-tint/20 to-card p-6 ring-1 ring-inset ring-positive/15 sm:p-7 md:col-span-5">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-positive-tint/55 via-positive-tint/20 to-card p-6 ring-1 ring-inset ring-positive/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-positive shadow-xs ring-1 ring-inset ring-positive/15">
                     <HandCoins aria-hidden="true" className="size-5" />
@@ -367,7 +368,7 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 4 (7컬럼 · 카드 실적 & 할부) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-warning-tint/45 via-warning-tint/15 to-card p-6 ring-1 ring-inset ring-warning/20 sm:p-7 md:col-span-7">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-warning-tint/45 via-warning-tint/15 to-card p-6 ring-1 ring-inset ring-warning/20 sm:p-7 md:col-span-7">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-warning shadow-xs ring-1 ring-inset ring-warning/20">
                     <BarChart3 aria-hidden="true" className="size-5" />
@@ -425,7 +426,7 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 5 (7컬럼 · 계좌별 납부 예정 & 잔액 부족 감지) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-expense-tint/75 via-expense-tint/30 to-card p-6 ring-1 ring-inset ring-expense/15 sm:p-7 md:col-span-7">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-expense-tint/75 via-expense-tint/30 to-card p-6 ring-1 ring-inset ring-expense/15 sm:p-7 md:col-span-7">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-expense shadow-xs ring-1 ring-inset ring-expense/15">
                     <Landmark aria-hidden="true" className="size-5" />
@@ -477,7 +478,7 @@ export const LandingPreview = () => {
               </article>
 
               {/* 강점 6 (5컬럼 · 함께 쓰는 가계부) */}
-              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-gradient-to-br from-brand-secondary/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-brand-secondary/15 sm:p-7 md:col-span-5">
+              <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-brand-secondary/10 via-muted/35 to-card p-6 ring-1 ring-inset ring-brand-secondary/15 sm:p-7 md:col-span-5">
                 <div className="space-y-2.5">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-brand-secondary shadow-xs ring-1 ring-inset ring-brand-secondary/15">
                     <Users aria-hidden="true" className="size-5" />
@@ -511,7 +512,7 @@ export const LandingPreview = () => {
           <div className="mx-auto w-full max-w-5xl space-y-12 px-4 sm:px-6">
             <div className="mx-auto max-w-xl space-y-2 text-center">
               <p className="text-xs font-bold tracking-wide text-primary">1분 시작</p>
-              <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-foreground break-keep sm:text-3xl">처음부터 다 입력하지 않아도 괜찮아요</h2>
+              <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">처음부터 다 입력하지 않아도 괜찮아요</h2>
               <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드와 예산은 쓰면서 천천히 추가할 수 있어요.</p>
             </div>
 
@@ -539,7 +540,7 @@ export const LandingPreview = () => {
         {/* 5. 보안 및 안심 설계 */}
         <section id="security" className="scroll-mt-16 py-20 sm:py-24">
           <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
-            <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#2B1926] via-[#3A1E32] to-[#1F2D3D] p-6 text-white shadow-[0_24px_60px_-28px_rgba(43,25,38,0.55)] sm:p-10">
+            <div className="overflow-hidden rounded-3xl bg-linear-to-br from-[#2B1926] via-[#3A1E32] to-[#1F2D3D] p-6 text-white shadow-[0_24px_60px_-28px_rgba(43,25,38,0.55)] sm:p-10">
               <div className="max-w-xl space-y-2">
                 <p className="text-xs font-semibold tracking-wide text-white/70">보안 · 개인정보</p>
                 <h2 className="text-2xl font-extrabold tracking-[-0.02em] break-keep sm:text-3xl">소중한 금융 기록, 안심하고 맡기세요</h2>
@@ -564,23 +565,13 @@ export const LandingPreview = () => {
 
         {/* 6. 자주 묻는 질문 */}
         <section id="faq" className="scroll-mt-16 pb-20 sm:pb-24">
-          <div className="mx-auto w-full max-w-3xl space-y-8 px-4 sm:px-6">
+          <div className="mx-auto w-full max-w-5xl space-y-8 px-4 sm:px-6">
             <div className="space-y-2 text-center">
               <p className="text-xs font-bold tracking-wide text-primary">FAQ</p>
-              <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-foreground break-keep sm:text-3xl">자주 묻는 질문</h2>
+              <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">자주 묻는 질문</h2>
             </div>
 
-            <div className="divide-y divide-border/80 border-y border-border/80">
-              {FAQ_ITEMS.map((item) => (
-                <details key={item.q} className="group py-4 sm:py-5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-foreground break-keep sm:text-[15px] [&::-webkit-details-marker]:hidden">
-                    <span>{item.q}</span>
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-                  </summary>
-                  <p className="mt-3 pr-6 text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{item.a}</p>
-                </details>
-              ))}
-            </div>
+            <FaqAccordion items={FAQ_ITEMS.map(({ q, a }) => ({ question: q, answer: a }))} />
           </div>
         </section>
       </main>

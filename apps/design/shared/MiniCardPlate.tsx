@@ -72,7 +72,7 @@ export const MiniCardPlate = ({
     <span
       aria-hidden="true"
       className={cn(
-        'relative inline-flex shrink-0 flex-col justify-between overflow-hidden bg-gradient-to-br text-white shadow-xs ring-1 ring-inset ring-white/15 select-none',
+        'relative inline-flex shrink-0 flex-col justify-between overflow-hidden bg-linear-to-br text-white shadow-xs ring-1 ring-inset ring-white/15 select-none',
         isSm ? 'h-9 w-6 p-1' : 'h-11 w-7.5 p-1',
         gradientClass,
         inactive && 'opacity-55 grayscale',

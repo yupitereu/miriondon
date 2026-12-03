@@ -1,3 +1,4 @@
+export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './components/accordion/Accordion';
 export { Badge, badgeVariants, type BadgeProps } from './components/badge/Badge';
 export { Button, buttonVariants, type ButtonProps } from './components/button/Button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, cardVariants, type CardProps } from './components/card/Card';

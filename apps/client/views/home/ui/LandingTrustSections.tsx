@@ -1,0 +1,109 @@
+import { FaqAccordion } from '@repo/ui-composition';
+import { cn } from '@repo/ui-core';
+import { Lock, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react';
+
+const START_STEPS = [
+  { number: '01', title: '가계부 이름 · 아이콘', description: '우리집 가계부, 개인 생활비 등 원하는 이름과 아이콘만 골라요.' },
+  { number: '02', title: '혼자 또는 함께 쓰기', description: '혼자 쓰면 바로 넘어가고, 가족·배우자는 링크 하나로 간편하게 초대해요.' },
+  { number: '03', title: '생활비 계좌 1개 등록', description: '주로 쓰는 계좌나 현금 1개만 넣으면 끝! 카드·예산은 시작 후 차근차근 설정해요.' }
+];
+
+const SECURITY_ITEMS: { icon: LucideIcon; title: string; description: string }[] = [
+  { icon: ShieldCheck, title: '은행·카드 비밀번호 요구 없음', description: '공동인증서나 계좌 스크래핑 없이, 내가 올린 기록만으로 안전하게 관리해요.' },
+  { icon: Lock, title: '금융 기록 암호화 보관', description: '계좌·거래 등 민감한 정보는 전송 구간과 저장소 모두 암호화해 보호해요.' },
+  { icon: Trash2, title: '업로드 파일 즉시 파기', description: 'AI 정리에 사용한 영수증·명세서·카드사 원본 파일은 분석 직후 서버에 남기지 않아요.' }
+];
+
+const FAQ_ITEMS = [
+  {
+    question: '은행이나 카드사를 직접 연동해야 시작할 수 있나요?',
+    answer:
+      '아니요. 금융 인증서나 계좌 비밀번호 연동 없이, 생활비 계좌 이름과 잔액만 가볍게 입력해 1분 만에 시작할 수 있어요. 거래 내역은 영수증·급여명세서 파일 업로드, 결제 문자, 카드사 이용내역 가져오기 중 편한 방식을 쓰시면 돼요.'
+  },
+  {
+    question: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
+    answer: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 개인·공동 가계부를 따로 나누지 않아서 혼자 시작해 쓰다가 나중에 필요할 때 언제든 가족·배우자를 초대할 수 있어요.'
+  },
+  {
+    question: '월 중간에 시작하면 기존 잔액 맞추기가 복잡하지 않나요?',
+    answer: '복잡하지 않아요. 현재 생활비 계좌 잔액을 입력하면 예정된 카드값과 고정지출을 고려해 첫 달 시작 이월금을 자동으로 역산해 맞춰드려요.'
+  },
+  {
+    question: '신용카드가 여러 장이고 실적 기준도 제각각인데 관리되나요?',
+    answer: '네. 전월 1일~말일은 물론 직전 3·6·12개월 합산, 월평균, 발급일·기준월·연간 실적까지 지원하며 한 카드에 여러 실적 기준이 있어도 함께 추적할 수 있어요.'
+  },
+  {
+    question: '외화 계좌나 금·투자 자산도 함께 관리할 수 있나요?',
+    answer: '네. 현금·예적금·투자·대출은 물론 외화 계좌·외화 현금·금 자산도 기준 환율과 시세로 환산해 순자산 현황에서 한눈에 볼 수 있어요.'
+  }
+];
+
+export const LandingTrustSections = () => (
+  <>
+    <section id="how-to-start" className="scroll-mt-16 bg-muted/35 py-20 sm:py-24">
+      <div className="mx-auto w-full max-w-5xl space-y-12 px-4 sm:px-6">
+        <div className="mx-auto max-w-xl space-y-2 text-center">
+          <p className="text-xs font-bold tracking-wide text-primary">1분 시작</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">처음부터 다 입력하지 않아도 괜찮아요</h2>
+          <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드와 예산은 쓰면서 천천히 추가할 수 있어요.</p>
+        </div>
+
+        <ol className="relative grid grid-cols-1 md:grid-cols-3 md:gap-6">
+          <div aria-hidden="true" className="pointer-events-none absolute top-5 right-16 left-16 hidden border-t border-dashed border-primary/25 md:block" />
+          {START_STEPS.map((step, index) => {
+            const hasNext = index < START_STEPS.length - 1;
+
+            return (
+              <li key={step.number} className={cn('relative flex flex-row items-start gap-3.5 md:flex-col md:items-center md:gap-3 md:text-center', hasNext && 'pb-6 md:pb-0')}>
+                {hasNext ? <span aria-hidden="true" className="pointer-events-none absolute top-10 bottom-0 left-5 border-l border-dashed border-primary/25 md:hidden" /> : null}
+                <span className="relative z-10 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-extrabold text-primary shadow-sm ring-1 ring-inset ring-primary/20 tabular-nums">
+                  {step.number}
+                </span>
+                <div className={cn('space-y-1 pt-0.5 md:pt-0', hasNext && 'min-h-[3.75rem] md:min-h-0')}>
+                  <h3 className="text-base font-bold text-foreground break-keep">{step.title}</h3>
+                  <p className="max-w-xs text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{step.description}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+
+    <section id="security" className="scroll-mt-16 py-20 sm:py-24">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+        <div className="overflow-hidden rounded-3xl bg-linear-to-br from-[#2B1926] via-[#3A1E32] to-[#1F2D3D] p-6 text-white shadow-[0_24px_60px_-28px_rgba(43,25,38,0.55)] sm:p-10">
+          <div className="max-w-xl space-y-2">
+            <p className="text-xs font-semibold tracking-wide text-white/70">보안 · 개인정보</p>
+            <h2 className="text-2xl font-extrabold tracking-[-0.02em] break-keep sm:text-3xl">소중한 금융 기록, 안심하고 맡기세요</h2>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-5 border-t border-white/15 pt-7 md:grid-cols-3 md:gap-6 md:pt-8">
+            {SECURITY_ITEMS.map(({ icon: Icon, title, description }) => (
+              <article key={title} className="flex flex-row items-start gap-3.5 md:flex-col md:gap-3">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-inset ring-white/15">
+                  <Icon aria-hidden="true" className="size-4.5" />
+                </span>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-white break-keep sm:text-base">{title}</h3>
+                  <p className="text-xs leading-relaxed text-white/75 break-keep sm:text-[13px]">{description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" className="scroll-mt-16 pb-20 sm:pb-24">
+      <div className="mx-auto w-full max-w-5xl space-y-8 px-4 sm:px-6">
+        <div className="space-y-2 text-center">
+          <p className="text-xs font-bold tracking-wide text-primary">FAQ</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">자주 묻는 질문</h2>
+        </div>
+
+        <FaqAccordion items={FAQ_ITEMS} />
+      </div>
+    </section>
+  </>
+);

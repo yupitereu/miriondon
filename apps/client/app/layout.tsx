@@ -1,12 +1,8 @@
-import { CommonDialogHost } from '@repo/ui-composition';
 import type { Metadata } from 'next';
 import { Noto_Sans_KR } from 'next/font/google';
-import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 
 import '@repo/ui-core/globals.css';
-
-import { ThemeToggle } from '@/features/theme-toggle';
 
 const notoSansKr = Noto_Sans_KR({
   subsets: ['latin'],
@@ -15,25 +11,18 @@ const notoSansKr = Noto_Sans_KR({
 });
 
 export const metadata: Metadata = {
-  title: '미리온돈',
-  description: '이미 쓴 카드값과 앞으로 나갈 돈까지 반영해, 이번 달 남은 생활비를 확인하세요.'
+  title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
+  description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.'
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light';
-  const htmlClassName = [notoSansKr.variable, theme === 'dark' ? 'dark' : ''].filter(Boolean).join(' ');
-
   return (
-    <html lang="ko" className={htmlClassName} style={{ colorScheme: theme }}>
-      <body className="font-sans bg-background text-foreground antialiased">
-        <ThemeToggle initialTheme={theme} />
-        {children}
-        <CommonDialogHost />
-      </body>
+    <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light' }}>
+      <body className="font-sans bg-background text-foreground antialiased">{children}</body>
     </html>
   );
 }

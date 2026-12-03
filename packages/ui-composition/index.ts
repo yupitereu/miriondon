@@ -13,6 +13,7 @@ export {
 } from './components/common-dialog/common-dialog-store';
 export { DatePicker, type DatePreset } from './components/date-picker/DatePicker';
 export { EmptyState } from './components/empty-state/EmptyState';
+export { FaqAccordion, type FaqAccordionItem, type FaqAccordionProps } from './components/faq-accordion/FaqAccordion';
 export { FilterChipGroup, FilterMultiSelect, FilterSingleSelect, mergeFilterOptions, type FilterSelectVariant, type FilterSingleOption } from './components/filter-select/FilterSelect';
 export { PeriodPicker, type PeriodCellStatus, type PeriodMonthValue } from './components/period-picker/PeriodPicker';
 export {
@@ -36,4 +37,11 @@ export {
   type ResponsiveOverlayFooterProps,
   type ResponsiveOverlayProps
 } from './components/responsive-overlay/ResponsiveOverlay';
-export { SummaryHeroCard, type SummaryHeroCardProps, type SummaryHeroGroup, type SummaryHeroMetric, type SummaryHeroVariant } from './components/summary-hero-card/SummaryHeroCard';
+export {
+  SummaryHeroCard,
+  type SummaryHeroCardProps,
+  type SummaryHeroDensity,
+  type SummaryHeroGroup,
+  type SummaryHeroMetric,
+  type SummaryHeroVariant
+} from './components/summary-hero-card/SummaryHeroCard';

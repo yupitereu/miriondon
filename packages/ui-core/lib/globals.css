@@ -73,6 +73,8 @@
   --animate-sheet-out-right: sheet-out-right 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-sheet-in-left: sheet-in-left 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   --animate-sheet-out-left: sheet-out-left 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-accordion-down: accordion-down 200ms ease-out;
+  --animate-accordion-up: accordion-up 180ms ease-in;
 }
 
 /* Layout values use a 16px root size; breakpoints stay in rem for Tailwind. */
@@ -238,6 +240,24 @@
     --sidebar-accent-foreground: 0 10% 96%;
     --sidebar-border: 345 12% 18%;
     --sidebar-ring: 284 54% 72%;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
   }
 }
 
