@@ -29,12 +29,12 @@ export const ANNUAL_OWNERS: { id: AnnualOwner; label: string }[] = [
   { id: 'family', label: '영숙' }
 ];
 
-export const ANNUAL_CATEGORIES: { id: AnnualCategory; name: string }[] = [
-  { id: 'food', name: '식비' },
-  { id: 'living', name: '생활' },
-  { id: 'housing', name: '주거' },
-  { id: 'transport', name: '교통' },
-  { id: 'other', name: '저축' }
+export const ANNUAL_CATEGORIES: { id: AnnualCategory; name: string; nature: 'consumption' | 'saving' }[] = [
+  { id: 'food', name: '식비', nature: 'consumption' },
+  { id: 'living', name: '생활', nature: 'consumption' },
+  { id: 'housing', name: '주거', nature: 'consumption' },
+  { id: 'transport', name: '교통', nature: 'consumption' },
+  { id: 'other', name: '저축', nature: 'saving' }
 ];
 
 const monthlyIncomes: AnnualIncome[] = Array.from({ length: 11 }, (_, index) => {

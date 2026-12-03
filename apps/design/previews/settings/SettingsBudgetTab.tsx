@@ -17,7 +17,15 @@ import { useState } from 'react';
 
 import { sumIncomeLines } from '@/previews/income/income-model';
 import { INITIAL_INSTALLMENT_PLANS } from '@/previews/installments/installments-model';
-import { RECOMMENDED_CATEGORY_NAMES, buildPreviewHref, type FixedExpenseRuleRecord, type FixedIncomeRuleRecord, type LedgerCategoryRecord } from '@/previews/settings/settings-model';
+import {
+  RECOMMENDED_CATEGORY_NAMES,
+  buildPreviewHref,
+  getCategoryNature,
+  type CategoryNature,
+  type FixedExpenseRuleRecord,
+  type FixedIncomeRuleRecord,
+  type LedgerCategoryRecord
+} from '@/previews/settings/settings-model';
 import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/shared/CategoryIcon';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
@@ -113,6 +121,37 @@ const buildCategoryUsageSections = (category: LedgerCategoryRecord, fixedExpense
 
 const formatYearlyAverageSpend = (value: number | null): string => (value !== null ? formatWon(value) : '집계 없음');
 
+const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; onChange: (next: CategoryNature) => void }) => (
+  <div role="group" aria-label="분류 유형" className="flex flex-col gap-1.5">
+    <span className="text-xs font-semibold text-foreground">분류 유형</span>
+    <div className="grid grid-cols-2 gap-1.5">
+      {(
+        [
+          { id: 'consumption', label: '소비' },
+          { id: 'saving', label: '저축·투자' }
+        ] as const
+      ).map((option) => {
+        const active = value === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.id)}
+            className={cn(
+              'min-h-control-md cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors',
+              active ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+    <p className="text-[11px] leading-snug text-muted-foreground break-keep">저축·투자도 남은 예산에서는 차감되지만, 결산·지출 합계에서는 소비 지출과 분리해 보여줘요.</p>
+  </div>
+);
+
 export const SettingsBudgetTab = ({
   canConfigure,
   categories,
@@ -135,12 +174,14 @@ export const SettingsBudgetTab = ({
 
   const [addOpen, setAddOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryNature, setNewCategoryNature] = useState<CategoryNature>('consumption');
   const [newCategoryInvalid, setNewCategoryInvalid] = useState(false);
   const [newCategoryColor, setNewCategoryColor] = useState(0);
   const [newCategoryIconKey, setNewCategoryIconKey] = useState<CategoryIconKey>('tag');
 
   const [renamingCategory, setRenamingCategory] = useState<LedgerCategoryRecord | null>(null);
   const [renameInput, setRenameInput] = useState('');
+  const [renameNature, setRenameNature] = useState<CategoryNature>('consumption');
   const [renameColor, setRenameColor] = useState(0);
   const [renameIconKey, setRenameIconKey] = useState<CategoryIconKey>('tag');
   const [renameInvalid, setRenameInvalid] = useState(false);
@@ -248,6 +289,7 @@ export const SettingsBudgetTab = ({
     const created: LedgerCategoryRecord = {
       id: `cat-${Date.now()}`,
       name: trimmed,
+      nature: newCategoryNature,
       color: newCategoryColor,
       iconKey: newCategoryIconKey,
       defaultBudget: 0,
@@ -263,12 +305,13 @@ export const SettingsBudgetTab = ({
     onCategoriesChange((prev) => [...prev, created]);
     setDraftBudgets((prev) => ({ ...prev, [created.id]: 0 }));
     setNewCategoryName('');
+    setNewCategoryNature('consumption');
     setNewCategoryIconKey('tag');
     setNewCategoryInvalid(false);
     setAddOpen(false);
   };
 
-  const handleRenameCategory = () => {
+  const handleRenameCategory = async () => {
     if (!renamingCategory) return;
     const trimmed = renameInput.trim();
     if (!trimmed) {
@@ -281,7 +324,16 @@ export const SettingsBudgetTab = ({
       void showValidationAlert([`'${trimmed}' 분류가 이미 있어요.`]);
       return;
     }
-    onCategoriesChange((prev) => prev.map((item) => (item.id === renamingCategory.id ? { ...item, name: trimmed, color: renameColor, iconKey: renameIconKey } : item)));
+    if (renameNature !== getCategoryNature(renamingCategory)) {
+      const confirmed = await dialog.confirm({
+        title: '분류 유형을 변경할까요?',
+        description: '과거·현재·미래 모든 월의 소비 지출과 저축·투자 통계가 다시 집계돼요.',
+        confirmText: '변경',
+        cancelText: '취소'
+      });
+      if (!confirmed) return;
+    }
+    onCategoriesChange((prev) => prev.map((item) => (item.id === renamingCategory.id ? { ...item, name: trimmed, nature: renameNature, color: renameColor, iconKey: renameIconKey } : item)));
     setRenamingCategory(null);
     setRenameInvalid(false);
   };
@@ -461,6 +513,7 @@ export const SettingsBudgetTab = ({
                 disabled={!canConfigure}
                 onClick={() => {
                   setNewCategoryName('');
+                  setNewCategoryNature('consumption');
                   setNewCategoryColor(categories.length % categoryColors.length);
                   setNewCategoryInvalid(false);
                   setAddOpen(true);
@@ -634,6 +687,11 @@ export const SettingsBudgetTab = ({
                         <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
+                      {getCategoryNature(category) === 'saving' ? (
+                        <Badge size="sm" variant="income" className="shrink-0">
+                          저축·투자
+                        </Badge>
+                      ) : null}
                       <button
                         type="button"
                         disabled={!canConfigure}
@@ -642,6 +700,7 @@ export const SettingsBudgetTab = ({
                         onClick={() => {
                           setRenamingCategory(category);
                           setRenameInput(category.name);
+                          setRenameNature(getCategoryNature(category));
                           setRenameColor(category.color ?? categories.indexOf(category) % 5);
                           setRenameIconKey(category.iconKey ?? getCategoryIconKeyByName(category.name));
                           setRenameInvalid(false);
@@ -759,6 +818,11 @@ export const SettingsBudgetTab = ({
                               <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>
+                            {getCategoryNature(category) === 'saving' ? (
+                              <Badge size="sm" variant="income" className="shrink-0">
+                                저축·투자
+                              </Badge>
+                            ) : null}
                             <button
                               type="button"
                               disabled={!canConfigure}
@@ -767,6 +831,7 @@ export const SettingsBudgetTab = ({
                               onClick={() => {
                                 setRenamingCategory(category);
                                 setRenameInput(category.name);
+                                setRenameNature(getCategoryNature(category));
                                 setRenameColor(category.color ?? categories.indexOf(category) % 5);
                                 setRenameIconKey(category.iconKey ?? getCategoryIconKeyByName(category.name));
                                 setRenameInvalid(false);
@@ -864,6 +929,7 @@ export const SettingsBudgetTab = ({
             <ResponsiveOverlayDescription>이름만 입력하면 기본 예산 0원으로 추가돼요. 추가 후 목록에서 원하는 예산을 입력해 저장해 주세요.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+            <CategoryNatureSelector value={newCategoryNature} onChange={setNewCategoryNature} />
             {availableQuickAdds.length > 0 ? (
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-semibold text-muted-foreground">추천 분류</span>
@@ -949,7 +1015,8 @@ export const SettingsBudgetTab = ({
               <ResponsiveOverlayTitle>분류 수정</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>이름을 바꾸면 과거·현재·미래 모든 월의 거래와 통계에 일괄 반영돼요.</ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody>
+            <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+              <CategoryNatureSelector value={renameNature} onChange={setRenameNature} />
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="rename-category-input" className="text-xs font-semibold text-foreground">
                   분류명
@@ -1007,7 +1074,7 @@ export const SettingsBudgetTab = ({
               <Button type="button" variant="outline" onClick={() => setRenamingCategory(null)}>
                 취소
               </Button>
-              <Button type="button" variant="primary" onClick={handleRenameCategory}>
+              <Button type="button" variant="primary" onClick={() => void handleRenameCategory()}>
                 변경
               </Button>
             </ResponsiveOverlayFooter>

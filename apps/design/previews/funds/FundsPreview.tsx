@@ -443,7 +443,7 @@ export const FundsPreview = () => {
     </button>
   );
 
-  const accountSummaryTitle = activeStatus === '납부 준비 필요' ? '계좌별 납부 준비 현황' : activeStatus === '납부 대기' ? '계좌별 납부 대기 현황' : '계좌별 납부 완료 현황';
+  const accountSummaryTitle = '계좌별 현황';
   const accountSummaryTotal = activeStatus === '납부 준비 필요' ? summaryNeededTotal : summaryRawTotal;
   const isSummaryOpen = summaryOpenByTab[activeStatus];
 
@@ -469,12 +469,14 @@ export const FundsPreview = () => {
       <SummaryHeroCard
         variant="hero"
         aria-label="납부 관리 현황 요약"
-        title="납부 준비 금액 합계"
-        helpLabel="납부 준비 금액 및 납부 상태 안내"
+        title="납부 준비 필요 금액"
+        helpLabel="납부 준비 필요 금액 및 납부 상태 안내"
         helpText={
           <div className="space-y-2.5">
             <p className="font-bold text-foreground">납부 관리 상태 안내</p>
-            <p className="text-muted-foreground">결제 계좌로 옮기거나 현금으로 마련해야 할 금액 합계예요.</p>
+            <p className="text-muted-foreground">
+              생활비 통장과 결제 계좌를 나눠 쓸 때 옮겨둘 금액을 관리해요. 통장을 하나로 쓴다면 &apos;납부 대기&apos; 없이 예정일에 &apos;입출금 확인&apos;으로 바로 완료해도 돼요.
+            </p>
             <dl className="space-y-1.5 rounded-lg bg-muted/50 p-2.5 text-[11px] leading-relaxed">
               <div>
                 <dt className="font-bold text-foreground">납부 준비 필요</dt>
@@ -498,6 +500,7 @@ export const FundsPreview = () => {
           ) : null
         }
         value={formatWon(allPrepareNeededTotal)}
+        subContent={<p className="text-xs text-hero-foreground/85 break-keep">생활비 통장에서 결제 계좌로 옮겨둘 금액이에요.</p>}
         items={(['납부 대기', '납부 완료'] as const).map((status) => ({
           label: `${status} (${summaryByStatus[status].count}건)`,
           value: formatWon(summaryByStatus[status].total)
@@ -553,7 +556,7 @@ export const FundsPreview = () => {
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      aria-label="조정 금액 및 납부 준비 금액 안내"
+                      aria-label="조정 금액 및 준비 필요 금액 안내"
                       className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:hidden"
                     >
                       <HelpCircle aria-hidden="true" className="size-3.5" />
@@ -566,7 +569,7 @@ export const FundsPreview = () => {
                         <dd className="text-muted-foreground">{ADJUSTMENT_HELP_TEXT}</dd>
                       </div>
                       <div>
-                        <dt className="font-bold text-foreground">납부 준비 금액</dt>
+                        <dt className="font-bold text-foreground">준비 필요 금액</dt>
                         <dd className="text-muted-foreground">{PREPARE_NEEDED_HELP_TEXT}</dd>
                       </div>
                     </dl>
@@ -631,7 +634,7 @@ export const FundsPreview = () => {
                           <ColumnHelpPopover label="조정 금액" description={ADJUSTMENT_HELP_TEXT} />
                         </th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
-                          <ColumnHelpPopover label="납부 준비 금액" description={PREPARE_NEEDED_HELP_TEXT} />
+                          <ColumnHelpPopover label="준비 필요 금액" description={PREPARE_NEEDED_HELP_TEXT} />
                         </th>
                       </tr>
                     </thead>

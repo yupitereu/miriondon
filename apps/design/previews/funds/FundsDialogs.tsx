@@ -91,7 +91,7 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
                 <span>조정 {formatSignedWon(signedAdjustment)}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 font-bold text-foreground">
-                <span>납부 준비 금액</span>
+                <span>준비 필요 금액</span>
                 <span className="text-sm text-primary">{formatWon(previewNeeded)}</span>
               </div>
             </div>
@@ -382,7 +382,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="block text-[10px] text-muted-foreground">납부 준비 금액</span>
+                      <span className="block text-[10px] text-muted-foreground">준비 필요 금액</span>
                       <span className="text-sm font-extrabold text-primary">{formatWon(group.needed)}</span>
                     </div>
                   </div>

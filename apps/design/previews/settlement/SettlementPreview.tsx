@@ -81,6 +81,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const [periodYear, setPeriodYear] = useState(2026);
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [cardCompanies, setCardCompanies] = useState<Set<string>>(() => new Set());
+  const [budgetNatureFilter, setBudgetNatureFilter] = useState<'all' | 'consumption' | 'saving'>('all');
   const selectedOwnerItems = selectableSettlementOwners.filter((item) => selectedOwners.has(item.label));
   const isAllOwners = selectedOwnerItems.length === 0 || selectedOwnerItems.length === selectableSettlementOwners.length;
   const hasSelectedOwners = !isAllOwners;
@@ -119,38 +120,57 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const [budgetDetailsOpen, setBudgetDetailsOpen] = useState(false);
   const monthlyExample = getAnnualExample(periodMonth.year);
   const monthBudgets = monthlyExample.budgets.filter((entry) => entry.month === periodMonth.month);
-  const categoryBudgets: CategoryBudgetItem[] = ANNUAL_CATEGORIES.filter((category) => monthBudgets.some((entry) => entry.category === category.id)).map((category) => {
-    const monthCategoryExpenses = monthlyExample.expenses.filter((entry) => entry.month === periodMonth.month && entry.category === category.id);
-    return {
-      id: category.id,
-      name: category.name,
-      budget:
-        budgetOverrides[`${periodMonth.year}-${periodMonth.month}-${category.id}`] ?? monthBudgets.filter((entry) => entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
-      carryOver:
-        monthlyExample.budgets.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0) -
-        monthlyExample.expenses.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
-      spent: monthCategoryExpenses.reduce((total, entry) => total + entry.amount, 0),
-      filteredSpent: monthCategoryExpenses.filter((entry) => isAllOwners || selectedOwnerIds.includes(entry.owner)).reduce((total, entry) => total + entry.amount, 0)
-    };
-  });
+  const categoryBudgets: (CategoryBudgetItem & { nature: 'consumption' | 'saving' })[] = ANNUAL_CATEGORIES.filter((category) => monthBudgets.some((entry) => entry.category === category.id)).map(
+    (category) => {
+      const monthCategoryExpenses = monthlyExample.expenses.filter((entry) => entry.month === periodMonth.month && entry.category === category.id);
+      return {
+        id: category.id,
+        name: category.name,
+        nature: category.nature,
+        budget:
+          budgetOverrides[`${periodMonth.year}-${periodMonth.month}-${category.id}`] ??
+          monthBudgets.filter((entry) => entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
+        carryOver:
+          monthlyExample.budgets.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0) -
+          monthlyExample.expenses.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
+        spent: monthCategoryExpenses.reduce((total, entry) => total + entry.amount, 0),
+        filteredSpent: monthCategoryExpenses.filter((entry) => isAllOwners || selectedOwnerIds.includes(entry.owner)).reduce((total, entry) => total + entry.amount, 0)
+      };
+    }
+  );
   const totals = categoryBudgets.reduce(
+    (acc, item) => ({
+      budget: acc.budget + item.budget,
+      carryOver: acc.carryOver + item.carryOver,
+      spent: acc.spent + item.spent,
+      filteredSpent: acc.filteredSpent + item.filteredSpent,
+      savingSpent: acc.savingSpent + (item.nature === 'saving' ? item.spent : 0)
+    }),
+    {
+      budget: 0,
+      carryOver: 0,
+      spent: 0,
+      filteredSpent: 0,
+      savingSpent: 0
+    }
+  );
+  const totalConsumptionSpent = Math.max(0, totals.spent - totals.savingSpent);
+  const remainingTotal = totals.budget + totals.carryOver - totals.spent;
+  const totalAvailable = totals.budget + totals.carryOver;
+  const sectionCategoryBudgets = budgetNatureFilter === 'all' ? categoryBudgets : categoryBudgets.filter((item) => item.nature === budgetNatureFilter);
+  const sectionTotals = sectionCategoryBudgets.reduce(
     (acc, item) => ({
       budget: acc.budget + item.budget,
       carryOver: acc.carryOver + item.carryOver,
       spent: acc.spent + item.spent,
       filteredSpent: acc.filteredSpent + item.filteredSpent
     }),
-    {
-      budget: 0,
-      carryOver: 0,
-      spent: 0,
-      filteredSpent: 0
-    }
+    { budget: 0, carryOver: 0, spent: 0, filteredSpent: 0 }
   );
-  const remainingTotal = totals.budget + totals.carryOver - totals.spent;
-  const totalAvailable = totals.budget + totals.carryOver;
-  const totalUsage = totalAvailable > 0 ? Math.round((totals.spent / totalAvailable) * 100) : null;
-  const exceededCategories = categoryBudgets.filter((item) => item.spent > item.budget + item.carryOver).length;
+  const sectionRemainingTotal = sectionTotals.budget + sectionTotals.carryOver - sectionTotals.spent;
+  const sectionTotalAvailable = sectionTotals.budget + sectionTotals.carryOver;
+  const sectionTotalUsage = sectionTotalAvailable > 0 ? Math.round((sectionTotals.spent / sectionTotalAvailable) * 100) : null;
+  const sectionExceededCategories = sectionCategoryBudgets.filter((item) => item.spent > item.budget + item.carryOver).length;
   const draftValues = categoryBudgets.map((item) => budgetDraft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
   const monthIncomes = monthlyExample.incomes.filter((income) => income.month === periodMonth.month);
@@ -168,7 +188,14 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const incomeMonthDiff = filteredMonthIncomes.length > 0 && filteredPrevMonthIncomes.length > 0 ? filteredIncomeTotal - filteredPrevIncomeTotal : null;
 
   const prevMonthExpenses = prevYearExample.expenses.filter((entry) => entry.month === previousMonth.month);
-  const filteredPrevExpenseTotal = prevMonthExpenses.filter((entry) => isAllOwners || selectedOwnerIds.includes(entry.owner)).reduce((total, entry) => total + entry.amount, 0);
+  const filteredPrevExpenseTotal = prevMonthExpenses
+    .filter((entry) => {
+      if (!isAllOwners && !selectedOwnerIds.includes(entry.owner)) return false;
+      if (budgetNatureFilter === 'all') return true;
+      const categoryMeta = ANNUAL_CATEGORIES.find((category) => category.id === entry.category);
+      return (categoryMeta?.nature ?? 'consumption') === budgetNatureFilter;
+    })
+    .reduce((total, entry) => total + entry.amount, 0);
   const isCurrentDemoMonth = periodMonth.year === 2026 && periodMonth.month === 11;
   const currMonthLastDay = new Date(periodMonth.year, periodMonth.month, 0).getDate();
   const prevMonthLastDay = new Date(previousMonth.year, previousMonth.month, 0).getDate();
@@ -222,7 +249,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
     });
   })();
   const prevSameDayAmount = Math.round(filteredPrevExpenseTotal * (isMonthEndComparison ? 1 : 0.86));
-  const expenseSameDayDiff = filteredPrevExpenseTotal > 0 ? totals.filteredSpent - prevSameDayAmount : null;
+  const expenseSameDayDiff = filteredPrevExpenseTotal > 0 ? sectionTotals.filteredSpent - prevSameDayAmount : null;
 
   const incomeOwners = [...new Set(filteredMonthIncomes.map((income) => income.owner))];
   const totalPayments = filteredMonthIncomes.flatMap((income) => income.payments);
@@ -533,7 +560,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                   items={[
                     { label: '수입', value: monthIncomes.length ? formatWon(budgetIncome) : '—' },
                     { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
-                    { label: '지출', value: formatWon(totals.spent), helpLabel: '지출 기준 안내', helpText: '카드값·계좌·현금 지출과 예정 지출이 모두 포함된 금액이에요.' }
+                    { label: '지출', value: formatWon(totals.spent), helpLabel: '지출 기준 안내', helpText: '소비 지출과 저축·투자 금액이 모두 포함된 금액이에요.' }
                   ]}
                 />
               </section>
@@ -542,16 +569,22 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
               {(() => {
                 const incomeAmount = monthIncomes.length ? budgetIncome : 0;
                 const expenseAmount = totals.spent;
+                const savingSpent = totals.savingSpent;
+                const consumptionSpent = totalConsumptionSpent;
                 const maxFlow = Math.max(incomeAmount, expenseAmount, 1);
                 const incomePct = Math.round((incomeAmount / maxFlow) * 100);
                 const expensePct = Math.round((expenseAmount / maxFlow) * 100);
+                const consumptionPct = Math.round((consumptionSpent / maxFlow) * 100);
+                const savingPct = Math.max(0, expensePct - consumptionPct);
                 const spendToIncomePct = incomeAmount > 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
+                const savingToIncomePct = incomeAmount > 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
                 const netBalance = incomeAmount - expenseAmount;
 
                 const rankedCategories = categoryBudgets
                   .map((item, index) => ({
                     id: item.id,
                     name: item.name,
+                    nature: item.nature,
                     spent: item.filteredSpent,
                     color: MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))'
                   }))
@@ -565,6 +598,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                         {
                           id: '__rest__',
                           name: `외 ${rankedCategories.length - 3}개`,
+                          nature: 'consumption' as const,
                           spent: rankedCategories.slice(3).reduce((sum, item) => sum + item.spent, 0),
                           color: 'hsl(var(--muted-foreground) / 0.45)'
                         }
@@ -574,12 +608,19 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                 return (
                   <section aria-label="월간 지출 요약 그래프" className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <Card className="flex flex-col justify-between gap-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-bold text-foreground">수입 대비 지출</h3>
                         {spendToIncomePct !== null ? (
-                          <Badge variant={spendToIncomePct > 100 ? 'expense' : 'income'} className="font-bold tabular-nums">
-                            수입의 {spendToIncomePct}%
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
+                              지출 {spendToIncomePct}%
+                            </Badge>
+                            {savingToIncomePct !== null && savingSpent > 0 ? (
+                              <Badge variant="income" className="font-bold tabular-nums">
+                                저축률 {savingToIncomePct}%
+                              </Badge>
+                            ) : null}
+                          </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">수입 미등록</span>
                         )}
@@ -601,9 +642,28 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                             <span className="font-medium text-muted-foreground">지출</span>
                             <span className="font-bold text-expense">{formatWon(expenseAmount)}</span>
                           </div>
-                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                            <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expensePct}%` }} />
+                          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                            {savingSpent > 0 ? (
+                              <>
+                                <div className="h-full bg-expense transition-all" style={{ width: `${consumptionPct}%` }} />
+                                <div className="h-full bg-income transition-all" style={{ width: `${savingPct}%` }} />
+                              </>
+                            ) : (
+                              <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expensePct}%` }} />
+                            )}
                           </div>
+                          {savingSpent > 0 ? (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
+                                <span>소비 {formatWon(consumptionSpent)}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
+                                <span>저축·투자 {formatWon(savingSpent)}</span>
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
 
@@ -664,6 +724,11 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                   <dt className="flex min-w-0 items-center gap-1.5">
                                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                                     <span className="truncate text-muted-foreground">{item.name}</span>
+                                    {item.nature === 'saving' ? (
+                                      <Badge size="sm" variant="income" className="shrink-0">
+                                        저축·투자
+                                      </Badge>
+                                    ) : null}
                                   </dt>
                                   <dd className="shrink-0 font-bold text-foreground">{pct}%</dd>
                                 </div>
@@ -683,20 +748,46 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
 
               {/* Section 2: Category Budget & Spending */}
               <Card>
-                <CardHeader className="flex flex-col gap-1 pb-3">
+                <CardHeader className="flex flex-col gap-2 pb-3">
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle>예산 · 지출</CardTitle>
                     <Button type="button" variant="primary" size="sm" onClick={handleEditBudget}>
                       예산 관리
                     </Button>
                   </div>
-                  {isAllOwners && exceededCategories > 0 ? <p className="text-xs font-semibold text-foreground">{exceededCategories}개 분류 예산 초과</p> : null}
+                  <div role="tablist" aria-label="분류 유형 필터" className="grid w-full grid-cols-3 rounded-lg bg-muted p-0.5 text-xs">
+                    {(
+                      [
+                        { id: 'all', label: '전체' },
+                        { id: 'consumption', label: '소비' },
+                        { id: 'saving', label: '저축·투자' }
+                      ] as const
+                    ).map((tab) => {
+                      const active = budgetNatureFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setBudgetNatureFilter(tab.id)}
+                          className={cn(
+                            'min-h-8 cursor-pointer rounded-md px-2.5 font-semibold transition-colors',
+                            active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                          )}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isAllOwners && sectionExceededCategories > 0 ? <p className="text-xs font-semibold text-foreground">{sectionExceededCategories}개 분류 예산 초과</p> : null}
                 </CardHeader>
 
                 <CardContent>
                   <div>
                     <div>
-                      {expenseSameDayDiff !== null && totals.filteredSpent > 0 ? (
+                      {expenseSameDayDiff !== null && sectionTotals.filteredSpent > 0 ? (
                         <div className="mb-3.5 border-b border-border pb-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
                             <span className="font-semibold text-muted-foreground">
@@ -711,7 +802,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                             </span>
                           </div>
                           {(() => {
-                            const maxLineVal = Math.max(filteredPrevExpenseTotal, totals.filteredSpent, 1);
+                            const maxLineVal = Math.max(filteredPrevExpenseTotal, sectionTotals.filteredSpent, 1);
                             const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
                             const padTop = 18;
                             const padBottom = 10;
@@ -727,7 +818,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                             const currPoints = cumulativePaceCheckpoints
                               .filter((pt) => pt.day <= referenceDay)
                               .map((pt) => {
-                                const amount = Math.round(totals.filteredSpent * pt.currRatio);
+                                const amount = Math.round(sectionTotals.filteredSpent * pt.currRatio);
                                 return { day: pt.day, amount, x: toX(pt.day), xPct: toXPct(pt.day), y: toY(amount) };
                               });
                             const lastCurr = currPoints[currPoints.length - 1];
@@ -871,10 +962,12 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                       ) : null}
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-foreground">
-                          <span className="shrink-0 whitespace-nowrap">지출 합계</span>
+                          <span className="shrink-0 whitespace-nowrap">
+                            {budgetNatureFilter === 'consumption' ? '소비 지출 합계' : budgetNatureFilter === 'saving' ? '저축·투자 합계' : '지출 합계'}
+                          </span>
                           {hasSelectedOwners ? <span className="truncate text-xs font-medium text-muted-foreground">({selectedOwnerSummary})</span> : null}
                         </span>
-                        <span className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(totals.filteredSpent)}</span>
+                        <span className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(sectionTotals.filteredSpent)}</span>
                       </div>
                       {isAllOwners ? (
                         <>
@@ -883,22 +976,24 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                               <span>
                                 소진율 <span className="whitespace-nowrap">(예산 + 이월 대비 지출)</span>
                               </span>
-                              <span className="font-semibold tabular-nums">{totalUsage === null ? '—' : `${totalUsage}%`}</span>
+                              <span className="font-semibold tabular-nums">{sectionTotalUsage === null ? '—' : `${sectionTotalUsage}%`}</span>
                             </div>
-                            {totalUsage !== null ? <ProgressBar aria-label="예산과 이월 대비 지출 소진율" value={totalUsage} variant={remainingTotal < 0 ? 'over' : 'expense'} /> : null}
+                            {sectionTotalUsage !== null ? (
+                              <ProgressBar aria-label="예산과 이월 대비 지출 소진율" value={sectionTotalUsage} variant={sectionRemainingTotal < 0 ? 'over' : 'expense'} />
+                            ) : null}
                           </div>
                           <div className="mt-3 space-y-1.5 text-sm tabular-nums">
                             <div className="flex justify-between gap-3">
                               <span className="text-muted-foreground">월 예산</span>
-                              <span className="font-semibold">{tableWon(totals.budget)}</span>
+                              <span className="font-semibold">{tableWon(sectionTotals.budget)}</span>
                             </div>
                             <div className="flex justify-between gap-3">
                               <span className="text-muted-foreground">전월 이월</span>
-                              <span className="font-semibold">{tableWon(totals.carryOver)}</span>
+                              <span className="font-semibold">{tableWon(sectionTotals.carryOver)}</span>
                             </div>
                             <div className="flex justify-between gap-3">
-                              <span className="font-semibold text-foreground">{remainingTotal < 0 ? '초과 금액' : '남은 예산'}</span>
-                              <span className={cn('font-bold', remainingTotal < 0 && 'text-destructive')}>{tableWon(Math.abs(remainingTotal))}</span>
+                              <span className="font-semibold text-foreground">{sectionRemainingTotal < 0 ? '초과 금액' : '남은 예산'}</span>
+                              <span className={cn('font-bold', sectionRemainingTotal < 0 && 'text-destructive')}>{tableWon(Math.abs(sectionRemainingTotal))}</span>
                             </div>
                           </div>
                         </>
@@ -919,7 +1014,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                     <div id="monthly-budget-details" className={cn('pt-2', !budgetDetailsOpen && 'hidden')}>
                       {/* Mobile Stacked Category List */}
                       <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-3.5 md:hidden">
-                        {categoryBudgets.map((item, index) => {
+                        {sectionCategoryBudgets.map((item, index) => {
                           const available = item.budget + item.carryOver;
                           const remaining = available - item.spent;
                           const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
@@ -928,9 +1023,14 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                           return (
                             <div key={item.id} className="flex flex-col gap-2.5 py-3.5">
                               <div className="flex items-start justify-between gap-3">
-                                <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
+                                <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
                                   <CategoryIcon name={item.name} size="xs" withChip />
-                                  <span>{item.name}</span>
+                                  <span className="truncate">{item.name}</span>
+                                  {item.nature === 'saving' ? (
+                                    <Badge size="sm" variant="income" className="shrink-0">
+                                      저축·투자
+                                    </Badge>
+                                  ) : null}
                                 </span>
                                 <span className="text-sm font-bold tabular-nums text-expense">{tableWon(item.filteredSpent)}</span>
                               </div>
@@ -985,7 +1085,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
-                            {categoryBudgets.map((item, index) => {
+                            {sectionCategoryBudgets.map((item, index) => {
                               const available = item.budget + item.carryOver;
                               const remaining = available - item.spent;
                               const pct = Math.round((item.spent / Math.max(1, available)) * 100);
@@ -997,6 +1097,11 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                     <span className="inline-flex items-center gap-2">
                                       <CategoryIcon name={item.name} size="xs" withChip />
                                       <span>{item.name}</span>
+                                      {item.nature === 'saving' ? (
+                                        <Badge size="sm" variant="income" className="shrink-0">
+                                          저축·투자
+                                        </Badge>
+                                      ) : null}
                                     </span>
                                   </td>
                                   {isAllOwners ? <td className="px-3 py-3 text-right tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}

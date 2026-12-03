@@ -592,9 +592,12 @@ export type CategoryFutureTransactionItem = {
   amount: number;
 };
 
+export type CategoryNature = 'consumption' | 'saving';
+
 export type LedgerCategoryRecord = {
   id: string;
   name: string;
+  nature?: CategoryNature;
   color?: number;
   iconKey?: CategoryIconKey;
   defaultBudget: number;
@@ -612,6 +615,9 @@ export type LedgerCategoryRecord = {
   /** 당월(2026.11) 기준 최종 잔여액 (전월 이월금 + 당월 예산 - 당월 지출). 0이 아니면 비활성화 시 상계 정산 필요 */
   currentMonthRemaining: number;
 };
+
+export const getCategoryNature = (category: Pick<LedgerCategoryRecord, 'name' | 'nature'>): CategoryNature =>
+  category.nature ?? (category.name.includes('저축') || category.name.includes('적금') || category.name.includes('투자') ? 'saving' : 'consumption');
 
 export const RECOMMENDED_CATEGORY_NAMES = ['카페', '구독', '여가', '미용', '보험', '경조사', '반려동물', '교육', '육아', '여행', '용돈'] as const;
 
@@ -711,6 +717,7 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-savings',
     name: '저축',
+    nature: 'saving',
     defaultBudget: 1000000,
     disabled: false,
     hasTransactions: true,

@@ -562,6 +562,11 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     })
     .sort((a, b) => (b.draft.transactionDate?.getTime() ?? 0) - (a.draft.transactionDate?.getTime() ?? 0));
   const livingExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
+  const savingLivingTotal = filteredExpenses.reduce(
+    (sum, item) => (item.categories.some((name) => name.includes('저축') || name.includes('적금') || name.includes('투자')) ? sum + item.livingAmount : sum),
+    0
+  );
+  const consumptionLivingTotal = Math.max(0, livingExpenseTotal - savingLivingTotal);
   const paidExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.actualAmount, 0);
   const expenseDetails = filteredExpenses.reduce(
     (totals, item) => {
@@ -603,6 +608,13 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
         helpLabel="생활비 지출 안내"
         helpText="실결제 금액에서 회수 대상 금액을 뺀 값이에요."
         value={filteredExpenses.length ? formatWon(livingExpenseTotal) : '—'}
+        subContent={
+          filteredExpenses.length && savingLivingTotal > 0 ? (
+            <p className="text-xs text-hero-foreground/85 tabular-nums">
+              소비 {formatWon(consumptionLivingTotal)} · 저축·투자 {formatWon(savingLivingTotal)}
+            </p>
+          ) : null
+        }
         mobileSummary={[
           { label: '실결제 금액', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' },
           { label: '회수 대상 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—' }
