@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from '@upstash/redis';
 
+export const DATA_KEY_CACHE_IDLE_SECONDS = 30 * 60;
+
 type RedisCredentials = {
   url?: string;
   token?: string;
@@ -98,11 +100,10 @@ export class RedisService {
       `local value = redis.call('GET', KEYS[1])
 if not value then return nil end
 local session = cjson.decode(value)
-local ttl = math.min(tonumber(ARGV[2]), math.floor((session.absoluteExpiresAt - tonumber(ARGV[1])) / 1000))
-if ttl <= 0 then redis.call('DEL', KEYS[1]); return nil end
+session.absoluteExpiresAt = nil
 session.lastSeenAt = tonumber(ARGV[1])
 local updated = cjson.encode(session)
-redis.call('SET', KEYS[1], updated, 'EX', ttl)
+redis.call('SET', KEYS[1], updated, 'EX', tonumber(ARGV[2]))
 return updated`,
       [key],
       [now, idleSeconds]
@@ -113,15 +114,17 @@ return updated`,
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');
     const indexKey = `session-deks:${sessionKey.slice(8)}`;
-    await client.eval<[string, number], number>(
-      `if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-redis.call('SET', KEYS[2], ARGV[1], 'EX', tonumber(ARGV[2]))
+    const stored = await client.eval<[string, number, number], number>(
+      `local sessionTtl = redis.call('PTTL', KEYS[1])
+if sessionTtl <= 0 then return 0 end
+redis.call('SET', KEYS[2], ARGV[1], 'PX', math.min(sessionTtl, tonumber(ARGV[2]) * 1000))
 redis.call('SADD', KEYS[3], KEYS[2])
-redis.call('EXPIRE', KEYS[3], 28800)
+redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
 return 1`,
       [sessionKey, cacheKey, indexKey],
-      [JSON.stringify(value), ttlSeconds]
+      [JSON.stringify(value), ttlSeconds, DATA_KEY_CACHE_IDLE_SECONDS]
     );
+    return stored === 1;
   }
 
   async deleteSession(sessionKey: string) {

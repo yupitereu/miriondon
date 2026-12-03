@@ -12,9 +12,8 @@ import { RedisService } from '../../infra/redis/redis.service';
 
 import { KakaoService } from './kakao.service';
 
-type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; absoluteExpiresAt: number };
-const IDLE_SECONDS = 7 * 24 * 60 * 60;
-const MAX_SECONDS = 30 * 24 * 60 * 60;
+type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number };
+export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
 
 @Injectable()
 export class AuthService {
@@ -36,9 +35,9 @@ export class AuthService {
     return url.origin;
   }
 
-  cookieOptions(maxAge: number) {
+  cookieOptions(maxAge?: number) {
     const secure = new URL(this.origin()).protocol === 'https:';
-    return { httpOnly: true, secure, sameSite: secure ? ('none' as const) : ('lax' as const), path: '/', maxAge };
+    return { httpOnly: true, secure, sameSite: secure ? ('none' as const) : ('lax' as const), path: '/', ...(maxAge === undefined ? {} : { maxAge }) };
   }
 
   private sessionKey(id: string): string {
@@ -56,16 +55,15 @@ export class AuthService {
     return `${raw}.${issued}.${signature}`;
   }
 
-  keySecretDetails(sessionId: string | undefined, token: string | undefined): { raw: string; remainingSeconds: number } | null {
+  keySecretDetails(sessionId: string | undefined, token: string | undefined): { raw: string } | null {
     if (!this.validRandom(sessionId) || !token) return null;
     const parts = token.split('.');
     if (parts.length !== 3 || !this.validRandom(parts[0]) || typeof parts[1] !== 'string' || !/^\d{13}$/.test(parts[1]) || !this.validRandom(parts[2])) return null;
     const issued = Number(parts[1]);
-    const remainingSeconds = Math.floor((issued + 8 * 3600000 - Date.now()) / 1000);
-    if (issued > Date.now() || remainingSeconds <= 0) return null;
+    if (issued > Date.now()) return null;
     const expected = this.crypto.hash('SESSION_HMAC_KEY', `key-cookie:${sessionId}:${parts[0]}:${parts[1]}`).toString('base64url');
     if (!timingSafeEqual(Buffer.from(parts[2]), Buffer.from(expected))) return null;
-    return { raw: parts[0], remainingSeconds };
+    return { raw: parts[0] };
   }
 
   async start(): Promise<{ state: string; url: string }> {
@@ -126,10 +124,9 @@ export class AuthService {
       userRef: account.sessionUserRef.toString('hex'),
       authVersion: String(account.authVersion),
       issuedAt: now,
-      lastSeenAt: now,
-      absoluteExpiresAt: now + MAX_SECONDS * 1000
+      lastSeenAt: now
     };
-    await this.redis.setWithExpiry(this.sessionKey(id), session, IDLE_SECONDS);
+    await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
     return { id, keySecret };
   }
 
@@ -144,8 +141,8 @@ export class AuthService {
       typeof session !== 'object' ||
       typeof session.userRef !== 'string' ||
       typeof session.authVersion !== 'string' ||
-      !Number.isFinite(session.absoluteExpiresAt) ||
-      session.absoluteExpiresAt <= Date.now()
+      !Number.isFinite(session.issuedAt) ||
+      !Number.isFinite(session.lastSeenAt)
     )
       throw new UnauthorizedException();
     if (!/^[0-9a-f]{64}$/.test(session.userRef) || !/^\d+$/.test(session.authVersion)) throw new UnauthorizedException();
@@ -155,11 +152,10 @@ export class AuthService {
       .where(and(eq(users.sessionUserRef, Buffer.from(session.userRef, 'hex')), eq(users.accountStatus, 'active'), eq(users.authVersion, BigInt(session.authVersion))))
       .limit(1);
     if (!user) throw new UnauthorizedException();
-    const touched = await this.redis.touchSession(key, Date.now(), IDLE_SECONDS);
+    const touched = await this.redis.touchSession(key, Date.now(), SESSION_IDLE_SECONDS);
     if (!touched) throw new UnauthorizedException();
     const refreshed = typeof touched === 'string' ? (JSON.parse(touched) as Session) : (touched as Session);
-    if (!refreshed || refreshed.userRef !== session.userRef || refreshed.authVersion !== session.authVersion || refreshed.absoluteExpiresAt !== session.absoluteExpiresAt)
-      throw new UnauthorizedException();
+    if (!refreshed || refreshed.userRef !== session.userRef || refreshed.authVersion !== session.authVersion || refreshed.issuedAt !== session.issuedAt) throw new UnauthorizedException();
     return { id, key, user, userRef: session.userRef };
   }
 
@@ -185,7 +181,6 @@ export class AuthService {
           userRef,
           version,
           secret: keyDetails.raw,
-          remainingSeconds: keyDetails.remainingSeconds,
           kmsKeyRef: record.kmsKeyRef,
           wrappedKey: record.wrappedKey
         });

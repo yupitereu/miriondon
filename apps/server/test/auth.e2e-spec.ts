@@ -23,7 +23,7 @@ class ProtectedTestController {
 describe('Authentication HTTP routes', () => {
   let app: INestApplication;
   const auth = {
-    keySecretDetails: jest.fn(() => null),
+    keySecretDetails: jest.fn((): { raw: string } | null => null),
     newKeySecret: jest.fn(() => 'test'),
     start: jest.fn(),
     finish: jest.fn(),
@@ -50,16 +50,42 @@ describe('Authentication HTTP routes', () => {
     auth.start.mockResolvedValue({ state: 'A'.repeat(43), url: 'https://kauth.kakao.com/oauth/authorize' });
     const res = await request(app.getHttpServer()).get('/auth/kakao/start').expect(302);
     expect(res.headers.location).toBe('https://kauth.kakao.com/oauth/authorize');
-    expect(res.headers['set-cookie'][0]).toContain('HttpOnly');
-    expect(res.headers['set-cookie'][0]).toContain('Secure');
+    expect(res.get('Set-Cookie')?.[0]).toContain('HttpOnly');
+    expect(res.get('Set-Cookie')?.[0]).toContain('Secure');
   });
 
   it('sets session cookies only after a successful callback', async () => {
     auth.finish.mockResolvedValue({ id: 'B'.repeat(43), keySecret: 'C'.repeat(43) });
     const res = await request(app.getHttpServer()).get('/auth/kakao/callback?state=x&code=y').set('Cookie', 'oauth_state=x').expect(303);
     expect(res.headers.location).toBe('https://client.example/auth?login=success');
-    expect(res.headers['set-cookie'].join(';')).toContain('session=');
+    expect(res.get('Set-Cookie')?.join(';')).toContain('session=');
+    const keyCookie = res.get('Set-Cookie')?.find((value) => value.startsWith('key_cache='));
+    expect(keyCookie).toBeDefined();
+    expect(keyCookie).not.toMatch(/Max-Age|Expires/i);
     expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('reissues a valid key-cache cookie as a browser session cookie', async () => {
+    auth.authenticate.mockResolvedValueOnce({ id: 'session' });
+    auth.keySecretDetails.mockReturnValueOnce({ raw: 'secret' });
+    auth.me.mockResolvedValueOnce({ id: 'user' });
+    const res = await request(app.getHttpServer()).get('/auth/me').set('Cookie', 'session=session; key_cache=existing').expect(200);
+    const keyCookie = res.get('Set-Cookie')?.find((value) => value.startsWith('key_cache='));
+    expect(keyCookie).toContain('key_cache=existing');
+    expect(keyCookie).not.toMatch(/Max-Age|Expires/i);
+    expect(auth.newKeySecret).not.toHaveBeenCalled();
+  });
+
+  it('issues a new session cookie when the key-cache cookie is missing', async () => {
+    auth.authenticate.mockResolvedValueOnce({ id: 'session' });
+    auth.keySecretDetails.mockReturnValueOnce(null);
+    auth.newKeySecret.mockReturnValueOnce('new-secret');
+    auth.me.mockResolvedValueOnce({ id: 'user' });
+    const res = await request(app.getHttpServer()).get('/auth/me').set('Cookie', 'session=session').expect(200);
+    const keyCookie = res.get('Set-Cookie')?.find((value) => value.startsWith('key_cache='));
+    expect(keyCookie).toContain('key_cache=new-secret');
+    expect(keyCookie).not.toMatch(/Max-Age|Expires/i);
+    expect(auth.me).toHaveBeenCalledWith({ id: 'session' }, 'new-secret');
   });
 
   it('does not expose a profile without a session', async () => {
@@ -70,8 +96,9 @@ describe('Authentication HTTP routes', () => {
   it('protects new routes by default and authenticates the session cookie', async () => {
     auth.authenticate.mockRejectedValueOnce(new UnauthorizedException()).mockResolvedValueOnce({ id: 'session' });
     await request(app.getHttpServer()).get('/protected-test').expect(401);
-    await request(app.getHttpServer()).get('/protected-test').set('Cookie', 'session=valid').expect(200);
+    const res = await request(app.getHttpServer()).get('/protected-test').set('Cookie', 'session=valid').expect(200);
     expect(auth.authenticate).toHaveBeenLastCalledWith('valid');
+    expect(res.get('Set-Cookie')).toEqual(expect.arrayContaining([expect.stringMatching(/^session=session; Max-Age=604800;/)]));
   });
 
   it('does not treat a storage failure as an authenticated request', async () => {
@@ -95,22 +122,22 @@ describe('Authentication HTTP routes', () => {
     auth.authenticate.mockRejectedValueOnce(new UnauthorizedException());
     const res = await request(app.getHttpServer()).post('/auth/clear-invalid-session').set('Origin', 'https://client.example').set('Cookie', 'session=old; key_cache=old').expect(204);
     expect(auth.logout).toHaveBeenCalledWith('old');
-    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([expect.stringMatching(/^session=;/), expect.stringMatching(/^key_cache=;/)]));
+    expect(res.get('Set-Cookie')).toEqual(expect.arrayContaining([expect.stringMatching(/^session=;/), expect.stringMatching(/^key_cache=;/)]));
   });
 
   it('does not clear a session that became valid in another tab', async () => {
     auth.authenticate.mockResolvedValueOnce({ id: 'new' });
     const res = await request(app.getHttpServer()).post('/auth/clear-invalid-session').set('Origin', 'https://client.example').set('Cookie', 'session=new').expect(409);
     expect(auth.logout).not.toHaveBeenCalled();
-    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(res.get('Set-Cookie')).toBeUndefined();
   });
 
   it('does not clear cookies when storage is unavailable or the origin is invalid', async () => {
     auth.authenticate.mockRejectedValueOnce(new Error('storage unavailable'));
     const unavailable = await request(app.getHttpServer()).post('/auth/clear-invalid-session').set('Origin', 'https://client.example').expect(503);
     const forbidden = await request(app.getHttpServer()).post('/auth/clear-invalid-session').set('Origin', 'https://attacker.example').expect(403);
-    expect(unavailable.headers['set-cookie']).toBeUndefined();
-    expect(forbidden.headers['set-cookie']).toBeUndefined();
+    expect(unavailable.get('Set-Cookie')).toBeUndefined();
+    expect(forbidden.get('Set-Cookie')).toBeUndefined();
     expect(auth.logout).not.toHaveBeenCalled();
   });
 });

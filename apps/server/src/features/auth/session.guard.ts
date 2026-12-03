@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, ServiceU
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_IDLE_SECONDS } from './auth.service';
 
 const PUBLIC_ROUTE = 'public-route';
 export const Public = () => SetMetadata(PUBLIC_ROUTE, true);
@@ -32,6 +32,7 @@ export class SessionGuard implements CanActivate {
     try {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== this.auth.origin()) throw new ForbiddenException('요청을 확인할 수 없습니다.');
       request.authenticated = await this.auth.authenticate(cookie(request, 'session'));
+      response.cookie('session', request.authenticated.id, this.auth.cookieOptions(SESSION_IDLE_SECONDS * 1000));
       return true;
     } catch (error) {
       if (error instanceof UnauthorizedException || error instanceof ForbiddenException) throw error;

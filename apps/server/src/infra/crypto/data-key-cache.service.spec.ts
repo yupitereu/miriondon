@@ -9,8 +9,9 @@ describe('DataKeyCacheService', () => {
   const cached = new Map<string, string>();
   const redis = {
     getJson: jest.fn(async (key: string) => cached.get(key) ?? null),
-    cacheSessionKey: jest.fn(async (_session: string, key: string, value: string) => {
+    cacheSessionKey: jest.fn(async (_session: string, key: string, value: string, _ttl: number) => {
       cached.set(key, value);
+      return true;
     })
   };
   const crypto = new CryptoService({ get: () => Buffer.alloc(32, 9).toString('base64') } as unknown as ConfigService);
@@ -24,7 +25,6 @@ describe('DataKeyCacheService', () => {
     userRef: crypto.hash('USER_REF_HMAC_KEY', owner).toString('hex'),
     version: 1,
     secret: Buffer.alloc(32, 3).toString('base64url'),
-    remainingSeconds: 9000,
     kmsKeyRef: 'kms-key',
     wrappedKey: Buffer.from('wrapped')
   };
@@ -46,15 +46,15 @@ describe('DataKeyCacheService', () => {
     expect(redis.cacheSessionKey).toHaveBeenLastCalledWith(context.sessionKey, expect.any(String), expect.any(String), 1800);
   });
 
-  it('uses a different cache for another session, ledger or cookie and limits its lifetime', async () => {
-    const ledger = { ...context, scope: { kind: 'ledger' as const, id: ledgerOne }, remainingSeconds: 100 };
+  it('uses a different cache for another session, ledger or cookie', async () => {
+    const ledger = { ...context, scope: { kind: 'ledger' as const, id: ledgerOne } };
     await service.getKey(ledger);
     await service.getKey({ ...ledger, scope: { kind: 'ledger', id: ledgerTwo } });
     await service.getKey({ ...ledger, sessionKey: `session:${'c'.repeat(64)}` });
     await service.getKey({ ...ledger, secret: Buffer.alloc(32, 4).toString('base64url') });
     expect(unwrap).toHaveBeenCalledTimes(4);
     expect(cached.size).toBe(4);
-    expect(redis.cacheSessionKey).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(String), 100);
+    expect(redis.cacheSessionKey).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(String), 1800);
   });
 
   it('rejects a substituted cached ciphertext and invalid cache context', async () => {
@@ -63,7 +63,14 @@ describe('DataKeyCacheService', () => {
     const [key, value] = [...cached.entries()][0];
     cached.set(key, Buffer.from(value, 'base64').subarray(0, 20).toString('base64'));
     await expect(service.getKey(ledger)).rejects.toThrow();
-    await expect(service.getKey({ ...ledger, remainingSeconds: 0 })).rejects.toThrow();
     await expect(service.getKey({ ...ledger, scope: { kind: 'account', id: ledgerOne } })).rejects.toThrow('Account scope');
+  });
+
+  it('does not cache or return a key if the session expires during KMS access', async () => {
+    const plaintext = Buffer.alloc(32, 2);
+    unwrap.mockResolvedValueOnce(plaintext);
+    redis.cacheSessionKey.mockResolvedValueOnce(false);
+    await expect(service.getKey({ ...context, scope: { kind: 'ledger', id: ledgerOne } })).rejects.toThrow();
+    expect(plaintext.equals(Buffer.alloc(32))).toBe(true);
   });
 });

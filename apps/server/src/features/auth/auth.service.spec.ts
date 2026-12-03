@@ -62,31 +62,31 @@ describe('AuthService', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('refreshes only a valid session for an active account', async () => {
-    const session = { userRef: '01'.repeat(32), authVersion: '1', absoluteExpiresAt: Date.now() + 86400000 };
+  it('refreshes an active legacy session older than 30 days without its old absolute deadline', async () => {
+    const session = { userRef: '01'.repeat(32), authVersion: '1', issuedAt: Date.now() - 40 * 86400000, lastSeenAt: Date.now() - 86400000, absoluteExpiresAt: Date.now() - 10 * 86400000 };
     redis.getJson.mockResolvedValue(session);
-    redis.touchSession.mockResolvedValue(session);
+    redis.touchSession.mockResolvedValue({ userRef: session.userRef, authVersion: session.authVersion, issuedAt: session.issuedAt, lastSeenAt: Date.now() });
     limit.mockResolvedValueOnce([{ id: 'user' }]);
     await expect(service.authenticate('A'.repeat(43))).resolves.toMatchObject({ user: { id: 'user' } });
     expect(redis.touchSession).toHaveBeenCalledWith(expect.stringMatching(/^session:/), expect.any(Number), 604800);
   });
 
   it('does not refresh a session for a locked or invalidated account', async () => {
-    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', absoluteExpiresAt: Date.now() + 86400000 });
+    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', issuedAt: Date.now(), lastSeenAt: Date.now() });
     limit.mockResolvedValueOnce([]);
     await expect(service.authenticate('A'.repeat(43))).rejects.toThrow();
     expect(redis.touchSession).not.toHaveBeenCalled();
   });
 
-  it('rejects an absolutely expired session without refreshing it', async () => {
-    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', absoluteExpiresAt: Date.now() - 1 });
+  it('rejects invalid session timestamps without refreshing it', async () => {
+    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', issuedAt: 'invalid', lastSeenAt: Date.now() });
     await expect(service.authenticate('A'.repeat(43))).rejects.toThrow();
     expect(select).not.toHaveBeenCalled();
     expect(redis.touchSession).not.toHaveBeenCalled();
   });
 
   it('rejects a session revoked between validation and refresh', async () => {
-    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', absoluteExpiresAt: Date.now() + 86400000 });
+    redis.getJson.mockResolvedValue({ userRef: '01'.repeat(32), authVersion: '1', issuedAt: Date.now(), lastSeenAt: Date.now() });
     limit.mockResolvedValueOnce([{ id: 'user' }]);
     redis.touchSession.mockResolvedValue(null);
     await expect(service.authenticate('A'.repeat(43))).rejects.toThrow();
@@ -131,7 +131,7 @@ describe('AuthService', () => {
     expect(redis.setWithExpiry).not.toHaveBeenCalled();
   });
 
-  it('binds the key-cache cookie to its session and expires it after eight hours', () => {
+  it('keeps the cache cookie valid beyond eight hours while binding it to its session', () => {
     const realCrypto = new CryptoService({ get: () => Buffer.alloc(32, 7).toString('base64') } as unknown as ConfigService);
     const actual = new AuthService(
       db as unknown as DatabaseService,
@@ -148,6 +148,8 @@ describe('AuthService', () => {
       expect(actual.keySecretDetails('A'.repeat(43), token)).not.toBeNull();
       expect(actual.keySecretDetails('B'.repeat(43), token)).toBeNull();
       jest.setSystemTime(new Date('2026-01-01T08:00:00Z'));
+      expect(actual.keySecretDetails('A'.repeat(43), token)).not.toBeNull();
+      jest.setSystemTime(new Date('2025-12-31T23:59:59Z'));
       expect(actual.keySecretDetails('A'.repeat(43), token)).toBeNull();
     } finally {
       jest.useRealTimers();
