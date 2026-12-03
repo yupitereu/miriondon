@@ -4,21 +4,21 @@
 
 ## 1. 구성과 진행 상태
 
-| 영역                   | 구성·방향                                      | 현재 상태                                                                                          |
-| ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.vercel.app`, Preview `dev-miriondon.vercel.app` 연결·배포 완료               |
-| 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결·배포 완료       |
-| 브라우저 쿠키 전송     | Axios credentials 및 API CORS                  | Axios·CORS 설정 완료. 세션 쿠키 발급은 미구현                                                      |
-| 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결·배포 완료 |
-| 개발 데이터베이스      | Supabase `miriondon-dev`, 서울 리전 PostgreSQL | 프로젝트 정상. Vercel 서버 Preview에 `DATABASE_URL` 등록 확인. 실제 연결 및 스키마 검증 필요       |
-| 기존 Supabase 연동     | Vercel의 이전 Supabase 연동                    | Vercel 연동 삭제 확인. 개발 DB는 별도 Supabase 프로젝트로 관리                                     |
-| Redis                  | 독립 Upstash `miriondon-dev`                   | 데이터베이스 생성. Vercel 서버 Preview에 REST URL·토큰 변수 등록 확인. 실제 연결 검증 필요         |
-| 기존 Redis 연동        | Vercel의 기존 Upstash 연동 및 `KV_*` 변수      | 서버 연결·연동 변수 제거 및 기존 Upstash 설치 삭제 완료                                            |
-| 인증·권한              | 카카오 로그인, 세션 인증, 가계부 멤버 권한     | 로그인·세션 미구현. Vercel Preview 인증 해제. 사용자·보안 API의 미인증 요청은 앱에서 `503` 차단    |
-| DB 스키마·마이그레이션 | 관계형 스키마 및 버전 관리 방식                | [검토안](database-design-proposal.md) 작성. 방식·스키마 미확정, 마이그레이션 미적용                |
-| AI API                 | OpenAI API, 서버 측 호출                       | 개발 프로젝트와 로컬·Vercel Preview 키 등록, 로컬 API 호출 확인. Preview 호출과 기능 연동 미완료   |
-| 파일 저장소            | 현재 영구 저장 대상 없음                       | 별도 구성 보류. 카드 상품 공통 이미지 저장하지 않음                                                |
-| 운영 환경              | 개발 환경과 분리된 운영 설정 및 데이터         | 미구성·미검증. 공개 서비스 전 구성과 검증 필요                                                     |
+| 영역                   | 구성·방향                                      | 현재 상태                                                                                            |
+| ---------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.vercel.app`, Preview `dev-miriondon.vercel.app` 연결·배포 완료                 |
+| 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결·배포 완료         |
+| 브라우저 쿠키 전송     | Axios credentials 및 API CORS                  | Axios(withCredentials)·CORS 및 `session`·`key_cache` httpOnly 쿠키 발급 구현 완료                    |
+| 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결·배포 완료   |
+| 개발 데이터베이스      | Supabase `miriondon-dev`, 서울 리전 PostgreSQL | 프로젝트 정상. Vercel 서버 Preview에 `DATABASE_URL` 등록 확인. 실제 연결 및 스키마 검증 필요         |
+| 기존 Supabase 연동     | Vercel의 이전 Supabase 연동                    | Vercel 연동 삭제 확인. 개발 DB는 별도 Supabase 프로젝트로 관리                                       |
+| Redis                  | 독립 Upstash `miriondon-dev`                   | 데이터베이스 생성. Vercel 서버 Preview에 REST URL·토큰 변수 등록 확인. 실제 연결 검증 필요           |
+| 기존 Redis 연동        | Vercel의 기존 Upstash 연동 및 `KV_*` 변수      | 서버 연결·연동 변수 제거 및 기존 Upstash 설치 삭제 완료                                              |
+| 인증·권한              | 카카오 로그인, 세션 인증, 가계부 멤버 권한     | 카카오 OAuth 로그인, Redis 세션·전역 `SessionGuard` 구현 완료(가계부 멤버 권한·초대 수락 API 미구현) |
+| DB 스키마·마이그레이션 | Drizzle ORM + `drizzle-kit` SQL 마이그레이션   | [스키마 정의서](database-schema.html), Drizzle 스키마 및 인증 마이그레이션(`0000`·`0001`) 생성 완료  |
+| AI API                 | OpenAI API, 서버 측 호출                       | 개발 프로젝트와 로컬·Vercel Preview 키 등록, 로컬 API 호출 확인. Preview 호출과 기능 연동 미완료     |
+| 파일 저장소            | 현재 영구 저장 대상 없음                       | 별도 구성 보류. 카드 상품 공통 이미지 저장하지 않음                                                  |
+| 운영 환경              | 개발 환경과 분리된 운영 설정 및 데이터         | 미구성·미검증. 공개 서비스 전 구성과 검증 필요                                                       |
 
 환경 변수의 존재는 확인했으나 값의 정확성과 연결 성공을 보장하지 않는다. 비밀값은 문서·로그·저장소에 기록하지 않는다.
 
@@ -48,10 +48,10 @@
 
 ## 3. 진행 순서
 
-1. **기존 배포 보안 점검 — 조치 완료, 인증 설계 잔여**
-   - 서버 Preview의 Vercel 인증은 해제되어 있다. `dev-miriondon-api.vercel.app/`은 `200`, `/users`와 `/users/test/security`는 인증 미구현 차단 응답 `503`을 반환함을 확인했다.
+1. **기존 배포 보안 점검 — 조치 완료**
+   - 서버 Preview의 Vercel 인증은 해제되어 있다.
    - Production `ERR_REQUIRE_ESM`은 Vercel 문서의 `NODE_OPTIONS=--experimental-require-module` 설정으로 해결했다. Production 배포의 현재 응답은 별도 재검증 필요.
-   - 카카오 로그인과 세션은 아직 미구현이다. 사용자·보안 API의 임시 `503` 차단은 인증 구현 후 실제 세션 검사로 교체해야 한다.
+   - 전역 `SessionGuard`를 적용해 `@Public()` 외 모든 API의 미인증 요청을 `401`/`403`으로 차단한다.
 2. **기존 Redis 연동 정리 — 완료**
    - 기존 Vercel Upstash 설치 및 서버 프로젝트 연결과 연동 환경 변수 5개를 제거했다.
    - 새 Redis의 Preview URL·토큰 변수는 유지되어 있다. 실제 연결은 Preview 검증 단계에서 확인한다.
@@ -62,14 +62,13 @@
    - Production에서 사용자 목록과 보안 조회의 무인증 요청이 `503`으로 차단되는 것을 확인했다. 나머지 보호 API와 전체 인증 흐름은 인증 구현 시 검증한다.
 4. **Preview DB·Redis 연결 검증 — 대기**
    - Supabase·Redis 실제 연결은 아직 검증되지 않았다. 현재 공개 라우트에는 연결 상태 확인용 health endpoint가 없어 HTTP 응답만으로 DB·Redis 연결을 판정할 수 없다. 안전한 검증 경로를 정한 뒤 확인한다.
-5. **DB 스키마·마이그레이션 검토 — 제안 완료, 결정 대기**
-   - [검토안](database-design-proposal.md)에 핵심 모델과 SQL 마이그레이션 방식, 미결정 사항을 정리했다.
-   - 개발·운영 환경의 적용, 롤백, 배포 및 전용 테스트 DB 방식을 확정한다.
-   - 결정 전 제품 코드에 임의의 런타임 DDL을 추가하지 않는다.
-6. **인증·권한 구현 — 미완료**
-   - 카카오 로그인, 세션 발급·만료·폐기, 초대 수락 및 가계부 멤버 권한을 설계한다.
-   - 세션 쿠키 발급에 `HttpOnly`, `Secure`, `SameSite` 정책을 적용한다. 현재 `vercel.app` 앱·API 조합의 서드파티 쿠키 제한을 고려해 같은 사이트 도메인이나 BFF 적용 여부를 정한다.
-   - 인증·권한 검증과 테스트를 구현한 뒤 임시 차단을 대체한다.
+5. **DB 스키마·마이그레이션 — Drizzle ORM + `drizzle-kit` 구현 진행 중**
+   - [스키마 정의서](database-schema.html) 및 Drizzle 스키마(`users`, `account_keys`)와 SQL 마이그레이션(`0000_auth_baseline.sql`, `0001_account_recovery.sql`)을 생성했다.
+   - 개발·운영 환경의 마이그레이션 적용, 백업·복구 및 전용 테스트 DB 구성을 관리하며, 제품 코드에 임의의 런타임 DDL을 추가하지 않는다.
+6. **인증·권한 구현 — 진행 중 (로그인·세션 완료, 가계부 권한 미구현)**
+   - 카카오 OAuth 로그인(`/auth/kakao/start`, `callback`), Redis 세션(`session`)·`key_cache` 쿠키(`HttpOnly`, `Secure`, `SameSite=None`/`Lax`), 전역 `SessionGuard` 및 단위·E2E 테스트를 구현했다.
+   - 현재 `vercel.app` 앱·API 조합의 서드파티 쿠키 제한을 고려해 실서비스 오픈 전 동일 사이트 커스텀 도메인 또는 프록시 적용을 검토한다.
+   - 초대 수락 및 가계부 멤버 권한 API는 가계부 도메인 구현과 함께 추가한다.
 7. **OpenAI API 연동 준비 — 진행 중**
    - 개발 프로젝트 `miriondon-dev`를 생성하고 결제 정보를 등록했다. 운영 프로젝트는 미구성이다.
    - 개발용 서버 API 키를 로컬과 Vercel Preview에 등록하고 합성 입력으로 로컬 API 호출을 확인했다. Vercel 환경 변수는 새 배포부터 적용되며 Preview 호출은 별도 검증한다. 키는 클라이언트·Git·로그에 노출하지 않는다.
@@ -78,14 +77,14 @@
    - OpenAI의 API 응답·파일·남용 모니터링 보관 기간은 API와 설정에 따라 다르다. Zero Data Retention의 적용 가능 여부를 확인하고, 실제 구성과 개인정보 처리방침이 일치하는지 검토한다. [OpenAI 데이터 관리](https://developers.openai.com/api/docs/guides/your-data)
 8. **공개 서비스 준비 — 미완료**
    - 운영 환경 분리, 배포·복구, 모니터링 및 백업 방식을 정하고 검증한다.
-   - 금융 데이터 암호화와 키 관리는 [암호화 정책](encryption-policy.md)에 맞춰 설계·구현한다. KMS 제공사와 실제 구성은 미확정이다.
+   - 금융 데이터 암호화와 키 관리는 [암호화 정책](encryption-policy.md)에 따라 Google Cloud KMS 봉투 암호화 및 `DataKeyCacheService`(Redis)를 구현했다(운영 환경 키 분리 및 모니터링은 미구성).
    - 개인정보 처리, 원본 파일의 일시 처리·폐기 및 외부 서비스 사용은 [개인정보 처리방침](../legal/privacy-policy.md)과 기능명세를 기준으로 검토한다.
 
 ## 4. 현재 우선순위
 
-- 1순위: Preview 서버의 Supabase·Redis 연결 검증 경로 마련 및 실제 연결 확인.
-- 2순위: DB 스키마·마이그레이션 방식 결정 및 인증·세션 설계.
-- 이후 DB 스키마·마이그레이션 방식을 결정하고 인증·OpenAI API·운영 환경 구성을 진행한다.
+- 1순위: Preview 서버의 Supabase·Redis 실제 연결 검증 및 `0000`·`0001` 마이그레이션 적용 확인.
+- 2순위: 가계부 생성·초기 설정(`/onboarding/*`) API 및 가계부 멤버 권한·도메인 스키마 구현.
+- 이후: OpenAI API 기능 연동, 동일 사이트 커스텀 도메인(쿠키 정책) 및 운영 환경 분리 구성.
 
 ## 공통 환율·금 시세 수집 검토
 

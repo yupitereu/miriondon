@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>미리온돈 백엔드(NestJS) 구조 안내</title>
+    <style>
+      :root {
+        --bg: #faf8f9;
+        --card: #ffffff;
+        --ink: #231824;
+        --muted: #685b6a;
+        --line: #e7dfe9;
+        --primary: #6b2964;
+        --primary-soft: #f5ebf4;
+        --teal: #0f766e;
+        --teal-soft: #e6f5f3;
+        --amber: #b45309;
+        --amber-soft: #fef3c7;
+        --blue: #1d4ed8;
+        --blue-soft: #e8efff;
+        --dark: #231824;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.65 -apple-system,
+          BlinkMacSystemFont,
+          'Apple SD Gothic Neo',
+          'Noto Sans KR',
+          sans-serif;
+      }
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 28px 18px 72px;
+      }
+      header {
+        background: linear-gradient(135deg, #4b1846, #6b2964 60%, #8b3b82);
+        color: #fff;
+        border-radius: 22px;
+        padding: 30px 28px;
+        box-shadow: 0 14px 36px -22px rgba(75, 24, 70, 0.6);
+      }
+      header h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        letter-spacing: -0.02em;
+      }
+      header p {
+        margin: 0;
+        color: #f1dff0;
+        font-size: 14px;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 22px 0 18px;
+      }
+      .tab {
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--muted);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        padding: 8px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      .tab.active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .panel {
+        display: none;
+      }
+      .panel.active {
+        display: block;
+      }
+      section.card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px;
+        margin-bottom: 18px;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 19px;
+        letter-spacing: -0.015em;
+      }
+      .sub {
+        margin: 0 0 16px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      /* Flow pipeline */
+      .pipeline {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        align-items: stretch;
+      }
+      .step {
+        position: relative;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px 13px;
+        background: #fcfbfc;
+      }
+      .step .num {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-bottom: 6px;
+      }
+      .step h3 {
+        margin: 0 0 4px;
+        font-size: 14.5px;
+      }
+      .step p {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .c-primary {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .c-teal {
+        background: var(--teal-soft);
+        color: var(--teal);
+      }
+      .c-amber {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+      .c-blue {
+        background: var(--blue-soft);
+        color: var(--blue);
+      }
+      /* Role grid */
+      .roles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 12px;
+      }
+      .role-box {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 15px 16px;
+        background: var(--card);
+      }
+      .role-box code {
+        display: inline-block;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--primary-soft);
+        color: var(--primary);
+        margin-bottom: 8px;
+      }
+      .role-box h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
+      .role-box p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      /* Architecture diagram */
+      .arch-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .layer {
+        border: 1px dashed #d3c5d6;
+        border-radius: 16px;
+        padding: 14px 16px;
+        background: #fdfbfd;
+      }
+      .layer-title {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--primary);
+        margin: 0 0 10px;
+        letter-spacing: 0.02em;
+      }
+      .nodes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+      }
+      .node {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        background: #fff;
+      }
+      .node strong {
+        display: block;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .node span {
+        display: block;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .arrow-down {
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      /* Auth sequence */
+      .seq {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .seq-row {
+        display: grid;
+        grid-template-columns: 74px 1fr;
+        gap: 12px;
+        align-items: start;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+      .seq-badge {
+        font-size: 12px;
+        font-weight: 800;
+        text-align: center;
+        padding: 4px 8px;
+        border-radius: 8px;
+      }
+      .seq-row h4 {
+        margin: 0 0 3px;
+        font-size: 14px;
+      }
+      .seq-row p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .pill {
+        display: inline-block;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
+        background: #f3eff4;
+        color: var(--ink);
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+      /* Nested onion execution diagram */
+      .onion {
+        border: 2px solid #c9b8cd;
+        border-radius: 18px;
+        padding: 14px;
+        background: #f7f3f8;
+      }
+      .onion-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .onion-desc {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .onion-l2 {
+        border: 2px solid #f59e0b;
+        border-radius: 15px;
+        padding: 14px;
+        background: #fffbeb;
+      }
+      .onion-l3 {
+        border: 2px solid #3b82f6;
+        border-radius: 13px;
+        padding: 14px;
+        background: #eff6ff;
+      }
+      .onion-l4 {
+        border: 2px solid var(--primary);
+        border-radius: 11px;
+        padding: 14px;
+        background: #fbf5fa;
+      }
+      .onion-l5 {
+        border: 2px solid var(--teal);
+        border-radius: 9px;
+        padding: 14px;
+        background: #f0fdfa;
+      }
+      .onion-core {
+        border: 1px dashed var(--teal);
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: #fff;
+        font-size: 12.5px;
+        color: var(--ink);
+      }
+      .onion-foot {
+        margin-top: 10px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: #fff;
+        border: 1px dashed #d3c5d6;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .onion-res {
+        margin: -4px 0 10px;
+        font-size: 12px;
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(0, 0, 0, 0.06);
+        border-radius: 8px;
+        padding: 5px 9px;
+      }
+      .onion-res b {
+        color: var(--primary);
+      }
+      @media (max-width: 600px) {
+        header {
+          padding: 22px 18px;
+        }
+        .seq-row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>미리온돈 백엔드(NestJS) 구조 한눈에 보기</h1>
+        <p>apps/server 기준 · 요청 흐름, 파일별 역할, 모듈 계층 및 카카오 로그인 동작 구조</p>
+      </header>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="roles">1. 파일별 역할</button>
+        <button type="button" class="tab" data-tab="arch">2. 전체 모듈 구조</button>
+        <button type="button" class="tab" data-tab="auth">3. 카카오 로그인 흐름</button>
+      </div>
+
+      <!-- Tab 1: NestJS 파일별 역할 -->
+      <div id="tab-roles" class="panel active">
+        <section class="card">
+          <h2>실행 순서: 바깥에서 안쪽으로 감싸는 구조</h2>
+          <p class="sub">
+            먼저 실행되는 계층이 바깥 껍질로 안쪽 계층을 감쌉니다. <strong>모듈(<span class="pill">*.module.ts</span>)</strong>은 서버가 켜질 때 이 전체 구조를 미리 조립해 두는 틀입니다.
+          </p>
+
+          <div class="onion">
+            <div class="onion-head">
+              <span>① 진입점 · Middleware (<span class="pill">main.ts</span> / <span class="pill">api/index.ts</span>)</span>
+              <span class="num c-blue">가장 먼저 실행 (요청 진입)</span>
+            </div>
+            <p class="onion-desc"><span class="pill">AppModule</span>로 앱을 띄우고, CORS 허용 여부·쿠키 파싱 등 HTTP 공통 전처리를 가장 먼저 수행합니다.</p>
+            <p class="onion-res"><b>클라이언트 응답:</b> Preflight <span class="pill">200 OK</span> · 미허용 Origin은 브라우저 CORS 차단 · 없는 경로는 <span class="pill">404</span></p>
+
+            <div class="onion-l2">
+              <div class="onion-head">
+                <span>② Guard (<span class="pill">SessionGuard</span>)</span>
+                <span class="num c-amber">인증 · CSRF 문지기</span>
+              </div>
+              <p class="onion-desc">
+                <span class="pill">@Public()</span> 여부를 확인하고, 없으면 <span class="pill">Origin</span> 헤더와 <span class="pill">session</span> 쿠키를 검사합니다. 실패 시 안쪽으로 못 들어갑니다.
+              </p>
+              <p class="onion-res">
+                <b>클라이언트 응답:</b> 세션 없음/만료 <span class="pill">401 Unauthorized</span> · Origin 불일치 <span class="pill">403 Forbidden</span> · Redis/인증 장애
+                <span class="pill">503</span>
+              </p>
+
+              <div class="onion-l3">
+                <div class="onion-head">
+                  <span>③ Pipe / Interceptor (Before)</span>
+                  <span class="num c-blue">입력 검증 · 전처리</span>
+                </div>
+                <p class="onion-desc">요청 body·query·param 형식을 검증·변환(DTO)하고, 필요 시 로깅 등 공통 전처리를 수행합니다.</p>
+                <p class="onion-res"><b>클라이언트 응답:</b> 입력 타입·형식 오류 시 <span class="pill">400 Bad Request</span></p>
+
+                <div class="onion-l4">
+                  <div class="onion-head">
+                    <span>④ Controller (<span class="pill">*.controller.ts</span>)</span>
+                    <span class="num c-primary">HTTP 라우팅 창구</span>
+                  </div>
+                  <p class="onion-desc"><span class="pill">@Get</span>·<span class="pill">@Post</span> 경로를 받아 필요한 값만 꺼내 Service에 전달하고 HTTP 응답을 조립합니다.</p>
+                  <p class="onion-res">
+                    <b>클라이언트 응답:</b> 정상 JSON <span class="pill">200</span>/<span class="pill">201</span> · 쿠키 정리/로그아웃 <span class="pill">204</span> · OAuth 이동
+                    <span class="pill">302</span>/<span class="pill">303</span> · 중복/상태 충돌 <span class="pill">409</span>
+                  </p>
+
+                  <div class="onion-l5">
+                    <div class="onion-head">
+                      <span>⑤ Service (<span class="pill">*.service.ts</span>)</span>
+                      <span class="num c-teal">가장 안쪽 핵심 업무</span>
+                    </div>
+                    <p class="onion-desc">권한 확인, 트랜잭션, 외부 API(카카오 등) 호출을 총괄합니다.</p>
+                    <p class="onion-res">
+                      <b>클라이언트 응답:</b> 도메인 권한·검증 실패 <span class="pill">401</span>/<span class="pill">403</span>/<span class="pill">404</span>/<span class="pill">409</span> ·
+                      DB/KMS/카카오 연동 실패 <span class="pill">503</span>
+                    </p>
+                    <div class="onion-core">
+                      <strong>하위 도구 호출</strong>: 순수 금융 계산(<span class="pill">*.calculator.ts</span>) · DB(<span class="pill">DatabaseService / Drizzle</span>) · 캐시(<span class="pill"
+                        >RedisService</span
+                      >) · 암호화(<span class="pill">CryptoService / KMS</span>)
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="onion-foot">
+              <strong>▲ 되돌아 나올 때 (안쪽 → 바깥쪽)</strong>: Service 결과 → Controller HTTP 응답 → Interceptor(After) → 예외 발생 시 <strong>Exception Filter</strong>가 가로채 안전한 HTTP 에러
+              응답으로 변환 후 클라이언트 반환
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>파일 이름별 역할 사전</h2>
+          <p class="sub">새 기능을 만들 때 어떤 파일에 무엇을 넣어야 하는지 기준입니다.</p>
+          <div class="roles">
+            <div class="role-box">
+              <code>*.module.ts</code>
+              <h3>조립 설명서 (DI 경계)</h3>
+              <p>이 기능에 속한 Controller·Service를 묶고, 다른 모듈에서 가져다 쓸 Service만 <span class="pill">exports</span>로 공개함. 예: <span class="pill">auth.module.ts</span></p>
+            </div>
+            <div class="role-box">
+              <code>*.controller.ts</code>
+              <h3>HTTP 창구 (라우팅·입출력)</h3>
+              <p>URL 경로(<span class="pill">/auth/me</span> 등)와 HTTP 메서드(@Get, @Post)를 정의하고 쿠키·헤더·응답 코드를 다룸. 비즈니스 로직은 직접 쓰지 않음.</p>
+            </div>
+            <div class="role-box">
+              <code>*.service.ts</code>
+              <h3>비즈니스 로직 · DB/Redis 조율</h3>
+              <p>실제 업무(회원 조회, 세션 발급, 트랜잭션, 암호화)를 처리함. 단순 전달만 하는 껍데기 Service는 만들지 않음.</p>
+            </div>
+            <div class="role-box">
+              <code>*.guard.ts</code>
+              <h3>인증 · 권한 문지기</h3>
+              <p>Controller 실행 직전에 호출됨. 미리온돈은 <span class="pill">SessionGuard</span>가 전역 등록되어 <span class="pill">@Public()</span>이 없으면 모두 로그인 검사함.</p>
+            </div>
+            <div class="role-box">
+              <code>*.calculator.ts</code>
+              <h3>순수 금융 계산기</h3>
+              <p>할부 회차, 1/N 정산 차감, 월별 이월처럼 복잡한 계산을 DB 없이 순수 함수로 분리해 빠르게 단위 테스트함.</p>
+            </div>
+            <div class="role-box">
+              <code>*.spec.ts</code>
+              <h3>단위 / E2E 테스트</h3>
+              <p><span class="pill">src/**/*.spec.ts</span>는 개별 함수·Controller·Service 단위 테스트, <span class="pill">test/*.e2e-spec.ts</span>는 전체 HTTP 통합 테스트.</p>
+            </div>
+            <div class="role-box">
+              <code>*.dto.ts</code>
+              <h3>요청 · 응답 데이터 형태 (DTO)</h3>
+              <p>API 경계에서 주고받는 입력·출력 타입과 검증 규칙을 정의함(<span class="pill">dto/</span> 폴더에 배치 · 향후 CRUD API에 사용).</p>
+            </div>
+            <div class="role-box">
+              <code>*.pipe.ts</code>
+              <h3>입력 변환 · 유효성 검사</h3>
+              <p>Controller로 들어가기 전 query·param·body 타입을 변환하거나 형식을 검증함(현재 미등록 · DTO 검증 도입 시 사용).</p>
+            </div>
+            <div class="role-box">
+              <code>*.interceptor.ts</code>
+              <h3>요청 전·후 공통 가로채기</h3>
+              <p>Controller 실행 전후에 로깅, 응답 포맷 래핑, 실행 시간 측정 등 횡단 관심사를 처리함(현재 미사용 · 필요 시 도입).</p>
+            </div>
+            <div class="role-box">
+              <code>*.filter.ts</code>
+              <h3>예외 처리기 (Exception Filter)</h3>
+              <p>앱 내부에서 던진 예외(<span class="pill">HttpException</span> 등)를 가로채 일관된 HTTP 에러 JSON 응답으로 변환함(현재 기본 Nest 필터 사용).</p>
+            </div>
+            <div class="role-box">
+              <code>*.middleware.ts</code>
+              <h3>HTTP 미들웨어</h3>
+              <p>Guard보다 먼저 실행되며 Express 수준 요청·응답 헤더(CORS, 쿠키 파싱, 요청 ID 등)를 다룸.</p>
+            </div>
+            <div class="role-box">
+              <code>*.decorator.ts</code>
+              <h3>커스텀 데코레이터</h3>
+              <p><span class="pill">@Public()</span>, <span class="pill">@CurrentUser()</span>처럼 메타데이터를 붙이거나 요청에서 값을 깔끔하게 꺼내는 데 사용함.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 2: 전체 모듈 구조 -->
+      <div id="tab-arch" class="panel">
+        <section class="card">
+          <h2>미리온돈 서버 계층 구조 (단방향 의존)</h2>
+          <p class="sub">상위(Controller/Feature)가 하위(Infra)를 호출하며, 기능 모듈끼리 순환 참조(<span class="pill">forwardRef</span>)는 금지합니다.</p>
+
+          <div class="arch-grid">
+            <div class="layer">
+              <p class="layer-title">ENTRYPOINTS &amp; GLOBAL GUARD</p>
+              <div class="nodes">
+                <div class="node">
+                  <strong>main.ts / api/index.ts</strong>
+                  <span>로컬 Node 서버 &amp; Vercel Serverless 진입점 (동일한 CORS·AppModule 공유)</span>
+                </div>
+                <div class="node">
+                  <strong>AppModule + AppController</strong>
+                  <span>전체 모듈 조립 · 전역 <span class="pill">SessionGuard</span> 등록 · <span class="pill">GET /</span> 헬스체크</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="arrow-down">▼ 요청 라우팅 &amp; 비즈니스 처리</div>
+
+            <div class="layer">
+              <p class="layer-title">FEATURES (src/features/*) — 도메인별 모듈</p>
+              <div class="nodes">
+                <div class="node">
+                  <strong>auth/ (AuthModule)</strong>
+                  <span>카카오 OAuth 로그인, 세션/키 쿠키 발급, <span class="pill">SessionGuard</span> 제공</span>
+                </div>
+                <div class="node">
+                  <strong>users/ (UsersModule)</strong>
+                  <span>사용자 조회·관리 API</span>
+                </div>
+                <div class="node">
+                  <strong>security/ (SecurityModule)</strong>
+                  <span>보안 상태·실패 횟수 등 계정 보안 처리</span>
+                </div>
+                <div class="node" style="border-style: dashed; background: #faf8f9">
+                  <strong>향후 추가될 기능 모듈</strong>
+                  <span>ledgers, expenses, funds, installments, assets, settlement 등</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="arrow-down">▼ 공용 인프라 주입 (단방향)</div>
+
+            <div class="layer">
+              <p class="layer-title">INFRASTRUCTURE (src/infra/*) — DB · 캐시 · 암호화</p>
+              <div class="nodes">
+                <div class="node">
+                  <strong>database/ (DatabaseModule)</strong>
+                  <span>PostgreSQL <span class="pill">pg</span> 풀 + <span class="pill">Drizzle ORM</span> (<span class="pill">db.orm</span>)</span>
+                </div>
+                <div class="node">
+                  <strong>redis/ (RedisModule)</strong>
+                  <span>Upstash Redis — OAuth state, 세션, 데이터 키 캐시 저장</span>
+                </div>
+                <div class="node">
+                  <strong>crypto/ (CryptoModule)</strong>
+                  <span>Google Cloud KMS 봉투 암호화 + HMAC 해시 + <span class="pill">DataKeyCacheService</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 3: 카카오 로그인 흐름 -->
+      <div id="tab-auth" class="panel">
+        <section class="card">
+          <h2>카카오 로그인 &amp; 세션 인증 흐름</h2>
+          <p class="sub">
+            현재 구현된 <span class="pill">AuthController</span> · <span class="pill">AuthService</span> · <span class="pill">KakaoService</span> · <span class="pill">SessionGuard</span> 동작
+            순서입니다.
+          </p>
+
+          <div class="seq">
+            <div class="seq-row">
+              <span class="seq-badge c-blue">STEP 1</span>
+              <div>
+                <h4>로그인 시작 — <span class="pill">GET /auth/kakao/start</span> (@Public)</h4>
+                <p>
+                  랜덤 <span class="pill">state</span>를 생성해 Redis(<span class="pill">oauth:&lt;sha256&gt;</span>, 5분 TTL)에 저장하고, <span class="pill">oauth_state</span> 쿠키를 심은 뒤 카카오
+                  로그인 화면으로 302 리다이렉트합니다.
+                </p>
+              </div>
+            </div>
+
+            <div class="seq-row">
+              <span class="seq-badge c-primary">STEP 2</span>
+              <div>
+                <h4>카카오 콜백 — <span class="pill">GET /auth/kakao/callback</span> (@Public)</h4>
+                <p>
+                  쿼리의 <span class="pill">state</span>, 쿠키 <span class="pill">oauth_state</span>, Redis 1회용 토큰을 대조한 뒤 <span class="pill">KakaoService.getProfile(code)</span>로 카카오
+                  ID·프로필을 받아옵니다.
+                </p>
+              </div>
+            </div>
+
+            <div class="seq-row">
+              <span class="seq-badge c-teal">STEP 3</span>
+              <div>
+                <h4>회원 조회/가입 &amp; 키·세션 발급 — <span class="pill">AuthService.finish</span></h4>
+                <p>
+                  카카오 ID를 HMAC 해시로 변환해 Drizzle <span class="pill">users</span> 테이블을 조회하고, 첫 가입이면 <span class="pill">users</span> + KMS 암호화
+                  <span class="pill">account_keys</span>를 생성합니다. 이후 Redis에 세션을 저장하고 <span class="pill">session</span>(30일)·<span class="pill">key_cache</span>(8시간) httpOnly 쿠키를
+                  심어 프론트 <span class="pill">/auth?login=success</span>로 303 이동합니다.
+                </p>
+                <p>신규 계정 데이터 키는 KMS로 감싼 값과 복구 공개키로 감싼 사본을 함께 저장합니다. 공개키 또는 지문 검증이 실패하면 계정 생성은 완료되지 않습니다.</p>
+              </div>
+            </div>
+
+            <div class="seq-row">
+              <span class="seq-badge c-amber">STEP 4</span>
+              <div>
+                <h4>로그인 이후 모든 API 요청 — <span class="pill">SessionGuard</span> + <span class="pill">GET /auth/me</span></h4>
+                <p>
+                  <span class="pill">@Public()</span>이 없는 API는 <span class="pill">SessionGuard</span>가 쿠키의 세션 ID로 Redis 세션을 조회하고 DB 계정 상태·인증 버전을 확인합니다. 유효하면 미사용
+                  TTL을 최대 7일로 갱신하되 최초 발급 후 30일을 넘기지 않습니다. 상태 변경 요청은 <span class="pill">Origin</span>도 확인합니다. <span class="pill">GET /auth/me</span>는 프로필을
+                  반환하고 필요한 경우 <span class="pill">key_cache</span> 쿠키를 재발급합니다.
+                </p>
+                <p>로그인 화면은 <span class="pill">/auth/me</span> 성공 시 현재 <span class="pill">/onboarding</span>으로 이동합니다. 가계부 상태별 이동은 해당 기능 구현 시 연결합니다.</p>
+              </div>
+            </div>
+
+            <div class="seq-row">
+              <span class="seq-badge c-blue">STEP 5</span>
+              <div>
+                <h4>로그아웃 · 만료 정리 — <span class="pill">POST /auth/logout</span> · <span class="pill">clear-invalid-session</span></h4>
+                <p>
+                  공통 API 클라이언트는 인증 필요 요청의 401에 안내를 표시하고 <span class="pill">POST /auth/clear-invalid-session</span>을 호출합니다. 서버는 Origin과 현재 세션을 다시 확인하고,
+                  유효하지 않으면 해당 세션·키 캐시·쿠키를 정리합니다(204). 이미 유효한 세션이면 정리하지 않고 409를 반환하여 화면을 새로고침합니다.
+                </p>
+                <p>
+                  <span class="pill">POST /auth/logout</span>은 Origin을 확인하고 현재 세션과 쿠키를 삭제합니다. 5xx·네트워크 오류는 별도 안내하며 자동 로그아웃하지 않습니다. 쿠키 정리 응답과 다른
+                  탭의 새 로그인 응답이 경합하면 다시 로그인이 필요할 수 있습니다.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const tabs = document.querySelectorAll('.tab');
+      const panels = document.querySelectorAll('.panel');
+      tabs.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          tabs.forEach((b) => b.classList.toggle('active', b === btn));
+          panels.forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));
+        });
+      });
+    </script>
+  </body>
+</html>

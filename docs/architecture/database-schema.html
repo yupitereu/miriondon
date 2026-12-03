@@ -679,6 +679,16 @@
               <td>KMS로 감싼 계정 데이터 키</td>
             </tr>
             <tr>
+              <td><code>recovery_wrapped_key</code></td>
+              <td><code>bytea NULL</code></td>
+              <td>복구 공개키로 감싼 동일 데이터 키. 신규 키 생성 시 주 키와 함께 저장하며 기존 데이터 이행 중에는 NULL 허용</td>
+            </tr>
+            <tr>
+              <td><code>recovery_key_fingerprint</code></td>
+              <td><code>text NULL</code></td>
+              <td>복구 공개키의 SHA-256 지문. 복구 사본과 함께 존재해야 하며 지문으로 사용할 공개키를 구분</td>
+            </tr>
+            <tr>
               <td><code>status</code></td>
               <td><code>text NOT NULL</code></td>
               <td>active: 사용 / retired: 신규 암호화 중단, 복호화 가능</td>
@@ -697,7 +707,10 @@
         </table>
       </div>
       <h3 id="ledger_keys"><code>ledger_keys</code> — 암호화된 가계부 데이터 키</h3>
-      <p>가계부별 데이터 키를 사용한다. KMS 제공사는 구현 전 결정한다. 평문 키·쿠키 비밀 저장 금지. UNIQUE(ledger_id,key_version).</p>
+      <p>
+        가계부별 데이터 키를 사용한다. Google Cloud KMS로 주 사본을 보호하며 복구용 공개키 사본을 별도로 저장한다. 가계부 테이블 구현 시 적용한다. 평문 키·쿠키 비밀 저장 금지.
+        UNIQUE(ledger_id,key_version).
+      </p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -732,6 +745,16 @@
               <td><code>wrapped_key</code></td>
               <td><code>bytea</code></td>
               <td>KMS로 감싼 데이터 키 암호문</td>
+            </tr>
+            <tr>
+              <td><code>recovery_wrapped_key</code></td>
+              <td><code>bytea NULL</code></td>
+              <td>복구 공개키로 감싼 동일 데이터 키. 신규 키 생성 시 주 키와 함께 저장하며 기존 데이터 이행 중에는 NULL 허용</td>
+            </tr>
+            <tr>
+              <td><code>recovery_key_fingerprint</code></td>
+              <td><code>text NULL</code></td>
+              <td>복구 공개키의 SHA-256 지문. 복구 사본과 함께 존재해야 하며 지문으로 사용할 공개키를 구분</td>
             </tr>
             <tr>
               <td><code>status</code></td>
@@ -4602,7 +4625,6 @@
         <li><a href="../product/functional-spec.md">기능 명세서</a> — AUTH, INIT, BUD, PAY, CARD, EXP, IMP, FUND, ASSET, INC, SET, 계산 계약</li>
         <li><a href="../product/product-plan.md">제품 기획안</a></li>
         <li><a href="encryption-policy.md">금융 데이터 암호화·키 관리 규칙</a></li>
-        <li><a href="database-design-proposal.md">기존 DB 스키마·마이그레이션 검토안</a></li>
         <li><a href="../design/design-system.md">디자인 시스템</a> — 날짜와 시각 표기</li>
       </ul>
     </main>
