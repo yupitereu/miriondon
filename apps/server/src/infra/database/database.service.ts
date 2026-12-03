@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig, type QueryResult, type QueryResultRow } from 'pg';
 
 @Injectable()
@@ -50,6 +51,12 @@ export class DatabaseService {
     }
 
     return pool.query<T>(text, values);
+  }
+
+  get orm() {
+    const pool = this.getPool();
+    if (!pool) throw new Error('DATABASE_URL is not configured.');
+    return drizzle(pool);
   }
 
   async ping() {

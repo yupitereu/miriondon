@@ -1,3 +1,4 @@
+import { CommonDialogHost } from '@repo/ui-composition';
 import type { Metadata } from 'next';
 import { Noto_Sans_KR } from 'next/font/google';
 import type { ReactNode } from 'react';
@@ -22,7 +23,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light' }}>
-      <body className="font-sans bg-background text-foreground antialiased">{children}</body>
+      <body className="font-sans bg-background text-foreground antialiased">
+        {children}
+        <CommonDialogHost />
+      </body>
     </html>
   );
 }

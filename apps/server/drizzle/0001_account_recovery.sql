@@ -1,0 +1,3 @@
+ALTER TABLE "app"."account_keys" ADD COLUMN "recovery_wrapped_key" "bytea";--> statement-breakpoint
+ALTER TABLE "app"."account_keys" ADD COLUMN "recovery_key_fingerprint" text;--> statement-breakpoint
+ALTER TABLE "app"."account_keys" ADD CONSTRAINT "account_keys_recovery_pair_check" CHECK (("app"."account_keys"."recovery_wrapped_key" IS NULL AND "app"."account_keys"."recovery_key_fingerprint" IS NULL) OR ("app"."account_keys"."recovery_wrapped_key" IS NOT NULL AND "app"."account_keys"."recovery_key_fingerprint" IS NOT NULL AND "app"."account_keys"."recovery_key_fingerprint" ~ '^[0-9a-f]{64}$'));

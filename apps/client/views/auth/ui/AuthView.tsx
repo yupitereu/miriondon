@@ -1,0 +1,103 @@
+'use client';
+
+import { dialog } from '@repo/ui-composition';
+import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+import { apiClient } from '@/shared/api';
+import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+
+type Profile = { id: string; displayName: string | null };
+const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
+
+export const AuthView = () => {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const url = new URL(window.location.href);
+    const loginFailed = url.searchParams.get('login') === 'failed';
+    if (loginFailed) {
+      url.searchParams.delete('login');
+      window.history.replaceState(window.history.state, '', url.toString());
+      void dialog.alert({ title: '로그인을 완료하지 못했어요', description: '다시 시도해 주세요.' });
+    }
+    apiClient
+      .get<Profile>('/auth/me', { session: 'optional' })
+      .then(() => {
+        if (active) router.replace('/onboarding');
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  return (
+    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 h-[320px] w-[520px] -translate-x-1/2 rounded-full bg-linear-to-tr from-primary/10 via-primary-tint/50 to-brand-secondary/10 blur-3xl"
+      />
+      <div className="relative flex w-full max-w-[360px] flex-col items-center">
+        <div className="flex flex-col items-center text-center">
+          <div className="flex items-center gap-2.5">
+            <BrandSymbol className="size-10 shrink-0" />
+            <BrandWordmark size="lg" className="text-[28px]" />
+          </div>
+          <p className="mt-2.5 text-[15px] font-semibold tracking-[-0.02em] text-muted-foreground break-keep">
+            나갈 돈 <span className="font-bold text-primary">미리</span> 뺀 <span className="font-bold text-brand-secondary">온</span>전한 내 <span className="font-bold text-brand-secondary">돈</span>
+          </p>
+        </div>
+        <div className="mt-9 w-full space-y-3.5">
+          <>
+            <p className="text-center text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">
+              카카오 계정으로 새 가계부를 만들거나,
+              <br />
+              초대받은 가계부에 바로 참여할 수 있어요.
+            </p>
+            <button
+              type="button"
+              disabled={loading}
+              aria-busy={loading}
+              onClick={() => window.location.assign(`${apiUrl}/auth/kakao/start`)}
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-[18px] shrink-0 text-black">
+                <path d="M12 3C6.477 3 2 6.463 2 10.736c0 2.742 1.823 5.15 4.568 6.517-.154.56-.991 3.606-1.023 3.84 0 0-.02.172.091.238.111.066.242.015.242.015.32-.045 3.708-2.423 4.294-2.838.59.084 1.2.128 1.828.128 5.523 0 10-3.463 10-7.736S17.523 3 12 3Z" />
+              </svg>
+              카카오 로그인
+              {loading && <Loader2 aria-label="로그인 상태 확인 중" className="size-4 shrink-0 animate-spin" />}
+            </button>
+            <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-muted-foreground break-keep">
+              <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+              <span>금융 기록은 암호화되어 안전하게 보관돼요.</span>
+            </p>
+          </>
+        </div>
+        <div className="mt-8 flex w-full flex-col items-center gap-4 border-t border-border/70 pt-5">
+          <p className="text-center text-[11px] leading-relaxed text-muted-foreground break-keep">
+            이용하시려면{' '}
+            <Link href="/terms" className="font-medium text-foreground underline underline-offset-2">
+              이용약관
+            </Link>{' '}
+            및{' '}
+            <Link href="/privacy" className="font-medium text-foreground underline underline-offset-2">
+              개인정보 처리방침
+            </Link>
+            에 동의해 주세요.
+          </p>
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            서비스 소개로 돌아가기
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+};

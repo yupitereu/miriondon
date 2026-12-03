@@ -1,13 +1,13 @@
 export type AlertDialogOptions = {
-  title?: string;
-  description: string;
+  title: string;
+  description?: string;
   notice?: string;
   confirmText?: string;
 };
 
 export type ConfirmDialogOptions = {
-  title?: string;
-  description: string;
+  title: string;
+  description?: string;
   notice?: string;
   confirmText?: string;
   cancelText?: string;
@@ -34,7 +34,7 @@ export type CommonDialogRequest =
       id: number;
       kind: 'alert';
       title: string;
-      description: string;
+      description?: string;
       notice?: string;
       confirmText: string;
       returnFocus: HTMLElement | null;
@@ -44,7 +44,7 @@ export type CommonDialogRequest =
       id: number;
       kind: 'confirm';
       title: string;
-      description: string;
+      description?: string;
       notice?: string;
       confirmText: string;
       cancelText: string;
@@ -105,14 +105,14 @@ export const alertDialog = (input: string | AlertDialogOptions): Promise<void> =
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('다이얼로그는 클라이언트에서 호출해 주세요.'));
   }
-  const options: AlertDialogOptions = typeof input === 'string' ? { description: input } : input;
+  const options: AlertDialogOptions = typeof input === 'string' ? { title: input } : input;
   const returnFocus = getReturnFocusTarget();
 
   return new Promise<void>((resolve) => {
     queue.push({
       id: ++nextId,
       kind: 'alert',
-      title: options.title?.trim() || '알림',
+      title: options.title.trim() || '알림',
       description: options.description,
       notice: options.notice?.trim() || undefined,
       confirmText: options.confirmText?.trim() || '확인',
@@ -128,14 +128,14 @@ export const confirmDialog = (input: string | ConfirmDialogOptions): Promise<boo
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('다이얼로그는 클라이언트에서 호출해 주세요.'));
   }
-  const options: ConfirmDialogOptions = typeof input === 'string' ? { description: input } : input;
+  const options: ConfirmDialogOptions = typeof input === 'string' ? { title: input } : input;
   const returnFocus = getReturnFocusTarget();
 
   return new Promise<boolean>((resolve) => {
     queue.push({
       id: ++nextId,
       kind: 'confirm',
-      title: options.title?.trim() || '확인',
+      title: options.title.trim() || '확인',
       description: options.description,
       notice: options.notice?.trim() || undefined,
       confirmText: options.confirmText?.trim() || '확인',

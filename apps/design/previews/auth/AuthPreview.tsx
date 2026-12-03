@@ -28,7 +28,7 @@ export const AuthPreview = () => {
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 h-[320px] w-[520px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-primary/10 via-primary-tint/50 to-brand-secondary/10 blur-3xl"
+        className="pointer-events-none absolute -top-32 left-1/2 h-[320px] w-[520px] -translate-x-1/2 rounded-full bg-linear-to-tr from-primary/10 via-primary-tint/50 to-brand-secondary/10 blur-3xl"
       />
 
       <div className="relative flex w-full max-w-[360px] flex-col items-center">

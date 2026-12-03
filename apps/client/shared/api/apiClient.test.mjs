@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+
+import axios from 'axios';
+
+const notices = [];
+const redirects = [];
+let resolveNotice;
+const dialog = {
+  alert: (options) => {
+    notices.push(options);
+    return new Promise((resolve) => {
+      resolveNotice = resolve;
+    });
+  }
+};
+
+mock.module('@repo/ui-composition', { exports: { dialog } });
+const { apiClient } = await import('./apiClient.ts');
+globalThis.window = { location: { pathname: '/expenses', assign: (url) => redirects.push(url), reload: () => redirects.push('reload') } };
+
+const fail = (status, config = {}) =>
+  apiClient.get('/protected', {
+    ...config,
+    adapter: (request) =>
+      Promise.reject(
+        new axios.AxiosError(
+          'request failed',
+          status === undefined ? 'ERR_NETWORK' : 'ERR_BAD_RESPONSE',
+          request,
+          undefined,
+          status === undefined ? undefined : { status, data: {}, headers: {}, config: request }
+        )
+      )
+  });
+
+test('optional session checks do not show an expiry notice for anonymous users', async () => {
+  await assert.rejects(fail(401, { session: 'optional' }));
+  assert.equal(notices.length, 0);
+});
+
+test('permission errors and canceled requests do not show a session notice', async () => {
+  await assert.rejects(fail(403));
+  await assert.rejects(apiClient.get('/protected', { adapter: () => Promise.reject(new axios.CanceledError()) }));
+  assert.equal(notices.length, 0);
+});
+
+test('server failures and network errors show one notice without redirecting', async () => {
+  await Promise.all([assert.rejects(fail(503)), assert.rejects(fail(undefined))]);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].title, /연결/);
+  assert.deepEqual(redirects, []);
+  resolveNotice();
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('cleanup failure keeps the user on the current page and shows a server error', async () => {
+  notices.length = 0;
+  apiClient.defaults.adapter = (config) => Promise.reject(new axios.AxiosError('unavailable', 'ERR_BAD_RESPONSE', config, undefined, { status: 503, data: {}, headers: {}, config }));
+  await assert.rejects(fail(401));
+  resolveNotice();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(notices.length, 2);
+  assert.match(notices[1].title, /연결/);
+  assert.deepEqual(redirects, []);
+  resolveNotice();
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('a missing session shows one notice and redirects after confirmation', async () => {
+  notices.length = 0;
+  const cleaned = [];
+  apiClient.defaults.adapter = (config) => {
+    cleaned.push(config.url);
+    return Promise.resolve({ status: 204, data: null, headers: {}, config });
+  };
+  await Promise.all([assert.rejects(fail(401)), assert.rejects(fail(401))]);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].title, /로그인/);
+  assert.deepEqual(redirects, []);
+  resolveNotice();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(cleaned, ['/auth/clear-invalid-session']);
+  assert.deepEqual(redirects, ['/auth']);
+});

@@ -1,18 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
 
-import { AppService } from './app.service';
+import { Public } from './features/auth/session.guard';
 
 @Controller()
 export class AppController {
-  constructor(private readonly appService: AppService) {}
-
   @Get()
-  main(): string {
-    return this.appService.getHello();
-  }
-
-  @Get('hello')
-  getHello(): string {
-    return this.appService.getHello();
+  @Public()
+  getHealth(): { status: 'ok' } {
+    return { status: 'ok' };
   }
 }

@@ -2,9 +2,11 @@ import path from 'node:path';
 
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 
 import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { AuthModule } from './features/auth/auth.module';
+import { SessionGuard } from './features/auth/session.guard';
 import { SecurityModule } from './features/security/security.module';
 import { UsersModule } from './features/users/users.module';
 
@@ -17,10 +19,11 @@ const envFilePath = [path.resolve(appRoot, '.env.local'), path.resolve(appRoot, 
       isGlobal: true,
       envFilePath
     }),
+    AuthModule,
     UsersModule,
     SecurityModule
   ],
   controllers: [AppController],
-  providers: [AppService]
+  providers: [{ provide: APP_GUARD, useExisting: SessionGuard }]
 })
 export class AppModule {}
