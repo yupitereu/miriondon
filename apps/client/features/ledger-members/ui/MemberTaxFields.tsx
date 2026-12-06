@@ -1,28 +1,39 @@
 'use client';
 
-import { Badge, Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { dialog, MemberTaxSettingsPanel, type MemberTaxStatusValue } from '@repo/ui-composition';
+import { Badge, Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@repo/ui-core';
+import { ArrowLeft } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import type { LedgerTaxStatus, MemberBusinessRecord, MemberTaxProfile } from '@/entities/ledger';
+import type { BusinessVatType, LedgerTaxStatus, MemberBusinessRecord, MemberTaxProfile } from '@/entities/ledger';
 import { showValidationAlert } from '@/shared/lib';
 
-const TAX_STATUS_OPTIONS: readonly LedgerTaxStatus[] = ['해당 없음', '근로자', '사업자', '기타'] as const;
+const BUSINESS_VAT_TYPES: readonly BusinessVatType[] = ['간이과세자', '일반과세자', '면세사업자'];
+const TAX_STATUS_TO_VALUE: Record<LedgerTaxStatus, MemberTaxStatusValue> = {
+  '해당 없음': 'none',
+  근로자: 'worker',
+  '근로자의 부양가족': 'dependent'
+};
+const TAX_VALUE_TO_STATUS: Record<MemberTaxStatusValue, LedgerTaxStatus> = {
+  none: '해당 없음',
+  worker: '근로자',
+  dependent: '근로자의 부양가족'
+};
 
 export const getMemberTaxSummaryBadges = (profile: MemberTaxProfile | undefined): string[] => {
   if (!profile) return ['미설정'];
   const badges: string[] = [];
   if (profile.taxStatus) badges.push(profile.taxStatus);
   const activeBusinesses = profile.businesses.filter((item) => item.active);
-  if (activeBusinesses.length > 0 && profile.taxStatus !== '사업자') {
+  if (activeBusinesses.length > 0) {
     badges.push(`사업자 ${activeBusinesses.length}개`);
   }
   return badges.length > 0 ? badges : ['미설정'];
 };
 
-export const MemberTaxBadges = ({ profile, enabled }: { profile: MemberTaxProfile | undefined; enabled: boolean }) => {
+export const MemberTaxBadges = ({ profile, enabled, emptyLabel = '미설정' }: { profile: MemberTaxProfile | undefined; enabled: boolean; emptyLabel?: string }) => {
   if (!enabled) return null;
-  const labels = getMemberTaxSummaryBadges(profile);
+  const labels = profile ? getMemberTaxSummaryBadges(profile) : [emptyLabel];
   return (
     <>
       {labels.map((label) => (
@@ -37,44 +48,87 @@ export const MemberTaxBadges = ({ profile, enabled }: { profile: MemberTaxProfil
 export const useMemberBusinessSubView = ({
   taxProfile,
   onSaveBusiness,
-  onDeleteBusiness
+  onDeleteBusiness,
+  variant = 'member'
 }: {
   taxProfile: MemberTaxProfile;
   onSaveBusiness: (business: MemberBusinessRecord) => void;
   onDeleteBusiness: (businessId: string) => void;
+  variant?: 'member' | 'profile';
 }) => {
-  const [editing, setEditing] = useState<{ id: string | null; name: string; businessNumber: string; active: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; name: string; businessNumber: string; vatType: BusinessVatType | ''; active: boolean } | null>(null);
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [numberInvalid, setNumberInvalid] = useState(false);
+  const [vatTypeInvalid, setVatTypeInvalid] = useState(false);
   const nameId = useId();
   const numberId = useId();
+  const vatTypeId = useId();
 
   const openAdd = () => {
     setNameInvalid(false);
-    setEditing({ id: null, name: '', businessNumber: '', active: true });
+    setNumberInvalid(false);
+    setVatTypeInvalid(false);
+    setEditing({ id: null, name: '', businessNumber: '', vatType: '', active: true });
   };
 
   const openEdit = (business: MemberBusinessRecord) => {
     setNameInvalid(false);
-    setEditing({ id: business.id, name: business.name, businessNumber: business.businessNumber ?? '', active: business.active });
+    setNumberInvalid(false);
+    setVatTypeInvalid(false);
+    setEditing({ id: business.id, name: business.name, businessNumber: business.businessNumber ?? '', vatType: business.vatType ?? '', active: business.active });
   };
 
   const reset = () => {
     setNameInvalid(false);
+    setNumberInvalid(false);
+    setVatTypeInvalid(false);
     setEditing(null);
   };
 
   const handleSave = () => {
     if (!editing) return;
     const trimmed = editing.name.trim();
+    const number = editing.businessNumber.replace(/\D/g, '');
+    if (variant === 'profile') {
+      const nameError = !trimmed
+        ? '사업자명을 입력해 주세요.'
+        : taxProfile.businesses.some((item) => item.id !== editing.id && item.name.toLowerCase() === trimmed.toLowerCase())
+          ? '같은 이름의 사업자가 있어요.'
+          : '';
+      const numberError =
+        number.length !== 10
+          ? '사업자 번호 10자리를 입력해 주세요.'
+          : taxProfile.businesses.some((item) => item.id !== editing.id && item.businessNumber?.replace(/\D/g, '') === number)
+            ? '같은 사업자 번호가 있어요.'
+            : '';
+      if (nameError || numberError) {
+        setNameInvalid(Boolean(nameError));
+        setNumberInvalid(Boolean(numberError));
+        void showValidationAlert([nameError, numberError].filter(Boolean));
+        return;
+      }
+    }
+    if (variant === 'member' && number && number.length !== 10) {
+      setNumberInvalid(true);
+      void showValidationAlert(['사업자 번호 10자리를 입력해 주세요.']);
+      return;
+    }
     if (!trimmed) {
       setNameInvalid(true);
       void showValidationAlert(['사업자 상호를 입력해 주세요.']);
       return;
     }
+    const vatType = editing.vatType;
+    if (!vatType) {
+      setVatTypeInvalid(true);
+      void showValidationAlert(['부가가치세 유형을 선택해 주세요.']);
+      return;
+    }
     const nextBusiness: MemberBusinessRecord = {
-      id: editing.id ?? `biz-${Date.now()}`,
+      id: editing.id ?? crypto.randomUUID(),
       name: trimmed,
       businessNumber: editing.businessNumber.trim() || undefined,
+      vatType,
       active: editing.active
     };
     onSaveBusiness(nextBusiness);
@@ -91,7 +145,7 @@ export const useMemberBusinessSubView = ({
       >
         <ArrowLeft className="size-4" />
       </button>
-      <span>{editing.id ? '사업자 수정' : '사업자 추가'}</span>
+      <span>{variant === 'profile' ? (editing.id ? '개인사업자 수정' : '개인사업자 등록') : editing.id ? '사업자 수정' : '사업자 추가'}</span>
     </span>
   ) : null;
 
@@ -99,11 +153,11 @@ export const useMemberBusinessSubView = ({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={nameId} className="text-xs font-semibold text-foreground">
-          상호명
+          {variant === 'profile' ? '사업자명' : '상호명'}
         </label>
         <Input
           id={nameId}
-          maxLength={40}
+          maxLength={100}
           placeholder="예: 미리온 스튜디오"
           value={editing.name}
           invalid={nameInvalid}
@@ -115,10 +169,48 @@ export const useMemberBusinessSubView = ({
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={numberId} className="text-xs font-semibold text-foreground">
-          사업자등록번호 (선택)
+          {variant === 'profile' ? '사업자 번호' : '사업자등록번호 (선택)'}
         </label>
-        <Input id={numberId} maxLength={20} placeholder="예: 123-45-67890" value={editing.businessNumber} onChange={(event) => setEditing({ ...editing, businessNumber: event.target.value })} />
+        <Input
+          id={numberId}
+          inputMode="numeric"
+          maxLength={12}
+          placeholder={variant === 'profile' ? '000-00-00000' : '예: 123-45-67890'}
+          value={editing.businessNumber}
+          invalid={numberInvalid}
+          onChange={(event) => {
+            const raw = event.target.value;
+            const digits = raw.replace(/\D/g, '').slice(0, 10);
+            const formatted = digits.length <= 3 ? digits : digits.length <= 5 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
+            setNumberInvalid(false);
+            setEditing({ ...editing, businessNumber: formatted });
+          }}
+        />
       </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={vatTypeId} className="text-xs font-semibold text-foreground">
+          부가가치세 유형
+        </label>
+        <Select
+          value={editing.vatType}
+          onValueChange={(value) => {
+            setVatTypeInvalid(false);
+            setEditing({ ...editing, vatType: BUSINESS_VAT_TYPES.find((type) => type === value) ?? '' });
+          }}
+        >
+          <SelectTrigger id={vatTypeId} invalid={vatTypeInvalid}>
+            <SelectValue placeholder="유형 선택" />
+          </SelectTrigger>
+          <SelectContent>
+            {BUSINESS_VAT_TYPES.map((type) => (
+              <SelectItem key={type} value={type}>
+                {type}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {editing.id ? <Switch checked={editing.active} onCheckedChange={(active) => setEditing({ ...editing, active })} label={editing.active ? '사용 중' : '사용 중지'} /> : null}
     </div>
   ) : null;
 
@@ -129,8 +221,14 @@ export const useMemberBusinessSubView = ({
           type="button"
           variant="ghost"
           className="mr-auto text-destructive"
-          onClick={() => {
-            onDeleteBusiness(editing.id!);
+          onClick={async () => {
+            if (!editing.id) return;
+            if (
+              variant === 'profile' &&
+              !(await dialog.confirm({ title: '사업자 정보를 삭제할까요?', description: `${editing.name} 정보를 삭제해요.`, confirmText: '삭제', cancelText: '취소', variant: 'destructive' }))
+            )
+              return;
+            onDeleteBusiness(editing.id);
             reset();
           }}
         >
@@ -169,58 +267,13 @@ export const MemberTaxFields = ({
   onAddBusiness: () => void;
   onEditBusiness: (business: MemberBusinessRecord) => void;
 }) => {
-  const selectId = useId();
-
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={selectId} className="text-sm font-semibold text-foreground">
-          세무 구분
-        </label>
-        <Select value={taxProfile.taxStatus ?? ''} onValueChange={(next) => onTaxStatusChange(next as LedgerTaxStatus)}>
-          <SelectTrigger id={selectId}>
-            <SelectValue placeholder="세무 구분 선택" />
-          </SelectTrigger>
-          <SelectContent>
-            {TAX_STATUS_OPTIONS.map((option) => (
-              <SelectItem key={option} value={option}>
-                {option}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">사업자 정보 ({taxProfile.businesses.length})</span>
-          <Button type="button" size="sm" variant="outline" onClick={onAddBusiness}>
-            <Plus className="size-3.5" /> 추가
-          </Button>
-        </div>
-        {taxProfile.businesses.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border bg-muted/20 px-3 py-3 text-center text-xs text-muted-foreground break-keep">
-            개인사업자·프리랜서 경비를 기록할 때 사업자를 추가할 수 있어요.
-          </p>
-        ) : (
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {taxProfile.businesses.map((business) => (
-              <button
-                key={business.id}
-                type="button"
-                onClick={() => onEditBusiness(business)}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/35"
-              >
-                <span className="min-w-0">
-                  <strong className="block truncate font-semibold text-foreground">{business.name}</strong>
-                  {business.businessNumber ? <span className="block text-[11px] text-muted-foreground tabular-nums">{business.businessNumber}</span> : null}
-                </span>
-                <Badge variant={business.active ? 'income' : 'neutral'}>{business.active ? '사용 중' : '중지'}</Badge>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    <MemberTaxSettingsPanel
+      taxStatus={taxProfile.taxStatus ? TAX_STATUS_TO_VALUE[taxProfile.taxStatus] : undefined}
+      businesses={taxProfile.businesses}
+      onTaxStatusChange={(status) => onTaxStatusChange(TAX_VALUE_TO_STATUS[status])}
+      onAddBusiness={onAddBusiness}
+      onEditBusiness={onEditBusiness}
+    />
   );
 };

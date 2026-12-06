@@ -1,0 +1,56 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError } from 'axios';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { AuthGuard } from './index';
+
+const { get, replace } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn() }));
+vi.mock('@/shared/api', () => ({ apiClient: { get } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
+
+const responseError = (status: number) => new AxiosError('error', undefined, undefined, undefined, { status, statusText: '', data: {}, headers: {}, config: {} as never });
+const renderGuard = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthGuard>
+        <div>보호된 내용</div>
+      </AuthGuard>
+    </QueryClientProvider>
+  );
+
+describe('AuthGuard', () => {
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+  });
+
+  it('renders children only after verifying the session', async () => {
+    let resolve!: (value: unknown) => void;
+    get.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    renderGuard();
+    expect(screen.queryByText('보호된 내용')).toBeNull();
+    resolve({ data: { id: 'user' } });
+    expect(await screen.findByText('보호된 내용')).toBeTruthy();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('redirects a guest to login without showing protected content', async () => {
+    get.mockRejectedValue(responseError(401));
+    renderGuard();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth'));
+    expect(screen.queryByText('보호된 내용')).toBeNull();
+  });
+
+  it('does not redirect on a server error and permits retry', async () => {
+    get.mockRejectedValueOnce(responseError(503)).mockResolvedValueOnce({ data: { id: 'user' } });
+    renderGuard();
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('보호된 내용')).toBeTruthy();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});

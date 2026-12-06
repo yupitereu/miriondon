@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { AuthGuard } from '@/features/auth-session';
 import { OnboardingShell } from '@/views/onboarding';
 
 export const metadata: Metadata = {
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function OnboardingLayout({ children }: { children: ReactNode }) {
-  return <OnboardingShell>{children}</OnboardingShell>;
+  return (
+    <AuthGuard>
+      <OnboardingShell>{children}</OnboardingShell>
+    </AuthGuard>
+  );
 }

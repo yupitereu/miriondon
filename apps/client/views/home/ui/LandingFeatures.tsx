@@ -1,5 +1,5 @@
 import { Badge } from '@repo/ui-core';
-import { BarChart3, FileSpreadsheet, HandCoins, Landmark, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUp, BarChart3, HandCoins, Landmark, MessageCircle, Paperclip, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type FeatureCardProps = {
@@ -42,34 +42,57 @@ export const LandingFeatures = () => (
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
         <FeatureCard
           icon={Wallet}
-          title="신용카드를 체크카드처럼"
-          description="신용카드 지출을 기록하면, 나갈 돈을 결제 계좌 몫으로 미리 떼어 둬요. 결제일마다 카드값 폭탄을 맞을 일이 사라져요."
+          title="카드값, 결제일 전에 미리 준비"
+          description="지출마다 납부 상태와 금액을 보여주고, 아직 준비되지 않은 카드값만 결제 계좌로 옮길 금액에 합산해요. 결제일마다 카드값 폭탄을 맞을 일이 사라져요."
           tone="text-primary ring-primary/15"
           className="bg-linear-to-br from-primary-tint/65 via-primary-tint/25 to-card ring-primary/15 md:col-span-7"
         >
           <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                  <span>11.24 마트 장보기</span>
-                  <Badge size="sm" variant="neutral">
-                    납부 대기
-                  </Badge>
-                </span>
-                <span className="font-semibold text-muted-foreground tabular-nums">86,400원</span>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                  <span>11.25 주유</span>
-                  <Badge size="sm" variant="warning">
-                    납부 준비 필요
-                  </Badge>
-                </span>
-                <span className="font-semibold text-expense tabular-nums">50,000원</span>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold text-foreground">KB국민ONE 통장 · 카드 결제 계좌</p>
+                <p className="mt-1 text-muted-foreground">다음 결제일 · 12월 14일</p>
               </div>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-              <span className="font-semibold text-foreground">결제 계좌로 옮길 금액</span>
+            <div className="space-y-2 border-t border-border/70 pt-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.20 통신요금</span>
+                <Badge size="sm" variant="positive">
+                  납부 대기
+                </Badge>
+                <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">55,000원</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.21 병원 진료</span>
+                <Badge size="sm" variant="positive">
+                  납부 대기
+                </Badge>
+                <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">64,000원</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.22 온라인 쇼핑</span>
+                <Badge size="sm" variant="positive">
+                  납부 대기
+                </Badge>
+                <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">482,300원</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.24 마트 장보기</span>
+                <Badge size="sm" variant="wine">
+                  납부 준비 필요
+                </Badge>
+                <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">32,000원</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.25 주유</span>
+                <Badge size="sm" variant="wine">
+                  납부 준비 필요
+                </Badge>
+                <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">18,000원</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+              <p className="font-semibold text-foreground">카드 결제 계좌로 옮길 금액</p>
               <span className="text-sm font-extrabold text-primary tabular-nums">50,000원</span>
             </div>
           </div>
@@ -77,20 +100,33 @@ export const LandingFeatures = () => (
 
         <FeatureCard
           icon={Sparkles}
-          title="영수증·명세서·카드 파일까지 AI로 10초 정리"
-          description="영수증·결제 캡처, 급여명세서 PDF, 카드사 이용내역 파일을 올리면 AI가 날짜·금액·지급·공제·할부까지 자동으로 채워드려요."
+          title="말로 입력하고, 확인 후 저장"
+          description="AI와 자유롭게 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요."
           tone="text-income ring-income/15"
           className="bg-linear-to-br from-income-tint/75 via-income-tint/30 to-card ring-income/15 md:col-span-5"
         >
           <div className="space-y-2 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-            <div className="flex items-center gap-2 text-foreground">
-              <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-income" />
-              <span className="truncate font-semibold">KB국민_11월_이용내역.csv</span>
-              <Badge size="sm" variant="positive" className="ml-auto shrink-0">
-                24건 초안
-              </Badge>
+            <div className="flex items-center gap-2 border-b border-border/70 pb-2.5 text-foreground">
+              <span className="flex size-7 items-center justify-center rounded-full bg-income-tint text-income">
+                <MessageCircle aria-hidden="true" className="size-3.5" />
+              </span>
+              <span className="font-semibold">AI 비서</span>
+              <span className="ml-auto text-[11px] text-muted-foreground">대화 예시</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">중복 결제 자동 대조 · 원본 파일은 파싱 직후 즉시 삭제돼요.</p>
+            <div className="flex justify-end py-2">
+              <p className="max-w-[92%] rounded-xl rounded-tr-sm bg-primary px-3 py-2.5 leading-relaxed text-primary-foreground break-keep">
+                오늘 점심은 00순대국에서 국밥 먹었어. XX카드로 결제했으니까 지출 입력해줘.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2">
+              <span className="text-muted-foreground">메시지 입력</span>
+              <span className="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Paperclip aria-hidden="true" className="size-3.5" />
+              </span>
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <ArrowUp aria-hidden="true" className="size-3.5" />
+              </span>
+            </div>
           </div>
         </FeatureCard>
 
@@ -126,8 +162,8 @@ export const LandingFeatures = () => (
 
         <FeatureCard
           icon={BarChart3}
-          title="복잡한 카드 실적과 할부도 한 번에"
-          description="전월 실적은 물론 직전 3·6·12개월 합산·월평균·연간 실적까지 다중 기준으로 추적하고, 할부 청구 예정표도 매달 자동 반영해요."
+          title="예정 지출까지 반영한 카드 실적 관리로 혜택 쏙쏙!"
+          description="예정된 지출과 할부 청구액까지 예상 실적에 미리 반영해, 카드별 할인 혜택과 한도를 알뜰하게 챙겨요. 전월 실적은 물론 최근 3·6·12개월 합산·월평균·연간 실적도 함께 확인할 수 있어요."
           tone="text-warning ring-warning/20"
           className="bg-linear-to-br from-warning-tint/45 via-warning-tint/15 to-card ring-warning/20 md:col-span-7"
         >
@@ -191,7 +227,7 @@ export const LandingFeatures = () => (
         <FeatureCard
           icon={Users}
           title="혼자 써도, 가족과 함께 써도 딱 맞게"
-          description="개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 필요할 때 링크 하나로 가족을 초대하면 각자 쓴 내역과 정산이 한눈에 합산돼요."
+          description="개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 함께 관리할 때 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요."
           tone="text-brand-secondary ring-brand-secondary/15"
           className="bg-linear-to-br from-brand-secondary/10 via-muted/35 to-card ring-brand-secondary/15 md:col-span-5"
         >

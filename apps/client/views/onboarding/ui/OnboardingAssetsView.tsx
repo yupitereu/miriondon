@@ -12,16 +12,18 @@ import { formatWon, showValidationAlert } from '@/shared/lib';
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 
 export const OnboardingAssetsView = () => {
-  const { livingAssets, setLivingAssets, hasLivingAsset, ownerNames } = useOnboardingDraft();
+  const { livingAssets, setLivingAssets, hasLivingAsset, members, outsiders } = useOnboardingDraft();
   const [assetKind, setAssetKind] = useState<'일반계좌' | '현금'>('일반계좌');
-  const [assetOwner, setAssetOwner] = useState(() => ownerNames[0] ?? '나');
+  const [assetOwner, setAssetOwner] = useState('me');
   const [assetName, setAssetName] = useState('');
   const [assetNameInvalid, setAssetNameInvalid] = useState(false);
   const [assetInstitution, setAssetInstitution] = useState('');
   const [assetMemo, setAssetMemo] = useState('');
-  const [assetBalance, setAssetBalance] = useState<number | null>(null);
+  const [assetBalance, setAssetBalance] = useState<number | null>(0);
+  const [assetBalanceInvalid, setAssetBalanceInvalid] = useState(false);
 
-  const resolvedAssetOwner = ownerNames.includes(assetOwner) ? assetOwner : (ownerNames[0] ?? '나');
+  const owners = [...members.filter((member) => member.id === 'me'), ...outsiders];
+  const resolvedAssetOwner = owners.some((member) => member.id === assetOwner) ? assetOwner : 'me';
 
   const handleAddQuickAsset = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -31,23 +33,29 @@ export const OnboardingAssetsView = () => {
       void showValidationAlert([assetKind === '현금' ? '현금 이름을 입력해 주세요.' : '계좌명을 입력해 주세요.']);
       return;
     }
+    if (assetBalance === null || !Number.isSafeInteger(assetBalance)) {
+      setAssetBalanceInvalid(true);
+      void showValidationAlert(['현재 잔액을 입력해 주세요.']);
+      return;
+    }
     setAssetNameInvalid(false);
+    setAssetBalanceInvalid(false);
     setLivingAssets((prev) => [
       ...prev,
       {
         id: `quick-asset-${Date.now()}`,
         kind: assetKind,
         name: trimmed,
-        owner: resolvedAssetOwner,
+        ownerMemberId: resolvedAssetOwner,
         institution: assetKind === '일반계좌' ? assetInstitution.trim() || undefined : undefined,
         memo: assetMemo.trim() || undefined,
-        balance: Math.max(0, Math.trunc(assetBalance ?? 0))
+        balance: Math.max(0, Math.trunc(assetBalance))
       }
     ]);
     setAssetName('');
     setAssetInstitution('');
     setAssetMemo('');
-    setAssetBalance(null);
+    setAssetBalance(0);
   };
 
   return (
@@ -82,9 +90,9 @@ export const OnboardingAssetsView = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ownerNames.map((ownerName) => (
-                    <SelectItem key={ownerName} value={ownerName}>
-                      {ownerName}
+                  {owners.map((member) => (
+                    <SelectItem key={member.id} value={member.id}>
+                      {member.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -110,9 +118,18 @@ export const OnboardingAssetsView = () => {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="quick-asset-balance" className="text-xs font-semibold text-foreground">
-                현재 잔액 (선택)
+                현재 잔액
               </label>
-              <NumberInput id="quick-asset-balance" placeholder="0" suffix="원" value={assetBalance} onValueChange={setAssetBalance} />
+              <NumberInput
+                id="quick-asset-balance"
+                suffix="원"
+                value={assetBalance}
+                invalid={assetBalanceInvalid}
+                onValueChange={(value) => {
+                  setAssetBalance(value);
+                  setAssetBalanceInvalid(false);
+                }}
+              />
             </div>
 
             {assetKind === '일반계좌' ? (
@@ -161,8 +178,8 @@ export const OnboardingAssetsView = () => {
                     <Badge variant="wine">생활비</Badge>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar name={item.owner} size="xs" mode="icon-hover" />
-                    <span>{item.owner}</span>
+                    <MemberAvatar name={owners.find((member) => member.id === item.ownerMemberId)?.name ?? '?'} size="xs" mode="icon-hover" />
+                    <span>{owners.find((member) => member.id === item.ownerMemberId)?.name ?? '소유자 확인 필요'}</span>
                     <span aria-hidden="true">·</span>
                     <span>{item.kind}</span>
                     {item.institution ? (
@@ -175,7 +192,7 @@ export const OnboardingAssetsView = () => {
                   {item.memo ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.memo}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-sm font-bold text-foreground tabular-nums">{formatWon(item.balance)}</span>
+                  <span className="text-sm font-bold text-foreground tabular-nums">{item.balance === null ? '잔액 미입력' : formatWon(item.balance)}</span>
                   <Button
                     type="button"
                     size="icon-xs"

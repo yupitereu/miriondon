@@ -3,8 +3,11 @@ export {
   type LedgerIconKey,
   type LedgerIconOption,
   type LedgerMember,
+  type LedgerOutsider,
   type LedgerRole,
+  type LedgerSummary,
   type LedgerTaxStatus,
+  type BusinessVatType,
   type MemberBusinessRecord,
   type MemberTaxProfile,
   type QuickLivingAsset

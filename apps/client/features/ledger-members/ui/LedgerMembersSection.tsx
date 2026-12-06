@@ -6,21 +6,23 @@ import type { ReactNode, RefObject } from 'react';
 
 import { MemberTaxBadges } from './MemberTaxFields';
 
-import { MemberAvatar, type LedgerMember, type MemberTaxProfile } from '@/entities/ledger';
+import { MemberAvatar, type LedgerMember, type LedgerOutsider, type MemberTaxProfile } from '@/entities/ledger';
 
 type LedgerMembersSectionProps = {
   members: readonly LedgerMember[];
-  outsiders: readonly string[];
+  outsiders: readonly LedgerOutsider[];
   taxEnabled: boolean;
   taxProfilesByKey: Record<string, MemberTaxProfile>;
   currentUserId?: string;
-  onOpenInvite: () => void;
+  canManageSettings?: boolean;
+  onOpenInvite?: () => void;
   onOpenAddOutsider: () => void;
   onManageMember: (member: LedgerMember) => void;
-  onManageOutsider: (person: string) => void;
+  onManageOutsider: (person: LedgerOutsider) => void;
   sectionRef?: RefObject<HTMLElement | null>;
   showHeading?: boolean;
   emptyOutsiderText?: string;
+  pendingLabel?: string;
 };
 
 export const LedgerMembersSection = ({
@@ -29,18 +31,20 @@ export const LedgerMembersSection = ({
   taxEnabled,
   taxProfilesByKey,
   currentUserId = 'me',
+  canManageSettings = true,
   onOpenInvite,
   onOpenAddOutsider,
   onManageMember,
   onManageOutsider,
   sectionRef,
   showHeading = true,
-  emptyOutsiderText = '등록된 미참여 구성원이 없어요.'
+  emptyOutsiderText = '등록된 미참여 구성원이 없어요.',
+  pendingLabel = '초대중'
 }: LedgerMembersSectionProps) => {
   const isMobile = useIsMobileView();
   const participants = members.filter((member) => !member.pending);
   const pending = members.filter((member) => member.pending);
-  const orderedMembers = [...participants, ...pending];
+  const orderedMembers = participants;
 
   const renderManageRow = ({
     rowKey,
@@ -111,13 +115,15 @@ export const LedgerMembersSection = ({
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                가계부에 직접 로그인해 함께 기록·조회하는 구성원이에요. 초대중인 구성원도 수락 전에 자산·카드를 미리 설정할 수 있어요.
+                가계부에 직접 로그인해 함께 기록·조회하는 구성원이에요.
               </PopoverContent>
             </Popover>
           </div>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
-            <Plus /> 초대
-          </Button>
+          {canManageSettings && onOpenInvite ? (
+            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
+              <Plus /> 초대
+            </Button>
+          ) : null}
         </div>
 
         <div className="overflow-hidden rounded-lg border border-border">
@@ -137,7 +143,7 @@ export const LedgerMembersSection = ({
               renderManageRow({
                 rowKey: member.id,
                 label: member.name,
-                canManage: taxEnabled || member.pending || (member.id !== currentUserId && member.role !== '소유자'),
+                canManage: member.pending ? canManageSettings : member.id === currentUserId ? taxEnabled : canManageSettings && member.role !== '소유자',
                 onManage: () => onManageMember(member),
                 className: cn(
                   'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
@@ -149,21 +155,26 @@ export const LedgerMembersSection = ({
                       <MemberAvatar name={member.name} src={member.avatarSrc} color={member.avatarColor} size="md" mode="icon-hover" className="!size-9 !text-sm" />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          <strong className="truncate text-sm">{member.name}</strong>
-                          {member.pending ? <Badge variant="warning">초대중</Badge> : null}
-                          {member.linkedOutsider ? <Badge variant="wine">{member.linkedOutsider} 연결 예정</Badge> : null}
+                          <strong className="truncate text-sm">
+                            {member.name}
+                            {!member.pending && member.id === currentUserId ? <span className="ml-1 font-normal text-muted-foreground">(나)</span> : null}
+                          </strong>
+                          {member.pending ? <Badge variant="warning">{member.invitationExpired ? '초대 만료' : pendingLabel}</Badge> : null}
+                          {member.linkedPersonName ? <Badge variant="wine">{member.linkedPersonName} 연결 예정</Badge> : null}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{member.email}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{member.pending && member.invitationExpired ? '이메일 확인 필요' : member.email}</span>
                       </span>
                     </span>
                     <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 md:contents">
                       <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">권한</span>
-                      <span className="text-xs font-medium text-foreground md:text-center">{member.role}</span>
+                      <span className="flex items-center md:justify-center">
+                        <Badge variant="neutral">{member.role}</Badge>
+                      </span>
                       {taxEnabled ? (
                         <>
                           <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
                           <span className="flex flex-wrap items-center gap-1.5 md:justify-center">
-                            <MemberTaxBadges profile={taxProfilesByKey[member.id]} enabled={taxEnabled} />
+                            <MemberTaxBadges profile={taxProfilesByKey[member.id]} enabled={taxEnabled} emptyLabel="본인 관리" />
                           </span>
                         </>
                       ) : null}
@@ -181,7 +192,7 @@ export const LedgerMembersSection = ({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <h3 className="text-sm font-semibold whitespace-nowrap">
-              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length}</span>
+              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length + pending.length}</span>
             </h3>
             <Popover>
               <PopoverTrigger asChild>
@@ -198,12 +209,14 @@ export const LedgerMembersSection = ({
               </PopoverContent>
             </Popover>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={onOpenAddOutsider}>
-            <Plus /> 추가
-          </Button>
+          {canManageSettings ? (
+            <Button type="button" variant="outline" size="sm" onClick={onOpenAddOutsider}>
+              <Plus /> 추가
+            </Button>
+          ) : null}
         </div>
 
-        {outsiders.length === 0 ? (
+        {outsiders.length + pending.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-5 text-center text-xs text-muted-foreground break-keep">{emptyOutsiderText}</p>
         ) : (
           <div className="overflow-hidden rounded-lg border border-border">
@@ -218,12 +231,15 @@ export const LedgerMembersSection = ({
               <span className="sr-only">관리</span>
             </div>
             <div className="divide-y divide-border">
-              {outsiders.map((person) => {
-                const linkedPending = pending.find((item) => item.linkedOutsider === person);
+              {[
+                ...outsiders.map((person) => ({ person, member: undefined as LedgerMember | undefined })),
+                ...pending.map((member) => ({ person: { id: member.linkedPersonId ?? member.id, name: member.linkedPersonName ?? member.name }, member }))
+              ].map(({ person, member }) => {
                 return renderManageRow({
-                  rowKey: person,
-                  label: person,
-                  onManage: () => onManageOutsider(person),
+                  rowKey: member?.id ?? person.id,
+                  label: person.name,
+                  canManage: canManageSettings,
+                  onManage: () => (member ? onManageMember(member) : onManageOutsider(person)),
                   className: cn(
                     'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
                     taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_4.25rem] md:gap-x-3'
@@ -231,17 +247,21 @@ export const LedgerMembersSection = ({
                   children: (action) => (
                     <>
                       <span className="flex min-w-0 items-center gap-3">
-                        <MemberAvatar name={person} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                        <MemberAvatar name={person.name} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{person}</span>
-                          {linkedPending ? <span className="block truncate text-xs text-primary">{linkedPending.email} 수락 시 연결 예정</span> : null}
+                          <span className="block truncate text-sm font-semibold">{person.name}</span>
+                          {member ? (
+                            <span className="block truncate text-xs text-primary">
+                              <Badge variant="warning">{member.invitationExpired ? '초대 만료' : pendingLabel}</Badge> {member.invitationExpired ? '이메일 확인 필요' : member.email}
+                            </span>
+                          ) : null}
                         </span>
                       </span>
                       {taxEnabled ? (
                         <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 border-t border-border/60 pt-2.5 md:contents">
                           <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
                           <span className="flex flex-wrap items-center gap-1.5 md:justify-center">
-                            <MemberTaxBadges profile={taxProfilesByKey[`outsider:${person}`]} enabled={taxEnabled} />
+                            <MemberTaxBadges profile={member ? taxProfilesByKey[member.id] : taxProfilesByKey[`outsider:${person.id}`]} enabled={taxEnabled} />
                           </span>
                         </span>
                       ) : null}

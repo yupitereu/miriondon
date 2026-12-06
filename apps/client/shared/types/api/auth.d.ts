@@ -13,6 +13,11 @@ export interface AuthMeResponseDto {
   email: string | null;
 }
 
+/** GET /auth/kakao/start — query params */
+export interface AuthKakaoStartQuery {
+  prompt?: "login";
+}
+
 /** GET /auth/kakao/callback — query params */
 export interface AuthKakaoCallbackQuery {
   code: string;

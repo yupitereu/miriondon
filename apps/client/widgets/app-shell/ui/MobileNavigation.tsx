@@ -1,0 +1,435 @@
+'use client';
+
+import { ProfileAvatar } from '@repo/ui-composition';
+import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
+import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, Plus, Sparkles, Wallet, X } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { APP_NAV_ITEMS, MOBILE_OVERFLOW_NAV_KEYS, MOBILE_PRIMARY_NAV_KEYS, type AppNavKey, type AppShellBackAction, type AppShellUserProfile } from '../model/navigation';
+
+import { ConfirmationCountBadge } from './ConfirmationCountBadge';
+import { LedgerOptionList } from './LedgerSwitcher';
+
+import { LedgerIcon, type LedgerSummary } from '@/entities/ledger';
+import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+
+const MOBILE_NAV_ACTIVE_TEXT_CLASS: Partial<Record<AppNavKey, string>> = {
+  expenses: 'font-bold text-expense',
+  income: 'font-bold text-income'
+};
+
+const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
+
+const getMobileNavTextClass = (key: AppNavKey, active: boolean) => (active ? (MOBILE_NAV_ACTIVE_TEXT_CLASS[key] ?? 'font-bold text-primary') : 'text-muted-foreground');
+
+export type ResolvedMobilePrimaryAction =
+  | {
+      kind: 'direct';
+      label: string;
+      tone: 'primary' | 'expense' | 'income';
+      onClick: () => void;
+    }
+  | {
+      kind: 'radial';
+      label: string;
+      tone: 'primary' | 'expense' | 'income';
+      onAddExpense: () => void;
+      onAddIncome: () => void;
+    };
+
+type MobileHeaderProps = {
+  title: string;
+  back?: AppShellBackAction;
+  periodControl?: ReactNode;
+  mobilePeriodInTitle: boolean;
+  mobileActions?: ReactNode;
+  currentLedger: LedgerSummary | null;
+  profile?: AppShellUserProfile | null;
+  onOpenProfile?: () => void;
+  confirmationCount: number;
+  onOpenConfirmations?: () => void;
+};
+
+export const MobileHeader = ({ title, back, periodControl, mobilePeriodInTitle, mobileActions, currentLedger, profile, onOpenProfile, confirmationCount, onOpenConfirmations }: MobileHeaderProps) => {
+  const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
+
+  if (back) {
+    const backLabel = back.ariaLabel ?? `${back.label} 화면으로 돌아가기`;
+    const backControlClass =
+      'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
+    return (
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur md:hidden">
+        <div className="flex h-header-mobile items-center justify-between gap-1.5 px-page-mobile">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {back.href ? (
+                <Link href={back.href} aria-label={backLabel} onClick={back.onClick} className={backControlClass}>
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                </Link>
+              ) : (
+                <button type="button" aria-label={backLabel} onClick={back.onClick} className={backControlClass}>
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                </button>
+              )}
+              <h1 className="truncate text-base font-bold tracking-tight text-foreground">{title}</h1>
+            </div>
+          </div>
+          {(mobilePeriodInTitle && periodControl) || mobileActions ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {mobilePeriodInTitle && periodControl ? <div className={cn(!mobileActions && '-mr-1.5')}>{periodControl}</div> : null}
+              {mobileActions}
+            </div>
+          ) : null}
+        </div>
+      </header>
+    );
+  }
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur md:hidden">
+      <div className="flex h-12 items-center justify-between gap-2 px-page-mobile">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            href="/settlement"
+            aria-label="미리온돈 월간 결산으로 이동"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <BrandSymbol className="hidden size-5 shrink-0 min-[360px]:block" />
+            <BrandWordmark size="sm" />
+          </Link>
+          {currentLedger ? (
+            <div
+              role="group"
+              aria-label={`현재 가계부 ${currentLedger.name}`}
+              className="inline-flex h-8 max-w-[146px] min-w-0 items-center gap-1.5 rounded-full bg-muted/70 px-2.5 text-xs font-semibold text-foreground min-[360px]:max-w-[184px]"
+            >
+              <LedgerIcon iconKey={currentLedger.iconKey} className="size-3.5 shrink-0 text-primary" />
+              <span className="truncate">{currentLedger.name}</span>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {showConfirmations ? (
+            <button
+              type="button"
+              aria-label={`입출금 확인 (${confirmationCount}건)`}
+              onClick={onOpenConfirmations}
+              className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <ClipboardCheck aria-hidden="true" className="size-4.5 text-primary" />
+              <ConfirmationCountBadge count={confirmationCount} placement="header" />
+            </button>
+          ) : null}
+          {profile ? (
+            <button
+              type="button"
+              aria-label="내 정보"
+              onClick={onOpenProfile}
+              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-7 text-[11px]" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+};
+
+type MobileBottomNavProps = {
+  activeNav: AppNavKey;
+  primaryAction: ResolvedMobilePrimaryAction | null;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
+  ledgers: readonly LedgerSummary[];
+  currentLedger: LedgerSummary | null;
+  onSelectLedger?: (ledgerId: string) => void;
+  createLedgerHref: string;
+  profile?: AppShellUserProfile | null;
+  onOpenProfile?: () => void;
+};
+
+export const MobileBottomNav = ({
+  activeNav,
+  primaryAction,
+  assistantOpen,
+  onToggleAssistant,
+  ledgers,
+  currentLedger,
+  onSelectLedger,
+  createLedgerHref,
+  profile,
+  onOpenProfile
+}: MobileBottomNavProps) => {
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAddMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [addMenuOpen]);
+
+  const mobileLeftItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(0, 2).includes(item.key));
+  const mobileRightItem = APP_NAV_ITEMS.find((item) => item.key === MOBILE_PRIMARY_NAV_KEYS[2]);
+
+  const closeSheet = () => {
+    setMobileMoreOpen(false);
+    setSheetLedgerMenuOpen(false);
+  };
+
+  return (
+    <>
+      {primaryAction?.kind === 'radial' ? (
+        <div
+          aria-hidden="true"
+          onClick={() => setAddMenuOpen(false)}
+          className={cn(
+            'fixed inset-0 z-[35] bg-black/50 backdrop-blur-[1px] transition-opacity duration-200 md:hidden',
+            addMenuOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+          )}
+        />
+      ) : null}
+
+      {/* Mobile Bottom Navigation (< 768px): 결산 · 지출 · AI 비서 · 수입 · 전체 */}
+      <nav
+        aria-label="하단 탭바"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-bottom-nav items-center justify-around gap-0.5 border-t border-border bg-card/95 px-1.5 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
+      >
+        {mobileLeftItems.map((item) => {
+          const NavIcon = item.icon;
+          const active = activeNav === item.key;
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                getMobileNavTextClass(item.key, active)
+              )}
+            >
+              <NavIcon aria-hidden="true" className="size-5" />
+              <span>{item.compactLabel}</span>
+            </Link>
+          );
+        })}
+
+        <button
+          type="button"
+          aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+          aria-expanded={assistantOpen}
+          aria-controls="ai-chat-panel"
+          onClick={() => {
+            setAddMenuOpen(false);
+            onToggleAssistant();
+          }}
+          className="group flex min-h-control-lg min-w-12 -translate-y-3.5 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        >
+          <span
+            className={cn(
+              'inline-flex size-12 items-center justify-center rounded-full ring-2 ring-card transition-transform group-hover:scale-105 motion-reduce:transition-none',
+              assistantOpen ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs' : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_4px_12px_-3px_hsl(var(--primary)/0.28)]')
+            )}
+          >
+            {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+          </span>
+          <span className="translate-y-0.5 whitespace-nowrap">{assistantOpen ? '닫기' : 'AI 비서'}</span>
+        </button>
+
+        {mobileRightItem ? (
+          <Link
+            href={mobileRightItem.href}
+            aria-current={activeNav === mobileRightItem.key ? 'page' : undefined}
+            className={cn(
+              'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              getMobileNavTextClass(mobileRightItem.key, activeNav === mobileRightItem.key)
+            )}
+          >
+            <mobileRightItem.icon aria-hidden="true" className="size-5" />
+            <span>{mobileRightItem.compactLabel}</span>
+          </Link>
+        ) : null}
+
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={mobileMoreOpen}
+          onClick={() => setMobileMoreOpen(true)}
+          className={cn(
+            'flex min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+            MOBILE_OVERFLOW_NAV_KEYS.includes(activeNav) ? 'font-bold text-primary' : 'text-muted-foreground'
+          )}
+        >
+          <Menu aria-hidden="true" className="size-5" />
+          <span>전체</span>
+        </button>
+      </nav>
+
+      {!assistantOpen && primaryAction ? (
+        <div className="fixed right-4 bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-40 md:hidden">
+          {primaryAction.kind === 'radial' ? (
+            <>
+              {addMenuOpen ? (
+                <div role="menu" aria-label="추가할 내역 종류" className="absolute right-0 bottom-full mb-3 flex flex-col items-end gap-2">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      primaryAction.onAddIncome();
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-income px-4 text-sm font-bold text-income-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-income"
+                  >
+                    <Wallet aria-hidden="true" className="size-4" />
+                    수입 추가
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      primaryAction.onAddExpense();
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-expense px-4 text-sm font-bold text-expense-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-expense"
+                  >
+                    <List aria-hidden="true" className="size-4" />
+                    지출 추가
+                  </button>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                aria-expanded={addMenuOpen}
+                aria-haspopup="menu"
+                aria-label={addMenuOpen ? '내역 추가 닫기' : '내역 추가 종류 선택'}
+                onClick={() => setAddMenuOpen((open) => !open)}
+                className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                <Plus aria-hidden="true" className={cn('size-5 transition-transform duration-150', addMenuOpen && 'rotate-45')} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              aria-label={primaryAction.label}
+              onClick={primaryAction.onClick}
+              className={cn(
+                'inline-flex size-11 cursor-pointer items-center justify-center rounded-full shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+                primaryAction.tone === 'income'
+                  ? 'bg-income text-income-foreground hover:bg-income/90'
+                  : primaryAction.tone === 'expense'
+                    ? 'bg-expense text-expense-foreground hover:bg-expense/90'
+                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
+              )}
+            >
+              <Plus aria-hidden="true" className="size-5" />
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {/* Mobile Whole Menu Sheet (5개 전체 메뉴) */}
+      <Sheet
+        open={mobileMoreOpen}
+        onOpenChange={(open) => {
+          setMobileMoreOpen(open);
+          if (!open) {
+            setSheetLedgerMenuOpen(false);
+          }
+        }}
+      >
+        <SheetContent side="bottom" aria-describedby={undefined}>
+          <SheetHeader>
+            <SheetTitle className="flex items-center">
+              <BrandWordmark size="md" />
+            </SheetTitle>
+          </SheetHeader>
+          <SheetBody className="max-h-[70dvh] gap-3 overflow-y-auto pb-1">
+            {profile ? (
+              <button
+                type="button"
+                aria-label="내 정보"
+                onClick={() => {
+                  closeSheet();
+                  onOpenProfile?.();
+                }}
+                className="flex min-h-control-lg cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-8 shrink-0 text-xs" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm font-semibold">{profile.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{profile.email}</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            ) : null}
+
+            {currentLedger ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="px-0.5 text-[11px] font-bold text-muted-foreground">가계부 선택</span>
+                <button
+                  type="button"
+                  aria-expanded={sheetLedgerMenuOpen}
+                  aria-label={`가계부 변경 (${currentLedger.name})`}
+                  onClick={() => setSheetLedgerMenuOpen((prev) => !prev)}
+                  className="inline-flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-strong bg-card px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <LedgerIcon iconKey={currentLedger.iconKey} className="size-4 shrink-0 text-primary" />
+                    <span className="truncate">{currentLedger.name}</span>
+                  </span>
+                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', sheetLedgerMenuOpen && 'rotate-180')} />
+                </button>
+                {sheetLedgerMenuOpen ? (
+                  <div className="max-h-52 overflow-y-auto rounded-lg border border-border-strong bg-card p-1.5 shadow-sm">
+                    <LedgerOptionList
+                      ledgers={ledgers}
+                      currentLedgerId={currentLedger.id}
+                      onSelectLedger={onSelectLedger}
+                      onAfterAction={() => setSheetLedgerMenuOpen(false)}
+                      createLedgerHref={createLedgerHref}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              {APP_NAV_ITEMS.map((item) => {
+                const NavIcon = item.icon;
+                const active = activeNav === item.key;
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={closeSheet}
+                    className={cn(
+                      'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                      active ? 'border-primary bg-primary-tint/50' : 'border-border bg-card hover:border-border-strong hover:bg-accent/40'
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}>
+                        <NavIcon aria-hidden="true" className="size-4" />
+                      </span>
+                      <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
+                    </div>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                );
+              })}
+            </div>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+};

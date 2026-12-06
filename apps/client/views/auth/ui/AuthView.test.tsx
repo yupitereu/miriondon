@@ -18,7 +18,7 @@ describe('AuthView session check', () => {
   });
 
   it('redirects after the current session is verified', async () => {
-    get.mockResolvedValue({ data: { id: 'user', displayName: null } });
+    get.mockImplementation(async (path: string) => (path === '/profile' ? { data: { ledgers: [] } } : { data: { id: 'user', displayName: null } }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -26,6 +26,32 @@ describe('AuthView session check', () => {
       </QueryClientProvider>
     );
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/onboarding'));
+  });
+
+  it('redirects to monthly settlement when the user has an active ledger', async () => {
+    get.mockImplementation(async (path: string) => (path === '/profile' ? { data: { ledgers: [{ id: 'ledger' }] } } : { data: { id: 'user', displayName: null } }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AuthView />
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/settlement/monthly'));
+  });
+
+  it('does not redirect when ledger information cannot be loaded', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === '/profile') throw new Error('service unavailable');
+      return { data: { id: 'user', displayName: null } };
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AuthView />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByRole('button', { name: '가계부 정보 다시 확인' })).toBeTruthy();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it('does not redirect with a cached profile while checking an expired session', async () => {

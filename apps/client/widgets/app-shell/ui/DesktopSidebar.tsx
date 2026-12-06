@@ -1,0 +1,252 @@
+'use client';
+
+import { ProfileAvatar } from '@repo/ui-composition';
+import { cn } from '@repo/ui-core';
+import { ChevronRight, ClipboardCheck, Sparkles, X } from 'lucide-react';
+import Link from 'next/link';
+
+import { APP_NAV_ITEMS, isRouteActive, type AppNavKey, type AppShellUserProfile } from '../model/navigation';
+
+import { ConfirmationCountBadge } from './ConfirmationCountBadge';
+import { LedgerSwitcher } from './LedgerSwitcher';
+
+import type { LedgerSummary } from '@/entities/ledger';
+import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+
+const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
+
+type DesktopSidebarProps = {
+  activeNav: AppNavKey;
+  pathname: string | null;
+  ledgers: readonly LedgerSummary[];
+  currentLedger: LedgerSummary | null;
+  onSelectLedger?: (ledgerId: string) => void;
+  createLedgerHref: string;
+  profile?: AppShellUserProfile | null;
+  onOpenProfile?: () => void;
+  confirmationCount: number;
+  onOpenConfirmations?: () => void;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
+};
+
+export const DesktopSidebar = ({
+  activeNav,
+  pathname,
+  ledgers,
+  currentLedger,
+  onSelectLedger,
+  createLedgerHref,
+  profile,
+  onOpenProfile,
+  confirmationCount,
+  onOpenConfirmations,
+  assistantOpen,
+  onToggleAssistant
+}: DesktopSidebarProps) => {
+  const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
+
+  return (
+    <>
+      {/* Tablet Icon Rail (768px ~ 1023px): 2-char compact labels */}
+      <aside className="sticky top-0 hidden h-dvh w-sidebar-rail shrink-0 flex-col items-center justify-between border-r border-sidebar-border bg-sidebar py-4 md:flex lg:hidden">
+        <div className="flex w-full flex-col items-center gap-3">
+          <Link
+            href="/settlement"
+            aria-label="미리온돈 월간 결산으로 이동"
+            className="inline-flex items-center justify-center rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <BrandSymbol className="size-8" />
+          </Link>
+
+          <button
+            type="button"
+            aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-expanded={assistantOpen}
+            aria-controls="ai-chat-panel"
+            onClick={onToggleAssistant}
+            className={cn(
+              'flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+              assistantOpen
+                ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
+                : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
+            )}
+          >
+            {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+            <span>{assistantOpen ? '닫기' : 'AI 비서'}</span>
+          </button>
+
+          {currentLedger ? (
+            <div className="w-full px-2">
+              <LedgerSwitcher mode="rail" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} />
+            </div>
+          ) : null}
+
+          <nav aria-label="주 메뉴" className="flex w-full flex-col items-center gap-1.5 px-2 pt-1">
+            {APP_NAV_ITEMS.map((item) => {
+              const NavIcon = item.icon;
+              const active = activeNav === item.key;
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex w-full flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                    active ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground' : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
+                  )}
+                >
+                  <NavIcon aria-hidden="true" className="size-5" />
+                  <span>{item.compactLabel}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex w-full flex-col items-center gap-2 px-2">
+          {showConfirmations ? (
+            <button
+              type="button"
+              aria-label={`입출금 확인 (${confirmationCount}건)`}
+              onClick={onOpenConfirmations}
+              className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span className="relative inline-flex">
+                <ClipboardCheck aria-hidden="true" className="size-5 text-primary" />
+                <ConfirmationCountBadge count={confirmationCount} placement="compact" />
+              </span>
+              <span>확인</span>
+            </button>
+          ) : null}
+
+          {profile ? (
+            <button
+              type="button"
+              aria-label="내 정보"
+              onClick={onOpenProfile}
+              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-9 text-sm" />
+            </button>
+          ) : null}
+        </div>
+      </aside>
+
+      {/* PC Full Sidebar (>= 1024px): full descriptive labels */}
+      <aside className="sticky top-0 hidden h-dvh w-sidebar-full shrink-0 flex-col justify-between border-r border-sidebar-border bg-sidebar p-4 lg:flex">
+        <div className="flex flex-col gap-3">
+          <Link
+            href="/settlement"
+            aria-label="미리온돈 월간 결산으로 이동"
+            className="flex w-fit items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <BrandSymbol className="size-7 shrink-0" />
+            <BrandWordmark size="md" />
+          </Link>
+
+          <button
+            type="button"
+            aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-expanded={assistantOpen}
+            aria-controls="ai-chat-panel"
+            onClick={onToggleAssistant}
+            className={cn(
+              'flex min-h-control-md cursor-pointer items-center gap-3 rounded-xl px-3.5 text-sm font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+              assistantOpen
+                ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
+                : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
+            )}
+          >
+            <Sparkles aria-hidden="true" className="size-5 shrink-0" />
+            <span>AI 비서</span>
+            {assistantOpen ? <X aria-hidden="true" className="ml-auto size-4 shrink-0" /> : null}
+          </button>
+
+          <LedgerSwitcher mode="full" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} />
+
+          <nav aria-label="주 메뉴" className="flex flex-col gap-1 pt-2">
+            {APP_NAV_ITEMS.map((item) => {
+              const NavIcon = item.icon;
+              const activeSubHref = item.children?.find((sub) => isRouteActive(pathname, sub.href))?.href;
+              const active = activeNav === item.key && !activeSubHref;
+              return (
+                <div key={item.key} className="flex flex-col gap-0.5">
+                  <Link
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex min-h-control-md items-center gap-3 rounded-lg px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                      active
+                        ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground'
+                        : activeSubHref
+                          ? 'font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent/60'
+                          : 'text-sidebar-foreground hover:bg-sidebar-accent/60'
+                    )}
+                  >
+                    <NavIcon aria-hidden="true" className="size-5 shrink-0" />
+                    <span>{item.pcLabel}</span>
+                  </Link>
+                  {item.children?.length ? (
+                    <div className="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border pl-2.5">
+                      {item.children.map((sub) => {
+                        const subActive = activeSubHref === sub.href;
+                        return (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            aria-current={subActive ? 'page' : undefined}
+                            className={cn(
+                              'flex min-h-8 items-center rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                              subActive ? 'bg-sidebar-accent font-bold text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
+                            )}
+                          >
+                            {sub.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {showConfirmations ? (
+            <button
+              type="button"
+              onClick={onOpenConfirmations}
+              className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
+              <span>입출금 확인</span>
+              <span className="ml-auto">
+                <ConfirmationCountBadge count={confirmationCount} />
+              </span>
+            </button>
+          ) : null}
+
+          {profile ? (
+            <div className="border-t border-sidebar-border/70 pt-2">
+              <button
+                type="button"
+                aria-label="내 정보"
+                onClick={onOpenProfile}
+                className="flex min-h-control-lg w-full cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-8 shrink-0 text-xs" />
+                <span className="min-w-0 flex flex-1 flex-col">
+                  <span className="truncate text-xs font-bold text-sidebar-foreground">{profile.name}</span>
+                  <span className="truncate text-[11px] text-muted-foreground">{profile.email}</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </aside>
+    </>
+  );
+};

@@ -1,29 +1,27 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
-import { useQuery } from '@tanstack/react-query';
+import axios from 'axios';
 import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
-import { apiClient } from '@/shared/api';
-import type { AuthMeResponseDto } from '@/shared/types';
+import { useLedgerProfile, useSession } from '@/features/auth-session';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
 
 export const AuthView = () => {
   const router = useRouter();
-  const { isSuccess, isError, isFetching } = useQuery({
-    queryKey: ['auth', 'me'],
-    staleTime: 0,
-    refetchOnMount: 'always',
-    queryFn: async () => {
-      const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
-      return data;
+  const { isSuccess, isError, isFetching, error } = useSession();
+  const profile = useLedgerProfile(isSuccess && !isFetching);
+
+  useEffect(() => {
+    if (axios.isAxiosError(error) && (error.response?.status ?? 0) >= 500) {
+      void dialog.alert({ title: '로그인 상태를 확인하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     }
-  });
+  }, [error]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -36,10 +34,10 @@ export const AuthView = () => {
   }, []);
 
   useEffect(() => {
-    if (isSuccess && !isFetching) router.replace('/onboarding');
-  }, [isSuccess, isFetching, router]);
+    if (isSuccess && !isFetching && profile.isSuccess && !profile.isFetching) router.replace(profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding');
+  }, [isSuccess, isFetching, profile.data, profile.isFetching, profile.isSuccess, router]);
 
-  const loading = isFetching || (!isSuccess && !isError);
+  const loading = isFetching || (!isSuccess && !isError) || (isSuccess && (profile.isPending || profile.isFetching));
 
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">
@@ -66,9 +64,9 @@ export const AuthView = () => {
             </p>
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || isSuccess}
               aria-busy={loading}
-              onClick={() => window.location.assign(`${apiUrl}/auth/kakao/start`)}
+              onClick={() => window.location.assign(`${apiUrl}/auth/kakao/start${new URLSearchParams(window.location.search).get('switch') === '1' ? '?prompt=login' : ''}`)}
               className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-[18px] shrink-0 text-black">
@@ -77,6 +75,11 @@ export const AuthView = () => {
               카카오 로그인
               {loading && <Loader2 aria-label="로그인 상태 확인 중" className="size-4 shrink-0 animate-spin" />}
             </button>
+            {isSuccess && profile.isError && (
+              <button type="button" className="w-full text-center text-sm text-primary underline" onClick={() => void profile.refetch()}>
+                가계부 정보 다시 확인
+              </button>
+            )}
             <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-muted-foreground break-keep">
               <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
               <span>금융 기록은 암호화되어 안전하게 보관돼요.</span>

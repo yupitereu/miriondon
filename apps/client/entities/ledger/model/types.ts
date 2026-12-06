@@ -26,23 +26,37 @@ export const LEDGER_ICON_OPTIONS: readonly LedgerIconOption[] = [
 
 export type LedgerRole = '소유자' | '관리자' | '구성원';
 
+export type LedgerSummary = {
+  id: string;
+  name: string;
+  iconKey: LedgerIconKey;
+  role: LedgerRole;
+};
+
 export type LedgerMember = {
   id: string;
   name: string;
   email: string;
   role: LedgerRole;
   pending?: boolean;
-  linkedOutsider?: string;
+  invitationExpired?: boolean;
+  linkedPersonId?: string;
+  linkedPersonName?: string;
   avatarSrc?: string | null;
   avatarColor?: ProfileAvatarColor;
 };
 
-export type LedgerTaxStatus = '해당 없음' | '근로자' | '사업자' | '기타';
+export type LedgerOutsider = { id: string; name: string };
+
+export type LedgerTaxStatus = '해당 없음' | '근로자' | '근로자의 부양가족';
+
+export type BusinessVatType = '간이과세자' | '일반과세자' | '면세사업자';
 
 export type MemberBusinessRecord = {
   id: string;
   name: string;
   businessNumber?: string;
+  vatType?: BusinessVatType;
   active: boolean;
 };
 
@@ -55,8 +69,8 @@ export type QuickLivingAsset = {
   id: string;
   kind: '일반계좌' | '현금';
   name: string;
-  owner: string;
+  ownerMemberId: string;
   institution?: string;
   memo?: string;
-  balance: number;
+  balance: number | null;
 };

@@ -2,7 +2,7 @@ import { SummaryHeroCard } from '@repo/ui-composition';
 import { Badge } from '@repo/ui-core';
 import { Check, CreditCard } from 'lucide-react';
 
-const HERO_PROMISES = ['계좌 1개만 등록하면 바로 시작', '공인인증서·연동 불필요', '혼자 · 가족 모두 무료'];
+const HERO_PROMISES = ['계좌 1개만 등록하면 바로 시작', '공인인증서·연동 불필요', '혼자 무료로 시작'];
 
 const SUMMARY_ITEMS = [
   { label: '수입', value: '4,200,000원' },

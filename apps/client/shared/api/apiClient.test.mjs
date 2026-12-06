@@ -45,10 +45,12 @@ test('permission errors and canceled requests do not show a session notice', asy
   assert.equal(notices.length, 0);
 });
 
-test('server failures and network errors show one notice without redirecting', async () => {
+test('only a network error shows a connection notice without redirecting', async () => {
+  await assert.rejects(fail(503));
+  assert.equal(notices.length, 0);
   await Promise.all([assert.rejects(fail(503)), assert.rejects(fail(undefined))]);
   assert.equal(notices.length, 1);
-  assert.match(notices[0].title, /연결/);
+  assert.match(notices[0].title, /서버/);
   assert.deepEqual(redirects, []);
   resolveNotice();
   await new Promise((resolve) => setImmediate(resolve));
@@ -61,10 +63,40 @@ test('cleanup failure keeps the user on the current page and shows a server erro
   resolveNotice();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(notices.length, 2);
-  assert.match(notices[1].title, /연결/);
+  assert.match(notices[1].title, /로그인 상태/);
   assert.deepEqual(redirects, []);
   resolveNotice();
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('retries a failed network read before showing a notice', async () => {
+  notices.length = 0;
+  let attempts = 0;
+  const result = await apiClient.get('/retry', {
+    adapter: (config) => {
+      attempts += 1;
+      if (attempts < 3) return Promise.reject(new axios.AxiosError('unavailable', 'ERR_NETWORK', config));
+      return Promise.resolve({ status: 200, data: 'ok', headers: {}, config });
+    }
+  });
+  assert.equal(result.data, 'ok');
+  assert.equal(attempts, 3);
+  assert.equal(notices.length, 0);
+});
+
+test('does not show a global server notice when the caller handles a write failure', async () => {
+  notices.length = 0;
+  await assert.rejects(
+    apiClient.patch(
+      '/settings',
+      {},
+      {
+        errorNotice: 'handled',
+        adapter: (config) => Promise.reject(new axios.AxiosError('unavailable', 'ERR_NETWORK', config))
+      }
+    )
+  );
+  assert.equal(notices.length, 0);
 });
 
 test('a missing session shows one notice and redirects after confirmation', async () => {

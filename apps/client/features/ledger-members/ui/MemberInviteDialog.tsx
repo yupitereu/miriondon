@@ -3,22 +3,36 @@
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { useId, useState } from 'react';
 
-import type { LedgerRole } from '@/entities/ledger';
+import type { LedgerOutsider, LedgerRole } from '@/entities/ledger';
 
 type InviteFormPayload = {
   name: string;
   email: string;
   role: LedgerRole;
+  personId?: string;
 };
 
-const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { namePlaceholder: string; onClose: () => void; onInvite: (payload: InviteFormPayload) => void }) => {
+const MemberInviteDialogInner = ({
+  namePlaceholder,
+  existingPerson,
+  existingNames,
+  onClose,
+  onInvite
+}: {
+  namePlaceholder: string;
+  existingPerson?: LedgerOutsider | null;
+  existingNames: readonly string[];
+  onClose: () => void;
+  onInvite: (payload: InviteFormPayload) => void;
+}) => {
   const nameId = useId();
   const emailId = useId();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(existingPerson?.name ?? '');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<LedgerRole>('구성원');
 
-  const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const duplicateName = !existingPerson && existingNames.some((existingName) => existingName.trim().toLowerCase() === name.trim().toLowerCase());
+  const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && !duplicateName;
 
   return (
     <DialogContent aria-describedby={undefined}>
@@ -30,8 +44,22 @@ const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { nameP
           <label className="text-sm font-semibold text-foreground" htmlFor={nameId}>
             표시 이름
           </label>
-          <Input id={nameId} wrapperClassName="mt-2" placeholder={namePlaceholder} value={name} onChange={(event) => setName(event.target.value)} />
-          <p className="mt-1.5 text-xs text-muted-foreground break-keep">초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.</p>
+          <Input
+            id={nameId}
+            wrapperClassName="mt-2"
+            placeholder={namePlaceholder}
+            value={name}
+            disabled={Boolean(existingPerson)}
+            invalid={duplicateName}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <p className="mt-1.5 text-xs text-muted-foreground break-keep">
+            {existingPerson
+              ? '초대를 수락하면 기존 기록과 연결돼요.'
+              : duplicateName
+                ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.'
+                : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
+          </p>
         </div>
         <div>
           <label className="text-sm font-semibold text-foreground" htmlFor={emailId}>
@@ -61,7 +89,7 @@ const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { nameP
           variant="primary"
           disabled={!isValid}
           onClick={() => {
-            onInvite({ name: name.trim(), email: email.trim(), role });
+            onInvite({ name: name.trim(), email: email.trim(), role, ...(existingPerson ? { personId: existingPerson.id } : {}) });
             onClose();
           }}
         >
@@ -76,14 +104,18 @@ export const MemberInviteDialog = ({
   open,
   onOpenChange,
   onInvite,
+  existingPerson,
+  existingNames = [],
   namePlaceholder = '예: 영숙'
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInvite: (payload: InviteFormPayload) => void;
+  existingPerson?: LedgerOutsider | null;
+  existingNames?: readonly string[];
   namePlaceholder?: string;
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
-    {open ? <MemberInviteDialogInner namePlaceholder={namePlaceholder} onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null}
+    {open ? <MemberInviteDialogInner namePlaceholder={namePlaceholder} existingPerson={existingPerson} existingNames={existingNames} onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null}
   </Dialog>
 );

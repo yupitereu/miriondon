@@ -1,0 +1,282 @@
+'use client';
+
+import type { ProfileAvatarColor } from '@repo/ui-composition';
+import { Button, cn } from '@repo/ui-core';
+import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+import { DEFAULT_CREATE_LEDGER_HREF, resolveActiveNav, type AppNavKey, type AppShellMobilePrimaryAction, type AppShellProps, type AppShellUserProfile } from '../model/navigation';
+
+import { AiChatPanel } from './AiChatPanel';
+import { DesktopSidebar } from './DesktopSidebar';
+import { MobileBottomNav, MobileHeader, type ResolvedMobilePrimaryAction } from './MobileNavigation';
+
+import { useCachedLedgerProfile, useCachedSession, useLogout } from '@/features/auth-session';
+import { PersonalProfileOverlay } from '@/features/personal-profile';
+
+const resolveMobilePrimaryAction = ({
+  activeNav,
+  mobilePrimaryAction,
+  onAddExpense,
+  onAddIncome
+}: {
+  activeNav: AppNavKey;
+  mobilePrimaryAction?: AppShellMobilePrimaryAction | null;
+  onAddExpense?: () => void;
+  onAddIncome?: () => void;
+}): ResolvedMobilePrimaryAction | null => {
+  if (mobilePrimaryAction === null) return null;
+  if (mobilePrimaryAction) {
+    return {
+      kind: 'direct',
+      label: mobilePrimaryAction.label,
+      tone: mobilePrimaryAction.tone ?? 'primary',
+      onClick: mobilePrimaryAction.onClick
+    };
+  }
+  if (activeNav === 'expenses') {
+    return onAddExpense ? { kind: 'direct', label: '지출 추가', tone: 'expense', onClick: onAddExpense } : null;
+  }
+  if (onAddExpense && onAddIncome) {
+    return {
+      kind: 'radial',
+      label: '내역 추가',
+      tone: 'primary',
+      onAddExpense,
+      onAddIncome
+    };
+  }
+  if (onAddExpense) {
+    return { kind: 'direct', label: '지출 추가', tone: 'expense', onClick: onAddExpense };
+  }
+  if (onAddIncome) {
+    return { kind: 'direct', label: '수입 추가', tone: 'income', onClick: onAddIncome };
+  }
+  return null;
+};
+
+export const AppShell = ({
+  activeNav: controlledActiveNav,
+  title,
+  back,
+  topNotice,
+  periodControl,
+  mobilePeriodInTitle = false,
+  mobilePeriodRight,
+  actions,
+  mobileActions,
+  desktopActions,
+  onAddExpense,
+  onAddIncome,
+  mobilePrimaryAction,
+  ledgers = [],
+  ledgerId,
+  onLedgerChange,
+  createLedgerHref = DEFAULT_CREATE_LEDGER_HREF,
+  profile,
+  onOpenProfile,
+  confirmationCount = 0,
+  onOpenConfirmations,
+  overlays,
+  mainClassName,
+  children
+}: AppShellProps) => {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
+  const useSessionProfile = profile === undefined;
+  const session = useCachedSession(useSessionProfile);
+  const ledgerProfile = useCachedLedgerProfile(useSessionProfile && Boolean(session.data));
+  const { logout, confirmAndLogout } = useLogout({
+    onSuccess: () => {
+      setProfileOpen(false);
+      router.replace('/auth');
+    }
+  });
+
+  const resolvedProfile: AppShellUserProfile | null =
+    profile !== undefined
+      ? profile
+      : session.data && !logout.isSuccess
+        ? {
+            name: session.data.displayName?.trim() || '내 정보',
+            email: session.data.email ?? '',
+            avatarSrc: ledgerProfile.data?.avatarSrc ?? null,
+            avatarColor: ledgerProfile.data?.avatarColor as ProfileAvatarColor | undefined
+          }
+        : null;
+  const resolvedOnOpenProfile = onOpenProfile ?? (useSessionProfile && session.data ? () => setProfileOpen(true) : undefined);
+
+  const activeNav = controlledActiveNav ?? resolveActiveNav(pathname);
+  const currentLedger = (ledgerId ? ledgers.find((item) => item.id === ledgerId) : undefined) ?? ledgers[0] ?? null;
+
+  const isSubPage = Boolean(back);
+  const resolvedMobileActions = mobileActions ?? actions;
+  const resolvedDesktopActions = desktopActions ?? actions;
+  const primaryAction = resolveMobilePrimaryAction({
+    activeNav,
+    mobilePrimaryAction,
+    onAddExpense,
+    onAddIncome
+  });
+
+  useEffect(() => {
+    if (!assistantOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAssistantOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [assistantOpen]);
+
+  const mobilePeriodRow =
+    periodControl || mobilePeriodRight ? (
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <div className="-ml-1.5 flex min-w-0 items-center">{periodControl}</div>
+        {mobilePeriodRight ? <div className="flex shrink-0 items-center gap-1.5">{mobilePeriodRight}</div> : null}
+      </div>
+    ) : null;
+
+  return (
+    <div className="flex min-h-dvh bg-background text-foreground">
+      <DesktopSidebar
+        activeNav={activeNav}
+        pathname={pathname}
+        ledgers={ledgers}
+        currentLedger={currentLedger}
+        onSelectLedger={onLedgerChange}
+        createLedgerHref={createLedgerHref}
+        profile={resolvedProfile}
+        onOpenProfile={resolvedOnOpenProfile}
+        confirmationCount={confirmationCount}
+        onOpenConfirmations={onOpenConfirmations}
+        assistantOpen={assistantOpen}
+        onToggleAssistant={() => setAssistantOpen((open) => !open)}
+      />
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] md:pb-0">
+        <MobileHeader
+          title={title}
+          back={back}
+          periodControl={periodControl}
+          mobilePeriodInTitle={mobilePeriodInTitle}
+          mobileActions={resolvedMobileActions}
+          currentLedger={currentLedger}
+          profile={resolvedProfile}
+          onOpenProfile={resolvedOnOpenProfile}
+          confirmationCount={confirmationCount}
+          onOpenConfirmations={onOpenConfirmations}
+        />
+
+        {/* Tablet & PC Header (>= 768px) — 사이드바(236px) + 본문(1684px) = 1920px(FHD 100% · UHD 50%) */}
+        <header className="sticky top-0 z-30 hidden h-header-desktop border-b border-border bg-card/95 backdrop-blur md:block">
+          <div className="flex h-full w-full max-w-[1684px] items-center justify-between gap-4 px-page-tablet lg:px-page-desktop">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className={cn('flex min-w-0 items-center', isSubPage ? 'gap-2.5' : 'gap-2 lg:gap-3')}>
+                {back ? (
+                  back.href ? (
+                    <Button asChild variant="ghost" size="sm" className="gap-1 px-2 text-muted-foreground">
+                      <Link href={back.href} aria-label={back.ariaLabel} onClick={back.onClick}>
+                        <ArrowLeft aria-hidden="true" className="size-4" />
+                        <span>{back.label}</span>
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" size="sm" aria-label={back.ariaLabel} onClick={back.onClick} className="gap-1 px-2 text-muted-foreground">
+                      <ArrowLeft aria-hidden="true" className="size-4" />
+                      <span>{back.label}</span>
+                    </Button>
+                  )
+                ) : null}
+                <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
+                {periodControl}
+              </div>
+            </div>
+            {resolvedDesktopActions ? <div className="flex shrink-0 items-center gap-2">{resolvedDesktopActions}</div> : null}
+          </div>
+        </header>
+
+        <main className={cn('flex w-full max-w-[1684px] flex-1 flex-col gap-stack-mobile p-page-mobile md:p-page-tablet lg:gap-stack-desktop lg:p-page-desktop', mainClassName)}>
+          {topNotice}
+          {isSubPage ? (
+            !mobilePeriodInTitle && mobilePeriodRow ? (
+              <div className="-mb-1.5 md:hidden">{mobilePeriodRow}</div>
+            ) : null
+          ) : mobilePeriodInTitle ? (
+            <div className="-mb-1 flex flex-col gap-2 md:hidden">
+              <div className="flex min-h-9 items-center justify-between gap-2">
+                <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
+                {periodControl ? <div className="-mr-1.5 flex shrink-0 items-center">{periodControl}</div> : null}
+              </div>
+              {resolvedMobileActions ? <div className="flex flex-wrap items-center justify-end gap-2">{resolvedMobileActions}</div> : null}
+            </div>
+          ) : (
+            <div className="-mb-1.5 flex flex-col gap-1 md:hidden">
+              <div className="flex min-h-9 items-center justify-between gap-2">
+                <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
+                {resolvedMobileActions ? <div className="flex shrink-0 items-center gap-1.5">{resolvedMobileActions}</div> : null}
+              </div>
+              {mobilePeriodRow}
+            </div>
+          )}
+          {children}
+        </main>
+        <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
+          <div className="flex w-full max-w-[1684px] flex-col gap-3 px-page-mobile py-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-page-tablet lg:px-page-desktop">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] leading-relaxed text-muted-foreground/85">
+              <span className="font-semibold text-foreground/80">© 미리온돈</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>대표자 한민구</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>사업자등록번호 123-45-67890</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>통신판매업 신고번호 제2026-서울강남-0001호</span>
+            </div>
+            <nav aria-label="푸터 링크" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+              <Link href="/terms" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                이용약관
+              </Link>
+              <Link href="/privacy" className="inline-flex min-h-8 items-center font-medium text-foreground/85 transition-colors hover:text-primary">
+                개인정보 처리방침
+              </Link>
+              <a href="mailto:yupitereu@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                문의하기
+              </a>
+            </nav>
+          </div>
+        </footer>
+      </div>
+
+      <MobileBottomNav
+        activeNav={activeNav}
+        primaryAction={primaryAction}
+        assistantOpen={assistantOpen}
+        onToggleAssistant={() => setAssistantOpen((open) => !open)}
+        ledgers={ledgers}
+        currentLedger={currentLedger}
+        onSelectLedger={onLedgerChange}
+        createLedgerHref={createLedgerHref}
+        profile={resolvedProfile}
+        onOpenProfile={resolvedOnOpenProfile}
+      />
+
+      {useSessionProfile && !onOpenProfile && session.data ? (
+        <PersonalProfileOverlay open={profileOpen} onOpenChange={setProfileOpen} user={session.data} onLogout={() => void confirmAndLogout()} logoutPending={logout.isPending} />
+      ) : null}
+
+      {overlays}
+      <AiChatPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} ledgerName={currentLedger?.name} />
+    </div>
+  );
+};

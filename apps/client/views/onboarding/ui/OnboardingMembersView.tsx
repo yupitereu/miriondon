@@ -1,23 +1,22 @@
 'use client';
 
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
-import { Badge, Button, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Button, NoticeBox } from '@repo/ui-core';
 import { useState } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
-import { MemberAvatar, type LedgerMember, type LedgerRole, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
-import { LedgerMembersSection, MemberInviteDialog, MemberTaxFields, OutsiderAddDialog, useMemberBusinessSubView } from '@/features/ledger-members';
+import { MemberAvatar, type LedgerMember, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
+import { LedgerMembersSection, MemberTaxFields, OutsiderAddDialog, useMemberBusinessSubView } from '@/features/ledger-members';
 
 const EMPTY_TAX_PROFILE: MemberTaxProfile = { businesses: [] };
 
 export const OnboardingMembersView = () => {
-  const { members, setMembers, outsiders, setOutsiders, taxEnabled, taxProfilesByKey, setTaxProfilesByKey, unsetTaxMembers } = useOnboardingDraft();
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const { members, setMembers, outsiders, setOutsiders, removeOutsider, livingAssets, taxEnabled, taxProfilesByKey, setTaxProfilesByKey, unsetTaxMembers } = useOnboardingDraft();
   const [outsiderOpen, setOutsiderOpen] = useState(false);
   const [editMember, setEditMember] = useState<LedgerMember | null>(null);
-  const [draftRole, setDraftRole] = useState<LedgerRole>('구성원');
   const [editOutsider, setEditOutsider] = useState<string | null>(null);
+  const currentOutsider = outsiders.find((person) => person.id === editOutsider);
 
   const manageTaxKey = editMember ? editMember.id : editOutsider ? `outsider:${editOutsider}` : null;
   const activeTaxProfile = manageTaxKey ? (taxProfilesByKey[manageTaxKey] ?? EMPTY_TAX_PROFILE) : EMPTY_TAX_PROFILE;
@@ -37,6 +36,7 @@ export const OnboardingMembersView = () => {
         const exists = prev.businesses.some((item) => item.id === business.id);
         return {
           ...prev,
+          taxStatus: business.active && (!prev.taxStatus || prev.taxStatus === '근로자의 부양가족') ? '해당 없음' : prev.taxStatus,
           businesses: exists ? prev.businesses.map((item) => (item.id === business.id ? business : item)) : [...prev.businesses, business]
         };
       });
@@ -50,16 +50,27 @@ export const OnboardingMembersView = () => {
     }
   });
 
-  const handleCancelInvite = async (member: LedgerMember) => {
+  const legacyMembers = members.filter((member) => member.id !== 'me');
+
+  const handleRemoveLegacyMember = async (member: LedgerMember) => {
+    if (livingAssets.some((asset) => asset.ownerMemberId === member.id)) {
+      await dialog.alert({ title: '이전 초대를 삭제할 수 없어요', description: '연결된 생활비 자산을 먼저 삭제해 주세요.' });
+      return;
+    }
     const confirmed = await dialog.confirm({
-      title: '초대를 취소할까요?',
-      description: `${member.name}(${member.email})에게 보낸 초대가 즉시 취소돼요.`,
-      confirmText: '초대 취소',
+      title: '이전 초대 정보를 삭제할까요?',
+      description: `${member.name}님의 초대 정보가 삭제돼요. 가계부를 시작한 후 설정에서 초대할 수 있어요.`,
+      confirmText: '삭제',
       cancelText: '유지',
       variant: 'destructive'
     });
     if (!confirmed) return;
     setMembers((prev) => prev.filter((item) => item.id !== member.id));
+    setTaxProfilesByKey((prev) => {
+      const next = { ...prev };
+      delete next[member.id];
+      return next;
+    });
   };
 
   return (
@@ -69,42 +80,47 @@ export const OnboardingMembersView = () => {
           세무정보 기록하기를 사용 중이에요. <strong>{unsetTaxMembers.join(', ')}</strong>의 세무 설정을 완료해야 다음 단계로 넘어갈 수 있어요.
         </NoticeBox>
       ) : null}
+      {legacyMembers.length > 0 ? (
+        <NoticeBox variant="warning">
+          <p>이전에 작성한 초대 정보가 있어요. 가계부를 시작하려면 삭제해 주세요. 초대는 시작 후 설정에서 할 수 있어요.</p>
+          {legacyMembers.map((member) => (
+            <div key={member.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {member.name}
+                {member.email ? ` · ${member.email}` : ''}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleRemoveLegacyMember(member)}>
+                삭제
+              </Button>
+            </div>
+          ))}
+        </NoticeBox>
+      ) : null}
 
       <LedgerMembersSection
-        members={members}
+        members={members.filter((member) => member.id === 'me')}
         outsiders={outsiders}
         taxEnabled={taxEnabled}
         taxProfilesByKey={taxProfilesByKey}
         showHeading={false}
         emptyOutsiderText="가계부에 가입하지 않은 가족·지인을 실사용자나 정산 상대로 기록할 때 추가할 수 있어요."
-        onOpenInvite={() => setInviteOpen(true)}
         onOpenAddOutsider={() => setOutsiderOpen(true)}
         onManageMember={(member) => {
           setEditOutsider(null);
           setEditMember(member);
-          setDraftRole(member.role);
         }}
         onManageOutsider={(person) => {
           setEditMember(null);
-          setEditOutsider(person);
-        }}
-      />
-
-      <MemberInviteDialog
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-        namePlaceholder="예: 영숙"
-        onInvite={({ name, email, role }) => {
-          setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name, email, role, pending: true }]);
+          setEditOutsider(person.id);
         }}
       />
 
       <OutsiderAddDialog
         open={outsiderOpen}
         onOpenChange={setOutsiderOpen}
-        existingNames={outsiders}
+        existingNames={[...members.filter((member) => member.id === 'me').map((member) => member.name), ...outsiders.map((person) => person.name)]}
         onAdd={(name) => {
-          setOutsiders((prev) => [...prev, name]);
+          setOutsiders((prev) => [...prev, { id: crypto.randomUUID(), name }]);
         }}
       />
 
@@ -139,25 +155,10 @@ export const OnboardingMembersView = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-sm font-bold">{editMember.name}</p>
-                        {editMember.pending ? <Badge variant="warning">초대중</Badge> : null}
                       </div>
                       <p className="text-xs text-muted-foreground">{editMember.email}</p>
                     </div>
                   </div>
-                  {editMember.pending ? (
-                    <div>
-                      <span className="text-sm font-semibold text-foreground">역할</span>
-                      <Select value={draftRole} onValueChange={(next) => setDraftRole(next as LedgerRole)}>
-                        <SelectTrigger className="mt-2">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="구성원">구성원</SelectItem>
-                          <SelectItem value="관리자">관리자</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
                   {taxEnabled && manageTaxKey ? (
                     <MemberTaxFields
                       taxProfile={activeTaxProfile}
@@ -168,44 +169,20 @@ export const OnboardingMembersView = () => {
                   ) : null}
                 </ResponsiveOverlayBody>
                 <ResponsiveOverlayFooter>
-                  {editMember.pending ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="mr-auto text-destructive"
-                      onClick={() => {
-                        void handleCancelInvite(editMember).then(() => setEditMember(null));
-                      }}
-                    >
-                      초대 취소
-                    </Button>
-                  ) : null}
                   <Button type="button" variant="outline" onClick={() => setEditMember(null)}>
                     닫기
                   </Button>
-                  {editMember.pending ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() => {
-                        setMembers((prev) => prev.map((item) => (item.id === editMember.id ? { ...item, role: draftRole } : item)));
-                        setEditMember(null);
-                      }}
-                    >
-                      저장
-                    </Button>
-                  ) : null}
                 </ResponsiveOverlayFooter>
               </>
-            ) : editOutsider ? (
+            ) : editOutsider && currentOutsider ? (
               <>
                 <ResponsiveOverlayHeader>
-                  <ResponsiveOverlayTitle>{editOutsider} 관리</ResponsiveOverlayTitle>
+                  <ResponsiveOverlayTitle>{currentOutsider.name} 관리</ResponsiveOverlayTitle>
                 </ResponsiveOverlayHeader>
                 <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
                   <div className="flex items-center gap-3">
-                    <MemberAvatar name={editOutsider} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
-                    <p className="text-sm font-bold">{editOutsider}</p>
+                    <MemberAvatar name={currentOutsider.name} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                    <p className="text-sm font-bold">{currentOutsider.name}</p>
                   </div>
                   {taxEnabled && manageTaxKey ? (
                     <MemberTaxFields
@@ -222,7 +199,11 @@ export const OnboardingMembersView = () => {
                     variant="ghost"
                     className="mr-auto text-destructive"
                     onClick={() => {
-                      setOutsiders((prev) => prev.filter((item) => item !== editOutsider));
+                      if (livingAssets.some((asset) => asset.ownerMemberId === editOutsider)) {
+                        void dialog.alert({ title: '미참여 구성원을 삭제할 수 없어요', description: '연결된 생활비 자산을 먼저 삭제해 주세요.' });
+                        return;
+                      }
+                      removeOutsider(editOutsider);
                       setEditOutsider(null);
                     }}
                   >

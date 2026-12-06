@@ -2,13 +2,17 @@
 
 import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useOnboardingDraft, useOnboardingDraftStore } from '../model/useOnboardingDraftStore';
 
+import { apiClient } from '@/shared/api';
+import type { AuthMeResponseDto, CreateOnboardingRequest, OnboardingResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const ONBOARDING_STEPS = [
@@ -23,8 +27,8 @@ const ONBOARDING_STEPS = [
     key: 'members',
     href: '/onboarding/members',
     label: '구성원',
-    title: '함께 쓸 구성원을 초대해요',
-    description: '혼자 쓰신다면 바로 넘어가도 돼요.'
+    title: '가계부에 기록할 구성원을 설정해요',
+    description: '구성원 초대는 가계부를 시작한 후 설정에서 할 수 있어요.'
   },
   {
     key: 'living-account',
@@ -38,23 +42,68 @@ const ONBOARDING_STEPS = [
 const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
-  const { ledgerName, canProceedBasic, canProceedMembers, hasLivingAsset, resetDraft } = useOnboardingDraft();
-
-  useEffect(() => {
-    void useOnboardingDraftStore.persist.rehydrate();
-  }, []);
-
+  const { ledgerName, taxEnabled, canProceedBasic, canProceedMembers, hasLivingAsset, resetDraft } = useOnboardingDraft();
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
   const stepIndex = Math.max(
     0,
     ONBOARDING_STEPS.findIndex((item) => pathname.startsWith(item.href))
   );
+  const account = useQuery({
+    queryKey: ['auth', 'me'],
+    enabled: hydrated,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => (await apiClient.get<AuthMeResponseDto>('/auth/me')).data
+  });
+  const taxProfile = useQuery({
+    queryKey: ['onboarding', 'tax-profile'],
+    enabled: hydrated && taxEnabled && stepIndex > 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+  });
+
+  useEffect(() => {
+    if (axios.isAxiosError(account.error) && (account.error.response?.status ?? 0) >= 500) {
+      void dialog.alert({ title: '계정 정보를 불러오지 못했어요', description: '페이지를 새로고침해 다시 시도해 주세요.' });
+    }
+  }, [account.error]);
+
+  useEffect(() => {
+    if (axios.isAxiosError(taxProfile.error) && (taxProfile.error.response?.status ?? 0) >= 500) {
+      void dialog.alert({ title: '세무 설정을 불러오지 못했어요', description: '페이지를 새로고침해 다시 시도해 주세요.' });
+    }
+  }, [taxProfile.error]);
+
+  useEffect(() => {
+    if (!account.isSuccess || account.isFetching) return;
+    useOnboardingDraftStore.getState().setAccountName(account.data.displayName);
+  }, [account.data, account.isFetching, account.isSuccess]);
+
+  useEffect(() => {
+    void Promise.resolve(useOnboardingDraftStore.persist.rehydrate()).then(() => setHydrated(true));
+  }, []);
+
+  useEffect(() => {
+    if (stepIndex === 0 || !taxEnabled || !taxProfile.isSuccess || taxProfile.isFetching) return;
+    const profile = taxProfile.data.profile;
+    if (!profile) return;
+    const draft = useOnboardingDraftStore.getState();
+    if (!draft.taxProfilesByKey.me) draft.setTaxProfilesByKey((previous) => ({ ...previous, me: profile }));
+  }, [stepIndex, taxEnabled, taxProfile.data, taxProfile.isFetching, taxProfile.isSuccess]);
+
   const currentStep = ONBOARDING_STEPS[stepIndex] ?? ONBOARDING_STEPS[0];
   const isLastStep = stepIndex === ONBOARDING_STEPS.length - 1;
   const isAddingFromExistingLedger = searchParams.get('entry') === 'add';
   const showHeaderBack = stepIndex > 0 || isAddingFromExistingLedger;
 
-  const canProceedCurrentStep = stepIndex === 0 ? canProceedBasic : stepIndex === 1 ? canProceedMembers : hasLivingAsset;
+  const profileReady = stepIndex === 0 || !taxEnabled || (hydrated && taxProfile.isSuccess && !taxProfile.isFetching);
+  const canProceedCurrentStep = profileReady && (stepIndex === 0 ? canProceedBasic : stepIndex === 1 ? canProceedMembers : hasLivingAsset);
 
   const handlePrev = () => {
     if (stepIndex > 0) {
@@ -69,14 +118,64 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
 
   const handleFinish = async () => {
     const trimmed = ledgerName.trim();
-    if (!trimmed || !hasLivingAsset) return;
-
-    await dialog.alert({
-      title: `'${trimmed}' 준비를 마쳤어요`,
-      description: '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!'
-    });
-    resetDraft();
-    router.push('/');
+    if (!trimmed || !hasLivingAsset || savingRef.current) return;
+    const draft = useOnboardingDraftStore.getState();
+    if (draft.members.some((member) => member.id !== 'me')) {
+      await dialog.alert({ title: '이전 초대 정보를 확인해 주세요', description: '구성원 단계에서 이전에 작성한 초대 정보를 정리한 후 가계부를 시작해 주세요.' });
+      return;
+    }
+    if (draft.livingAssets.some((asset) => asset.balance === null)) {
+      await dialog.alert({ title: '자산 잔액을 확인해 주세요', description: '이전에 잔액 없이 추가한 자산을 삭제하고 잔액을 입력해 다시 추가해 주세요.' });
+      return;
+    }
+    if (draft.livingAssets.some((asset) => !draft.members.some((member) => member.id === asset.ownerMemberId) && !draft.outsiders.some((member) => member.id === asset.ownerMemberId))) {
+      await dialog.alert({ title: '자산 소유자를 확인해 주세요', description: '소유자가 확인되지 않은 자산을 삭제하고 다시 추가해 주세요.' });
+      return;
+    }
+    const ledgerId = draft.ledgerId ?? crypto.randomUUID();
+    if (!draft.ledgerId) draft.setLedgerId(ledgerId);
+    const request: CreateOnboardingRequest = {
+      ledgerId,
+      name: trimmed,
+      icon: draft.iconKey,
+      taxEnabled: draft.taxEnabled,
+      ...(draft.taxEnabled && draft.taxProfilesByKey.me ? { ownerTaxProfile: draft.taxProfilesByKey.me } : {}),
+      invitees: [],
+      outsiders: draft.outsiders.map((person) => ({
+        id: person.id,
+        name: person.name,
+        ...(draft.taxEnabled && draft.taxProfilesByKey[`outsider:${person.id}`] ? { taxProfile: draft.taxProfilesByKey[`outsider:${person.id}`] } : {})
+      })),
+      assets: draft.livingAssets.map((asset) => ({
+        kind: asset.kind === '현금' ? 'cash' : 'bank_account',
+        name: asset.name,
+        institution: asset.institution,
+        memo: asset.memo,
+        balance: asset.balance ?? 0,
+        ownerId: asset.ownerMemberId
+      }))
+    };
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await apiClient.post<OnboardingResponseDto>('/onboarding', request, { errorNotice: 'handled' });
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      resetDraft();
+      await dialog.alert({
+        title: `'${trimmed}' 준비를 마쳤어요`,
+        description: '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!'
+      });
+      router.push('/settlement/monthly');
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      await dialog.alert({
+        title: '가계부를 만들지 못했어요',
+        description: '입력한 정보를 확인하고 다시 시도해 주세요.'
+      });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const handleNext = () => {
@@ -94,7 +193,7 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       {/* 상단 고정 헤더 + 3단계 스테퍼 */}
-      <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-sm">
+      <header inert={saving} className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-3xl px-4 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -177,7 +276,7 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
       </header>
 
       {/* 단계 본문 */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-28">
+      <main inert={saving} aria-busy={saving} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-28">
         <div className="space-y-1">
           <h1 className="text-lg font-extrabold tracking-tight text-foreground break-keep sm:text-xl">{currentStep.title}</h1>
           <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{currentStep.description}</p>
@@ -189,8 +288,9 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
       {/* 하단 고정 액션 바 */}
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-end px-4 py-3 sm:px-6">
-          <Button type="button" variant="primary" size="lg" className="min-h-11 w-full sm:w-auto sm:min-w-36" disabled={!canProceedCurrentStep} onClick={handleNext}>
+          <Button type="button" variant="primary" size="lg" className="min-h-11 w-full sm:w-auto sm:min-w-36" disabled={!canProceedCurrentStep || saving} onClick={handleNext}>
             {isLastStep ? '가계부 시작하기' : '다음'}
+            {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {!isLastStep ? <ArrowRight aria-hidden="true" className="size-4" /> : null}
           </Button>
         </div>

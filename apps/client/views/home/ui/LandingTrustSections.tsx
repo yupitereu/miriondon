@@ -4,14 +4,14 @@ import { Lock, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react';
 
 const START_STEPS = [
   { number: '01', title: '가계부 이름 · 아이콘', description: '우리집 가계부, 개인 생활비 등 원하는 이름과 아이콘만 골라요.' },
-  { number: '02', title: '혼자 또는 함께 쓰기', description: '혼자 쓰면 바로 넘어가고, 가족·배우자는 링크 하나로 간편하게 초대해요.' },
+  { number: '02', title: '혼자 또는 함께 쓰기', description: '혼자 시작하고, 함께 관리할 때 플랜을 확인해 가족을 초대해요.' },
   { number: '03', title: '생활비 계좌 1개 등록', description: '주로 쓰는 계좌나 현금 1개만 넣으면 끝! 카드·예산은 시작 후 차근차근 설정해요.' }
 ];
 
 const SECURITY_ITEMS: { icon: LucideIcon; title: string; description: string }[] = [
   { icon: ShieldCheck, title: '은행·카드 비밀번호 요구 없음', description: '공동인증서나 계좌 스크래핑 없이, 내가 올린 기록만으로 안전하게 관리해요.' },
   { icon: Lock, title: '금융 기록 암호화 보관', description: '계좌·거래 등 민감한 정보는 전송 구간과 저장소 모두 암호화해 보호해요.' },
-  { icon: Trash2, title: '업로드 파일 즉시 파기', description: 'AI 정리에 사용한 영수증·명세서·카드사 원본 파일은 분석 직후 서버에 남기지 않아요.' }
+  { icon: Trash2, title: '업로드 파일 보관 최소화', description: 'AI 정리에 사용한 원본 파일은 작업 처리와 확인에 필요한 동안만 사용해요.' }
 ];
 
 const FAQ_ITEMS = [
@@ -22,7 +22,7 @@ const FAQ_ITEMS = [
   },
   {
     question: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
-    answer: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 개인·공동 가계부를 따로 나누지 않아서 혼자 시작해 쓰다가 나중에 필요할 때 언제든 가족·배우자를 초대할 수 있어요.'
+    answer: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 혼자 시작하고, 함께 쓸 때 플랜을 확인한 뒤 가족·배우자를 초대할 수 있어요.'
   },
   {
     question: '월 중간에 시작하면 기존 잔액 맞추기가 복잡하지 않나요?',

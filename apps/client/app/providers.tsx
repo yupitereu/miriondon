@@ -3,6 +3,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { InvitationDialog } from '@/features/ledger-invitation';
 import { apiClient, createQueryClient } from '@/shared/api';
 import { useOnboardingDraftStore } from '@/views/onboarding';
 
@@ -20,5 +21,10 @@ export const Providers = ({ children }: { children: ReactNode }) => {
     return () => apiClient.interceptors.response.eject(interceptor);
   }, []);
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <InvitationDialog />
+    </QueryClientProvider>
+  );
 };

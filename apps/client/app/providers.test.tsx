@@ -1,11 +1,13 @@
 import { cleanup, render } from '@testing-library/react';
 import { AxiosError } from 'axios';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Providers } from './providers';
 
 import { apiClient } from '@/shared/api';
 import { useOnboardingDraftStore } from '@/views/onboarding';
+
+vi.mock('@/features/ledger-invitation', () => ({ InvitationDialog: () => null }));
 
 const originalAdapter = apiClient.defaults.adapter;
 const storageKey = 'miriondon-onboarding-draft';
@@ -30,7 +32,7 @@ describe('logout draft cleanup', () => {
     await apiClient.post('/auth/logout');
 
     expect(sessionStorage.getItem(storageKey)).toBeNull();
-    expect(useOnboardingDraftStore.getState().ledgerName).toBe('우리집 가계부');
+    expect(useOnboardingDraftStore.getState().ledgerName).toBe('');
   });
 
   it('keeps the draft if logout fails', async () => {

@@ -1,0 +1,44 @@
+/**
+ * This file was auto-generated from OpenAPI spec.
+ * Do not make direct changes to the file.
+ */
+
+export interface ProfileLedgerDto {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export interface ProfileSettingsDto {
+  avatarColor: string;
+  avatarSrc: string | null;
+  defaultLedgerId: string | null;
+  ledgers: ProfileLedgerDto[];
+}
+
+export interface ProfileUpdateDto {
+  name: string;
+  email: string;
+  avatarColor: string;
+  avatarSrc: string | null;
+}
+
+export interface SavedDto {
+  ok: boolean;
+}
+
+export interface DefaultLedgerDto {
+  defaultLedgerId: string | null;
+}
+
+/** PATCH /profile/tax — request body */
+export interface UpdateProfileTaxRequest {
+  taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  businesses: ({
+    id: string;
+    name: string;
+    businessNumber?: string;
+    vatType?: "간이과세자" | "일반과세자" | "면세사업자";
+    active: boolean;
+  })[];
+}
