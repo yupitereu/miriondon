@@ -4,6 +4,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const customTwMerge = extendTailwindMerge({
   extend: {
     theme: {
+      container: ['dialog'],
       spacing: [
         'touch',
         'control-sm',

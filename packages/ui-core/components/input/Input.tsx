@@ -29,8 +29,7 @@ const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error,
         className={cn(
           'flex w-full min-w-0 items-center gap-2 rounded-md border border-border-strong bg-card text-foreground transition-colors',
           INPUT_SIZE_CLASS[size],
-          'focus-within:border-primary',
-          isInvalid && 'border-destructive focus-within:border-destructive',
+          isInvalid && 'border-destructive',
           disabled && 'cursor-not-allowed bg-muted opacity-60'
         )}
       >
