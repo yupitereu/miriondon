@@ -1,0 +1,1 @@
+ALTER TABLE "app"."invitations" ADD COLUMN "sent_at" timestamp with time zone;

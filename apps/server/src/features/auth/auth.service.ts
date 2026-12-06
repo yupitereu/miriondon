@@ -7,12 +7,12 @@ import { and, eq } from 'drizzle-orm';
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { accountKeys, users } from '../../infra/database/schema';
+import { userKeys, users } from '../../infra/database/schema';
 import { RedisService } from '../../infra/redis/redis.service';
 
 import { KakaoService } from './kakao.service';
 
-type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number };
+type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean };
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
 
 @Injectable()
@@ -66,11 +66,20 @@ export class AuthService {
     return { raw: parts[0] };
   }
 
-  async start(): Promise<{ state: string; url: string }> {
+  ensureKeySecret(sessionId: string, token: string | undefined): { raw: string; token: string; issued: boolean } {
+    const existing = this.keySecretDetails(sessionId, token);
+    if (existing && token) return { raw: existing.raw, token, issued: false };
+    const created = this.newKeySecret(sessionId);
+    const details = this.keySecretDetails(sessionId, created);
+    if (!details) throw new Error('Unable to create key cache secret');
+    return { raw: details.raw, token: created, issued: true };
+  }
+
+  async start(forceLogin = false): Promise<{ state: string; url: string }> {
     this.origin();
     this.crypto.validateKeys();
     const state = randomBytes(32).toString('base64url');
-    const url = this.kakao.authorizationUrl(state);
+    const url = this.kakao.authorizationUrl(state, forceLogin);
     await this.redis.setWithExpiry(`oauth:${createHash('sha256').update(state).digest('hex')}`, '1', 300);
     return { state, url };
   }
@@ -82,6 +91,7 @@ export class AuthService {
     const profile = await this.kakao.getProfile(code);
     const hash = this.crypto.hash('KAKAO_LOOKUP_HMAC_KEY', profile.id);
     let result = await this.db.orm.select().from(users).where(eq(users.kakaoLookupHash, hash)).limit(1);
+    let newAccount = false;
     if (!result[0]) {
       const id = randomUUID();
       const ref = this.crypto.hash('USER_REF_HMAC_KEY', id);
@@ -98,8 +108,9 @@ export class AuthService {
             .values({ id, kakaoSubjectCipher: subject, kakaoLookupHash: hash, displayNameCipher: name, emailCipher: email, sessionUserRef: ref })
             .onConflictDoNothing({ target: users.kakaoLookupHash })
             .returning({ id: users.id });
+          newAccount = created.length > 0;
           if (created.length)
-            await tx.insert(accountKeys).values({
+            await tx.insert(userKeys).values({
               id: randomUUID(),
               userId: id,
               keyVersion: 1,
@@ -124,7 +135,8 @@ export class AuthService {
       userRef: account.sessionUserRef.toString('hex'),
       authVersion: String(account.authVersion),
       issuedAt: now,
-      lastSeenAt: now
+      lastSeenAt: now,
+      newAccount
     };
     await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
     return { id, keySecret };
@@ -156,7 +168,7 @@ export class AuthService {
     if (!touched) throw new UnauthorizedException();
     const refreshed = typeof touched === 'string' ? (JSON.parse(touched) as Session) : (touched as Session);
     if (!refreshed || refreshed.userRef !== session.userRef || refreshed.authVersion !== session.authVersion || refreshed.issuedAt !== session.issuedAt) throw new UnauthorizedException();
-    return { id, key, user, userRef: session.userRef };
+    return { id, key, user, userRef: session.userRef, newAccount: session.newAccount === true };
   }
 
   async me(authenticated: Awaited<ReturnType<AuthService['authenticate']>>, keySecret: string | undefined) {
@@ -171,8 +183,8 @@ export class AuthService {
       if (!accountKey) {
         const [record] = await this.db.orm
           .select()
-          .from(accountKeys)
-          .where(and(eq(accountKeys.userId, user.id), eq(accountKeys.keyVersion, version)))
+          .from(userKeys)
+          .where(and(eq(userKeys.userId, user.id), eq(userKeys.keyVersion, version)))
           .limit(1);
         if (!record) throw new Error('Account key is unavailable');
         accountKey = await this.keyCache.getKey({

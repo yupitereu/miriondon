@@ -7,6 +7,9 @@ import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AuthModule } from './features/auth/auth.module';
 import { SessionGuard } from './features/auth/session.guard';
+import { InvitationsModule } from './features/invitations/invitations.module';
+import { LedgerSettingsModule } from './features/ledger-settings/ledger-settings.module';
+import { OnboardingModule } from './features/onboarding/onboarding.module';
 import { SecurityModule } from './features/security/security.module';
 import { UsersModule } from './features/users/users.module';
 
@@ -20,6 +23,9 @@ const envFilePath = [path.resolve(appRoot, '.env.local'), path.resolve(appRoot, 
       envFilePath
     }),
     AuthModule,
+    InvitationsModule,
+    LedgerSettingsModule,
+    OnboardingModule,
     UsersModule,
     SecurityModule
   ],

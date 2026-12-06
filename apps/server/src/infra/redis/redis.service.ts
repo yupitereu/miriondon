@@ -93,6 +93,25 @@ export class RedisService {
     return client.getdel<T>(key);
   }
 
+  async reserveInvitationDelivery(userRef: string, recipientRef: string): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/.test(userRef) || !/^[0-9a-f]{64}$/.test(recipientRef)) throw new Error('Invalid invitation rate identity');
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    const result = await client.eval<[number, number, number, number], number>(
+      `for i = 1, 3 do
+  if tonumber(redis.call('GET', KEYS[i]) or '0') >= tonumber(ARGV[i]) then return 0 end
+end
+for i = 1, 3 do
+  local count = redis.call('INCR', KEYS[i])
+  if count == 1 then redis.call('EXPIRE', KEYS[i], tonumber(ARGV[4])) end
+end
+return 1`,
+      ['invitation-rate:global', `invitation-rate:user:${userRef}`, `invitation-rate:recipient:${recipientRef}`],
+      [100, 20, 3, 86400]
+    );
+    return result === 1;
+  }
+
   async touchSession(key: string, now: number, idleSeconds: number): Promise<unknown> {
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');

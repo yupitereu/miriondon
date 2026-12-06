@@ -9,5 +9,5 @@ import { AuthService } from './auth.service';
 import { KakaoService } from './kakao.service';
 import { SessionGuard } from './session.guard';
 
-@Module({ imports: [DatabaseModule, RedisModule, CryptoModule], controllers: [AuthController], providers: [AuthService, KakaoService, SessionGuard], exports: [SessionGuard] })
+@Module({ imports: [DatabaseModule, RedisModule, CryptoModule], controllers: [AuthController], providers: [AuthService, KakaoService, SessionGuard], exports: [AuthService, SessionGuard] })
 export class AuthModule {}

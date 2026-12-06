@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule, type SwaggerDocumentOptions } from '@nestjs/swagger';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 
 type CorsCallback = (error: Error | null, allow?: boolean) => void;
@@ -29,6 +30,35 @@ export const createSwaggerDocument = (app: INestApplication, options?: SwaggerDo
 export const configureApp = (app: INestApplication): { corsOrigins: string[]; swaggerEnabled: boolean } => {
   const corsOrigins = getAllowedCorsOrigins();
   const corsOriginSet = new Set(corsOrigins);
+  const swaggerEnabled = process.env.VERCEL_ENV !== 'production' && (process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview' || process.env.ENABLE_SWAGGER === 'true');
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      xFrameOptions: { action: 'deny' },
+      strictTransportSecurity: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: false } : false
+    })
+  );
+  const apiCsp = helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] }
+  });
+  const swaggerCsp = helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'none'"],
+      frameAncestors: ["'none'"]
+    }
+  });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Permissions-Policy', 'browsing-topics=(), camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    const middleware = swaggerEnabled && (req.path === '/docs' || req.path.startsWith('/docs/')) ? swaggerCsp : apiCsp;
+    middleware(req, res, next);
+  });
 
   app.enableCors({
     origin: (origin: string | undefined, callback: CorsCallback) => {
@@ -42,8 +72,6 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
     optionsSuccessStatus: 200
   });
 
-  const swaggerEnabled = process.env.VERCEL_ENV !== 'production' && (process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview' || process.env.ENABLE_SWAGGER === 'true');
-  app.use(helmet({ contentSecurityPolicy: swaggerEnabled ? false : undefined }));
   if (swaggerEnabled) {
     const document = createSwaggerDocument(app);
     SwaggerModule.setup('docs', app, document, {

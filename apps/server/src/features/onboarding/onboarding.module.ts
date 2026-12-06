@@ -1,0 +1,11 @@
+import { Module } from '@nestjs/common';
+
+import { CryptoModule } from '../../infra/crypto/crypto.module';
+import { DatabaseModule } from '../../infra/database/database.module';
+import { AuthModule } from '../auth/auth.module';
+
+import { OnboardingController } from './onboarding.controller';
+import { OnboardingService } from './onboarding.service';
+
+@Module({ imports: [DatabaseModule, CryptoModule, AuthModule], controllers: [OnboardingController], providers: [OnboardingService] })
+export class OnboardingModule {}

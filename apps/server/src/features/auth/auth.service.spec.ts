@@ -41,7 +41,7 @@ describe('AuthService', () => {
     const result = await service.start();
     expect(result.state).toHaveLength(43);
     expect(redis.setWithExpiry).toHaveBeenCalledWith(expect.stringMatching(/^oauth:[a-f0-9]{64}$/), '1', 300);
-    expect(kakao.authorizationUrl).toHaveBeenCalledWith(result.state);
+    expect(kakao.authorizationUrl).toHaveBeenCalledWith(result.state, false);
   });
 
   it('rejects a state from another browser without calling Kakao', async () => {
@@ -147,6 +147,11 @@ describe('AuthService', () => {
       const token = actual.newKeySecret('A'.repeat(43));
       expect(actual.keySecretDetails('A'.repeat(43), token)).not.toBeNull();
       expect(actual.keySecretDetails('B'.repeat(43), token)).toBeNull();
+      const reused = actual.ensureKeySecret('A'.repeat(43), token);
+      expect(reused).toEqual({ raw: token.split('.')[0], token, issued: false });
+      const replaced = actual.ensureKeySecret('B'.repeat(43), token);
+      expect(replaced.issued).toBe(true);
+      expect(actual.keySecretDetails('B'.repeat(43), replaced.token)?.raw).toBe(replaced.raw);
       jest.setSystemTime(new Date('2026-01-01T08:00:00Z'));
       expect(actual.keySecretDetails('A'.repeat(43), token)).not.toBeNull();
       jest.setSystemTime(new Date('2025-12-31T23:59:59Z'));

@@ -7,6 +7,11 @@ describe('KakaoService', () => {
   const service = new KakaoService({ get: (key: string) => values[key] } as ConfigService);
   afterEach(() => jest.restoreAllMocks());
 
+  it('requests Kakao reauthentication only for explicit account switching', () => {
+    expect(new URL(service.authorizationUrl('state')).searchParams.has('prompt')).toBe(false);
+    expect(new URL(service.authorizationUrl('state', true)).searchParams.get('prompt')).toBe('login');
+  });
+
   it('keeps a Kakao member number above JavaScript safe integer precision', async () => {
     jest
       .spyOn(global, 'fetch')

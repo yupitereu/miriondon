@@ -52,4 +52,25 @@ describe('RedisService credentials', () => {
     await expect(service.cacheSessionKey('session:example', 'dek-account:example', 'encrypted', 1800)).resolves.toBe(true);
     expect(mockEval.mock.calls[0]?.[0]).toContain("redis.call('PTTL', KEYS[1])");
   });
+
+  it('applies global, per-user, and per-recipient delivery limits atomically', async () => {
+    const service = createService({ UPSTASH_REDIS_REST_URL: 'https://new.example', UPSTASH_REDIS_REST_TOKEN: 'new-token' });
+    mockEval.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    const userRef = 'a'.repeat(64);
+    const recipientRef = 'b'.repeat(64);
+    await expect(service.reserveInvitationDelivery(userRef, recipientRef)).resolves.toBe(true);
+    await expect(service.reserveInvitationDelivery(userRef, recipientRef)).resolves.toBe(false);
+    expect(mockEval).toHaveBeenCalledWith(
+      expect.stringContaining("redis.call('INCR', KEYS[i])"),
+      ['invitation-rate:global', `invitation-rate:user:${userRef}`, `invitation-rate:recipient:${recipientRef}`],
+      [100, 20, 3, 86400]
+    );
+    expect(mockEval.mock.calls[0]?.[0]).toContain("redis.call('EXPIRE', KEYS[i], tonumber(ARGV[4]))");
+  });
+
+  it('fails closed when the rate-limit service is unavailable', async () => {
+    const service = createService({ UPSTASH_REDIS_REST_URL: 'https://new.example', UPSTASH_REDIS_REST_TOKEN: 'new-token' });
+    mockEval.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(service.reserveInvitationDelivery('a'.repeat(64), 'b'.repeat(64))).rejects.toThrow('unavailable');
+  });
 });

@@ -28,10 +28,11 @@ export class KakaoService {
     return value;
   }
 
-  authorizationUrl(state: string): string {
+  authorizationUrl(state: string, forceLogin = false): string {
     this.required('KAKAO_CLIENT_SECRET');
     const url = new URL('https://kauth.kakao.com/oauth/authorize');
     url.search = new URLSearchParams({ response_type: 'code', client_id: this.required('KAKAO_REST_API_KEY'), redirect_uri: this.required('KAKAO_REDIRECT_URI'), state }).toString();
+    if (forceLogin) url.searchParams.set('prompt', 'login');
     return url.toString();
   }
 

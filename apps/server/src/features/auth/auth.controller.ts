@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCookieAuth,
@@ -26,11 +26,12 @@ export class AuthController {
   @Get('kakao/start')
   @Public()
   @ApiOperation({ operationId: 'authKakaoStart', summary: '카카오 OAuth 로그인 시작 (302 리다이렉트)' })
+  @ApiQuery({ name: 'prompt', required: false, enum: ['login'], description: '다른 계정으로 로그인할 때 카카오 재인증 요청' })
   @ApiResponse({ status: 302, description: 'oauth_state 쿠키 발급 후 카카오 인가 화면으로 이동' })
   @ApiServiceUnavailableResponse({ type: AuthErrorResponseDto, description: '로그인 시작 실패 (카카오 설정 누락 또는 상태 저장 실패)' })
-  async start(@Res() res: Response) {
+  async start(@Res() res: Response, @Query('prompt') prompt?: string) {
     try {
-      const result = await this.auth.start();
+      const result = await this.auth.start(prompt === 'login');
       res.setHeader('Cache-Control', 'no-store');
       res.cookie('oauth_state', result.state, this.auth.cookieOptions(300000));
       return res.redirect(302, result.url);

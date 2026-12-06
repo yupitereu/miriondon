@@ -6,11 +6,17 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { createSwaggerDocument } from './app.setup';
 import { AuthModule } from './features/auth/auth.module';
+import { InvitationsModule } from './features/invitations/invitations.module';
+import { LedgerSettingsModule } from './features/ledger-settings/ledger-settings.module';
+import { OnboardingModule } from './features/onboarding/onboarding.module';
 import { SecurityModule } from './features/security/security.module';
 import { UsersModule } from './features/users/users.module';
 
 const DOMAIN_MODULES = {
   auth: AuthModule,
+  invitations: InvitationsModule,
+  ledgerSettings: LedgerSettingsModule,
+  onboarding: OnboardingModule,
   users: UsersModule,
   security: SecurityModule
 } as const;

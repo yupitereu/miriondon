@@ -54,6 +54,14 @@ describe('Authentication HTTP routes', () => {
     expect(res.get('Set-Cookie')?.[0]).toContain('Secure');
   });
 
+  it('requests reauthentication only when the login prompt is explicitly selected', async () => {
+    auth.start.mockResolvedValue({ state: 'A'.repeat(43), url: 'https://kauth.kakao.com/oauth/authorize' });
+    await request(app.getHttpServer()).get('/auth/kakao/start?prompt=login').expect(302);
+    expect(auth.start).toHaveBeenCalledWith(true);
+    await request(app.getHttpServer()).get('/auth/kakao/start?prompt=other').expect(302);
+    expect(auth.start).toHaveBeenLastCalledWith(false);
+  });
+
   it('sets session cookies only after a successful callback', async () => {
     auth.finish.mockResolvedValue({ id: 'B'.repeat(43), keySecret: 'C'.repeat(43) });
     const res = await request(app.getHttpServer()).get('/auth/kakao/callback?state=x&code=y').set('Cookie', 'oauth_state=x').expect(303);
