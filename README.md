@@ -2,8 +2,8 @@
 
 > 이미 쓴 카드값과 앞으로 나갈 고정지출·할부까지 미리 반영해, 이번 달 남은 생활비·카드 실적·결제 계좌별 준비액을 계산하는 공동 가계부 서비스입니다.
 
-- **디자인 워크벤치 (Live Demo)**: https://miriondon-design.vercel.app/?vp=compare
-  - `320px · 375px · 768px · 1280px` 4단 반응형 비교, Light/Dark 테마 전환, 주요 화면 시안 인터랙션 확인 가능
+- **UI 디자인 프리뷰 (디자인 워크벤치)**: https://miriondon-design.vercel.app/?vp=compare
+  - 서버·DB 연동 없는 인메모리 목 데이터 기반으로 `320px · 375px · 768px · 1280px` 4단 반응형 비교, Light/Dark 테마 전환, 주요 화면 흐름과 인터랙션을 사전 검증하는 UI 프리뷰입니다.
 - **패키지 구성**: `miriondon-client` · `miriondon-design` · `miriondon-server` (pnpm + Turborepo 모노레포)
 
 ---
