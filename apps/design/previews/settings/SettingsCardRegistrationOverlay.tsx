@@ -446,7 +446,8 @@ export const SettingsCardRegistrationOverlay = ({
                     </p>
                   )}
                   {searchDone && !aiDone ? (
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <span className="text-xs text-muted-foreground">카드 상품 AI 탐색은 크레딧을 사용하지 않아요.</span>
                       <Button type="button" variant="outline" size="sm" onClick={handleSearchAi}>
                         <Sparkles className="size-4" /> 찾는 카드가 없나요?
                       </Button>

@@ -10,10 +10,11 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Badge, Button, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { useState, type FormEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { ASSET_GROUP_ORDER, getCounterpartyRoleLabel, type AssetGroupKey, type AssetMarketQuote } from '@/previews/assets/assets-model';
 import { ASSET_SUBTYPE_OPTIONS, CASH_CURRENCY_OPTIONS, FX_CURRENCY_OPTIONS, GOLD_UNIT_OPTIONS, getReferenceRateForUnit, type LedgerAssetRecord } from '@/previews/settings/settings-model';
+import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
 import { MarketQuoteValuationFields, calculateQuoteValuation } from '@/shared/MarketQuoteValuationFields';
 import { showValidationAlert } from '@/shared/design-validation';
 
@@ -107,13 +108,41 @@ type SettingsAssetFormOverlayProps = {
   owners: readonly string[];
   hasConnections: boolean;
   onSave: (payload: SettingsAssetSavePayload) => void;
-  onToggleStatus: () => void;
-  onDelete: () => void;
+  onToggleStatus?: () => void;
+  onDelete?: () => void;
+  draftAsset?: LedgerAssetRecord;
+  initialReviewFields?: readonly ('name' | 'balance')[];
+  reviewContent?: ReactNode;
+  duplicateReview?: { decision: '' | 'exclude' | 'include'; onExclude: () => void };
 };
 
-export const SettingsAssetFormOverlay = ({ open, onOpenChange, editingAsset, owners, hasConnections, onSave, onToggleStatus, onDelete }: SettingsAssetFormOverlayProps) => {
-  const [form, setForm] = useState<AssetFormState>(() => createInitialFormState(editingAsset, owners));
-  const [invalidFields, setInvalidFields] = useState<Set<string>>(() => new Set());
+export const SettingsAssetFormOverlay = ({
+  open,
+  onOpenChange,
+  editingAsset,
+  owners,
+  hasConnections,
+  onSave,
+  onToggleStatus,
+  onDelete,
+  draftAsset,
+  initialReviewFields = [],
+  reviewContent,
+  duplicateReview
+}: SettingsAssetFormOverlayProps) => {
+  const [form, setForm] = useState<AssetFormState>(() => {
+    const initial = createInitialFormState(editingAsset ?? draftAsset ?? null, owners);
+    return initialReviewFields.includes('balance') ? { ...initial, currentBalance: null } : initial;
+  });
+  const [invalidFields, setInvalidFields] = useState<Set<string>>(() => new Set(initialReviewFields));
+  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string } | null>(null);
+  const sessionKey = open ? (editingAsset?.id ?? 'new') : null;
+  if (sessionKey && baselineSession?.key !== sessionKey) {
+    setBaselineSession({ key: sessionKey, json: JSON.stringify(form) });
+  } else if (!sessionKey && baselineSession !== null) {
+    setBaselineSession(null);
+  }
+  const isDirty = Boolean(baselineSession && JSON.stringify(form) !== baselineSession.json);
 
   const isEdit = Boolean(editingAsset);
   const isInactive = Boolean(editingAsset?.inactive);
@@ -146,10 +175,15 @@ export const SettingsAssetFormOverlay = ({ open, onOpenChange, editingAsset, own
     });
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (duplicateReview?.decision === 'exclude') {
+      duplicateReview.onExclude();
+      return;
+    }
 
     const errors: string[] = [];
+    if (duplicateReview && !duplicateReview.decision) errors.push('중복 자산 여부를 선택해 주세요.');
     const nextInvalid = new Set<string>();
     const trimmedName = form.name.trim();
     const quoteKind: 'fx' | 'gold' = isFx ? 'fx' : 'gold';
@@ -270,20 +304,31 @@ export const SettingsAssetFormOverlay = ({ open, onOpenChange, editingAsset, own
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{isEdit ? '자산 정보 수정' : '자산 등록'}</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>
-              {!isEdit ? '새 자산·계좌·부채를 등록해요.' : isInactive ? '속성 변경과 재사용·삭제를 관리해요.' : '속성 변경과 사용 중지 여부를 관리해요.'}
+              {!isEdit
+                ? '새 자산·계좌·부채를 등록해요.'
+                : !onToggleStatus && !onDelete
+                  ? '자산 정보를 확인하고 수정해요.'
+                  : isInactive
+                    ? '속성 변경과 재사용·삭제를 관리해요.'
+                    : '속성 변경과 사용 중지 여부를 관리해요.'}
             </ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
 
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="gap-3.5 max-h-[min(36rem,calc(100dvh-10rem))]">
+            {!isEdit && !draftAsset ? <AiChatEntryPrompt source="asset" isDirty={isDirty} onBeforeNavigate={() => onOpenChange(false)} /> : null}
+            {reviewContent}
+
             {isEdit && isInactive ? (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
                 <div className="min-w-0">
                   <Badge variant="neutral">사용 중지</Badge>
                   <p className="mt-1 text-xs text-muted-foreground break-keep">새 거래 선택에서 제외돼요.</p>
                 </div>
-                <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onToggleStatus}>
-                  다시 사용
-                </Button>
+                {onToggleStatus ? (
+                  <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onToggleStatus}>
+                    다시 사용
+                  </Button>
+                ) : null}
               </div>
             ) : null}
 
@@ -497,15 +542,15 @@ export const SettingsAssetFormOverlay = ({ open, onOpenChange, editingAsset, own
 
           <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
             {isEdit ? (
-              isInactive ? (
+              isInactive && onDelete ? (
                 <Button type="button" variant="ghost" className="mr-auto text-destructive hover:bg-destructive-tint hover:text-destructive" onClick={onDelete}>
                   삭제
                 </Button>
-              ) : (
+              ) : !isInactive && onToggleStatus ? (
                 <Button type="button" variant="ghost" className="mr-auto text-destructive hover:bg-destructive-tint hover:text-destructive" onClick={onToggleStatus}>
                   사용 중지
                 </Button>
-              )
+              ) : null
             ) : null}
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               취소

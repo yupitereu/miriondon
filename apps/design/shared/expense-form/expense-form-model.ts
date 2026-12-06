@@ -1,5 +1,6 @@
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
+import { findDesignAssetByName, type AccountBalanceDelta } from '@/shared/design-assets-store';
 import { isFutureTransactionDate } from '@/shared/design-date';
 import { formatWon } from '@/shared/design-format';
 
@@ -105,6 +106,23 @@ export type ExpenseRecoveryItem = {
   targetAmount: number | null;
   receivedAmount: number | null;
   depositAccount: string;
+};
+
+export const computeRecoveryBalanceDeltas = (prevRecoveries: ExpenseRecoveryItem[], nextRecoveries: ExpenseRecoveryItem[]): AccountBalanceDelta[] => {
+  const balanceByAccount = new Map<string, number>();
+  const accumulate = (list: ExpenseRecoveryItem[], sign: 1 | -1) => {
+    for (const rec of list) {
+      const asset = findDesignAssetByName(rec.depositAccount);
+      if (!asset) continue;
+      const received = Math.max(0, Math.trunc(rec.receivedAmount ?? 0));
+      if (received !== 0) balanceByAccount.set(asset.id, (balanceByAccount.get(asset.id) ?? 0) + sign * received);
+    }
+  };
+  accumulate(prevRecoveries, -1);
+  accumulate(nextRecoveries, 1);
+  return Array.from(balanceByAccount.entries())
+    .filter(([, amount]) => amount !== 0)
+    .map(([accountId, amount]) => ({ accountId, amount }));
 };
 
 export type ExpenseDraft = {

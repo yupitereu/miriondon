@@ -2,20 +2,18 @@
 
 import { ProfileAvatar, dialog } from '@repo/ui-composition';
 import { Button, Popover, PopoverContent, PopoverTrigger, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ArrowLeft, Check, ClipboardCheck, ChevronDown, ChevronRight, Landmark, LayoutGrid, List, Menu, Plus, Settings, Wallet } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardCheck, ChevronDown, ChevronRight, Landmark, LayoutGrid, List, Menu, Plus, Settings, Sparkles, Wallet, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { IncomeEditor } from '@/previews/income/IncomeEditor';
-import { createIncome, netIncome, type IncomeRecord } from '@/previews/income/income-model';
+import { AiChatPanel, resetAiChatForLedger, useAiChat } from '@/shared/AiChatPanel';
 import { MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
 import { PersonalProfileOverlay } from '@/shared/PersonalProfileOverlay';
 import { TransactionConfirmationModal } from '@/shared/TransactionConfirmationModal';
-import { formatWon } from '@/shared/design-format';
 import { LedgerIcon, findDesignLedger, setActiveLedgerId, useActiveLedgerId, useDesignLedgers } from '@/shared/design-ledger-settings';
 import { usePersonalProfile } from '@/shared/design-personal-businesses';
+import { getDesignPlan } from '@/shared/design-plan';
 import { useConfirmationItems } from '@/shared/design-transaction-confirmation';
-import { ExpenseFormOverlay, computeExpensePreview, createEmptyExpensePreset, type ExpenseDraft } from '@/shared/expense-form/ExpenseFormView';
 
 export type AppNavKey = 'settlement' | 'expenses' | 'income' | 'assets' | 'settings';
 
@@ -61,16 +59,12 @@ type DesignAppShellMobilePrimaryAction = {
   onClick: () => void;
 };
 
-const MOBILE_PRIMARY_ACTION_TONE_CLASSES = {
-  primary: { text: 'text-primary', circle: 'bg-primary text-primary-foreground group-hover:bg-primary/90' },
-  expense: { text: 'text-expense', circle: 'bg-expense text-expense-foreground group-hover:bg-expense/90' },
-  income: { text: 'text-income', circle: 'bg-income text-income-foreground group-hover:bg-income/90' }
-} as const;
-
 const MOBILE_NAV_ACTIVE_TEXT_CLASS: Partial<Record<AppNavKey, string>> = {
   expenses: 'font-bold text-expense',
   income: 'font-bold text-income'
 };
+
+const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
 
 const getMobileNavTextClass = (key: AppNavKey, active: boolean) => (active ? (MOBILE_NAV_ACTIVE_TEXT_CLASS[key] ?? 'font-bold text-primary') : 'text-muted-foreground');
 
@@ -108,7 +102,6 @@ type DesignAppShellProps = {
   mobileActions?: ReactNode;
   desktopActions?: ReactNode;
   onAddExpense?: () => void;
-  onAddIncome?: () => void;
   mobilePrimaryAction?: DesignAppShellMobilePrimaryAction;
   ledgerId?: string;
   onLedgerChange?: (ledgerId: string) => void;
@@ -128,7 +121,6 @@ export const DesignAppShell = ({
   mobileActions,
   desktopActions,
   onAddExpense,
-  onAddIncome,
   mobilePrimaryAction,
   ledgerId: controlledLedgerId,
   onLedgerChange,
@@ -143,26 +135,18 @@ export const DesignAppShell = ({
   const [sidebarLedgerMenuOpen, setSidebarLedgerMenuOpen] = useState(false);
   const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [draftIncome, setDraftIncome] = useState<IncomeRecord | null>(null);
-  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
-  const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft>(() => createEmptyExpensePreset());
+  const { open: chatOpen, setOpen: setChatOpen } = useAiChat();
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const profile = usePersonalProfile();
   const confirmationItems = useConfirmationItems();
 
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAddMenuOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addMenuOpen]);
-
   const ledgerId = controlledLedgerId ?? activeLedgerId;
   const currentLedger = findDesignLedger(ledgers, ledgerId);
+
+  useEffect(() => {
+    resetAiChatForLedger(ledgerId);
+  }, [ledgerId]);
 
   const handleSelectLedger = (nextId: string) => {
     if (onLedgerChange) {
@@ -210,6 +194,10 @@ export const DesignAppShell = ({
     setSidebarLedgerMenuOpen(false);
     setSheetLedgerMenuOpen(false);
     setMobileMoreOpen(false);
+    if (ledgers.some((ledger) => ledger.role.startsWith('소유자') && getDesignPlan(ledger.id).plan === '무료')) {
+      void dialog.alert({ title: '무료 가계부가 이미 있어요', description: '무료 가계부를 보유 중이면 새 무료 가계부를 만들 수 없어요.' });
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     params.set('entry', 'add');
     router.push(`/preview/onboarding?${params.toString()}`);
@@ -294,46 +282,8 @@ export const DesignAppShell = ({
 
   const mobileLeftItems = NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(0, 2).includes(item.key));
   const mobileRightItem = NAV_ITEMS.find((item) => item.key === MOBILE_PRIMARY_NAV_KEYS[2]);
-  const handleAddIncome = () => {
-    if (onAddIncome) {
-      onAddIncome();
-      return;
-    }
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setDraftIncome(createIncome(monthKey, crypto.randomUUID()));
-  };
-  const handleSaveFallbackIncome = async (record: IncomeRecord) => {
-    setDraftIncome(null);
-    await dialog.alert({
-      title: '수입 저장 미리보기',
-      description: `${record.title || '수입 항목'} · 실수령액 ${formatWon(netIncome(record))}`
-    });
-  };
-  const handleAddExpense = () => {
-    if (onAddExpense) {
-      onAddExpense();
-      return;
-    }
-    setExpenseDraft(createEmptyExpensePreset());
-    setExpenseSheetOpen(true);
-  };
-  const handleSaveFallbackExpense = async (savedDraft: ExpenseDraft) => {
-    const preview = computeExpensePreview(savedDraft);
-    setExpenseSheetOpen(false);
-    await dialog.alert({
-      title: '지출 저장 미리보기',
-      description: `${savedDraft.merchant || '사용처 미입력'} · 실결제 ${formatWon(preview.actualPaid)} (생활비 반영 ${formatWon(preview.livingBudgetExpense)})`
-    });
-  };
   const primaryAction =
-    mobilePrimaryAction ??
-    (activeNav === 'expenses'
-      ? onAddExpense
-        ? { label: '지출 추가', tone: 'expense' as const, chooseOnPrimary: false, onClick: onAddExpense }
-        : null
-      : { label: '내역 추가', tone: 'primary' as const, chooseOnPrimary: true, onClick: handleAddExpense });
-  const primaryActionTone = MOBILE_PRIMARY_ACTION_TONE_CLASSES[primaryAction?.tone ?? 'primary'];
+    pathname === '/preview/expenses' && onAddExpense ? { label: '지출 추가', tone: 'expense' as const, onClick: onAddExpense } : pathname === '/preview/income' ? mobilePrimaryAction : null;
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;
   const resolvedDesktopActions = desktopActions ?? actions;
@@ -388,6 +338,25 @@ export const DesignAppShell = ({
           >
             <MiriondonSymbol className="size-8" />
           </button>
+
+          <div className="w-full px-2">
+            <button
+              type="button"
+              aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+              aria-expanded={chatOpen}
+              aria-controls="ai-chat-panel"
+              onClick={() => setChatOpen(!chatOpen)}
+              className={cn(
+                'flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+                chatOpen
+                  ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
+                  : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
+              )}
+            >
+              {chatOpen ? <X className="size-5" /> : <Sparkles className="size-5" />}
+              <span>{chatOpen ? '닫기' : 'AI 비서'}</span>
+            </button>
+          </div>
 
           <div className="w-full px-2">{renderLedgerSwitcher('rail')}</div>
 
@@ -451,6 +420,24 @@ export const DesignAppShell = ({
           >
             <MiriondonSymbol className="size-7 shrink-0" />
             <MiriondonWordmark size="md" />
+          </button>
+
+          <button
+            type="button"
+            aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-expanded={chatOpen}
+            aria-controls="ai-chat-panel"
+            onClick={() => setChatOpen(!chatOpen)}
+            className={cn(
+              'flex min-h-control-md cursor-pointer items-center gap-3 rounded-xl px-3.5 text-sm font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+              chatOpen
+                ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
+                : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
+            )}
+          >
+            <Sparkles className="size-5 shrink-0" />
+            <span>AI 비서</span>
+            {chatOpen ? <X className="ml-auto size-4 shrink-0" /> : null}
           </button>
 
           {renderLedgerSwitcher('full')}
@@ -537,7 +524,7 @@ export const DesignAppShell = ({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] md:pb-0">
         {/* Mobile Header (< 768px) */}
         {isSubPage ? (
           <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur md:hidden">
@@ -633,20 +620,76 @@ export const DesignAppShell = ({
           )}
           {children}
         </main>
+        <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
+          <div
+            className={cn(
+              'flex w-full max-w-[1684px] flex-col gap-3 px-page-mobile py-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-page-tablet lg:px-page-desktop',
+              primaryAction && 'max-md:pr-16'
+            )}
+          >
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] leading-relaxed text-muted-foreground/85">
+              <span className="font-semibold text-foreground/80">© 미리온돈</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>대표자 한민구</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>사업자등록번호 123-45-67890</span>
+              <span aria-hidden="true" className="text-border">
+                |
+              </span>
+              <span>통신판매업 신고번호 제2026-서울강남-0001호</span>
+            </div>
+            <nav aria-label="푸터 링크" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href="/preview/terms"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigateToHref('/preview/terms');
+                }}
+                className="inline-flex min-h-8 items-center transition-colors hover:text-foreground"
+              >
+                이용약관
+              </a>
+              <a
+                href="/preview/privacy"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigateToHref('/preview/privacy');
+                }}
+                className="inline-flex min-h-8 items-center font-medium text-foreground/85 transition-colors hover:text-primary"
+              >
+                개인정보 처리방침
+              </a>
+              <a href="mailto:yupitereu@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                문의하기
+              </a>
+            </nav>
+          </div>
+        </footer>
       </div>
 
-      {primaryAction && 'chooseOnPrimary' in primaryAction && primaryAction.chooseOnPrimary ? (
-        <div
-          aria-hidden="true"
-          onClick={() => setAddMenuOpen(false)}
-          className={cn(
-            'fixed inset-0 z-[35] bg-black/50 backdrop-blur-[1px] transition-opacity duration-200 md:hidden',
-            addMenuOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
-          )}
-        />
+      {!chatOpen && primaryAction ? (
+        <div className="fixed right-4 bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-30 md:hidden">
+          <button
+            type="button"
+            aria-label={primaryAction.label}
+            onClick={primaryAction.onClick}
+            className={cn(
+              'inline-flex size-11 cursor-pointer items-center justify-center rounded-full shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+              primaryAction.tone === 'income' ? 'bg-income text-income-foreground hover:bg-income/90' : 'bg-expense text-expense-foreground hover:bg-expense/90'
+            )}
+          >
+            <Plus className="size-5" />
+          </button>
+        </div>
       ) : null}
 
-      {/* Mobile Bottom Navigation (< 768px): 결산 · 지출 · [+ 지출/내역/수입 추가] · 수입 · 전체 */}
+      <AiChatPanel ledgerName={currentLedger.name} placement="sidebar" />
+
+      {/* Mobile Bottom Navigation: 결산 · 지출 · AI 비서 · 수입 · 전체 */}
       <nav
         aria-label="하단 탭바"
         className="fixed inset-x-0 bottom-0 z-40 flex h-bottom-nav items-center justify-around gap-0.5 border-t border-border bg-card/95 px-1.5 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
@@ -667,108 +710,24 @@ export const DesignAppShell = ({
           );
         })}
 
-        {primaryAction ? (
-          'chooseOnPrimary' in primaryAction && primaryAction.chooseOnPrimary ? (
-            <div className="relative flex h-full items-center justify-center">
-              <div
-                role="menu"
-                aria-label="추가할 내역 종류"
-                aria-hidden={!addMenuOpen}
-                className={cn('absolute bottom-full left-1/2 z-0 -translate-x-1/2', addMenuOpen ? 'pointer-events-auto' : 'pointer-events-none')}
-              >
-                {[
-                  {
-                    label: '지출',
-                    ariaLabel: '지출 추가',
-                    icon: List,
-                    openTransform: '-translate-x-[calc(50%+44px)] -translate-y-4 scale-100 opacity-100',
-                    closedTransform: '-translate-x-1/2 translate-y-10 scale-50 opacity-0',
-                    circleClass: 'bg-expense text-expense-foreground group-focus-visible:ring-expense/40',
-                    onSelect: primaryAction.onClick
-                  },
-                  {
-                    label: '수입',
-                    ariaLabel: '수입 추가',
-                    icon: Wallet,
-                    openTransform: 'translate-x-[calc(-50%+44px)] -translate-y-4 scale-100 opacity-100 delay-[35ms]',
-                    closedTransform: '-translate-x-1/2 translate-y-10 scale-50 opacity-0',
-                    circleClass: 'bg-income text-income-foreground group-focus-visible:ring-income/40',
-                    onSelect: handleAddIncome
-                  }
-                ].map((option) => {
-                  const OptionIcon = option.icon;
-                  return (
-                    <button
-                      key={option.label}
-                      type="button"
-                      role="menuitem"
-                      tabIndex={addMenuOpen ? 0 : -1}
-                      aria-label={option.ariaLabel}
-                      onClick={() => {
-                        setAddMenuOpen(false);
-                        option.onSelect();
-                      }}
-                      className={cn(
-                        'group absolute bottom-0 left-0 rounded-full transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none',
-                        addMenuOpen ? option.openTransform : option.closedTransform
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'inline-flex size-14 flex-col items-center justify-center gap-0.5 rounded-full shadow-[0_6px_16px_rgba(0,0,0,0.4)] transition-transform group-hover:scale-105 group-active:scale-95 group-focus-visible:ring-2',
-                          option.circleClass
-                        )}
-                      >
-                        <OptionIcon className="size-4.5" />
-                        <span className="text-[11px] leading-none font-bold">{option.label}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                aria-expanded={addMenuOpen}
-                aria-haspopup="menu"
-                aria-label={addMenuOpen ? '내역 추가 닫기' : '내역 추가 종류 선택'}
-                onClick={() => setAddMenuOpen((prev) => !prev)}
-                className={cn(
-                  'group relative z-10 flex min-h-control-lg min-w-12 -translate-y-3 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                  primaryActionTone.text
-                )}
-              >
-                <span
-                  className={cn(
-                    'inline-flex size-10 items-center justify-center rounded-full bg-linear-to-b from-white/15 to-black/15 shadow-lg ring-2 ring-card transition-colors',
-                    primaryActionTone.circle
-                  )}
-                >
-                  <Plus className={cn('size-5 transition-transform duration-150', addMenuOpen && 'rotate-45')} />
-                </span>
-                <span className="translate-y-0.5 whitespace-nowrap">{addMenuOpen ? '닫기' : primaryAction.label}</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={primaryAction.onClick}
-              className={cn(
-                'group flex min-h-control-lg min-w-12 -translate-y-3 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                primaryActionTone.text
-              )}
-            >
-              <span
-                className={cn(
-                  'inline-flex size-10 items-center justify-center rounded-full bg-linear-to-b from-white/15 to-black/15 shadow-lg ring-2 ring-card transition-colors',
-                  primaryActionTone.circle
-                )}
-              >
-                <Plus className="size-5" />
-              </span>
-              <span className="translate-y-0.5 whitespace-nowrap">{primaryAction.label}</span>
-            </button>
-          )
-        ) : null}
+        <button
+          type="button"
+          aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+          aria-expanded={chatOpen}
+          aria-controls="ai-chat-panel"
+          onClick={() => setChatOpen(!chatOpen)}
+          className="group flex min-h-control-lg min-w-12 -translate-y-3.5 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        >
+          <span
+            className={cn(
+              'inline-flex size-12 items-center justify-center rounded-full ring-2 ring-card transition-transform group-hover:scale-105 motion-reduce:transition-none',
+              chatOpen ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs' : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_4px_12px_-3px_hsl(var(--primary)/0.28)]')
+            )}
+          >
+            {chatOpen ? <X className="size-5" /> : <Sparkles className="size-5" />}
+          </span>
+          <span className="translate-y-0.5 whitespace-nowrap">{chatOpen ? '닫기' : 'AI 비서'}</span>
+        </button>
 
         {mobileRightItem ? (
           <button
@@ -876,16 +835,6 @@ export const DesignAppShell = ({
       </Sheet>
       {profileOpen ? <PersonalProfileOverlay onClose={() => setProfileOpen(false)} /> : null}
       <TransactionConfirmationModal open={confirmationOpen} onOpenChange={setConfirmationOpen} />
-      {draftIncome ? (
-        <IncomeEditor
-          record={draftIncome}
-          existing={false}
-          onClose={() => setDraftIncome(null)}
-          onSave={(saved) => void handleSaveFallbackIncome(saved)}
-          onViewAssets={() => void router.push('/preview/assets')}
-        />
-      ) : null}
-      <ExpenseFormOverlay open={expenseSheetOpen} onOpenChange={setExpenseSheetOpen} draft={expenseDraft} onDraftChange={setExpenseDraft} onSave={(saved) => void handleSaveFallbackExpense(saved)} />
     </div>
   );
 };

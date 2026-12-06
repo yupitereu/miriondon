@@ -31,10 +31,11 @@ type TransactionMobileRowProps = {
   metadata?: ReactNode;
   status?: ReactNode;
   leading?: ReactNode;
+  buttonClassName?: string;
   onClick: () => void;
 };
 
-export const TransactionMobileRow = ({ date, category, content, amount, metadata, status, leading, onClick }: TransactionMobileRowProps) => {
+export const TransactionMobileRow = ({ date, category, content, amount, metadata, status, leading, buttonClassName, onClick }: TransactionMobileRowProps) => {
   const body = (
     <>
       <div className="flex items-end justify-between gap-2">
@@ -58,7 +59,7 @@ export const TransactionMobileRow = ({ date, category, content, amount, metadata
     return (
       <div className="flex items-center gap-1.5 px-3.5 py-3 transition-colors hover:bg-muted/35">
         <div className="-ml-2.5 shrink-0">{leading}</div>
-        <button type="button" onClick={onClick} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 text-left focus-visible:outline-2 focus-visible:outline-primary">
+        <button type="button" onClick={onClick} className={cn('flex min-w-0 flex-1 cursor-pointer flex-col gap-1 text-left focus-visible:outline-2 focus-visible:outline-primary', buttonClassName)}>
           {body}
         </button>
       </div>
@@ -69,7 +70,7 @@ export const TransactionMobileRow = ({ date, category, content, amount, metadata
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 w-full cursor-pointer flex-col gap-1 p-3.5 text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+      className={cn('flex min-h-11 w-full cursor-pointer flex-col gap-1 p-3.5 text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary', buttonClassName)}
     >
       {body}
     </button>

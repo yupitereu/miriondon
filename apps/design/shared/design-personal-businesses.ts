@@ -7,6 +7,7 @@ export const DESIGN_PROFILE_NAME = '영수';
 export const DESIGN_PROFILE_EMAIL = 'yeongsu@example.com';
 
 export type PersonalTaxStatus = 'worker' | 'dependent' | 'none';
+export type BusinessVatType = '간이과세자' | '일반과세자' | '면세사업자';
 
 export type PersonalProfile = {
   name: string;
@@ -21,6 +22,7 @@ export type PersonalBusiness = {
   owner: string;
   name: string;
   businessNumber?: string;
+  vatType?: BusinessVatType;
   active: boolean;
 };
 
@@ -33,8 +35,8 @@ const INITIAL_PROFILE: PersonalProfile = {
 };
 
 const INITIAL_BUSINESSES: readonly PersonalBusiness[] = [
-  { id: 'yeongsu-design', owner: DESIGN_PROFILE_NAME, name: '영수 디자인 스튜디오', businessNumber: '123-45-67890', active: true },
-  { id: 'yeongsuk-workshop', owner: '영숙', name: '영숙 공방', businessNumber: '234-56-78901', active: true }
+  { id: 'yeongsu-design', owner: DESIGN_PROFILE_NAME, name: '영수 디자인 스튜디오', businessNumber: '123-45-67890', vatType: '일반과세자', active: true },
+  { id: 'yeongsuk-workshop', owner: '영숙', name: '영숙 공방', businessNumber: '234-56-78901', vatType: '간이과세자', active: true }
 ];
 
 export const formatBusinessNumber = (raw: string): string => {

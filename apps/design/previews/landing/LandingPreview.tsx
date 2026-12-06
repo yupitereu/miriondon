@@ -2,7 +2,7 @@
 
 import { FaqAccordion } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
-import { ArrowRight, BarChart3, Check, CreditCard, FileSpreadsheet, HandCoins, Landmark, Lock, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
+import { ArrowRight, ArrowUp, BarChart3, Check, CreditCard, HandCoins, Landmark, Lock, MessageCircle, Paperclip, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
@@ -39,7 +39,7 @@ const START_STEPS = [
   {
     step: '02',
     title: '혼자 또는 함께 쓰기',
-    description: '혼자 쓰면 바로 넘어가고, 가족·배우자는 링크 하나로 간편하게 초대해요.'
+    description: '혼자 시작하고, 함께 관리할 때 플랜을 확인해 가족을 초대해요.'
   },
   {
     step: '03',
@@ -61,8 +61,8 @@ const SECURITY_ITEMS = [
   },
   {
     icon: Trash2,
-    title: '업로드 파일 즉시 파기',
-    description: 'AI 정리에 사용한 영수증·명세서·카드사 원본 파일은 분석 직후 서버에 남기지 않아요.'
+    title: '업로드 파일 보관 최소화',
+    description: 'AI 정리에 사용한 원본 파일은 작업 처리와 확인에 필요한 동안만 사용해요.'
   }
 ] as const;
 
@@ -73,7 +73,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
-    a: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 개인·공동 가계부를 따로 나누지 않아서 혼자 시작해 쓰다가 나중에 필요할 때 언제든 가족·배우자를 초대할 수 있어요.'
+    a: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 혼자 시작하고, 함께 쓸 때 플랜을 확인한 뒤 가족·배우자를 초대할 수 있어요.'
   },
   {
     q: '월 중간에 시작하면 기존 잔액 맞추기가 복잡하지 않나요?',
@@ -172,7 +172,7 @@ export const LandingPreview = () => {
                   <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <Check aria-hidden="true" className="size-2.5" />
                   </span>
-                  혼자 · 가족 모두 무료
+                  혼자 무료로 시작
                 </li>
               </ul>
             </div>
@@ -274,35 +274,56 @@ export const LandingPreview = () => {
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
                     <Wallet aria-hidden="true" className="size-5" />
                   </span>
-                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">신용카드를 체크카드처럼</h3>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">카드값, 결제일 전에 미리 준비</h3>
                   <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    신용카드 지출을 기록하면, 나갈 돈을 결제 계좌 몫으로 미리 떼어 둬요. 결제일마다 카드값 폭탄을 맞을 일이 사라져요.
+                    지출마다 납부 상태와 금액을 보여주고, 아직 준비되지 않은 카드값만 결제 계좌로 옮길 금액에 합산해요. 결제일마다 카드값 폭탄을 맞을 일이 사라져요.
                   </p>
                 </div>
 
                 <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                        <span>11.24 마트 장보기</span>
-                        <Badge size="sm" variant="neutral">
-                          납부 대기
-                        </Badge>
-                      </span>
-                      <span className="font-semibold text-muted-foreground tabular-nums">86,400원</span>
+                  <div>
+                    <p className="font-semibold text-foreground">KB국민ONE 통장 · 카드 결제 계좌</p>
+                    <p className="mt-1 text-muted-foreground">다음 결제일 · 12월 14일</p>
+                  </div>
+                  <div className="space-y-2 border-t border-border/70 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.20 통신요금</span>
+                      <Badge size="sm" variant="positive">
+                        납부 대기
+                      </Badge>
+                      <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">55,000원</span>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                        <span>11.25 주유</span>
-                        <Badge size="sm" variant="warning">
-                          납부 준비 필요
-                        </Badge>
-                      </span>
-                      <span className="font-semibold text-expense tabular-nums">50,000원</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.21 병원 진료</span>
+                      <Badge size="sm" variant="positive">
+                        납부 대기
+                      </Badge>
+                      <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">64,000원</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.22 온라인 쇼핑</span>
+                      <Badge size="sm" variant="positive">
+                        납부 대기
+                      </Badge>
+                      <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">482,300원</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.24 마트 장보기</span>
+                      <Badge size="sm" variant="wine">
+                        납부 준비 필요
+                      </Badge>
+                      <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">32,000원</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.25 주유</span>
+                      <Badge size="sm" variant="wine">
+                        납부 준비 필요
+                      </Badge>
+                      <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">18,000원</span>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-                    <span className="font-semibold text-foreground">결제 계좌로 옮길 금액</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+                    <p className="font-semibold text-foreground">카드 결제 계좌로 옮길 금액</p>
                     <span className="text-sm font-extrabold text-primary tabular-nums">50,000원</span>
                   </div>
                 </div>
@@ -314,21 +335,34 @@ export const LandingPreview = () => {
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-income shadow-xs ring-1 ring-inset ring-income/15">
                     <Sparkles aria-hidden="true" className="size-5" />
                   </span>
-                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">영수증·명세서·카드 파일까지 AI로 10초 정리</h3>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">말로 입력하고, 확인 후 저장</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    영수증·결제 캡처, 급여명세서 PDF, 카드사 이용내역 파일을 올리면 AI가 날짜·금액·지급·공제·할부까지 자동으로 채워드려요.
+                    AI와 자유롭게 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요.
                   </p>
                 </div>
 
                 <div className="space-y-2 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-                  <div className="flex items-center gap-2 text-foreground">
-                    <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-income" />
-                    <span className="truncate font-semibold">KB국민_11월_이용내역.csv</span>
-                    <Badge size="sm" variant="positive" className="ml-auto shrink-0">
-                      24건 초안
-                    </Badge>
+                  <div className="flex items-center gap-2 border-b border-border/70 pb-2.5 text-foreground">
+                    <span className="flex size-7 items-center justify-center rounded-full bg-income-tint text-income">
+                      <MessageCircle aria-hidden="true" className="size-3.5" />
+                    </span>
+                    <span className="font-semibold">AI 비서</span>
+                    <span className="ml-auto text-[11px] text-muted-foreground">대화 예시</span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">중복 결제 자동 대조 · 원본 파일은 파싱 직후 즉시 삭제돼요.</p>
+                  <div className="flex justify-end py-2">
+                    <p className="max-w-[92%] rounded-xl rounded-tr-sm bg-primary px-3 py-2.5 leading-relaxed text-primary-foreground break-keep">
+                      오늘 점심은 00순대국에서 국밥 먹었어. XX카드로 결제했으니까 지출 입력해줘.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2">
+                    <span className="text-muted-foreground">메시지 입력</span>
+                    <span className="ml-auto inline-flex size-7 shrink-0 items-center justify-center gap-2 rounded-lg bg-muted text-muted-foreground">
+                      <Paperclip aria-hidden="true" className="size-3.5" />
+                    </span>
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                      <ArrowUp aria-hidden="true" className="size-3.5" />
+                    </span>
+                  </div>
                 </div>
               </article>
 
@@ -373,9 +407,9 @@ export const LandingPreview = () => {
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-card text-warning shadow-xs ring-1 ring-inset ring-warning/20">
                     <BarChart3 aria-hidden="true" className="size-5" />
                   </span>
-                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">복잡한 카드 실적과 할부도 한 번에</h3>
+                  <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">예정 지출까지 반영한 카드 실적 관리로 혜택 쏙쏙!</h3>
                   <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    전월 실적은 물론 직전 3·6·12개월 합산·월평균·연간 실적까지 다중 기준으로 추적하고, 할부 청구 예정표도 매달 자동 반영해요.
+                    예정된 지출과 할부 청구액까지 예상 실적에 미리 반영해, 카드별 할인 혜택과 한도를 알뜰하게 챙겨요. 전월 실적은 물론 최근 3·6·12개월 합산·월평균·연간 실적도 함께 확인할 수 있어요.
                   </p>
                 </div>
 
@@ -485,7 +519,7 @@ export const LandingPreview = () => {
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">혼자 써도, 가족과 함께 써도 딱 맞게</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 필요할 때 링크 하나로 가족을 초대하면 각자 쓴 내역과 정산이 한눈에 합산돼요.
+                    개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 함께 관리할 때 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요.
                   </p>
                 </div>
 
@@ -577,23 +611,31 @@ export const LandingPreview = () => {
       </main>
 
       {/* 푸터 */}
-      <footer className="border-t border-border/70 bg-background pt-8 pb-36 md:pb-32">
-        <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-4 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <MiriondonSymbol className="size-5 shrink-0" />
-            <MiriondonWordmark size="sm" className="text-sm" />
-            <span className="text-muted-foreground/70">· 나갈 돈 미리 뺀 온전한 내 돈</span>
+      <footer id="business-info" className="scroll-mt-20 border-t border-border/70 bg-background pt-8 pb-36 md:pb-32">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 text-xs text-muted-foreground sm:px-6">
+          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+            <div className="flex items-center gap-2">
+              <MiriondonSymbol className="size-5 shrink-0" />
+              <MiriondonWordmark size="sm" className="text-sm" />
+              <span className="text-muted-foreground/70">· 나갈 돈 미리 뺀 온전한 내 돈</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-5">
+              <Link href={termsHref} className="transition-colors hover:text-foreground">
+                이용약관
+              </Link>
+              <Link href={privacyHref} className="font-medium text-foreground transition-colors hover:text-primary">
+                개인정보 처리방침
+              </Link>
+              <a href="mailto:yupitereu@gmail.com" className="transition-colors hover:text-foreground">
+                문의하기
+              </a>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            <Link href={termsHref} className="transition-colors hover:text-foreground">
-              이용약관
-            </Link>
-            <Link href={privacyHref} className="font-medium text-foreground transition-colors hover:text-primary">
-              개인정보 처리방침
-            </Link>
-            <a href="mailto:yupitereu@gmail.com" className="transition-colors hover:text-foreground">
-              문의하기
-            </a>
+          <div className="space-y-1 leading-relaxed">
+            <p>대표자 [대표자 성명] · 사업자등록번호 [사업자등록번호]</p>
+            <p>주소 [사업장 주소] · 이메일 yupitereu@gmail.com</p>
+            <p>통신판매업 신고번호 [신고번호]</p>
+            <p>© 미리온돈</p>
           </div>
         </div>
       </footer>

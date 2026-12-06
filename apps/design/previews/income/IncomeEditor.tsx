@@ -12,10 +12,9 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Button, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
-import { CircleHelp, Sparkles } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-import { IncomeAiAssist } from '@/previews/income/IncomeAiAssist';
 import {
   createIncomeLines,
   EMPLOYMENT_OPTIONS,
@@ -30,6 +29,7 @@ import {
   type IncomeLine,
   type IncomeRecord
 } from '@/previews/income/income-model';
+import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
 import { IncomeLineItemsEditor } from '@/shared/IncomeLineItemsEditor';
 import { IncomeTaxSection, resolveIncomeTaxMeta } from '@/shared/IncomeTaxSection';
 import { MemberAvatar } from '@/shared/MemberAvatar';
@@ -82,7 +82,7 @@ const Field = ({ label, help, children }: { label: string; help?: ReactNode; chi
               <button
                 type="button"
                 aria-label={`${label} 안내`}
-                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <CircleHelp className="size-3.5" />
               </button>
@@ -157,7 +157,11 @@ export const IncomeEditor = ({
   onClose,
   onSave,
   onDelete,
-  onViewAssets
+  onViewAssets,
+  initialFieldErrors = false,
+  requireKindReview = false,
+  reviewContent,
+  duplicateReview
 }: {
   record: IncomeRecord;
   existing: boolean;
@@ -165,6 +169,10 @@ export const IncomeEditor = ({
   onSave: (record: IncomeRecord) => void;
   onDelete?: (record: IncomeRecord) => void;
   onViewAssets: () => void;
+  initialFieldErrors?: boolean;
+  requireKindReview?: boolean;
+  reviewContent?: ReactNode;
+  duplicateReview?: { decision: '' | 'exclude' | 'include'; onExclude: () => void };
 }) => {
   const isMobile = useIsMobileView();
   const [open, setOpen] = useState(true);
@@ -184,11 +192,13 @@ export const IncomeEditor = ({
     closeTimerRef.current = setTimeout(done, 220);
   };
   const [draft, setDraft] = useState(() => ({ ...record, attributionMonth: record.attributionMonth || record.month }));
+  const [initialSnapshot] = useState(() => JSON.stringify({ ...record, attributionMonth: record.attributionMonth || record.month }));
   const statusManuallyChanged = useRef(false);
   const monthManuallyChanged = useRef(Boolean(existing && record.month && record.date && record.month !== record.date.slice(0, 7)));
   const attributionManuallyChanged = useRef(Boolean(existing && record.attributionMonth && record.date && record.attributionMonth !== record.date.slice(0, 7)));
-  const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [aiOpen, setAiOpen] = useState(!existing);
+  const [showFieldErrors, setShowFieldErrors] = useState(initialFieldErrors);
+  const [kindConfirmed, setKindConfirmed] = useState(!requireKindReview);
+  const isDirty = JSON.stringify(draft) !== initialSnapshot;
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
@@ -275,7 +285,13 @@ export const IncomeEditor = ({
   const invalidFields = showFieldErrors ? fieldErrors : null;
 
   const save = async (confirmDeposit = false) => {
+    if (duplicateReview?.decision === 'exclude') {
+      finishWithExit(duplicateReview.onExclude);
+      return;
+    }
     const errors: string[] = [];
+    if (duplicateReview && !duplicateReview.decision) errors.push('중복 내역 여부를 선택해 주세요.');
+    if (!kindConfirmed) errors.push('소득 분류를 선택해 주세요.');
     if (fieldErrors.title || fieldErrors.payer || fieldErrors.month || fieldErrors.date || fieldErrors.attributionMonth) {
       errors.push(taxRecordingEnabled ? '내용, 지급처, 입금일, 예산 반영월과 귀속월을 입력해 주세요.' : '내용, 지급처, 입금일과 예산 반영월을 입력해 주세요.');
     }
@@ -335,9 +351,12 @@ export const IncomeEditor = ({
             {(id) => (
               <Choice
                 id={id}
-                value={draft.kind}
+                value={kindConfirmed ? draft.kind : ''}
                 options={INCOME_KINDS}
+                placeholder="분류 선택"
+                invalid={!kindConfirmed}
                 onChange={(kind) => {
+                  setKindConfirmed(true);
                   if (kind === draft.kind) return;
                   setDraftsByKind((current) => ({ ...current, [draft.kind]: { payments: draft.payments, deductions: draft.deductions, details: draft.details } }));
                   const next = draftsByKind[kind] ?? {
@@ -521,21 +540,6 @@ export const IncomeEditor = ({
     </div>
   );
 
-  const aiContent = (
-    <IncomeAiAssist
-      draft={draft}
-      onApply={(next) => {
-        setDraft(next);
-        if (hasPositiveLine(next.payments)) setPaymentsOpen(true);
-        if (hasPositiveLine(next.deductions)) setDeductionsOpen(true);
-        if (INCOME_DETAIL_FIELDS[next.kind].some(({ key }) => Boolean(next.details?.[key])) || Boolean(next.businessId) || Boolean(next.attributionMonth && next.attributionMonth !== next.month)) {
-          setTaxOpen(true);
-        }
-        setAiOpen(false);
-      }}
-    />
-  );
-
   return (
     <ResponsiveOverlay
       open={open}
@@ -547,53 +551,12 @@ export const IncomeEditor = ({
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
-        {!existing ? (
-          <div role="tablist" aria-label="수입 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={aiOpen}
-              onClick={() => setAiOpen(true)}
-              className={cn(
-                'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
-                aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
-                <Sparkles aria-hidden="true" className="size-3.5" />
-                <span>AI 자동 입력</span>
-              </span>
-              <span className={cn('text-[10px] leading-none font-medium', aiOpen ? 'text-primary/75' : 'text-muted-foreground/80')}>명세서 (PDF·이미지)</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!aiOpen}
-              onClick={() => setAiOpen(false)}
-              className={cn(
-                'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
-                !aiOpen ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              직접 입력
-            </button>
-          </div>
-        ) : null}
-        <ResponsiveOverlayBody>{aiOpen ? aiContent : fields}</ResponsiveOverlayBody>
-        <ResponsiveOverlayFooter>
-          {aiOpen ? (
-            <div className="flex w-full items-center justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => finishWithExit(onClose)}>
-                취소
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setAiOpen(false)}>
-                직접 입력하기
-              </Button>
-            </div>
-          ) : (
-            footer
-          )}
-        </ResponsiveOverlayFooter>
+        <ResponsiveOverlayBody>
+          {!existing ? <AiChatEntryPrompt source="income" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} className="mb-3.5" /> : null}
+          {reviewContent}
+          {fields}
+        </ResponsiveOverlayBody>
+        <ResponsiveOverlayFooter>{footer}</ResponsiveOverlayFooter>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );

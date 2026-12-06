@@ -58,7 +58,7 @@ export const IncomeAiAssist = <T extends IncomeAiDraft>({ draft, onApply }: { dr
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
                 <FilePlus2 aria-hidden="true" className="size-5" />
@@ -90,7 +90,7 @@ export const IncomeAiAssist = <T extends IncomeAiDraft>({ draft, onApply }: { dr
                 setText(event.target.value);
               }}
               placeholder="예: 11월 급여 기본급 300만원, 소득세 10만원"
-              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:border-primary focus:outline-none"
+              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             />
           </div>
           <div className="flex flex-wrap justify-end gap-2">

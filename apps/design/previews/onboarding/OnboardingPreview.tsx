@@ -6,9 +6,10 @@ import { ArrowLeft, ArrowRight, Check, Landmark, Plus, Settings2, Trash2, Users,
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 
-import { MemberInviteDialog, OutsiderAddDialog } from '@/previews/settings/MemberInviteDialogs';
+import { OutsiderAddDialog } from '@/previews/settings/MemberInviteDialogs';
 import { SettingsMembersSection } from '@/previews/settings/SettingsMembersSection';
-import { type SettingsMember, type SettingsRole } from '@/previews/settings/settings-store';
+import { type SettingsMember } from '@/previews/settings/settings-store';
+import { updateSettingsStore } from '@/previews/settings/settings-store';
 import { MiriondonSymbol, MiriondonWordmark } from '@/shared/BrandLogo';
 import { LedgerIconPicker } from '@/shared/LedgerIconPicker';
 import { MemberAvatar } from '@/shared/MemberAvatar';
@@ -16,6 +17,7 @@ import { MemberTaxSettings, useMemberBusinessSubView } from '@/shared/MemberTaxS
 import { formatWon } from '@/shared/design-format';
 import { addDesignLedger, setOnboardingChecklistOpen, setTaxRecordingEnabled, type LedgerIconKey } from '@/shared/design-ledger-settings';
 import { DESIGN_PROFILE_EMAIL, DESIGN_PROFILE_NAME, normalizeMemberBaseName, useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } from '@/shared/design-personal-businesses';
+import { grantLedgerCreationFreeCredits } from '@/shared/design-plan';
 import { showValidationAlert } from '@/shared/design-validation';
 
 const subscribeNoop = () => () => {};
@@ -26,7 +28,7 @@ type QuickLivingAsset = {
   id: string;
   kind: '일반계좌' | '현금';
   name: string;
-  owner: string;
+  ownerId: string;
   institution?: string;
   memo?: string;
   balance: number;
@@ -43,8 +45,8 @@ const ONBOARDING_STEPS = [
   {
     key: 'members',
     label: '구성원',
-    title: '함께 쓸 구성원을 초대해요',
-    description: '혼자 쓰신다면 바로 넘어가도 돼요.',
+    title: '가계부에 기록할 구성원을 설정해요',
+    description: '구성원 초대는 가계부를 시작한 후 설정에서 할 수 있어요.',
     icon: Users
   },
   {
@@ -64,42 +66,38 @@ export const OnboardingPreview = () => {
   const router = useRouter();
   const search = useSyncExternalStore(subscribeNoop, getClientSearch, getServerSearch);
   const [step, setStep] = useState(0);
+  const personalProfile = usePersonalProfile();
 
   // Step 1: 기본 정보
-  const [ledgerName, setLedgerName] = useState('우리집 가계부');
+  const [ledgerName, setLedgerName] = useState(() => `${personalProfile.name.slice(0, 25).replace(/[\uD800-\uDBFF]$/, '')}의 가계부`);
   const [iconKey, setIconKey] = useState<LedgerIconKey>('home');
   const [taxEnabled, setTaxEnabled] = useState(false);
 
   // Step 2: 구성원
-  const [members, setMembers] = useState<SettingsMember[]>(INITIAL_ONBOARDING_MEMBERS);
-  const [outsiders, setOutsiders] = useState<string[]>([]);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const members = INITIAL_ONBOARDING_MEMBERS;
+  const [outsiders, setOutsiders] = useState<Array<{ id: string; name: string }>>([]);
   const [outsiderOpen, setOutsiderOpen] = useState(false);
   const [editMember, setEditMember] = useState<SettingsMember | null>(null);
-  const [draftRole, setDraftRole] = useState<SettingsRole>('구성원');
   const [editOutsider, setEditOutsider] = useState<string | null>(null);
 
   // Step 3: 생활비 계좌 · 현금 빠른 등록
   const [livingAssets, setLivingAssets] = useState<QuickLivingAsset[]>([]);
   const [assetKind, setAssetKind] = useState<'일반계좌' | '현금'>('일반계좌');
-  const [assetOwner, setAssetOwner] = useState(DESIGN_PROFILE_NAME);
+  const [assetOwner, setAssetOwner] = useState('me');
   const [assetName, setAssetName] = useState('');
   const [assetNameInvalid, setAssetNameInvalid] = useState(false);
   const [assetInstitution, setAssetInstitution] = useState('');
   const [assetMemo, setAssetMemo] = useState('');
   const [assetBalance, setAssetBalance] = useState<number | null>(null);
 
-  const personalProfile = usePersonalProfile();
   const memberTaxStatuses = useAllMemberTaxStatuses();
   const allBusinesses = usePersonalBusinesses();
-  const manageTaxOwner = editMember ? (editMember.id === 'me' ? DESIGN_PROFILE_NAME : editMember.name) : editOutsider;
+  const currentOutsider = outsiders.find((person) => person.id === editOutsider);
+  const manageTaxOwner = editMember ? (editMember.id === 'me' ? DESIGN_PROFILE_NAME : editMember.name) : (currentOutsider?.name ?? null);
   const taxSubView = useMemberBusinessSubView(manageTaxOwner);
 
-  const participants = members.filter((member) => !member.pending);
-  const pending = members.filter((member) => member.pending);
-  const orderedMembers = [...participants, ...pending];
-  const ownerNames = orderedMembers.map((member) => member.name);
-  const resolvedAssetOwner = ownerNames.includes(assetOwner) ? assetOwner : (ownerNames[0] ?? DESIGN_PROFILE_NAME);
+  const ownerOptions = [...members.map((member) => ({ id: member.id, name: member.name })), ...outsiders];
+  const resolvedAssetOwner = ownerOptions.some((owner) => owner.id === assetOwner) ? assetOwner : 'me';
 
   const isOwnerTaxUnset = (ownerKey: string) => {
     const taxStatus = ownerKey === DESIGN_PROFILE_NAME ? personalProfile.taxStatus : (memberTaxStatuses[ownerKey] ?? memberTaxStatuses[normalizeMemberBaseName(ownerKey)]);
@@ -107,7 +105,7 @@ export const OnboardingPreview = () => {
     return taxStatus === undefined && activeBusinessCount === 0;
   };
   const unsetTaxMembers = taxEnabled
-    ? [...orderedMembers.map((member) => ({ display: member.name, key: member.id === 'me' ? DESIGN_PROFILE_NAME : member.name })), ...outsiders.map((person) => ({ display: person, key: person }))]
+    ? [...members.map((member) => ({ display: member.name, key: member.id === 'me' ? DESIGN_PROFILE_NAME : member.name })), ...outsiders.map((person) => ({ display: person.name, key: person.name }))]
         .filter((entry) => isOwnerTaxUnset(entry.key))
         .map((entry) => entry.display)
     : [];
@@ -135,7 +133,7 @@ export const OnboardingPreview = () => {
         id: `quick-asset-${Date.now()}`,
         kind: assetKind,
         name: trimmed,
-        owner: resolvedAssetOwner,
+        ownerId: resolvedAssetOwner,
         institution: assetKind === '일반계좌' ? assetInstitution.trim() || undefined : undefined,
         memo: assetMemo.trim() || undefined,
         balance: Math.max(0, Math.trunc(assetBalance ?? 0))
@@ -150,13 +148,32 @@ export const OnboardingPreview = () => {
   const handleFinish = async () => {
     const trimmed = ledgerName.trim();
     if (!trimmed || !hasLivingAsset) return;
-    addDesignLedger({ name: trimmed, iconKey });
+    const created = addDesignLedger({ name: trimmed, iconKey });
+    if (!created) return;
+    updateSettingsStore(created.id, (prev) => ({
+      ...prev,
+      outsiders: outsiders.map((person) => person.name),
+      assets: livingAssets.map((asset) => ({
+        id: asset.id,
+        name: asset.name,
+        institution: asset.institution ?? '',
+        group: 'cash-liquid',
+        typeLabel: asset.kind,
+        owner: ownerOptions.find((owner) => owner.id === asset.ownerId)?.name ?? DESIGN_PROFILE_NAME,
+        includeInLivingBudget: true,
+        currentBalance: asset.balance,
+        memo: asset.memo,
+        inactive: false,
+        updatedAt: '방금'
+      }))
+    }));
+    const grantedFreeCredits = grantLedgerCreationFreeCredits(created.id);
     setTaxRecordingEnabled(taxEnabled);
     setOnboardingChecklistOpen(true);
 
     await dialog.alert({
       title: `'${trimmed}' 준비를 마쳤어요`,
-      description: '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!'
+      description: grantedFreeCredits ? '가계부 생성 무료 크레딧이 지급됐어요. 생성 후 7일 동안 AI 비서를 사용할 수 있어요.' : 'AI 비서 이용은 플랜과 크레딧을 확인해 주세요.'
     });
     const nextParams = new URLSearchParams(search);
     nextParams.delete('entry');
@@ -181,18 +198,6 @@ export const OnboardingPreview = () => {
     }
     setStep((prev) => Math.max(0, prev - 1));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCancelInvite = async (member: SettingsMember) => {
-    const linkedAssetCount = livingAssets.filter((item) => item.owner === member.name).length;
-    if (linkedAssetCount > 0) {
-      await dialog.alert({
-        title: '초대를 바로 취소할 수 없어요',
-        description: `${member.name}님 명의로 등록된 생활비 자산 ${linkedAssetCount}건이 있어요. 먼저 삭제한 뒤 초대를 취소해 주세요.`
-      });
-      return;
-    }
-    setMembers((prev) => prev.filter((item) => item.id !== member.id));
   };
 
   return (
@@ -322,20 +327,18 @@ export const OnboardingPreview = () => {
             ) : null}
             <SettingsMembersSection
               members={members}
-              outsiders={outsiders}
+              outsiders={outsiders.map((person) => person.name)}
               taxEnabled={taxEnabled}
               showHeading={false}
               emptyOutsiderText="가계부에 가입하지 않은 가족·지인을 실사용자나 정산 상대로 기록할 때 추가할 수 있어요."
-              onOpenInvite={() => setInviteOpen(true)}
               onOpenAddOutsider={() => setOutsiderOpen(true)}
               onManageMember={(member) => {
                 setEditOutsider(null);
                 setEditMember(member);
-                setDraftRole(member.role);
               }}
               onManageOutsider={(person) => {
                 setEditMember(null);
-                setEditOutsider(person);
+                setEditOutsider(outsiders.find((item) => item.name === person)?.id ?? null);
               }}
             />
           </div>
@@ -380,9 +383,10 @@ export const OnboardingPreview = () => {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {ownerNames.map((ownerName) => (
-                          <SelectItem key={ownerName} value={ownerName}>
-                            {ownerName}
+                        {ownerOptions.map((owner) => (
+                          <SelectItem key={owner.id} value={owner.id}>
+                            {owner.name}
+                            {owner.id !== 'me' ? ' (미참여)' : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -459,8 +463,8 @@ export const OnboardingPreview = () => {
                           <Badge variant="wine">생활비</Badge>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          <MemberAvatar name={item.owner} size="xs" mode="icon-hover" />
-                          <span>{item.owner}</span>
+                          <MemberAvatar name={ownerOptions.find((owner) => owner.id === item.ownerId)?.name ?? ''} size="xs" mode="icon-hover" />
+                          <span>{ownerOptions.find((owner) => owner.id === item.ownerId)?.name}</span>
                           <span aria-hidden="true">·</span>
                           <span>{item.kind}</span>
                           {item.institution ? (
@@ -507,21 +511,12 @@ export const OnboardingPreview = () => {
         </div>
       </footer>
 
-      <MemberInviteDialog
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-        namePlaceholder="예: 영숙"
-        onInvite={({ name, email, role }) => {
-          setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name, email, role, pending: true }]);
-        }}
-      />
-
       <OutsiderAddDialog
         open={outsiderOpen}
         onOpenChange={setOutsiderOpen}
-        existingNames={outsiders}
+        existingNames={[...members.map((member) => member.name), ...outsiders.map((person) => person.name)]}
         onAdd={(name) => {
-          setOutsiders((prev) => [...prev, name]);
+          setOutsiders((prev) => [...prev, { id: crypto.randomUUID(), name }]);
         }}
       />
 
@@ -557,68 +552,29 @@ export const OnboardingPreview = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-sm font-bold">{editMember.name}</p>
-                        {editMember.pending ? <Badge variant="warning">초대중</Badge> : null}
                       </div>
                       <p className="text-xs text-muted-foreground">{editMember.email}</p>
                     </div>
                   </div>
-                  {editMember.pending ? (
-                    <div>
-                      <span className="text-sm font-semibold text-foreground">역할</span>
-                      <Select value={draftRole} onValueChange={(next) => setDraftRole(next as SettingsRole)}>
-                        <SelectTrigger className="mt-2">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="구성원">구성원</SelectItem>
-                          <SelectItem value="관리자">관리자</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
                   {taxEnabled && manageTaxOwner ? <MemberTaxSettings owner={manageTaxOwner} onAddBusiness={taxSubView.openAdd} onEditBusiness={taxSubView.openEdit} /> : null}
                 </ResponsiveOverlayBody>
                 <ResponsiveOverlayFooter>
-                  {editMember.pending ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="mr-auto text-destructive"
-                      onClick={() => {
-                        void handleCancelInvite(editMember).then(() => setEditMember(null));
-                      }}
-                    >
-                      초대 취소
-                    </Button>
-                  ) : null}
                   <Button type="button" variant="outline" onClick={() => setEditMember(null)}>
                     닫기
                   </Button>
-                  {editMember.pending ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() => {
-                        setMembers((prev) => prev.map((item) => (item.id === editMember.id ? { ...item, role: draftRole } : item)));
-                        setEditMember(null);
-                      }}
-                    >
-                      저장
-                    </Button>
-                  ) : null}
                 </ResponsiveOverlayFooter>
               </>
-            ) : editOutsider ? (
+            ) : currentOutsider ? (
               <>
                 <ResponsiveOverlayHeader>
-                  <ResponsiveOverlayTitle>{editOutsider} 관리</ResponsiveOverlayTitle>
+                  <ResponsiveOverlayTitle>{currentOutsider.name} 관리</ResponsiveOverlayTitle>
                 </ResponsiveOverlayHeader>
                 <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
                   <div className="flex items-center gap-3">
-                    <MemberAvatar name={`${editOutsider} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
-                    <p className="text-sm font-bold">{editOutsider}</p>
+                    <MemberAvatar name={`${currentOutsider.name} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                    <p className="text-sm font-bold">{currentOutsider.name}</p>
                   </div>
-                  {taxEnabled ? <MemberTaxSettings owner={editOutsider} onAddBusiness={taxSubView.openAdd} onEditBusiness={taxSubView.openEdit} /> : null}
+                  {taxEnabled ? <MemberTaxSettings owner={currentOutsider.name} onAddBusiness={taxSubView.openAdd} onEditBusiness={taxSubView.openEdit} /> : null}
                 </ResponsiveOverlayBody>
                 <ResponsiveOverlayFooter>
                   <Button
@@ -626,7 +582,11 @@ export const OnboardingPreview = () => {
                     variant="ghost"
                     className="mr-auto text-destructive"
                     onClick={() => {
-                      setOutsiders((prev) => prev.filter((item) => item !== editOutsider));
+                      if (livingAssets.some((item) => item.ownerId === currentOutsider.id)) {
+                        void dialog.alert({ title: '미참여 구성원을 삭제할 수 없어요', description: '연결된 생활비 자산을 먼저 삭제해 주세요.' });
+                        return;
+                      }
+                      setOutsiders((prev) => prev.filter((item) => item.id !== currentOutsider.id));
                       setEditOutsider(null);
                     }}
                   >

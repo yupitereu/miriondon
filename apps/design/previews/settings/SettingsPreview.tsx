@@ -1,8 +1,8 @@
 'use client';
 
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
-import { Badge, Button, Checkbox, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
-import { Check, ChevronRight, CreditCard, Repeat, Settings2, Tags } from 'lucide-react';
+import { Badge, Button, Checkbox, Input, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
+import { ChevronRight, CreditCard, Repeat, RotateCw, Settings2, Tags, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -11,6 +11,7 @@ import { SettingsAssetsTab } from '@/previews/settings/SettingsAssetsTab';
 import { SettingsBudgetTab } from '@/previews/settings/SettingsBudgetTab';
 import { SettingsFixedTab } from '@/previews/settings/SettingsFixedTab';
 import { SettingsMembersSection } from '@/previews/settings/SettingsMembersSection';
+import { SettingsPlanSection } from '@/previews/settings/SettingsPlanSection';
 import {
   SETTING_MENUS,
   buildPreviewHref,
@@ -28,10 +29,10 @@ import { MemberAvatar } from '@/shared/MemberAvatar';
 import { MemberTaxSettings, useMemberBusinessSubView, type MemberBusinessSubView } from '@/shared/MemberTaxSettings';
 import { LedgerIcon, findDesignLedger, setTaxRecordingEnabled, updateDesignLedger, useActiveLedgerId, useDesignLedgers, useTaxRecordingEnabled } from '@/shared/design-ledger-settings';
 import { DESIGN_PROFILE_NAME, renameMemberTaxOwner } from '@/shared/design-personal-businesses';
+import { canStartDesignTrial, PLAN_LIMITS, useDesignPlan } from '@/shared/design-plan';
 
 type Role = SettingsRole;
 type Member = SettingsMember;
-type OutsiderLinkMode = 'member' | 'pending' | 'invite';
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 const labelClass = 'text-sm font-semibold text-foreground';
 
@@ -39,16 +40,19 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   const ledgers = useDesignLedgers();
   const activeLedgerId = useActiveLedgerId();
   const currentLedger = findDesignLedger(ledgers, activeLedgerId);
+  const plan = useDesignPlan(activeLedgerId);
   const name = currentLedger.name;
-  const { members, outsiders, assets, cards, categories, fixedIncomes, fixedExpenses } = useSettingsStore();
+  const { members, outsiders, expiredInvitations, assets, cards, categories, fixedIncomes, fixedExpenses } = useSettingsStore(activeLedgerId);
 
-  const setMembers = (updater: (prev: Member[]) => Member[]) => updateSettingsStore((prev) => ({ ...prev, members: updater(prev.members) }));
-  const setOutsiders = (updater: (prev: string[]) => string[]) => updateSettingsStore((prev) => ({ ...prev, outsiders: updater(prev.outsiders) }));
-  const setAssets = (updater: (prev: LedgerAssetRecord[]) => LedgerAssetRecord[]) => updateSettingsStore((prev) => ({ ...prev, assets: updater(prev.assets) }));
-  const setCards = (updater: (prev: LedgerCardRecord[]) => LedgerCardRecord[]) => updateSettingsStore((prev) => ({ ...prev, cards: updater(prev.cards) }));
-  const setCategories = (updater: (prev: LedgerCategoryRecord[]) => LedgerCategoryRecord[]) => updateSettingsStore((prev) => ({ ...prev, categories: updater(prev.categories) }));
-  const setFixedIncomes = (updater: (prev: FixedIncomeRuleRecord[]) => FixedIncomeRuleRecord[]) => updateSettingsStore((prev) => ({ ...prev, fixedIncomes: updater(prev.fixedIncomes) }));
-  const setFixedExpenses = (updater: (prev: FixedExpenseRuleRecord[]) => FixedExpenseRuleRecord[]) => updateSettingsStore((prev) => ({ ...prev, fixedExpenses: updater(prev.fixedExpenses) }));
+  const setMembers = (updater: (prev: Member[]) => Member[]) => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, members: updater(prev.members) }));
+  const setOutsiders = (updater: (prev: string[]) => string[]) => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, outsiders: updater(prev.outsiders) }));
+  const setAssets = (updater: (prev: LedgerAssetRecord[]) => LedgerAssetRecord[]) => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, assets: updater(prev.assets) }));
+  const setCards = (updater: (prev: LedgerCardRecord[]) => LedgerCardRecord[]) => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, cards: updater(prev.cards) }));
+  const setCategories = (updater: (prev: LedgerCategoryRecord[]) => LedgerCategoryRecord[]) => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, categories: updater(prev.categories) }));
+  const setFixedIncomes = (updater: (prev: FixedIncomeRuleRecord[]) => FixedIncomeRuleRecord[]) =>
+    updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, fixedIncomes: updater(prev.fixedIncomes) }));
+  const setFixedExpenses = (updater: (prev: FixedExpenseRuleRecord[]) => FixedExpenseRuleRecord[]) =>
+    updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, fixedExpenses: updater(prev.fixedExpenses) }));
 
   const membersSectionRef = useRef<HTMLElement>(null);
   const [editName, setEditName] = useState(false);
@@ -56,44 +60,57 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editMember, setEditMember] = useState<Member | null>(null);
   const [draftRole, setDraftRole] = useState('구성원');
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendEmailInvalid, setResendEmailInvalid] = useState(false);
   const [outsiderOpen, setOutsiderOpen] = useState(false);
   const [editOutsider, setEditOutsider] = useState<string | null>(null);
   const [draftOutsiderName, setDraftOutsiderName] = useState('');
   const [linkOutsider, setLinkOutsider] = useState<string | null>(null);
-  const [linkMode, setLinkMode] = useState<OutsiderLinkMode>('member');
-  const [selectedLinkMemberId, setSelectedLinkMemberId] = useState('');
-  const [selectedLinkPendingId, setSelectedLinkPendingId] = useState('');
   const [linkInviteEmail, setLinkInviteEmail] = useState('');
   const [linkInviteRole, setLinkInviteRole] = useState<Role>('구성원');
   const participants = members.filter((member) => !member.pending);
   const pending = members.filter((member) => member.pending);
+  const canInvite = () => {
+    if (participants.length + pending.length < PLAN_LIMITS[plan.plan]) return true;
+    void dialog.alert({
+      title: '참여 정원이 가득 찼어요',
+      description:
+        plan.plan === '무료' && canStartDesignTrial(activeLedgerId)
+          ? isOwner
+            ? '베이직 무료 체험 또는 상위 플랜을 확인해 주세요.'
+            : '소유자에게 베이직 무료 체험 또는 플랜 변경을 요청해 주세요.'
+          : '상위 플랜의 참여 정원을 확인해 주세요.'
+    });
+    return false;
+  };
 
   const transfer = async (member: Member) => {
-    const ok = await dialog.confirm({ title: '소유권을 이전할까요?', description: `${member.name}님이 소유자가 되고, 내 역할은 관리자로 변경돼요.`, confirmText: '소유권 이전' });
+    const ok = await dialog.confirm({
+      title: '소유권을 이전할까요?',
+      description: `${member.name}님이 소유자가 되고, 내 역할은 관리자로 변경돼요. 다음 결제는 새 소유자의 결제수단으로 진행되며 결제되지 않으면 결제일 다음 날 무료 플랜이 적용돼요.`,
+      confirmText: '소유권 이전'
+    });
     if (ok) {
       setMembers((prev) => prev.map((item) => (item.id === member.id ? { ...item, role: '소유자' } : item.role === '소유자' ? { ...item, role: '관리자' } : item)));
       setEditMember(null);
     }
   };
   const removeMember = async (member: Member) => {
-    const ok = await dialog.confirm({ title: `${member.name}님을 내보낼까요?`, description: '가계부 접근은 종료되며 기존 기록은 유지돼요.', confirmText: '내보내기' });
-    if (ok) setMembers((prev) => prev.filter((item) => item.id !== member.id));
-    setEditMember(null);
+    const ok = await dialog.confirm({ title: `${member.name}님을 내보낼까요?`, description: '접근은 종료되지만 미참여 구성원과 기존 기록은 유지돼요.', confirmText: '내보내기' });
+    if (ok) {
+      updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, members: prev.members.filter((item) => item.id !== member.id), outsiders: [...prev.outsiders, member.name] }));
+      setEditMember(null);
+    }
   };
   const cancelInvite = async (member: Member) => {
-    const linkedAssetCount = assets.filter((item) => !item.deletedAt && item.owner === member.name).length;
-    const linkedCardCount = cards.filter((item) => item.owner === member.name).length;
-    if (linkedAssetCount > 0 || linkedCardCount > 0) {
-      const reasons = [linkedAssetCount > 0 ? `자산 ${linkedAssetCount}건` : null, linkedCardCount > 0 ? `카드 ${linkedCardCount}장` : null].filter(Boolean).join(', ');
-      await dialog.alert({
-        title: '초대를 바로 취소할 수 없어요',
-        description: `${member.name}님 명의로 등록된 ${reasons}이 있어요. 연결된 자산·카드를 먼저 정리한 뒤 초대를 취소해 주세요.`
-      });
-      return;
-    }
-    const ok = await dialog.confirm({ title: `${member.name}님 초대를 취소할까요?`, description: '발송된 초대 링크는 더 이상 사용할 수 없어요.', confirmText: '초대 취소', variant: 'destructive' });
+    const ok = await dialog.confirm({
+      title: `${member.name}님 초대를 취소할까요?`,
+      description: '초대만 취소되며 미참여 구성원과 연결된 기록은 유지돼요.',
+      confirmText: '초대 취소',
+      variant: 'destructive'
+    });
     if (ok) {
-      setMembers((prev) => prev.filter((item) => item.id !== member.id));
+      updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, members: prev.members.filter((item) => item.id !== member.id), outsiders: [...prev.outsiders, member.name] }));
       setEditMember(null);
     }
   };
@@ -113,11 +130,51 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <p className="text-sm font-bold">{editMember.name}</p>
-            {editMember.pending ? <Badge variant="warning">초대중</Badge> : null}
+            {editMember.pending ? <Badge variant="warning">{editMember.invitationExpired ? '초대 만료' : '초대중'}</Badge> : null}
           </div>
-          <p className="text-xs text-muted-foreground">{editMember.email}</p>
+          <p className="text-xs text-muted-foreground">{editMember.invitationExpired ? '만료된 초대예요.' : editMember.email}</p>
         </div>
       </div>
+      {editMember.pending && canConfigure ? (
+        <div>
+          <label className={labelClass} htmlFor="resend-invitation-email">
+            초대 이메일
+          </label>
+          <div className="mt-2 flex items-center gap-2">
+            <Input
+              id="resend-invitation-email"
+              type="email"
+              wrapperClassName="min-w-0 flex-1"
+              placeholder="이메일 주소를 입력해 주세요"
+              value={resendEmail}
+              invalid={resendEmailInvalid}
+              onChange={(event) => {
+                setResendEmail(event.target.value);
+                setResendEmailInvalid(false);
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                const email = resendEmail.trim();
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                  setResendEmailInvalid(true);
+                  void dialog.alert({ title: '이메일을 확인해 주세요' });
+                  return;
+                }
+                setMembers((prev) => prev.map((member) => (member.id === editMember.id ? { ...member, email, invitationExpired: false } : member)));
+                setEditMember(null);
+                void dialog.alert({ title: '초대 메일을 다시 보냈어요', description: '새 링크가 발송되었고 이전 링크는 사용할 수 없어요.' });
+              }}
+            >
+              다시 발송
+            </Button>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">새 초대 링크는 발송 후 7일 동안 유효해요.</p>
+        </div>
+      ) : null}
       {editMember.id !== 'me' && editMember.role !== '소유자' ? (
         <div>
           <span className={labelClass}>역할</span>
@@ -161,25 +218,22 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
             setEditMember(null);
           }}
         >
-          역할 저장
+          저장
         </Button>
       ) : null}
     </>
   );
   const openLinkOverlay = (person: string) => {
-    const existingPending = pending.find((item) => item.linkedOutsider === person);
-    const availablePending = pending.filter((item) => !item.linkedOutsider || item.linkedOutsider === person);
+    if (!canInvite()) return;
     setLinkOutsider(person);
-    setLinkMode(existingPending ? 'pending' : 'member');
-    setSelectedLinkMemberId(participants[0]?.id ?? '');
-    setSelectedLinkPendingId(existingPending?.id ?? availablePending[0]?.id ?? '');
     setLinkInviteEmail('');
     setLinkInviteRole('구성원');
   };
   const trimmedOutsiderName = draftOutsiderName.trim();
-  const isDuplicateOutsiderName = Boolean(editOutsider && trimmedOutsiderName && outsiders.some((person) => person !== editOutsider && person === trimmedOutsiderName));
+  const isDuplicateOutsiderName = Boolean(
+    editOutsider && trimmedOutsiderName && (outsiders.some((person) => person !== editOutsider && person === trimmedOutsiderName) || members.some((member) => member.name === trimmedOutsiderName))
+  );
   const outsiderBusinessSubView = useMemberBusinessSubView(editOutsider);
-  const linkedPendingForEditOutsider = editOutsider ? pending.find((item) => item.linkedOutsider === editOutsider) : undefined;
   const outsiderManageTitle = editOutsider ? `${editOutsider} 관리` : '미참여 구성원 관리';
   const outsiderManageBody = editOutsider ? (
     <>
@@ -198,10 +252,8 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-foreground">계정 연결</p>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {linkedPendingForEditOutsider ? `${linkedPendingForEditOutsider.email} 수락 시 연결 예정` : '가입 계정과 기존 기록을 합쳐요.'}
-          </p>
+          <p className="text-xs font-semibold text-foreground">구성원 초대</p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">이 구성원을 초대하면 기존 자산과 거래를 이어서 사용해요.</p>
         </div>
         <Button
           type="button"
@@ -214,7 +266,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
             openLinkOverlay(target);
           }}
         >
-          {linkedPendingForEditOutsider ? '연결 관리' : '연결하기'}
+          초대
         </Button>
       </div>
       {taxEnabled ? <MemberTaxSettings owner={editOutsider} onAddBusiness={outsiderBusinessSubView.openAdd} onEditBusiness={outsiderBusinessSubView.openEdit} /> : null}
@@ -228,9 +280,18 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           className="mr-auto text-destructive"
           onClick={async () => {
             const target = editOutsider;
+            const reasons = [
+              assets.some((item) => !item.deletedAt && item.owner === target) ? '자산' : null,
+              cards.some((item) => !item.deletedAt && item.owner === target) ? '카드' : null,
+              fixedIncomes.some((item) => item.owner === target) ? '고정 수입' : null,
+              fixedExpenses.some((item) => item.actualUser === target) ? '고정 지출' : null
+            ].filter(Boolean);
+            if (reasons.length) {
+              await dialog.alert({ title: '구성원을 삭제할 수 없어요', description: `연결된 ${reasons.join('·')}을 먼저 정리해 주세요.` });
+              return;
+            }
             if (await dialog.confirm({ title: `${target}님을 삭제할까요?`, description: '기존 거래 내역은 유지돼요.', confirmText: '삭제' })) {
               setOutsiders((prev) => prev.filter((item) => item !== target));
-              setMembers((prev) => prev.map((item) => (item.linkedOutsider === target ? { ...item, linkedOutsider: undefined } : item)));
               setEditOutsider(null);
             }
           }}
@@ -248,7 +309,6 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           if (trimmedOutsiderName !== editOutsider) {
             renameMemberTaxOwner(editOutsider, trimmedOutsiderName);
             setOutsiders((prev) => prev.map((item) => (item === editOutsider ? trimmedOutsiderName : item)));
-            setMembers((prev) => prev.map((item) => (item.linkedOutsider === editOutsider ? { ...item, linkedOutsider: trimmedOutsiderName } : item)));
           }
           setEditOutsider(null);
         }}
@@ -258,184 +318,46 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     </>
   );
 
-  const currentLinkedPending = linkOutsider ? (pending.find((item) => item.linkedOutsider === linkOutsider) ?? null) : null;
-  const selectablePendingForLink = pending.filter((item) => !item.linkedOutsider || item.linkedOutsider === linkOutsider);
-
-  const handleConfirmOutsiderLink = async () => {
-    if (!linkOutsider) return;
-    if (linkMode === 'member') {
-      const targetMember = participants.find((item) => item.id === selectedLinkMemberId);
-      if (!targetMember) return;
-      const confirmed = await dialog.confirm({
-        title: `${linkOutsider}님을 ${targetMember.name} 계정에 연결할까요?`,
-        description: `기존 ${linkOutsider}님의 거래·자산·1/N 정산·세무 기록이 ${targetMember.name}님으로 합쳐지며 되돌릴 수 없어요.`,
-        confirmText: '연결'
-      });
-      if (!confirmed) return;
-      setOutsiders((prev) => prev.filter((item) => item !== linkOutsider));
-      setMembers((prev) => prev.map((item) => (item.linkedOutsider === linkOutsider ? { ...item, linkedOutsider: undefined } : item)));
-      setLinkOutsider(null);
-      return;
-    }
-
-    if (linkMode === 'pending') {
-      const targetPending = selectablePendingForLink.find((item) => item.id === selectedLinkPendingId);
-      if (!targetPending) return;
-      const targetPerson = linkOutsider;
-      setMembers((prev) =>
-        prev.map((item) => {
-          if (item.id === targetPending.id) return { ...item, linkedOutsider: targetPerson };
-          if (item.linkedOutsider === targetPerson) return { ...item, linkedOutsider: undefined };
-          return item;
-        })
-      );
-      setLinkOutsider(null);
-      return;
-    }
-
-    const email = linkInviteEmail.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
-    const targetPerson = linkOutsider;
-    setMembers((prev) => [
-      ...prev.map((item) => (item.linkedOutsider === targetPerson ? { ...item, linkedOutsider: undefined } : item)),
-      { id: `invite-${Date.now()}`, name: targetPerson, email, role: linkInviteRole, pending: true, linkedOutsider: targetPerson }
-    ]);
-    setLinkOutsider(null);
-  };
-
-  const isLinkConfirmDisabled =
-    !linkOutsider ||
-    (linkMode === 'member' && !participants.some((item) => item.id === selectedLinkMemberId)) ||
-    (linkMode === 'pending' && !selectablePendingForLink.some((item) => item.id === selectedLinkPendingId)) ||
-    (linkMode === 'invite' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkInviteEmail.trim()));
-
   const outsiderLinkBody = linkOutsider ? (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-        <MemberAvatar name={`${linkOutsider} (미참여)`} size="md" mode="icon-hover" className="!size-8 !text-xs" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-foreground">{linkOutsider}</p>
-          <p className="text-xs text-muted-foreground">{currentLinkedPending ? `${currentLinkedPending.email} 수락 시 자동 연결 예정` : '구성원 계정 연결 또는 초대'}</p>
-        </div>
-      </div>
-
-      <Tabs variant="segment" value={linkMode} onValueChange={(next) => setLinkMode(next as OutsiderLinkMode)}>
-        <TabsList className="w-full">
-          <TabsTrigger value="member" className="flex-1 text-xs sm:text-sm">
-            기존 구성원
-          </TabsTrigger>
-          <TabsTrigger value="pending" className="flex-1 text-xs sm:text-sm">
-            초대 대기
-          </TabsTrigger>
-          <TabsTrigger value="invite" className="flex-1 text-xs sm:text-sm">
-            새로 초대
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {linkMode === 'member' ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground break-keep">이미 참여한 구성원을 선택하면 기존 기록이 즉시 해당 계정으로 합쳐져요.</p>
-          <div className="divide-y divide-border rounded-lg border border-border bg-card">
-            {participants.map((member) => {
-              const active = selectedLinkMemberId === member.id;
-              return (
-                <button
-                  key={member.id}
-                  type="button"
-                  onClick={() => setSelectedLinkMemberId(member.id)}
-                  className={`flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors ${active ? 'bg-primary-tint/45' : 'hover:bg-muted/35'}`}
-                >
-                  <MemberAvatar name={member.name} size="sm" mode="icon-hover" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-foreground">{member.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{member.email}</p>
-                  </div>
-                  {active ? <Check aria-hidden="true" className="size-4 shrink-0 text-primary" /> : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {linkMode === 'pending' ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground break-keep">초대 대기 계정에 연결을 예약해 두면 상대가 수락할 때 자동으로 합쳐져요.</p>
-          {selectablePendingForLink.length > 0 ? (
-            <div className="divide-y divide-border rounded-lg border border-border bg-card">
-              {selectablePendingForLink.map((member) => {
-                const active = selectedLinkPendingId === member.id;
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    onClick={() => setSelectedLinkPendingId(member.id)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${active ? 'bg-primary-tint/45' : 'hover:bg-muted/35'}`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-foreground">{member.email}</p>
-                      <p className="text-xs text-muted-foreground">{member.role}</p>
-                    </div>
-                    {active ? <Check aria-hidden="true" className="size-4 shrink-0 text-primary" /> : null}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="rounded-lg border border-dashed border-border-strong px-3 py-4 text-center text-xs text-muted-foreground">
-              연결할 수 있는 초대 대기 계정이 없어요. 새로 초대를 이용해 보세요.
-            </p>
-          )}
-        </div>
-      ) : null}
-
-      {linkMode === 'invite' ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-xs text-muted-foreground break-keep">이메일로 초대를 보내면 초대 대기 상태에 연결이 함께 예약돼요.</p>
-          <div>
-            <label className={labelClass} htmlFor="link-invite-email">
-              이메일
-            </label>
-            <Input id="link-invite-email" wrapperClassName="mt-1.5" type="email" placeholder="이메일 주소" value={linkInviteEmail} onChange={(event) => setLinkInviteEmail(event.target.value)} />
-          </div>
-          <div>
-            <span className={labelClass}>역할</span>
-            <Select value={linkInviteRole} onValueChange={(value) => setLinkInviteRole(value as Role)}>
-              <SelectTrigger className="mt-1.5">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="구성원">구성원</SelectItem>
-                <SelectItem value="관리자">관리자</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      ) : null}
+      <p className="text-sm font-semibold">{linkOutsider}님을 초대해요</p>
+      <p className="text-xs text-muted-foreground">초대를 수락하면 이 구성원의 자산·카드와 기록이 연결돼요.</p>
+      <label className={labelClass} htmlFor="link-invite-email">
+        이메일
+      </label>
+      <Input id="link-invite-email" type="email" value={linkInviteEmail} onChange={(event) => setLinkInviteEmail(event.target.value)} placeholder="이메일 주소" />
+      <span className={labelClass}>역할</span>
+      <Select value={linkInviteRole} onValueChange={(value) => setLinkInviteRole(value as Role)}>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="구성원">구성원</SelectItem>
+          <SelectItem value="관리자">관리자</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   ) : null;
-
   const outsiderLinkFooter = (
     <>
-      {currentLinkedPending ? (
-        <Button
-          variant="ghost"
-          className="mr-auto text-destructive"
-          onClick={() => {
-            const target = linkOutsider;
-            setMembers((prev) => prev.map((item) => (item.linkedOutsider === target ? { ...item, linkedOutsider: undefined } : item)));
-            setLinkOutsider(null);
-          }}
-        >
-          예약 해제
-        </Button>
-      ) : null}
       <Button variant="outline" onClick={() => setLinkOutsider(null)}>
         취소
       </Button>
-      <Button disabled={isLinkConfirmDisabled} onClick={() => void handleConfirmOutsiderLink()}>
-        {linkMode === 'member' ? '연결하기' : linkMode === 'pending' ? '연결 예약' : '초대 및 연결 예약'}
+      <Button
+        disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkInviteEmail.trim())}
+        onClick={() => {
+          if (!linkOutsider) return;
+          const person = linkOutsider;
+          updateSettingsStore(activeLedgerId, (prev) => ({
+            ...prev,
+            outsiders: prev.outsiders.filter((item) => item !== person),
+            expiredInvitations: prev.expiredInvitations.filter((item) => item !== person),
+            members: [...prev.members, { id: crypto.randomUUID(), name: person, email: linkInviteEmail.trim(), role: linkInviteRole, pending: true }]
+          }));
+          setLinkOutsider(null);
+        }}
+      >
+        초대
       </Button>
     </>
   );
@@ -547,6 +469,47 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           />
         ) : (
           <>
+            {expiredInvitations.length > 0 && canConfigure ? (
+              <NoticeBox variant="warning">
+                <div className="flex items-start justify-between gap-2 sm:items-center">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                    <p className="text-xs leading-5 font-medium text-foreground break-keep">
+                      <strong className="font-bold text-warning">
+                        {expiredInvitations.length <= 2 ? `${expiredInvitations.join('·')}님` : `${expiredInvitations[0]}님 외 ${expiredInvitations.length - 1}명`}
+                      </strong>
+                      의 초대가 기간 내 수락되지 않아 만료됐어요.
+                    </p>
+                    {expiredInvitations.length === 1 && outsiders.includes(expiredInvitations[0]!) ? (
+                      <button
+                        type="button"
+                        onClick={() => openLinkOverlay(expiredInvitations[0]!)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-bold text-warning underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                      >
+                        <RotateCw aria-hidden="true" className="size-3.5" />
+                        <span>다시 초대</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => membersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-xs font-bold text-warning underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                      >
+                        <span>구성원 보기</span>
+                        <ChevronRight aria-hidden="true" className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="초대 만료 알림 닫기"
+                    onClick={() => updateSettingsStore(activeLedgerId, (prev) => ({ ...prev, expiredInvitations: [] }))}
+                    className="-my-1 -mr-1 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-warning/80 transition-colors hover:bg-warning/15 hover:text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+              </NoticeBox>
+            ) : null}
             <section className={sectionClass}>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="text-base font-bold">기본 정보</h2>
@@ -594,16 +557,21 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
                 />
               </div>
             </section>
+            <SettingsPlanSection ledgerId={activeLedgerId} members={members} isOwner={isOwner} />
             <SettingsMembersSection
               sectionRef={membersSectionRef}
               members={members}
               outsiders={outsiders}
               taxEnabled={taxEnabled}
-              onOpenInvite={() => setInviteOpen(true)}
+              onOpenInvite={() => {
+                if (canInvite()) setInviteOpen(true);
+              }}
               onOpenAddOutsider={() => setOutsiderOpen(true)}
               onManageMember={(member) => {
                 setEditMember(member);
                 setDraftRole(member.role);
+                setResendEmail(member.email);
+                setResendEmailInvalid(false);
               }}
               onManageOutsider={(person) => {
                 setEditOutsider(person);
@@ -660,6 +628,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
       <MemberInviteDialog
         open={inviteOpen}
         onOpenChange={setInviteOpen}
+        existingNames={[...outsiders, ...members.map((member) => member.name)]}
         onInvite={({ name: nextName, email, role }) => {
           setMembers((prev) => [...prev, { id: `invite-${Date.now()}`, name: nextName, email, role, pending: true }]);
         }}
@@ -683,15 +652,14 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
       {renderResponsiveOverlay({
         open: Boolean(linkOutsider),
         onClose: () => setLinkOutsider(null),
-        title: linkOutsider ? `${linkOutsider} 계정 연결` : '계정 연결',
+        title: linkOutsider ? `${linkOutsider} 초대` : '구성원 초대',
         body: outsiderLinkBody,
-        footer: outsiderLinkFooter,
-        bodyClassName: 'h-[23rem] overflow-y-auto'
+        footer: outsiderLinkFooter
       })}
       <OutsiderAddDialog
         open={outsiderOpen}
         onOpenChange={setOutsiderOpen}
-        existingNames={outsiders}
+        existingNames={[...outsiders, ...members.map((member) => member.name)]}
         onAdd={(nextName) => {
           setOutsiders((prev) => [...prev, nextName]);
         }}

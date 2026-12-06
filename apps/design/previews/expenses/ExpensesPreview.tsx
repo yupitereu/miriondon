@@ -2,21 +2,21 @@
 
 import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, mergeFilterOptions, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, Upload, WalletCards } from 'lucide-react';
-import Link from 'next/link';
+import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { INITIAL_INSTALLMENT_PLANS } from '@/previews/installments/installments-model';
+import { recoveryReflectionItems, useBalanceReflection } from '@/shared/BalanceReflectionDialog';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { FilterResetButton } from '@/shared/FilterResetButton';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { SearchFilterToolbar } from '@/shared/SearchFilterToolbar';
 import { TransactionListHeader, TransactionMobileRow } from '@/shared/TransactionListLayout';
-import { INITIAL_DESIGN_ASSETS, findDesignAssetByName, getInitialAssetBalancesMap, type AccountBalanceDelta } from '@/shared/design-assets-store';
-import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { getInitialAssetBalancesMap } from '@/shared/design-assets-store';
+import { formatWon } from '@/shared/design-format';
 import { ExpenseFormOverlay, computeExpensePreview, createEmptyExpensePreset, type ExpenseDraft, type PaymentStatus } from '@/shared/expense-form/ExpenseFormView';
-import { ACTUAL_USERS, CATEGORIES, PAYMENT_METHOD_ITEMS, formatPaymentMethodName, type ExpenseRecoveryItem } from '@/shared/expense-form/expense-form-model';
+import { ACTUAL_USERS, CATEGORIES, PAYMENT_METHOD_ITEMS, computeRecoveryBalanceDeltas, formatPaymentMethodName } from '@/shared/expense-form/expense-form-model';
 
 type ExpenseKind = 'regular' | 'fixed' | 'installment';
 
@@ -298,31 +298,7 @@ const draftToRecord = (draft: ExpenseDraft, fallbackId?: string): ExpenseRecord 
   };
 };
 
-const computeRecoveryBalanceDeltas = (prevRecoveries: ExpenseRecoveryItem[], nextRecoveries: ExpenseRecoveryItem[]): AccountBalanceDelta[] => {
-  const balanceByAccount = new Map<string, number>();
-
-  const accumulate = (list: ExpenseRecoveryItem[], sign: 1 | -1) => {
-    for (const rec of list) {
-      const asset = findDesignAssetByName(rec.depositAccount);
-      if (!asset) {
-        continue;
-      }
-      const received = Math.max(0, Math.trunc(rec.receivedAmount ?? 0));
-      if (received !== 0) {
-        balanceByAccount.set(asset.id, (balanceByAccount.get(asset.id) ?? 0) + sign * received);
-      }
-    }
-  };
-
-  accumulate(prevRecoveries, -1);
-  accumulate(nextRecoveries, 1);
-
-  return Array.from(balanceByAccount.entries())
-    .filter(([, amount]) => amount !== 0)
-    .map(([accountId, amount]) => ({ accountId, amount }));
-};
-
-export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) => {
+export const ExpensesPreview = () => {
   const router = useRouter();
   const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
   const [searchQuery, setSearchQuery] = useState('');
@@ -333,6 +309,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
   const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(() => new Set());
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(INITIAL_EXPENSES);
   const [balances, setBalances] = useState<Record<string, number>>(getInitialAssetBalancesMap);
+  const balanceReflection = useBalanceReflection();
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [formDraft, setFormDraft] = useState<ExpenseDraft>(createEmptyExpensePreset);
@@ -383,29 +360,15 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
     const balanceDeltas = computeRecoveryBalanceDeltas(prevRecord?.draft.recoveries ?? [], savedDraft.recoveries);
 
     if (isEdit && balanceDeltas.length > 0) {
-      const summaryLines = balanceDeltas.map((delta) => {
-        const asset = INITIAL_DESIGN_ASSETS.find((item) => item.id === delta.accountId);
-        const current = balances[delta.accountId] ?? asset?.currentBalance ?? 0;
-        const nextBalance = current + delta.amount;
-        return `${asset?.name ?? '계좌'}: ${formatSignedWon(delta.amount)} (${formatWon(current)} → ${formatWon(nextBalance)})`;
+      const selected = await balanceReflection.request(recoveryReflectionItems(balanceDeltas, balances));
+      if (selected === null) return;
+      setBalances((prev) => {
+        const next = { ...prev };
+        for (const delta of balanceDeltas) {
+          if (selected.includes(`recovery:${delta.accountId}`)) next[delta.accountId] = (next[delta.accountId] ?? 0) + delta.amount;
+        }
+        return next;
       });
-
-      const applyToBalance = await dialog.confirm({
-        title: '입금 계좌 잔액에 반영할까요?',
-        description: `회수한 금액이 변경되었어요.\n${summaryLines.join('\n')}`,
-        confirmText: '잔액에 반영',
-        cancelText: '내역만 저장'
-      });
-
-      if (applyToBalance) {
-        setBalances((prev) => {
-          const next = { ...prev };
-          for (const delta of balanceDeltas) {
-            next[delta.accountId] = (next[delta.accountId] ?? 0) + delta.amount;
-          }
-          return next;
-        });
-      }
     }
 
     setExpenses((prev) => {
@@ -762,12 +725,6 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
           count={filteredExpenses.length}
           trailing={
             <>
-              <Button variant="outline" size="sm" className="relative px-2 min-[360px]:px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" asChild>
-                <Link href={cardImportHref} aria-label="카드 내역 등록">
-                  <Upload aria-hidden="true" />
-                  <span className="hidden min-[360px]:inline">내역 등록</span>
-                </Link>
-              </Button>
               <Button variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={handleOpenFixedExpenses}>
                 <Settings /> 고정 지출
               </Button>
@@ -777,19 +734,13 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
 
         {filteredExpenses.length === 0 ? (
           <EmptyState
-            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 카드 내역을 등록해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
+            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 AI 비서에 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
             actions={
               expenses.length === 0 ? (
                 <>
                   <Button variant="expense" size="md" onClick={handleOpenCreate}>
                     <Plus className="size-4" />
                     <span>지출 추가</span>
-                  </Button>
-                  <Button variant="outline" size="md" asChild>
-                    <Link href={cardImportHref}>
-                      <Upload aria-hidden="true" className="size-4" />
-                      <span>카드 내역 등록</span>
-                    </Link>
                   </Button>
                 </>
               ) : (
@@ -928,6 +879,7 @@ export const ExpensesPreview = ({ cardImportHref }: { cardImportHref: string }) 
         onSave={(draft) => void handleSaveExpense(draft)}
         onDelete={(draft) => void handleDeleteExpense(draft)}
       />
+      {balanceReflection.dialog}
     </DesignAppShell>
   );
 };

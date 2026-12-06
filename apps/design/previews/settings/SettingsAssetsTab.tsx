@@ -80,7 +80,8 @@ export const SettingsAssetsTab = ({
   cards,
   onCardsChange,
   fixedIncomes,
-  fixedExpenses
+  fixedExpenses,
+  reviewCard
 }: {
   owners: readonly string[];
   pendingOwners?: readonly string[];
@@ -90,16 +91,41 @@ export const SettingsAssetsTab = ({
   onCardsChange: (updater: (prev: LedgerCardRecord[]) => LedgerCardRecord[]) => void;
   fixedIncomes: readonly FixedIncomeRuleRecord[];
   fixedExpenses: readonly FixedExpenseRuleRecord[];
+  reviewCard?: { card: LedgerCardRecord; onClose: () => void };
 }) => {
   const [assetModal, setAssetModal] = useState<AssetModalState>({ open: false, assetId: null, nonce: 0 });
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const activeSelectedOwners = new Set(Array.from(selectedOwners).filter((owner) => owners.includes(owner)));
   const [cardRegOpen, setCardRegOpen] = useState(false);
-  const [cardEditForm, setCardEditForm] = useState<CardEditFormState | null>(null);
-  const [cardEditInvalid, setCardEditInvalid] = useState<Set<string>>(() => new Set());
-  const [cardInfoEditing, setCardInfoEditing] = useState(false);
-  const [conditionDraft, setConditionDraft] = useState<CardConditionFormState | null>(null);
+  const [cardEditForm, setCardEditForm] = useState<CardEditFormState | null>(() =>
+    reviewCard
+      ? {
+          id: reviewCard.card.id,
+          label: reviewCard.card.label,
+          last4: reviewCard.card.last4,
+          paymentAccountId: reviewCard.card.paymentAccountId,
+          transferSourceAccountId: reviewCard.card.transferSourceAccountId,
+          dueDay: reviewCard.card.dueDay,
+          billingPeriod: reviewCard.card.kind === 'credit' ? (reviewCard.card.billingPeriod ?? suggestCardBillingPeriod(reviewCard.card.issuer, reviewCard.card.dueDay)) : ''
+        }
+      : null
+  );
+  const [cardEditInvalid, setCardEditInvalid] = useState<Set<string>>(() => new Set(reviewCard && !/^[0-9]{4}$/.test(reviewCard.card.last4) ? ['last4'] : []));
+  const [cardInfoEditing, setCardInfoEditing] = useState(Boolean(reviewCard));
+  const [conditionDraft, setConditionDraft] = useState<CardConditionFormState | null>(() =>
+    reviewCard
+      ? {
+          id: reviewCard.card.id,
+          discountRule: reviewCard.card.discountRule,
+          installmentRule: reviewCard.card.installmentRule ?? '첫 달 전체 승인금액',
+          exclusions: expandCardExclusions(reviewCard.card.exclusions),
+          performanceRules: toDraftPerformanceRules(reviewCard.card.performanceRules),
+          issuedAt: reviewCard.card.issuedAt ?? '',
+          exclusionInput: ''
+        }
+      : null
+  );
   const [conditionInvalid, setConditionInvalid] = useState<Set<string>>(() => new Set());
 
   const findAssetName = (assetId: string) => assets.find((item) => item.id === assetId)?.name ?? '계좌 확인 필요';
@@ -294,9 +320,14 @@ export const SettingsAssetsTab = ({
     setCardInfoEditing(false);
     setCardEditInvalid(new Set());
     setConditionInvalid(new Set());
+    reviewCard?.onClose();
   };
 
   const cancelCardInfoEdit = () => {
+    if (reviewCard) {
+      closeCardInfo();
+      return;
+    }
     const currentCard = cardEditForm ? cards.find((item) => item.id === cardEditForm.id) : null;
     if (currentCard) initializeCardInfoDraft(currentCard);
     setCardInfoEditing(false);
@@ -423,162 +454,175 @@ export const SettingsAssetsTab = ({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 자산 섹션 */}
-      <section className="md:rounded-xl md:border md:border-border md:bg-card md:p-5" aria-label="자산 목록 관리">
-        <div className="mb-3 flex items-center justify-between gap-2 md:mb-4">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Landmark aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            <h2 className="text-base font-bold whitespace-nowrap">자산</h2>
-            <Badge variant="count" className="tabular-nums">
-              {filteredVisibleAssets.length}
-            </Badge>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <FilterMultiSelect
-              label="구성원"
-              options={owners}
-              selected={activeSelectedOwners}
-              onChange={setSelectedOwners}
-              renderOption={(option) => <MemberAvatar name={option} size="xs" />}
-              align="end"
-              variant="ghost"
-              className="min-h-8 max-w-28 px-2 md:max-w-44 md:px-2.5"
+      {!reviewCard ? (
+        <>
+          {/* 자산 섹션 */}
+          <section className="md:rounded-xl md:border md:border-border md:bg-card md:p-5" aria-label="자산 목록 관리">
+            <div className="mb-3 flex items-center justify-between gap-2 md:mb-4">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Landmark aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                <h2 className="text-base font-bold whitespace-nowrap">자산</h2>
+                <Badge variant="count" className="tabular-nums">
+                  {filteredVisibleAssets.length}
+                </Badge>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <FilterMultiSelect
+                  label="구성원"
+                  options={owners}
+                  selected={activeSelectedOwners}
+                  onChange={setSelectedOwners}
+                  renderOption={(option) => <MemberAvatar name={option} size="xs" />}
+                  align="end"
+                  variant="ghost"
+                  className="min-h-8 max-w-28 px-2 md:max-w-44 md:px-2.5"
+                />
+                <Button type="button" variant="primary" size="sm" onClick={openCreateAsset}>
+                  <Plus className="size-4" /> 자산 등록
+                </Button>
+              </div>
+            </div>
+
+            <SettingsAssetsMobileList assets={filteredVisibleAssets} showOwnerOnRows={activeSelectedOwners.size !== 1} isFiltered={activeSelectedOwners.size > 0} onEditAsset={openEditAsset} />
+            <SettingsAssetsDesktopList
+              assets={filteredVisibleAssets}
+              cards={visibleCards}
+              fixedIncomes={fixedIncomes}
+              fixedExpenses={fixedExpenses}
+              isFiltered={activeSelectedOwners.size > 0}
+              onEditAsset={openEditAsset}
             />
-            <Button type="button" variant="primary" size="sm" onClick={openCreateAsset}>
-              <Plus className="size-4" /> 자산 등록
-            </Button>
-          </div>
-        </div>
+          </section>
 
-        <SettingsAssetsMobileList assets={filteredVisibleAssets} showOwnerOnRows={activeSelectedOwners.size !== 1} isFiltered={activeSelectedOwners.size > 0} onEditAsset={openEditAsset} />
-        <SettingsAssetsDesktopList
-          assets={filteredVisibleAssets}
-          cards={visibleCards}
-          fixedIncomes={fixedIncomes}
-          fixedExpenses={fixedExpenses}
-          isFiltered={activeSelectedOwners.size > 0}
-          onEditAsset={openEditAsset}
-        />
-      </section>
+          {/* 카드 섹션 */}
+          <section className={sectionClass} aria-label="카드 목록 관리">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <CreditCard aria-hidden="true" className="size-4 text-primary" />
+                <h2 className="text-base font-bold">카드</h2>
+                <Badge variant="count" className="tabular-nums">
+                  {visibleCards.length}
+                </Badge>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="카드 관리 안내"
+                      className="-my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <CircleHelp aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                    여기에서는 카드 표시명, 마지막 4자리, 결제·송금 계좌와 실적 조건을 관리해요. 월별 이용 실적과 단계별 달성 현황은 결산에서 확인할 수 있어요.
+                  </PopoverContent>
+                </Popover>
+              </div>
+              <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setCardRegOpen(true)}>
+                <Plus className="size-4" /> 카드 등록
+              </Button>
+            </div>
+            {!hasLivingAccount ? (
+              <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">생활비로 사용하는 계좌를 1개 이상 등록하면 카드를 등록할 수 있어요.</p>
+            ) : null}
 
-      {/* 카드 섹션 */}
-      <section className={sectionClass} aria-label="카드 목록 관리">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <CreditCard aria-hidden="true" className="size-4 text-primary" />
-            <h2 className="text-base font-bold">카드</h2>
-            <Badge variant="count" className="tabular-nums">
-              {visibleCards.length}
-            </Badge>
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="카드 관리 안내"
-                  className="-my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <CircleHelp aria-hidden="true" className="size-3.5" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                여기에서는 카드 표시명, 마지막 4자리, 결제·송금 계좌와 실적 조건을 관리해요. 월별 이용 실적과 단계별 달성 현황은 결산에서 확인할 수 있어요.
-              </PopoverContent>
-            </Popover>
-          </div>
-          <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setCardRegOpen(true)}>
-            <Plus className="size-4" /> 카드 등록
-          </Button>
-        </div>
-        {!hasLivingAccount ? (
-          <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">생활비로 사용하는 계좌를 1개 이상 등록하면 카드를 등록할 수 있어요.</p>
-        ) : null}
+            <div className="flex flex-col">
+              {(() => {
+                const ownerCardGroups = owners
+                  .map((ownerName) => ({
+                    ownerName,
+                    ownedCards: visibleCards.filter((card) => card.owner === ownerName).sort((left, right) => Number(left.inactive) - Number(right.inactive))
+                  }))
+                  .filter((group) => group.ownedCards.length > 0);
 
-        <div className="flex flex-col">
-          {(() => {
-            const ownerCardGroups = owners
-              .map((ownerName) => ({
-                ownerName,
-                ownedCards: visibleCards.filter((card) => card.owner === ownerName).sort((left, right) => Number(left.inactive) - Number(right.inactive))
-              }))
-              .filter((group) => group.ownedCards.length > 0);
+                if (ownerCardGroups.length === 0) {
+                  return <p className="py-4 text-center text-xs text-muted-foreground">등록된 카드가 없어요.</p>;
+                }
 
-            if (ownerCardGroups.length === 0) {
-              return <p className="py-4 text-center text-xs text-muted-foreground">등록된 카드가 없어요.</p>;
-            }
+                return ownerCardGroups.map(({ ownerName, ownedCards }, index) => (
+                  <Fragment key={ownerName}>
+                    {index > 0 ? <div aria-hidden="true" className="mx-2 my-5 h-px bg-border-strong" /> : null}
+                    <div className="flex flex-col gap-4 rounded-xl border border-border-strong/70 bg-muted/20 p-4 sm:p-5">
+                      <div className="flex items-center gap-2">
+                        <MemberAvatar name={ownerName} size="sm" mode="icon-hover" />
+                        <h3 className="text-sm font-bold text-foreground">{ownerName}</h3>
+                        {pendingOwners.includes(ownerName) ? <Badge variant="warning">초대중</Badge> : null}
+                        <Badge variant="neutral" className="tabular-nums">
+                          {ownedCards.length}장
+                        </Badge>
+                      </div>
 
-            return ownerCardGroups.map(({ ownerName, ownedCards }, index) => (
-              <Fragment key={ownerName}>
-                {index > 0 ? <div aria-hidden="true" className="mx-2 my-5 h-px bg-border-strong" /> : null}
-                <div className="flex flex-col gap-4 rounded-xl border border-border-strong/70 bg-muted/20 p-4 sm:p-5">
-                  <div className="flex items-center gap-2">
-                    <MemberAvatar name={ownerName} size="sm" mode="icon-hover" />
-                    <h3 className="text-sm font-bold text-foreground">{ownerName}</h3>
-                    {pendingOwners.includes(ownerName) ? <Badge variant="warning">초대중</Badge> : null}
-                    <Badge variant="neutral" className="tabular-nums">
-                      {ownedCards.length}장
-                    </Badge>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3">
-                    {ownedCards.map((card) => {
-                      const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
-                      return (
-                        <article key={card.id} className="relative flex items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3.5 transition-colors hover:bg-muted/25">
-                          <button
-                            type="button"
-                            aria-label={`${card.label} 카드 정보`}
-                            className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
-                            onClick={() => openCardInfo(card)}
-                          />
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                              {needsConditionCheck || card.inactive ? (
-                                <div className="mb-0.5 flex flex-wrap items-center gap-1">
-                                  {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
-                                  {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
+                      <div className="grid grid-cols-1 gap-3">
+                        {ownedCards.map((card) => {
+                          const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
+                          return (
+                            <article
+                              key={card.id}
+                              className="relative flex items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3.5 transition-colors hover:bg-muted/25"
+                            >
+                              <button
+                                type="button"
+                                aria-label={`${card.label} 카드 정보`}
+                                className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
+                                onClick={() => openCardInfo(card)}
+                              />
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                  {needsConditionCheck || card.inactive ? (
+                                    <div className="mb-0.5 flex flex-wrap items-center gap-1">
+                                      {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
+                                      {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
+                                    </div>
+                                  ) : null}
+                                  <strong className={cn('truncate text-sm font-bold text-foreground', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
+                                  <p className="truncate text-xs text-muted-foreground tabular-nums">{card.kind === 'credit' ? `신용 · 매월 ${card.dueDay}일 결제` : '체크카드'}</p>
                                 </div>
-                              ) : null}
-                              <strong className={cn('truncate text-sm font-bold text-foreground', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
-                              <p className="truncate text-xs text-muted-foreground tabular-nums">{card.kind === 'credit' ? `신용 · 매월 ${card.dueDay}일 결제` : '체크카드'}</p>
-                            </div>
-                          </div>
-                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground md:hidden" />
-                          <Button type="button" size="sm" variant="outline" className="hidden shrink-0 md:inline-flex" onClick={() => openCardInfo(card)}>
-                            카드 정보
-                          </Button>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </div>
-              </Fragment>
-            ));
-          })()}
-        </div>
-      </section>
+                              </div>
+                              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground md:hidden" />
+                              <Button type="button" size="sm" variant="outline" className="hidden shrink-0 md:inline-flex" onClick={() => openCardInfo(card)}>
+                                카드 정보
+                              </Button>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </Fragment>
+                ));
+              })()}
+            </div>
+          </section>
 
-      {/* 자산 등록 / 수정 모달 */}
-      {assetModal.open ? (
-        <SettingsAssetFormOverlay
-          key={assetModal.nonce}
-          open={assetModal.open}
-          onOpenChange={(open) => {
-            if (!open) closeAssetModal();
-          }}
-          editingAsset={editingAsset}
-          owners={owners}
-          hasConnections={editingAssetHasConnections}
-          onSave={handleSaveAsset}
-          onToggleStatus={() => void handleToggleAssetStatus()}
-          onDelete={() => void handleDeleteAsset()}
-        />
+          {/* 자산 등록 / 수정 모달 */}
+          {assetModal.open ? (
+            <SettingsAssetFormOverlay
+              key={assetModal.nonce}
+              open={assetModal.open}
+              onOpenChange={(open) => {
+                if (!open) closeAssetModal();
+              }}
+              editingAsset={editingAsset}
+              owners={owners}
+              hasConnections={editingAssetHasConnections}
+              onSave={handleSaveAsset}
+              onToggleStatus={() => void handleToggleAssetStatus()}
+              onDelete={() => void handleDeleteAsset()}
+            />
+          ) : null}
+
+          <AssetDeactivationBlockDialog info={deactivationBlock} onClose={() => setDeactivationBlock(null)} />
+
+          {/* 카드 3단계 등록 모달 */}
+          <SettingsCardRegistrationOverlay
+            open={cardRegOpen}
+            onOpenChange={setCardRegOpen}
+            owners={owners}
+            assets={visibleAssets}
+            onComplete={(newCard) => onCardsChange((prev) => [...prev, newCard])}
+          />
+        </>
       ) : null}
-
-      <AssetDeactivationBlockDialog info={deactivationBlock} onClose={() => setDeactivationBlock(null)} />
-
-      {/* 카드 3단계 등록 모달 */}
-      <SettingsCardRegistrationOverlay open={cardRegOpen} onOpenChange={setCardRegOpen} owners={owners} assets={visibleAssets} onComplete={(newCard) => onCardsChange((prev) => [...prev, newCard])} />
 
       {/* 카드 정보 확인 · 수정 */}
       <ResponsiveOverlay
@@ -602,10 +646,6 @@ export const SettingsAssetsTab = ({
                     <h3 className="text-sm font-bold text-foreground">카드 정보</h3>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="flex flex-col gap-1.5 sm:col-span-2">
-                        <span className="text-xs font-semibold text-foreground">카드 상품명</span>
-                        <p className="text-sm text-muted-foreground break-keep">{editingCardTarget.productName}</p>
-                      </div>
-                      <div className="flex flex-col gap-1.5">
                         <label htmlFor="edit-card-label" className="text-xs font-semibold text-foreground">
                           카드 표시명
                         </label>
@@ -618,6 +658,10 @@ export const SettingsAssetsTab = ({
                             clearCardEditInvalid('label');
                           }}
                         />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-semibold text-foreground">카드 상품명</span>
+                        <p className="text-sm text-muted-foreground break-keep">{editingCardTarget.productName}</p>
                       </div>
                       <div className="flex flex-col gap-1.5">
                         <label htmlFor="edit-card-last4" className="text-xs font-semibold text-foreground">
@@ -837,10 +881,6 @@ export const SettingsAssetsTab = ({
                         <dd className="text-right font-medium text-foreground break-keep">{editingCardTarget.productName}</dd>
                       </div>
                       <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">카드 표시명</dt>
-                        <dd className="text-right font-medium text-foreground">{editingCardTarget.label}</dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
                         <dt className="text-muted-foreground">마지막 4자리</dt>
                         <dd className="tabular-nums font-medium text-foreground">{editingCardTarget.last4}</dd>
                       </div>
@@ -952,34 +992,36 @@ export const SettingsAssetsTab = ({
             <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
               {cardInfoEditing ? (
                 <>
-                  <div className="mr-auto flex items-center gap-1.5">
-                    {editingCardTarget.inactive ? (
-                      <>
-                        <Button type="button" size="sm" variant="outline" onClick={() => void handleToggleCardStatus(editingCardTarget)}>
-                          재사용
-                        </Button>
+                  {!reviewCard ? (
+                    <div className="mr-auto flex items-center gap-1.5">
+                      {editingCardTarget.inactive ? (
+                        <>
+                          <Button type="button" size="sm" variant="outline" onClick={() => void handleToggleCardStatus(editingCardTarget)}>
+                            재사용
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                            onClick={() => void handleDeleteCard(editingCardTarget)}
+                          >
+                            삭제
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
                           className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                          onClick={() => void handleDeleteCard(editingCardTarget)}
+                          onClick={() => void handleToggleCardStatus(editingCardTarget)}
                         >
-                          삭제
+                          사용 중지
                         </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                        onClick={() => void handleToggleCardStatus(editingCardTarget)}
-                      >
-                        사용 중지
-                      </Button>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  ) : null}
                   <Button type="button" variant="outline" onClick={cancelCardInfoEdit}>
                     취소
                   </Button>

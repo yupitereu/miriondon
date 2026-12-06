@@ -47,7 +47,7 @@ const TaxField = ({ label, help, children }: { label: string; help?: ReactNode; 
               <button
                 type="button"
                 aria-label={`${label} 안내`}
-                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <CircleHelp className="size-3.5" />
               </button>
@@ -193,7 +193,7 @@ export const IncomeTaxSection = ({
         type="button"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <h3 className="text-sm font-bold text-foreground">
           세무 정보 <span className="text-xs font-medium text-muted-foreground">(선택)</span>

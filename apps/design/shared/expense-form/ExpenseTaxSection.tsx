@@ -303,7 +303,7 @@ export const ExpenseTaxSection = ({
         type="button"
         aria-expanded={isTaxOpen}
         onClick={() => setTaxExpanded((open) => !open)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <h3 className="text-sm font-bold text-foreground">
           세무 정보 <span className="text-xs font-medium text-muted-foreground">(선택)</span>

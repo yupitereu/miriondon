@@ -33,15 +33,16 @@ import {
   cn,
   useIsMobileView
 } from '@repo/ui-core';
-import { ArrowLeft, CircleHelp, Plus, Sparkles, X } from 'lucide-react';
+import { CircleHelp, Plus, X } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 
+import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
+import { AiChatPanel } from '@/shared/AiChatPanel';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { formatWon } from '@/shared/design-format';
 import { setTaxRecordingEnabled, useTaxRecordingEnabled } from '@/shared/design-ledger-settings';
 import { normalizeMemberBaseName, useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } from '@/shared/design-personal-businesses';
 import { showValidationAlert } from '@/shared/design-validation';
-import { ExpenseAiAssist } from '@/shared/expense-form/ExpenseAiAssist';
 import { ExpenseTaxSection, resolveExpenseTaxEligibilityByMethod } from '@/shared/expense-form/ExpenseTaxSection';
 import {
   ACTUAL_USERS,
@@ -90,13 +91,23 @@ type ExpenseFormFieldsProps = {
   draft: ExpenseDraft;
   onChange: (next: ExpenseDraft) => void;
   idPrefix?: string;
-  onOpenAi?: () => void;
   aiAppliedNotice?: string | null;
   showFieldErrors?: boolean;
+  reviewFields?: readonly ('amount' | 'category' | 'card')[];
+  performanceReview?: { confirmed: boolean; onConfirmedChange: (confirmed: boolean) => void };
   actualUsers?: readonly string[];
 };
 
-export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', onOpenAi, aiAppliedNotice, showFieldErrors = false, actualUsers = ACTUAL_USERS }: ExpenseFormFieldsProps) => {
+export const ExpenseFormFields = ({
+  draft,
+  onChange,
+  idPrefix = 'expense-form',
+  aiAppliedNotice,
+  showFieldErrors = false,
+  reviewFields = [],
+  performanceReview,
+  actualUsers = ACTUAL_USERS
+}: ExpenseFormFieldsProps) => {
   const metrics = computeExpensePreview(draft);
   const methodMeta = getExpenseDraftPaymentMethod(draft);
   const taxRecordingEnabled = useTaxRecordingEnabled();
@@ -291,12 +302,6 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">지출 정보</h3>
-          {onOpenAi ? (
-            <Button type="button" variant="outline" size="sm" onClick={onOpenAi} className="gap-1 px-2.5 text-xs">
-              <Sparkles className="size-3.5 text-primary" />
-              <span>AI로 초안 작성</span>
-            </Button>
-          ) : null}
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -347,7 +352,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
               결제 수단 <span className="text-primary">*</span>
             </span>
             <Select value={draft.paymentMethod} disabled={baseFieldsLocked || Boolean(draft.fixedPaymentMethod)} onValueChange={handlePaymentMethodChange}>
-              <SelectTrigger aria-label="결제 수단">
+              <SelectTrigger aria-label="결제 수단" invalid={reviewFields.includes('card') && !draft.paymentMethod}>
                 <SelectValue>{draft.fixedPaymentMethod?.label}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -388,7 +393,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                   <button
                     type="button"
                     aria-label="납부 상태 안내"
-                    className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                    className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
                     <CircleHelp className="size-3.5" />
                   </button>
@@ -455,13 +460,17 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
         ) : null}
 
         {discountAllowed ? (
-          <div className="pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <Checkbox
               id={`${idPrefix}-card-perf`}
-              checked={draft.includeInCardPerformance}
-              onCheckedChange={(checked) => onChange({ ...draft, includeInCardPerformance: checked === true })}
+              checked={performanceReview && !performanceReview.confirmed ? 'indeterminate' : draft.includeInCardPerformance}
+              onCheckedChange={(checked) => {
+                onChange({ ...draft, includeInCardPerformance: checked === true });
+                performanceReview?.onConfirmedChange(true);
+              }}
+              aria-invalid={Boolean(performanceReview && !performanceReview.confirmed)}
               wrapperClassName="min-h-8"
-              label={<span className="text-xs font-semibold text-foreground">카드 이용 실적에 반영</span>}
+              label={<span className={cn('text-xs font-semibold', performanceReview && !performanceReview.confirmed ? 'text-destructive' : 'text-foreground')}>카드 이용 실적에 반영</span>}
             />
           </div>
         ) : null}
@@ -535,7 +544,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
             <NumberInput
               id={`${idPrefix}-approved`}
               value={draft.approvedAmount}
-              invalid={Boolean(invalidFields?.approvedAmount)}
+              invalid={Boolean(invalidFields?.approvedAmount) || (reviewFields.includes('amount') && !(draft.approvedAmount && draft.approvedAmount > 0))}
               disabled={baseFieldsLocked}
               onValueChange={(value) => onChange(withAutoInstallmentPrincipal(draft, { ...draft, approvedAmount: value }))}
               suffix="원"
@@ -817,7 +826,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                       <SelectTrigger
                         size="md"
                         wrapperClassName="min-w-0"
-                        invalid={Boolean(invalidFields?.splitCategories[split.id])}
+                        invalid={Boolean(invalidFields?.splitCategories[split.id]) || (reviewFields.includes('category') && !split.category)}
                         aria-label={`분류 ${index + 1}`}
                         className="px-1.5 text-xs md:px-3 md:text-sm"
                       >
@@ -907,7 +916,7 @@ export const ExpenseFormFields = ({ draft, onChange, idPrefix = 'expense-form', 
                 <button
                   type="button"
                   aria-label="1/N 정산 안내"
-                  className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                  className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <CircleHelp className="size-3.5" />
                 </button>
@@ -1186,9 +1195,27 @@ type ExpenseFormOverlayProps = {
   actualUsers?: readonly string[];
   saveLabel?: string;
   beforeFooter?: ReactNode;
+  reviewFields?: readonly ('amount' | 'category' | 'card')[];
+  reviewContent?: ReactNode;
+  performanceReview?: { confirmed: boolean; onConfirmedChange: (confirmed: boolean) => void };
+  duplicateReview?: { decision: '' | 'exclude' | 'include'; onExclude: () => void };
 };
 
-export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, onSave, onDelete, actualUsers, saveLabel = '저장', beforeFooter }: ExpenseFormOverlayProps) => {
+export const ExpenseFormOverlay = ({
+  open,
+  onOpenChange,
+  draft,
+  onDraftChange,
+  onSave,
+  onDelete,
+  actualUsers,
+  saveLabel = '저장',
+  beforeFooter,
+  reviewFields = [],
+  reviewContent,
+  performanceReview,
+  duplicateReview
+}: ExpenseFormOverlayProps) => {
   const isMobile = useIsMobileView();
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
@@ -1197,8 +1224,14 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   const methodMeta = getExpenseDraftPaymentMethod(draft);
   const { showBusinessTax } = resolveExpenseTaxEligibilityByMethod({ owner: methodMeta.owner, methodKind: methodMeta.kind, taxInfo: draft.taxInfo }, profile, allBusinesses, memberTaxStatuses);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string } | null>(null);
+  const sessionKey = open ? `${draft.mode}:${draft.id ?? 'new'}` : null;
+  if (sessionKey && baselineSession?.key !== sessionKey) {
+    setBaselineSession({ key: sessionKey, json: JSON.stringify(draft) });
+  } else if (!sessionKey && baselineSession !== null) {
+    setBaselineSession(null);
+  }
+  const isDirty = Boolean(baselineSession && JSON.stringify(draft) !== baselineSession.json);
   const showDeleteButton = draft.mode === 'edit' && Boolean(onDelete);
   const currentInitialStatus = draft.initialPaymentStatus ?? draft.paymentStatus;
   const deleteDisabledReason =
@@ -1250,15 +1283,20 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setShowFieldErrors(false);
-      setAiOpen(false);
-      setAiNotice(null);
     }
     onOpenChange(nextOpen);
   };
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (duplicateReview?.decision === 'exclude') {
+      duplicateReview.onExclude();
+      return;
+    }
     const { errors } = validateExpenseDraftDetailed(draft, { checkTaxInfo: taxRecordingEnabled && showBusinessTax });
+    if (duplicateReview && !duplicateReview.decision) errors.unshift('중복 내역 여부를 선택해 주세요.');
+    if (reviewFields.includes('card') && !draft.paymentMethod) errors.push('결제 수단을 선택해 주세요.');
+    if (performanceReview && !performanceReview.confirmed && methodMeta.kind === 'card') errors.push('카드 이용 실적 반영 여부를 선택해 주세요.');
     if (errors.length > 0) {
       setShowFieldErrors(true);
       await showValidationAlert(errors);
@@ -1277,15 +1315,7 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
     onSave(draft);
   };
 
-  const handleApplyAiCandidate = (nextDraft: ExpenseDraft, summaryText: string) => {
-    onDraftChange(nextDraft);
-    setAiNotice(summaryText);
-    setAiOpen(false);
-  };
-
-  const showEntryTabs = draft.mode === 'create' && !draft.fixedPaymentMethod;
-  const aiActive = showEntryTabs && aiOpen;
-  const aiContent = <ExpenseAiAssist draft={draft} onApplyCandidate={handleApplyAiCandidate} />;
+  const showAiEntryPrompt = draft.mode === 'create' && !draft.fixedPaymentMethod;
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
@@ -1295,76 +1325,30 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
             <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
-          {showEntryTabs ? (
-            <div role="tablist" aria-label="지출 입력 방식" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={aiActive}
-                onClick={() => setAiOpen(true)}
-                className={cn(
-                  'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors',
-                  aiActive ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span className="inline-flex items-center gap-1 text-xs font-bold sm:text-sm">
-                  <Sparkles aria-hidden="true" className="size-3.5" />
-                  <span>AI 자동 입력</span>
-                </span>
-                <span className={cn('text-[10px] leading-none font-medium', aiActive ? 'text-primary/75' : 'text-muted-foreground/80')}>영수증·문자 (이미지)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!aiActive}
-                onClick={() => setAiOpen(false)}
-                className={cn(
-                  'flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs font-bold transition-colors sm:text-sm',
-                  !aiActive ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                직접 입력
-              </button>
-            </div>
-          ) : null}
           <ResponsiveOverlayBody sheetClassName="pr-0.5" dialogClassName="pr-1">
-            {aiActive ? (
-              aiContent
-            ) : (
-              <ExpenseFormFields
-                draft={draft}
-                onChange={onDraftChange}
-                idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
-                aiAppliedNotice={aiNotice}
-                showFieldErrors={showFieldErrors}
-                actualUsers={actualUsers}
-              />
-            )}
+            {showAiEntryPrompt ? <AiChatEntryPrompt source="expense" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} className="mb-3" /> : null}
+            {reviewContent}
+            <ExpenseFormFields
+              draft={draft}
+              onChange={onDraftChange}
+              idPrefix={isMobile ? 'sheet-expense' : 'dialog-expense'}
+              showFieldErrors={showFieldErrors}
+              reviewFields={reviewFields}
+              performanceReview={performanceReview}
+              actualUsers={actualUsers}
+            />
           </ResponsiveOverlayBody>
-          {!aiActive ? beforeFooter : null}
+          {beforeFooter}
           <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
-            {aiActive ? (
-              <div className="flex w-full items-center justify-end gap-2">
-                <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
-                  취소
-                </Button>
-                <Button type="button" variant="secondary" size="md" onClick={() => setAiOpen(false)}>
-                  직접 입력하기
-                </Button>
-              </div>
-            ) : (
-              <>
-                {renderDeleteButton('md')}
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
-                    취소
-                  </Button>
-                  <Button type="submit" variant="primary" size="md">
-                    {saveLabel}
-                  </Button>
-                </div>
-              </>
-            )}
+            {renderDeleteButton('md')}
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="md" onClick={() => handleOpenChange(false)}>
+                취소
+              </Button>
+              <Button type="submit" variant="primary" size="md">
+                {saveLabel}
+              </Button>
+            </div>
           </ResponsiveOverlayFooter>
         </form>
       </ResponsiveOverlayContent>
@@ -1372,11 +1356,10 @@ export const ExpenseFormOverlay = ({ open, onOpenChange, draft, onDraftChange, o
   );
 };
 
-type ExpensePreviewPreset = 'lump-sum' | 'ai-review' | 'installment' | 'validation-error' | 'empty';
+type ExpensePreviewPreset = 'lump-sum' | 'installment' | 'validation-error' | 'empty';
 
 const PRESET_MAP: Record<ExpensePreviewPreset, () => ExpenseDraft> = {
   'lump-sum': createLumpSumSplitPreset,
-  'ai-review': createEmptyExpensePreset,
   installment: createInstallmentPreset,
   'validation-error': createValidationAndLockPreset,
   empty: createEmptyExpensePreset
@@ -1390,22 +1373,22 @@ export const ExpenseEditPreview = ({ initialPreset }: { initialPreset?: string }
   const resolvedInitial = normalizePreviewPreset(initialPreset);
   const [preset, setPreset] = useState<ExpensePreviewPreset>(resolvedInitial);
   const [draft, setDraft] = useState<ExpenseDraft>(() => PRESET_MAP[resolvedInitial]());
+  const [baselineJson, setBaselineJson] = useState<string>(() => JSON.stringify(PRESET_MAP[resolvedInitial]()));
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [aiOpen, setAiOpen] = useState<boolean>(() => resolvedInitial === 'ai-review');
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
   const taxRecordingEnabled = useTaxRecordingEnabled();
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
   const memberTaxStatuses = useAllMemberTaxStatuses();
   const methodMeta = getPaymentMethodMeta(draft.paymentMethod);
   const { showBusinessTax } = resolveExpenseTaxEligibilityByMethod({ owner: methodMeta.owner, methodKind: methodMeta.kind, taxInfo: draft.taxInfo }, profile, allBusinesses, memberTaxStatuses);
+  const isDirty = JSON.stringify(draft) !== baselineJson;
 
   const handleSelectPreset = (nextPreset: ExpensePreviewPreset) => {
+    const nextDraft = PRESET_MAP[nextPreset]();
     setPreset(nextPreset);
-    setDraft(PRESET_MAP[nextPreset]());
+    setDraft(nextDraft);
+    setBaselineJson(JSON.stringify(nextDraft));
     setShowFieldErrors(false);
-    setAiOpen(nextPreset === 'ai-review');
-    setAiNotice(null);
   };
 
   const handleSave = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -1432,9 +1415,6 @@ export const ExpenseEditPreview = ({ initialPreset }: { initialPreset?: string }
           <Button type="button" size="sm" variant={preset === 'lump-sum' ? 'primary' : 'secondary'} onClick={() => handleSelectPreset('lump-sum')}>
             일시불 · 분할 · 회수
           </Button>
-          <Button type="button" size="sm" variant={preset === 'ai-review' ? 'primary' : 'secondary'} onClick={() => handleSelectPreset('ai-review')}>
-            AI 초안 검토
-          </Button>
           <Button type="button" size="sm" variant={preset === 'installment' ? 'primary' : 'secondary'} onClick={() => handleSelectPreset('installment')}>
             할부(유이자)
           </Button>
@@ -1451,92 +1431,43 @@ export const ExpenseEditPreview = ({ initialPreset }: { initialPreset?: string }
       </div>
 
       {/* BottomSheet on < 768px, Centered Modal on >= 768px */}
-      {aiOpen ? (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-t-2xl border border-border-strong bg-surface-elevated p-4 text-card-foreground shadow-lg md:rounded-2xl md:p-6">
-          <div className="mx-auto h-1 w-10 rounded-full bg-border-strong md:hidden" />
+      <form
+        onSubmit={(event) => void handleSave(event)}
+        className="mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-t-2xl border border-border-strong bg-surface-elevated p-4 text-card-foreground shadow-lg md:rounded-2xl md:p-6"
+      >
+        <div className="mx-auto h-1 w-10 rounded-full bg-border-strong md:hidden" />
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label={`${draft.mode === 'edit' ? '지출 수정' : '지출 추가'}로 돌아가기`}
-                onClick={() => setAiOpen(false)}
-                className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <ArrowLeft className="size-4" />
-              </button>
-              <h1 className="text-base font-bold tracking-tight text-foreground md:text-lg">AI로 초안 작성</h1>
-            </div>
-            <button
-              type="button"
-              aria-label="시안 닫기 안내"
-              onClick={() =>
-                void dialog.alert({
-                  title: '지출 추가 시안',
-                  description: '실제 화면에서는 닫기 버튼을 누르면 지출 내역 화면으로 돌아갑니다.'
-                })
-              }
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-
-          <ExpenseAiAssist
-            key={preset}
-            draft={draft}
-            defaultOpenReview={preset === 'ai-review'}
-            onApplyCandidate={(nextDraft, summary) => {
-              setDraft(nextDraft);
-              setAiNotice(summary);
-              setAiOpen(false);
-            }}
-          />
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-base font-bold tracking-tight text-foreground md:text-lg">{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</h1>
+          <button
+            type="button"
+            aria-label="시안 닫기 안내"
+            onClick={() =>
+              void dialog.alert({
+                title: '지출 추가 시안',
+                description: '실제 화면에서는 닫기 버튼을 누르면 지출 내역 화면으로 돌아갑니다.'
+              })
+            }
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
         </div>
-      ) : (
-        <form
-          onSubmit={(event) => void handleSave(event)}
-          className="mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-t-2xl border border-border-strong bg-surface-elevated p-4 text-card-foreground shadow-lg md:rounded-2xl md:p-6"
-        >
-          <div className="mx-auto h-1 w-10 rounded-full bg-border-strong md:hidden" />
 
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-base font-bold tracking-tight text-foreground md:text-lg">{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</h1>
-            <button
-              type="button"
-              aria-label="시안 닫기 안내"
-              onClick={() =>
-                void dialog.alert({
-                  title: '지출 추가 시안',
-                  description: '실제 화면에서는 닫기 버튼을 누르면 지출 내역 화면으로 돌아갑니다.'
-                })
-              }
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
+        {draft.mode === 'create' ? <AiChatEntryPrompt source="expense" isDirty={isDirty} onBeforeNavigate={() => handleSelectPreset(preset)} /> : null}
 
-          <ExpenseFormFields
-            key={preset}
-            draft={draft}
-            onChange={setDraft}
-            idPrefix="preview-expense"
-            onOpenAi={draft.mode === 'create' ? () => setAiOpen(true) : undefined}
-            aiAppliedNotice={aiNotice}
-            showFieldErrors={showFieldErrors}
-          />
+        <ExpenseFormFields key={preset} draft={draft} onChange={setDraft} idPrefix="preview-expense" showFieldErrors={showFieldErrors} />
 
-          <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-            <Button type="button" variant="outline" size="lg" className="flex-1 md:flex-none" onClick={() => handleSelectPreset(preset)}>
-              취소
-            </Button>
-            <Button type="submit" variant="primary" size="lg" className="flex-1 md:flex-none">
-              저장
-            </Button>
-          </div>
-        </form>
-      )}
+        <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+          <Button type="button" variant="outline" size="lg" className="flex-1 md:flex-none" onClick={() => handleSelectPreset(preset)}>
+            취소
+          </Button>
+          <Button type="submit" variant="primary" size="lg" className="flex-1 md:flex-none">
+            저장
+          </Button>
+        </div>
+      </form>
+      <AiChatPanel ledgerName="우리집 가계부" />
     </div>
   );
 };

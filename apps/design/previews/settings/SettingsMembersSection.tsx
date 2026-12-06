@@ -13,7 +13,7 @@ type SettingsMembersSectionProps = {
   members: readonly SettingsMember[];
   outsiders: readonly string[];
   taxEnabled: boolean;
-  onOpenInvite: () => void;
+  onOpenInvite?: () => void;
   onOpenAddOutsider: () => void;
   onManageMember: (member: SettingsMember) => void;
   onManageOutsider: (person: string) => void;
@@ -37,7 +37,7 @@ export const SettingsMembersSection = ({
   const isMobile = useIsMobileView();
   const participants = members.filter((member) => !member.pending);
   const pending = members.filter((member) => member.pending);
-  const orderedMembers = [...participants, ...pending];
+  const orderedMembers = participants;
 
   const renderManageRow = ({
     rowKey,
@@ -95,7 +95,7 @@ export const SettingsMembersSection = ({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <h3 className="text-sm font-semibold whitespace-nowrap">
-              참여 구성원 <span className="text-primary tabular-nums">{orderedMembers.length}</span>
+              참여 구성원 <span className="text-primary tabular-nums">{participants.length}</span>
             </h3>
             <Popover>
               <PopoverTrigger asChild>
@@ -108,13 +108,15 @@ export const SettingsMembersSection = ({
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                가계부에 직접 로그인해 함께 기록·조회하는 구성원이에요. 초대중인 구성원도 수락 전에 자산·카드를 미리 설정할 수 있어요.
+                가계부에 직접 로그인해 함께 기록·조회하는 구성원이에요.
               </PopoverContent>
             </Popover>
           </div>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
-            <Plus /> 초대
-          </Button>
+          {onOpenInvite ? (
+            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
+              <Plus /> 초대
+            </Button>
+          ) : null}
         </div>
         <div className="overflow-hidden rounded-lg border border-border">
           <div
@@ -146,7 +148,7 @@ export const SettingsMembersSection = ({
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <strong className="truncate text-sm">{member.name}</strong>
-                          {member.pending ? <Badge variant="warning">초대중</Badge> : null}
+                          {member.pending ? <Badge variant="warning">{member.invitationExpired ? '초대 만료' : '초대중'}</Badge> : null}
                           {member.linkedOutsider ? <Badge variant="wine">{member.linkedOutsider} 연결 예정</Badge> : null}
                         </span>
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">{member.email}</span>
@@ -154,7 +156,9 @@ export const SettingsMembersSection = ({
                     </span>
                     <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 md:contents">
                       <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">권한</span>
-                      <span className="text-xs font-medium text-foreground md:text-center">{member.role}</span>
+                      <span className="flex items-center md:justify-center">
+                        <Badge variant="neutral">{member.role}</Badge>
+                      </span>
                       {taxEnabled ? (
                         <>
                           <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
@@ -177,7 +181,7 @@ export const SettingsMembersSection = ({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <h3 className="text-sm font-semibold whitespace-nowrap">
-              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length}</span>
+              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length + pending.length}</span>
             </h3>
             <Popover>
               <PopoverTrigger asChild>
@@ -198,7 +202,7 @@ export const SettingsMembersSection = ({
             <Plus /> 추가
           </Button>
         </div>
-        {outsiders.length === 0 ? (
+        {outsiders.length + pending.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-5 text-center text-xs text-muted-foreground break-keep">{emptyOutsiderText}</p>
         ) : (
           <div className="overflow-hidden rounded-lg border border-border">
@@ -213,38 +217,43 @@ export const SettingsMembersSection = ({
               <span className="sr-only">관리</span>
             </div>
             <div className="divide-y divide-border">
-              {outsiders.map((person) => {
-                const linkedPending = pending.find((item) => item.linkedOutsider === person);
-                return renderManageRow({
-                  rowKey: person,
-                  label: person,
-                  onManage: () => onManageOutsider(person),
-                  className: cn(
-                    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
-                    taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_4.25rem] md:gap-x-3'
-                  ),
-                  children: (action) => (
-                    <>
-                      <span className="flex min-w-0 items-center gap-3">
-                        <MemberAvatar name={`${person} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{person}</span>
-                          {linkedPending ? <span className="block truncate text-xs text-primary">{linkedPending.email} 수락 시 연결 예정</span> : null}
-                        </span>
-                      </span>
-                      {taxEnabled ? (
-                        <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 border-t border-border/60 pt-2.5 md:contents">
-                          <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
-                          <span className="flex flex-wrap items-center gap-1.5 md:justify-center">
-                            <MemberTaxBadges ownerName={person} enabled={taxEnabled} />
+              {[...outsiders.map((name) => ({ name, member: undefined as SettingsMember | undefined })), ...pending.map((member) => ({ name: member.name, member }))].map(
+                ({ name: person, member }) => {
+                  return renderManageRow({
+                    rowKey: member?.id ?? person,
+                    label: person,
+                    onManage: () => (member ? onManageMember(member) : onManageOutsider(person)),
+                    className: cn(
+                      'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
+                      taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_4.25rem] md:gap-x-3'
+                    ),
+                    children: (action) => (
+                      <>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <MemberAvatar name={`${person} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold">{person}</span>
+                            {member ? (
+                              <span className="block truncate text-xs text-primary">
+                                <Badge variant="warning">초대중</Badge> {member.email}
+                              </span>
+                            ) : null}
                           </span>
                         </span>
-                      ) : null}
-                      <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
-                    </>
-                  )
-                });
-              })}
+                        {taxEnabled ? (
+                          <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 border-t border-border/60 pt-2.5 md:contents">
+                            <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
+                            <span className="flex flex-wrap items-center gap-1.5 md:justify-center">
+                              <MemberTaxBadges ownerName={person} enabled={taxEnabled} />
+                            </span>
+                          </span>
+                        ) : null}
+                        <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
+                      </>
+                    )
+                  });
+                }
+              )}
             </div>
           </div>
         )}

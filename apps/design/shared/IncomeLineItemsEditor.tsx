@@ -62,7 +62,7 @@ export const IncomeLineItemsEditor = ({
               type="button"
               aria-expanded={isExpanded}
               onClick={() => onExpandedChange(key, !isExpanded)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <h3 className="text-sm font-bold text-foreground">{label}</h3>
               <span className="flex shrink-0 items-center gap-1.5">

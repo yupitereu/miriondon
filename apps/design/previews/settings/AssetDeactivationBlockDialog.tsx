@@ -72,7 +72,7 @@ export const AssetDeactivationBlockDialog = ({ info, onClose }: AssetDeactivatio
                 title="연결된 카드"
                 summary={<span className="text-muted-foreground">{info.connectedCards.length}건</span>}
                 items={info.connectedCards}
-                hint="결제·송금 계좌를 다른 계좌로 변경해 주세요."
+                hint="가계부 설정의 카드 관리에서 결제·송금 계좌를 다른 계좌로 변경해 주세요."
               />
             ) : null}
 
@@ -82,7 +82,7 @@ export const AssetDeactivationBlockDialog = ({ info, onClose }: AssetDeactivatio
                 title="고정 수입"
                 summary={<span className="text-muted-foreground">{info.connectedFixedIncomes.length}건</span>}
                 items={info.connectedFixedIncomes}
-                hint="입금 계좌를 다른 계좌로 변경해 주세요."
+                hint="가계부 설정의 고정 수입에서 입금 계좌를 다른 계좌로 변경해 주세요."
               />
             ) : null}
 
@@ -92,7 +92,7 @@ export const AssetDeactivationBlockDialog = ({ info, onClose }: AssetDeactivatio
                 title="고정 지출"
                 summary={<span className="text-muted-foreground">{info.connectedFixedExpenses.length}건</span>}
                 items={info.connectedFixedExpenses}
-                hint="결제 수단을 다른 계좌나 카드로 변경해 주세요."
+                hint="가계부 설정의 고정 지출에서 결제 수단을 다른 계좌나 카드로 변경해 주세요."
               />
             ) : null}
           </DialogBody>

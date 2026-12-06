@@ -351,7 +351,7 @@ export const ExpenseAiAssist = ({ draft, onApplyCandidate, defaultOpenReview = f
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/35 bg-primary-tint/35 px-4 py-5 text-center transition-colors hover:border-primary/65 hover:bg-primary-tint/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-primary shadow-xs ring-1 ring-inset ring-primary/15">
                 <FilePlus2 aria-hidden="true" className="size-5" />
@@ -409,7 +409,7 @@ export const ExpenseAiAssist = ({ draft, onApplyCandidate, defaultOpenReview = f
                 }
               }}
               placeholder="예: 11/04 예시 마트 10만원(할인 5천원), 식비 8만원 + 생활 2만원"
-              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             />
           </div>
 

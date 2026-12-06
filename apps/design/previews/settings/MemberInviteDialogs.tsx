@@ -1,5 +1,6 @@
 'use client';
 
+import { dialog } from '@repo/ui-composition';
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { useId, useState } from 'react';
 
@@ -11,13 +12,24 @@ type InviteFormPayload = {
   role: SettingsRole;
 };
 
-const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { namePlaceholder: string; onClose: () => void; onInvite: (payload: InviteFormPayload) => void }) => {
+const MemberInviteDialogInner = ({
+  namePlaceholder,
+  existingNames,
+  onClose,
+  onInvite
+}: {
+  namePlaceholder: string;
+  existingNames: readonly string[];
+  onClose: () => void;
+  onInvite: (payload: InviteFormPayload) => void;
+}) => {
   const nameId = useId();
   const emailId = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<SettingsRole>('구성원');
 
+  const isDuplicate = Boolean(name.trim() && existingNames.includes(name.trim()));
   const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   return (
@@ -30,7 +42,7 @@ const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { nameP
           <label className="text-sm font-semibold text-foreground" htmlFor={nameId}>
             표시 이름
           </label>
-          <Input id={nameId} wrapperClassName="mt-2" placeholder={namePlaceholder} value={name} onChange={(event) => setName(event.target.value)} />
+          <Input id={nameId} wrapperClassName="mt-2" placeholder={namePlaceholder} value={name} invalid={isDuplicate} onChange={(event) => setName(event.target.value)} />
           <p className="mt-1.5 text-xs text-muted-foreground break-keep">초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.</p>
         </div>
         <div>
@@ -61,6 +73,10 @@ const MemberInviteDialogInner = ({ namePlaceholder, onClose, onInvite }: { nameP
           variant="primary"
           disabled={!isValid}
           onClick={() => {
+            if (isDuplicate) {
+              void dialog.alert({ title: '이미 사용 중인 이름이에요', description: '기존 미참여 구성원을 선택해 초대해 주세요.' });
+              return;
+            }
             onInvite({ name: name.trim(), email: email.trim(), role });
             onClose();
           }}
@@ -76,15 +92,17 @@ export const MemberInviteDialog = ({
   open,
   onOpenChange,
   onInvite,
+  existingNames = [],
   namePlaceholder = '예: 영숙'
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInvite: (payload: InviteFormPayload) => void;
+  existingNames?: readonly string[];
   namePlaceholder?: string;
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
-    {open ? <MemberInviteDialogInner namePlaceholder={namePlaceholder} onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null}
+    {open ? <MemberInviteDialogInner namePlaceholder={namePlaceholder} existingNames={existingNames} onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null}
   </Dialog>
 );
 

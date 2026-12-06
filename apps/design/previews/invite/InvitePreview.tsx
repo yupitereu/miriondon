@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button, NoticeBox, cn } from '@repo/ui-core';
+import { Button, NoticeBox, cn } from '@repo/ui-core';
 import { ArrowRight, Home, Link2Off, LogOut, UserCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
@@ -11,12 +11,13 @@ const subscribeNoop = () => () => {};
 const getClientSearch = () => window.location.search;
 const getServerSearch = () => '';
 
-type InvitePreviewState = 'new-user' | 'email-mismatch' | 'existing-user' | 'expired';
+type InvitePreviewState = 'new-user' | 'email-mismatch' | 'existing-user' | 'already-member' | 'expired';
 
 const INVITE_STATES: { id: InvitePreviewState; label: string }[] = [
   { id: 'new-user', label: '신규 가입자' },
   { id: 'email-mismatch', label: '이메일 불일치' },
   { id: 'existing-user', label: '기존 가입자' },
+  { id: 'already-member', label: '이미 참여 중' },
   { id: 'expired', label: '만료 · 취소' }
 ];
 
@@ -62,7 +63,6 @@ export const InvitePreview = () => {
             <MiriondonSymbol className="size-7 shrink-0" />
             <MiriondonWordmark size="sm" />
           </div>
-          <Badge variant="neutral">가계부 초대</Badge>
         </div>
 
         {/* 본문 */}
@@ -77,11 +77,8 @@ export const InvitePreview = () => {
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h1 className="text-lg font-extrabold tracking-tight text-foreground break-keep">{INVITE_MOCK.ledgerName}</h1>
-                    <Badge variant="wine">{INVITE_MOCK.role}</Badge>
                   </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">
-                    <strong className="font-semibold text-foreground">{INVITE_MOCK.inviterName}</strong>님이 함께 쓸 가계부에 초대했어요.
-                  </p>
+                  <p className="text-sm leading-relaxed font-semibold text-foreground break-keep">{INVITE_MOCK.inviterName}님이 함께 쓸 가계부에 초대했어요.</p>
                 </div>
               </div>
 
@@ -143,7 +140,7 @@ export const InvitePreview = () => {
                       이 계정으로 참여하기
                       <ArrowRight aria-hidden="true" className="size-4" />
                     </Button>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="space-y-2">
                       <Button variant="outline" className="w-full" onClick={() => router.push(authHref)}>
                         <LogOut aria-hidden="true" className="size-3.5" />
                         다른 계정으로 로그인
@@ -159,7 +156,7 @@ export const InvitePreview = () => {
               {/* 기존 가입자 안내 & 액션 */}
               {activeState === 'existing-user' ? (
                 <div className="space-y-3">
-                  <NoticeBox>이미 사용 중인 계정의 이름과 세무 설정이 그대로 적용돼요. 참여 후 상단 가계부 전환기에서 기존 가계부와 자유롭게 오갈 수 있어요.</NoticeBox>
+                  <NoticeBox>기존 계정의 이름과 세무 설정이 적용되고, 초대된 미참여 구성원의 자산·카드·거래는 그대로 이어져요.</NoticeBox>
                   <div className="space-y-2">
                     <Button className="w-full" size="lg" onClick={() => router.push(settlementHref)}>
                       가계부 참여하기
@@ -175,6 +172,17 @@ export const InvitePreview = () => {
           ) : null}
 
           {/* 만료 · 취소된 초대 */}
+          {activeState === 'already-member' ? (
+            <div className="space-y-5 py-2 text-center">
+              <div className="space-y-1.5">
+                <h1 className="text-lg font-extrabold tracking-tight text-foreground break-keep">이미 참여 중인 가계부예요</h1>
+                <p className="text-sm text-muted-foreground">다른 구성원으로 중복 참여할 수 없어 이번 초대가 취소되었어요. 기존 구성원의 기록은 유지돼요.</p>
+              </div>
+              <Button className="w-full" size="lg" onClick={() => router.push(settlementHref)}>
+                가계부로 가기
+              </Button>
+            </div>
+          ) : null}
           {activeState === 'expired' ? (
             <div className="space-y-5 py-2 text-center">
               <span className="mx-auto inline-flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">

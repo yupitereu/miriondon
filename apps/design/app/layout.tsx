@@ -1,5 +1,5 @@
 import { CommonDialogHost } from '@repo/ui-composition';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_KR } from 'next/font/google';
 import { cookies } from 'next/headers';
 
@@ -14,6 +14,13 @@ const notoSansKr = Noto_Sans_KR({
 export const metadata: Metadata = {
   title: '미리온돈 · Design Workbench',
   description: '미리온돈 디자인 시스템 및 화면 시안 프리뷰 워크벤치'
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false
 };
 
 export default async function RootLayout({

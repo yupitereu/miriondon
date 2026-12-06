@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, FilterChipGroup, FilterMultiSelect, SummaryHeroCard, dialog } from '@repo/ui-composition';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, SummaryHeroCard } from '@repo/ui-composition';
 import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { ChevronDown, Landmark, SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -23,13 +23,14 @@ import {
   type ReceivableRecord,
   type ReceivableTabKey
 } from '@/previews/receivables/receivables-model';
+import { recoveryReflectionItems, useBalanceReflection } from '@/shared/BalanceReflectionDialog';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { FilterResetButton } from '@/shared/FilterResetButton';
 import { MemberAvatar, MemberAvatarGroup } from '@/shared/MemberAvatar';
 import { SearchFilterToolbar } from '@/shared/SearchFilterToolbar';
 import { TransactionListHeader, TransactionMobileRow } from '@/shared/TransactionListLayout';
-import { INITIAL_DESIGN_ASSETS, getInitialAssetBalancesMap } from '@/shared/design-assets-store';
-import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { getInitialAssetBalancesMap } from '@/shared/design-assets-store';
+import { formatWon } from '@/shared/design-format';
 import { ExpenseFormOverlay, createEmptyExpensePreset, type ExpenseDraft } from '@/shared/expense-form/ExpenseFormView';
 import { DEFAULT_VIEWED_MONTH } from '@/shared/expense-form/expense-form-model';
 
@@ -78,6 +79,7 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
 
   const [records, setRecords] = useState<ReceivableRecord[]>(INITIAL_RECEIVABLES);
   const [balances, setBalances] = useState<Record<string, number>>(getInitialAssetBalancesMap);
+  const balanceReflection = useBalanceReflection();
   const [activeTab, setActiveTab] = useState<ReceivableTabKey>(() => (initialTab === 'completed' ? 'completed' : 'waiting'));
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -271,29 +273,15 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
     if (isEdit && prevRecord) {
       const deltas = computeReceivableBalanceDeltas(prevRecord.entries, nextRecord.entries);
       if (deltas.length > 0) {
-        const summaryLines = deltas.map((delta) => {
-          const asset = INITIAL_DESIGN_ASSETS.find((item) => item.id === delta.accountId);
-          const current = balances[delta.accountId] ?? asset?.currentBalance ?? 0;
-          const nextBalance = current + delta.amount;
-          return `${asset?.name ?? '계좌'}: ${formatSignedWon(delta.amount)} (${formatWon(current)} → ${formatWon(nextBalance)})`;
+        const selected = await balanceReflection.request(recoveryReflectionItems(deltas, balances));
+        if (selected === null) return;
+        setBalances((prev) => {
+          const next = { ...prev };
+          for (const delta of deltas) {
+            if (selected.includes(`recovery:${delta.accountId}`)) next[delta.accountId] = (next[delta.accountId] ?? 0) + delta.amount;
+          }
+          return next;
         });
-
-        const applyToBalance = await dialog.confirm({
-          title: '입금 계좌 잔액에 반영할까요?',
-          description: `회수한 금액이 변경되었어요.\n${summaryLines.join('\n')}`,
-          confirmText: '반영',
-          cancelText: '내역만 저장'
-        });
-
-        if (applyToBalance) {
-          setBalances((prev) => {
-            const next = { ...prev };
-            for (const delta of deltas) {
-              next[delta.accountId] = (next[delta.accountId] ?? 0) + delta.amount;
-            }
-            return next;
-          });
-        }
       }
 
       if (nextRecord.entries.length === 0) {
@@ -813,6 +801,7 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
 
       {/* Expense Detail Edit Overlay (Partial payment & Recovery corrections) */}
       <ExpenseFormOverlay open={expenseOverlayOpen} onOpenChange={setExpenseOverlayOpen} draft={expenseDraft} onDraftChange={setExpenseDraft} onSave={handleSaveExpense} />
+      {balanceReflection.dialog}
     </DesignAppShell>
   );
 };
