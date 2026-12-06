@@ -11,11 +11,13 @@
 - 모듈 간 의존성은 단방향으로 유지하며 `forwardRef`를 통한 순환 참조를 금지합니다.
 - PostgreSQL은 `DatabaseService`의 `pg` 풀 위에서 **Drizzle ORM**으로 접근하고, Upstash Redis는 `RedisService`를 통해 접근합니다. 직접 client를 새로 만들거나 자격 증명을 중복 해석하지 않습니다.
 - 복잡한 잠금(`FOR UPDATE`)·특수 쿼리만 Drizzle `sql` 템플릿(parameterized query)으로 작성하며 문자열 보간 SQL을 금지합니다.
-- 스키마 변경은 Drizzle 스키마 정의와 `drizzle-kit` SQL 마이그레이션 생성·검토 절차로 관리하며, 임의의 런타임 DDL을 제품 코드에 추가하지 않습니다.
+- `[필수]` 스키마 변경은 Drizzle 스키마 정의와 `drizzle-kit` SQL 마이그레이션 생성·검토 절차로 관리하며, 임의의 런타임 DDL을 제품 코드에 추가하지 않습니다. 테이블·컬럼을 생성하거나 수정할 때는 Drizzle 스키마 주석과 함께 마이그레이션 SQL에 `COMMENT ON TABLE`·`COMMENT ON COLUMN`으로 각 테이블·컬럼의 역할을 반드시 명시합니다.
 
 ## HTTP, 보안, 배포 경계
 
 - Controller의 route parameter, query, body는 신뢰하지 않고 API 경계에서 형식을 검증합니다. 인증과 권한은 guard·service 등 서버의 적절한 경계에서 검증합니다.
+- `[필수]` 계정·가계부 데이터 키를 사용하는 인증된 요청은 대상 접근 권한과 키 버전을 확인한 후 공통 `DataKeyCacheService`의 세션별 암호화 캐시를 우선 사용합니다. 같은 요청 안에서 같은 키를 반복 조회하지 말고 사용이 끝난 평문 키는 즉시 지웁니다. 캐시 미스·만료, 신규 키 생성 등 KMS가 필요한 경우에만 KMS를 호출하며, 평문 키를 별도 전역 캐시나 영구 저장소에 보관하지 않습니다. 캐시·쿠키가 없거나 유효하지 않을 때는 기존 세션 정책에 따라 새 캐시를 구성합니다.
+- `[검증]` 키를 사용하는 API는 캐시 적중 시 KMS를 다시 호출하지 않는지, 캐시 미스와 세션·권한 오류를 올바르게 처리하는지 관련 테스트로 확인합니다.
 - 응답에는 필요한 필드만 포함하고 데이터베이스 row나 내부 security state를 무심코 그대로 노출하지 않습니다.
 - `main.ts`의 로컬 서버와 `api/index.ts`의 Vercel handler는 [`src/app.setup.ts`](../../apps/server/src/app.setup.ts)의 `configureApp`으로 동일한 `AppModule`, CORS, Swagger 설정을 공유합니다. 부트스트랩·CORS·보안 미들웨어·전역 pipe를 바꾸면 `app.setup.ts`를 단일 기준으로 수정합니다.
 - 새 Controller·엔드포인트·DTO를 추가하거나 변경할 때는 `@nestjs/swagger`(`@ApiTags`, `@ApiOperation`, `@ApiCookieAuth`, 요청/응답 스키마)를 함께 작성하고, 새 기능 모듈은 [`src/openapi-export.ts`](../../apps/server/src/openapi-export.ts)에 등록한 뒤 루트에서 `pnpm api:types`를 실행해 도메인별 클라이언트 OpenAPI 타입(`apps/client/shared/types/api/*.d.ts`)을 최신화합니다. Swagger UI는 로컬·Preview 환경에서만 활성화하며 운영(`VERCEL_ENV === 'production'`)에서는 비활성화를 유지합니다.

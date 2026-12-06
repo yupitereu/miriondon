@@ -63,7 +63,7 @@
 4. **Preview DB·Redis 연결 검증 — 대기**
    - Supabase·Redis 실제 연결은 아직 검증되지 않았다. 현재 공개 라우트에는 연결 상태 확인용 health endpoint가 없어 HTTP 응답만으로 DB·Redis 연결을 판정할 수 없다. 안전한 검증 경로를 정한 뒤 확인한다.
 5. **DB 스키마·마이그레이션 — Drizzle ORM + `drizzle-kit` 구현 진행 중**
-   - [스키마 정의서](database-schema.html) 및 Drizzle 스키마(`users`, `account_keys`)와 SQL 마이그레이션(`0000_auth_baseline.sql`, `0001_account_recovery.sql`)을 생성했다.
+   - [스키마 정의서](database-schema.html) 및 Drizzle 스키마(`users`, `user_keys`)와 SQL 마이그레이션(`0000_auth_baseline.sql`, `0001_account_recovery.sql`)을 생성했다.
    - 개발·운영 환경의 마이그레이션 적용, 백업·복구 및 전용 테스트 DB 구성을 관리하며, 제품 코드에 임의의 런타임 DDL을 추가하지 않는다.
 6. **인증·권한 구현 — 진행 중 (로그인·세션 완료, 가계부 권한 미구현)**
    - 카카오 OAuth 로그인(`/auth/kakao/start`, `callback`), Redis 세션(`session`)·`key_cache` 쿠키(`HttpOnly`, `Secure`, `SameSite=None`/`Lax`), 전역 `SessionGuard` 및 단위·E2E 테스트를 구현했다.
@@ -99,5 +99,14 @@
 
 - 서버 전용 테이블은 비노출 `app` 스키마에 두고 Supabase Data API 비활성화 및 `anon`·`authenticated` 권한 회수를 첫 마이그레이션과 배포 점검에 포함한다. 실제 프로젝트 설정은 배포 전 확인한다.
 - 서버리스 환경에서는 Supabase 트랜잭션 풀러 연결과 연결 수 제한을 사용 환경에서 검증한다. 트랜잭션 내 잠금과 원자성을 확인하고 세션 상태 유지에 의존하지 않는다.
+
+## 브라우저 스크립트 보안
+
+- 클라이언트는 요청마다 새 nonce를 생성해 CSP 응답과 Next.js 렌더링에 함께 적용한다. 운영 환경에서 nonce가 없는 인라인 스크립트와 임의 외부 스크립트, `eval`, 플러그인 객체, 외부 프레임 삽입을 제한한다. 개발 환경에서만 디버깅에 필요한 `unsafe-eval`을 허용한다.
+- 이미지에는 동일 출처와 프로필 미리보기에 필요한 `data:`·`blob:`만 허용하고, API 연결에는 `NEXT_PUBLIC_API_SERVER_URL`의 출처를 허용한다. 현재 UI의 인라인 스타일 때문에 스타일은 `unsafe-inline`을 허용한다.
+- nonce 정책을 위해 클라이언트 페이지는 요청마다 렌더링되며 정적 HTML과 CDN 캐시를 사용하지 않는다. 배포 환경에서 API 출처와 응답 헤더, 로그인·화면 이동 및 주요 기능을 검증한다.
+- CSP는 추가 방어 계층이다. 사용자 입력은 출력 위치에 맞게 처리하고 신뢰하지 않는 HTML을 직접 삽입하지 않는다. 외부 URL은 허용할 스킴과 목적지를 별도로 검증한다.
+- 클라이언트와 API는 MIME 스니핑·프레임 삽입을 차단하고 카메라·마이크·위치·결제·USB 등의 브라우저 권한을 제한한다. 해당 기능을 도입할 때 필요한 권한만 다시 열고 검증한다. 운영 환경에서는 각 호스트에 1년 HSTS를 적용하며 하위 도메인 확대와 preload는 적용하지 않는다.
+- 클라이언트 운영 빌드는 브라우저 소스맵을 공개하지 않는다. API는 Helmet 보안 헤더를 적용하며, 개발·프리뷰의 Swagger에는 화면 실행에 필요한 별도 CSP를 사용하고 일반 API에는 더 제한적인 CSP를 적용한다.
 
 - 삭제·복구 사건 저장소는 운영 DB와 백업 복원 경로에서 독립된 내구성 저장소로 구성한다. 제공처·보존 기간·비용은 미확정이며, 미확정 사건의 판정이 불가능할 때 복원 서비스 재개를 차단한다.
