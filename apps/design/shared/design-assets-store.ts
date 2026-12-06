@@ -8,7 +8,6 @@ export type DesignAssetItem = {
   kindLabel: string;
   category: DesignAssetCategory;
   owner: DesignAssetOwner;
-  includeInLivingBudget: boolean;
   currentBalance: number;
   expectedInflow: number;
   expectedOutflow: number;
@@ -34,7 +33,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     kindLabel: '생활비 계좌',
     category: 'account',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 1920000,
     expectedInflow: 60000,
     expectedOutflow: 690000,
@@ -44,10 +43,10 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     id: 'account-kb-card',
     name: 'KB 국민ONE 통장',
     institution: '국민은행',
-    kindLabel: '일반계좌',
+    kindLabel: '입출금 계좌',
     category: 'account',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 1100000,
     expectedInflow: 0,
     expectedOutflow: 450000,
@@ -57,10 +56,10 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     id: 'account-shinhan-card',
     name: '신한 주거래 통장',
     institution: '신한은행',
-    kindLabel: '일반계좌',
+    kindLabel: '입출금 계좌',
     category: 'account',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 620000,
     expectedInflow: 0,
     expectedOutflow: 278000,
@@ -72,7 +71,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     kindLabel: '현금',
     category: 'cash',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 180000,
     expectedInflow: 0,
     expectedOutflow: 0,
@@ -85,7 +84,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     kindLabel: '예·적금',
     category: 'savings-invest',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 12650000,
     expectedInflow: 0,
     expectedOutflow: 0,
@@ -98,7 +97,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     kindLabel: '투자',
     category: 'savings-invest',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 19000000,
     expectedInflow: 0,
     expectedOutflow: 0,
@@ -111,7 +110,7 @@ export const INITIAL_DESIGN_ASSETS: readonly DesignAssetItem[] = [
     kindLabel: '부채 · 남은 원금',
     category: 'debt',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 15000000,
     expectedInflow: 0,
     expectedOutflow: 0,

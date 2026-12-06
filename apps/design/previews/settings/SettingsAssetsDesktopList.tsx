@@ -167,11 +167,6 @@ export const SettingsAssetsDesktopList = ({ assets, cards, fixedIncomes, fixedEx
                         <td className="py-2.5 pl-4 pr-2">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className={cn('min-w-0 truncate font-semibold text-foreground', item.inactive && 'text-muted-foreground line-through')}>{item.name}</span>
-                            {item.includeInLivingBudget ? (
-                              <Badge variant="wine" className="shrink-0">
-                                생활비
-                              </Badge>
-                            ) : null}
                             {item.inactive ? (
                               <Badge variant="neutral" className="shrink-0">
                                 사용 중지

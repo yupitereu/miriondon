@@ -133,7 +133,7 @@ export const SettingsAssetsTab = ({
   const visibleCards = cards.filter((card) => !card.deletedAt);
   const filteredVisibleAssets = activeSelectedOwners.size === 0 ? visibleAssets : visibleAssets.filter((item) => activeSelectedOwners.has(item.owner));
   const activeLiquidAccounts = visibleAssets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
-  const hasLivingAccount = activeLiquidAccounts.some((item) => item.includeInLivingBudget);
+  const hasLivingAccount = activeLiquidAccounts.length > 0;
   const editingAsset = assetModal.assetId ? (assets.find((item) => item.id === assetModal.assetId) ?? null) : null;
 
   const clearCardEditInvalid = (key: string) => {
@@ -167,7 +167,6 @@ export const SettingsAssetsTab = ({
             group: payload.group,
             typeLabel: payload.typeLabel,
             currency: payload.currency,
-            includeInLivingBudget: payload.includeInLivingBudget,
             counterparty: payload.counterparty,
             memo: payload.memo,
             currentBalance: payload.currentBalance,
@@ -186,7 +185,6 @@ export const SettingsAssetsTab = ({
           typeLabel: payload.typeLabel,
           currency: payload.currency,
           owner: payload.owner,
-          includeInLivingBudget: payload.includeInLivingBudget,
           currentBalance: payload.currentBalance,
           counterparty: payload.counterparty,
           memo: payload.memo,

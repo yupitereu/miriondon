@@ -119,8 +119,8 @@ export const SettingsCardRegistrationOverlay = ({
     const defaultOwner = owners[0] ?? '영수';
     const candidateAccounts = activeLiquidAccounts.filter((item) => item.owner === defaultOwner);
     const defaultPool = candidateAccounts.length > 0 ? candidateAccounts : activeLiquidAccounts;
-    const defaultPaymentAcc = defaultPool.find((item) => !item.includeInLivingBudget)?.id ?? defaultPool[0]?.id ?? '';
-    const defaultTransferAcc = defaultPool.find((item) => item.includeInLivingBudget)?.id ?? defaultPaymentAcc;
+    const defaultPaymentAcc = defaultPool[0]?.id ?? '';
+    const defaultTransferAcc = defaultPaymentAcc;
 
     setProduct(selected);
     setBillingPeriod(selected.kind === 'credit' ? suggestCardBillingPeriod(selected.issuer, '14') : '');
@@ -667,7 +667,7 @@ export const SettingsCardRegistrationOverlay = ({
                       const fallback = pool.length > 0 ? pool : activeLiquidAccounts;
                       const nextPay = fallback[0]?.id ?? '';
                       setPaymentAccountId(nextPay);
-                      setTransferSourceAccountId(fallback.find((item) => item.includeInLivingBudget)?.id ?? nextPay);
+                      setTransferSourceAccountId(fallback[0]?.id ?? nextPay);
                     }}
                   >
                     <SelectTrigger>

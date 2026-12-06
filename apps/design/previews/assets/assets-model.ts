@@ -37,10 +37,9 @@ export type AssetDetailItem = {
   name: string;
   institution?: string;
   group: AssetGroupKey;
-  typeLabel: string; // 예: 일반계좌, 현금, 예·적금, 투자상품, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 대출, 차입금, 임대 보증금, 기타 부채 등
+  typeLabel: string; // 예: 입출금 계좌, 현금, 예·적금, 투자상품, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 대출, 차입금, 임대 보증금, 기타 부채 등
   currency?: string;
   owner: AssetOwnerKey;
-  includeInLivingBudget: boolean;
   currentBalance: number;
   memo?: string;
   counterparty?: string;
@@ -61,15 +60,15 @@ export const ASSET_OWNER_ORDER: readonly AssetOwnerKey[] = ['영수', '영숙'] 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   {
     key: 'cash-liquid',
-    label: '현금·계좌',
-    shortLabel: '현금·계좌',
-    description: '생활비 계좌 · 결제 계좌 · 현금'
+    label: '생활 자금',
+    shortLabel: '생활 자금',
+    description: '생활비 입출금 계좌 · 현금'
   },
   {
     key: 'savings-invest',
     label: '저축·투자',
     shortLabel: '저축·투자',
-    description: '예·적금 · 투자상품 · 연금 · 외화 · 금 · 부동산'
+    description: '입출금 계좌 · 예·적금 · 투자상품 · 연금 · 외화 · 금 · 부동산'
   },
   {
     key: 'loan-deposit',
@@ -171,9 +170,9 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: '신한 쏠편한 입출금',
     institution: '신한은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 1920000,
     memo: '급여 입금 · 생활비 지출 주 계좌',
     updatedAt: '11.04 09:00',
@@ -205,9 +204,9 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: 'KB 국민ONE 통장',
     institution: '국민은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 1100000,
     memo: '신한·국민카드 대금 출금용',
     updatedAt: '11.04 09:00',
@@ -231,7 +230,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     typeLabel: '현금',
     currency: 'KRW',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 180000,
     memo: '지갑 현금',
     updatedAt: '11.03 21:10'
@@ -243,7 +242,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     typeLabel: '현금',
     currency: 'USD',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 138500,
     memo: '여행 경비',
     updatedAt: '11.03 21:10',
@@ -264,7 +263,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     typeLabel: '현금',
     currency: 'THB',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 195000,
     memo: '태국 여행 경비',
     updatedAt: '11.03 21:10',
@@ -285,7 +284,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'savings-invest',
     typeLabel: '외화 계좌',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 1662000,
     updatedAt: '11.04 09:00',
     marketQuote: {
@@ -305,7 +304,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'savings-invest',
     typeLabel: '투자상품',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 19000000,
     updatedAt: '10.31 18:00'
   },
@@ -315,7 +314,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'savings-invest',
     typeLabel: '금 실물',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 4650000,
     updatedAt: '11.04 09:00',
     marketQuote: {
@@ -334,7 +333,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'loan-deposit',
     typeLabel: '임차 보증금',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 180000000,
     counterparty: '임대인 김OO',
     memo: '만기 2027.10 · 전세대출 연계',
@@ -346,7 +345,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'loan-deposit',
     typeLabel: '대여금',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 500000,
     counterparty: '광수(미참여)',
     updatedAt: '10.15 14:20'
@@ -357,7 +356,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'debt',
     typeLabel: '대출',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 120000000,
     counterparty: '카카오뱅크',
     memo: '매월 1일 이자 출금',
@@ -370,9 +369,9 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: '신한 주거래 통장',
     institution: '신한은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 620000,
     updatedAt: '11.04 09:00',
     expectedFlows: [
@@ -405,7 +404,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     typeLabel: '현금',
     currency: 'KRW',
     owner: '영숙',
-    includeInLivingBudget: true,
+
     currentBalance: 0,
     updatedAt: '11.01 09:00'
   },
@@ -416,7 +415,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'savings-invest',
     typeLabel: '예·적금',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 12650000,
     updatedAt: '11.01 10:00'
   },
@@ -427,7 +426,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'savings-invest',
     typeLabel: '연금',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 8400000,
     updatedAt: '11.01 11:00'
   },
@@ -437,7 +436,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     group: 'debt',
     typeLabel: '대출',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 3200000,
     counterparty: '한국장학재단',
     updatedAt: '11.01 09:30'

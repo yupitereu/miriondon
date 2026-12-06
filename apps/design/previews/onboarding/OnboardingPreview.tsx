@@ -26,7 +26,7 @@ const getServerSearch = () => '';
 
 type QuickLivingAsset = {
   id: string;
-  kind: '일반계좌' | '현금';
+  kind: '입출금 계좌' | '현금';
   name: string;
   ownerId: string;
   institution?: string;
@@ -82,13 +82,14 @@ export const OnboardingPreview = () => {
 
   // Step 3: 생활비 계좌 · 현금 빠른 등록
   const [livingAssets, setLivingAssets] = useState<QuickLivingAsset[]>([]);
-  const [assetKind, setAssetKind] = useState<'일반계좌' | '현금'>('일반계좌');
+  const [assetKind, setAssetKind] = useState<'입출금 계좌' | '현금'>('입출금 계좌');
   const [assetOwner, setAssetOwner] = useState('me');
   const [assetName, setAssetName] = useState('');
   const [assetNameInvalid, setAssetNameInvalid] = useState(false);
   const [assetInstitution, setAssetInstitution] = useState('');
   const [assetMemo, setAssetMemo] = useState('');
-  const [assetBalance, setAssetBalance] = useState<number | null>(null);
+  const [assetBalance, setAssetBalance] = useState<number | null>(0);
+  const [assetBalanceInvalid, setAssetBalanceInvalid] = useState(false);
 
   const memberTaxStatuses = useAllMemberTaxStatuses();
   const allBusinesses = usePersonalBusinesses();
@@ -126,7 +127,13 @@ export const OnboardingPreview = () => {
       void showValidationAlert([`${assetKind === '현금' ? '현금 이름' : '계좌명'}을 입력해 주세요.`]);
       return;
     }
+    if (assetBalance === null || !Number.isSafeInteger(assetBalance)) {
+      setAssetBalanceInvalid(true);
+      void showValidationAlert(['현재 잔액을 입력해 주세요.']);
+      return;
+    }
     setAssetNameInvalid(false);
+    setAssetBalanceInvalid(false);
     setLivingAssets((prev) => [
       ...prev,
       {
@@ -134,15 +141,15 @@ export const OnboardingPreview = () => {
         kind: assetKind,
         name: trimmed,
         ownerId: resolvedAssetOwner,
-        institution: assetKind === '일반계좌' ? assetInstitution.trim() || undefined : undefined,
+        institution: assetKind === '입출금 계좌' ? assetInstitution.trim() || undefined : undefined,
         memo: assetMemo.trim() || undefined,
-        balance: Math.max(0, Math.trunc(assetBalance ?? 0))
+        balance: Math.max(0, Math.trunc(assetBalance))
       }
     ]);
     setAssetName('');
     setAssetInstitution('');
     setAssetMemo('');
-    setAssetBalance(null);
+    setAssetBalance(0);
   };
 
   const handleFinish = async () => {
@@ -160,7 +167,7 @@ export const OnboardingPreview = () => {
         group: 'cash-liquid',
         typeLabel: asset.kind,
         owner: ownerOptions.find((owner) => owner.id === asset.ownerId)?.name ?? DESIGN_PROFILE_NAME,
-        includeInLivingBudget: true,
+
         currentBalance: asset.balance,
         memo: asset.memo,
         inactive: false,
@@ -365,12 +372,12 @@ export const OnboardingPreview = () => {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-semibold text-foreground">구분</span>
-                    <Select value={assetKind} onValueChange={(next) => setAssetKind(next as '일반계좌' | '현금')}>
+                    <Select value={assetKind} onValueChange={(next) => setAssetKind(next as '입출금 계좌' | '현금')}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="일반계좌">일반계좌 (입출금)</SelectItem>
+                        <SelectItem value="입출금 계좌">입출금 계좌</SelectItem>
                         <SelectItem value="현금">현금</SelectItem>
                       </SelectContent>
                     </Select>
@@ -412,12 +419,21 @@ export const OnboardingPreview = () => {
 
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="quick-asset-balance" className="text-xs font-semibold text-foreground">
-                      현재 잔액 (선택)
+                      현재 잔액
                     </label>
-                    <NumberInput id="quick-asset-balance" placeholder="0" suffix="원" value={assetBalance} onValueChange={setAssetBalance} />
+                    <NumberInput
+                      id="quick-asset-balance"
+                      suffix="원"
+                      value={assetBalance}
+                      invalid={assetBalanceInvalid}
+                      onValueChange={(value) => {
+                        setAssetBalance(value);
+                        setAssetBalanceInvalid(false);
+                      }}
+                    />
                   </div>
 
-                  {assetKind === '일반계좌' ? (
+                  {assetKind === '입출금 계좌' ? (
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor="quick-asset-institution" className="text-xs font-semibold text-foreground">
                         금융기관 (선택)

@@ -44,7 +44,6 @@ export type LedgerAssetRecord = {
   typeLabel: string;
   currency?: string;
   owner: string;
-  includeInLivingBudget: boolean;
   currentBalance: number;
   counterparty?: string;
   memo?: string;
@@ -68,8 +67,8 @@ export const getReferenceRateForUnit = (kind: 'fx' | 'gold', unitLabel: string):
 };
 
 export const ASSET_SUBTYPE_OPTIONS: Record<AssetGroupKey, readonly string[]> = {
-  'cash-liquid': ['일반계좌', '현금'],
-  'savings-invest': ['예·적금', '투자상품', '연금', '외화 계좌', '금 통장', '금 실물', '부동산'],
+  'cash-liquid': ['입출금 계좌', '현금'],
+  'savings-invest': ['입출금 계좌', '예·적금', '투자상품', '연금', '외화 계좌', '금 통장', '금 실물', '부동산'],
   'loan-deposit': ['임차 보증금', '대여금'],
   debt: ['대출', '차입금', '임대 보증금', '기타 부채']
 };
@@ -293,9 +292,9 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     name: '신한 쏠편한 입출금',
     institution: '신한은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 1920000,
     memo: '급여 입금 · 생활비 지출 주 계좌',
     inactive: false,
@@ -306,9 +305,9 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     name: 'KB 국민ONE 통장',
     institution: '국민은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 1100000,
     memo: '신한·국민카드 대금 출금용',
     inactive: false,
@@ -322,7 +321,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     typeLabel: '현금',
     currency: 'KRW',
     owner: '영수',
-    includeInLivingBudget: true,
+
     currentBalance: 180000,
     memo: '지갑 현금',
     inactive: false,
@@ -335,7 +334,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'savings-invest',
     typeLabel: '외화 계좌',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 1662000,
     marketQuote: {
       assetKind: 'fx',
@@ -356,7 +355,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'savings-invest',
     typeLabel: '투자상품',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 19000000,
     inactive: false,
     updatedAt: '10.31 18:00'
@@ -368,7 +367,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'loan-deposit',
     typeLabel: '임차 보증금',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 180000000,
     counterparty: '임대인 김OO',
     memo: '만기 2027.10 · 전세대출 연계',
@@ -382,7 +381,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'debt',
     typeLabel: '대출',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 120000000,
     counterparty: '카카오뱅크',
     memo: '매월 1일 이자 출금',
@@ -394,9 +393,9 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     name: '신한 주거래 통장',
     institution: '신한은행',
     group: 'cash-liquid',
-    typeLabel: '일반계좌',
+    typeLabel: '입출금 계좌',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 620000,
     memo: '체크카드 연결 출금용',
     inactive: false,
@@ -410,7 +409,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     typeLabel: '현금',
     currency: 'KRW',
     owner: '영숙',
-    includeInLivingBudget: true,
+
     currentBalance: 0,
     inactive: false,
     updatedAt: '11.01 09:00'
@@ -422,7 +421,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'savings-invest',
     typeLabel: '예·적금',
     owner: '영숙',
-    includeInLivingBudget: false,
+
     currentBalance: 12650000,
     inactive: false,
     updatedAt: '11.01 10:00'
@@ -434,7 +433,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     group: 'savings-invest',
     typeLabel: '예·적금',
     owner: '영수',
-    includeInLivingBudget: false,
+
     currentBalance: 0,
     memo: '2026.08 만기 해지',
     inactive: true,
@@ -448,7 +447,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     typeLabel: '현금',
     currency: 'KRW',
     owner: '정숙',
-    includeInLivingBudget: true,
+
     currentBalance: 0,
     inactive: false,
     updatedAt: '11.01 09:00'

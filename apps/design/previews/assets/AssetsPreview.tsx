@@ -174,7 +174,7 @@ export const AssetsPreview = () => {
   const overallProjectedNetWorth = overallSummary.netWorth + overallExpectedNet;
 
   // Living budget reconciliation (living-included cash & accounts)
-  const livingAssets = useMemo(() => assets.filter((item) => item.includeInLivingBudget), [assets]);
+  const livingAssets = useMemo(() => assets.filter((item) => item.group === 'cash-liquid'), [assets]);
   const livingProjectedTotal = useMemo(() => livingAssets.reduce((sum, item) => sum + getAssetProjectedBalance(item), 0), [livingAssets]);
   const livingBudgetDiff = livingProjectedTotal - BUDGET_REMAINING_BASELINE;
 
@@ -220,7 +220,7 @@ export const AssetsPreview = () => {
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return assets.filter((item) => {
-      if (livingOnly && !item.includeInLivingBudget) {
+      if (livingOnly && item.group !== 'cash-liquid') {
         return false;
       }
       if (selectedOwners.size > 0 && !selectedOwners.has(item.owner)) {
@@ -646,11 +646,6 @@ export const AssetsPreview = () => {
                               <div className="min-w-0 flex-1">
                                 <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
                                   <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
-                                  {item.includeInLivingBudget ? (
-                                    <Badge size="sm" variant="wine">
-                                      생활비
-                                    </Badge>
-                                  ) : null}
                                 </span>
                               </div>
                               <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
@@ -735,7 +730,6 @@ export const AssetsPreview = () => {
                                     <div className="flex min-w-0 flex-col gap-0.5">
                                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                         <span className="truncate text-left font-bold text-foreground">{item.name}</span>
-                                        {item.includeInLivingBudget ? <Badge variant="wine">생활비</Badge> : null}
                                       </div>
                                       <AssetOwnerDescription
                                         assetName={item.name}

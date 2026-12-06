@@ -621,12 +621,7 @@ export const DesignAppShell = ({
           {children}
         </main>
         <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
-          <div
-            className={cn(
-              'flex w-full max-w-[1684px] flex-col gap-3 px-page-mobile py-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-page-tablet lg:px-page-desktop',
-              primaryAction && 'max-md:pr-16'
-            )}
-          >
+          <div className="flex w-full max-w-[1684px] flex-col gap-3 px-page-mobile py-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-page-tablet lg:px-page-desktop">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] leading-relaxed text-muted-foreground/85">
               <span className="font-semibold text-foreground/80">© 미리온돈</span>
               <span aria-hidden="true" className="text-border">

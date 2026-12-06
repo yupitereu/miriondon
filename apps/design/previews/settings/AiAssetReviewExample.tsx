@@ -6,7 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
 import { AssetBalanceEditDialog } from '@/previews/assets/AssetsDialogs';
-import { formatQuantityWithUnit, type AssetDetailItem } from '@/previews/assets/assets-model';
+import { ASSET_GROUP_ORDER, formatQuantityWithUnit, type AssetDetailItem } from '@/previews/assets/assets-model';
 import { AssetDeactivationBlockDialog, type AssetDeactivationBlockInfo } from '@/previews/settings/AssetDeactivationBlockDialog';
 import { SettingsAssetFormOverlay } from '@/previews/settings/SettingsAssetFormOverlay';
 import { type LedgerAssetRecord } from '@/previews/settings/settings-model';
@@ -41,9 +41,9 @@ const exampleAsset = (id: string, name: string, currentBalance: number, inactive
   inactive,
   institution: '미리은행',
   group: 'cash-liquid',
-  typeLabel: '일반계좌',
+  typeLabel: '입출금 계좌',
   owner: '영수',
-  includeInLivingBudget: true,
+
   updatedAt: '2026.11.17'
 });
 const balanceRow = (original: AssetDetailItem, draft: AssetDetailItem): AssetReviewRow => ({
@@ -189,7 +189,11 @@ export const AiAssetReviewExample = ({
                     { label: '금융기관', before: row.original.institution, after: row.asset.institution },
                     { label: '유형', before: row.original.typeLabel, after: row.asset.typeLabel },
                     { label: '소유자', before: row.original.owner, after: row.asset.owner },
-                    { label: '생활비 사용', before: row.original.includeInLivingBudget ? '사용' : '사용 안 함', after: row.asset.includeInLivingBudget ? '사용' : '사용 안 함' },
+                    {
+                      label: '자산 구분',
+                      before: ASSET_GROUP_ORDER.find((group) => group.key === row.original?.group)?.label ?? '',
+                      after: ASSET_GROUP_ORDER.find((group) => group.key === row.asset.group)?.label ?? ''
+                    },
                     { label: '메모', before: row.original.memo ?? '', after: row.asset.memo ?? '' }
                   ]}
                 />

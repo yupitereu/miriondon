@@ -69,7 +69,7 @@ export const INCOME_DETAIL_FIELDS: Record<IncomeKind, readonly IncomeDetailField
 export type IncomeTaxStatus = (typeof TAX_OPTIONS)[number];
 export type IncomeLineItem = { id: string; label: string; taxStatus?: IncomeTaxStatus; aliases?: readonly string[] };
 type IncomeOwner = (typeof INCOME_OWNERS)[number];
-const DEPOSIT_ACCOUNT_TYPES = new Set(['일반계좌', '외화 계좌']);
+const DEPOSIT_ACCOUNT_TYPES = new Set(['입출금 계좌', '외화 계좌']);
 
 export const getIncomeDepositAccounts = (owner: IncomeOwner) => INITIAL_DETAILED_ASSETS.filter((asset) => asset.owner === owner && DEPOSIT_ACCOUNT_TYPES.has(asset.typeLabel));
 export const getIncomeDepositAccountName = (accountId: string): string | null => INITIAL_DETAILED_ASSETS.find((asset) => asset.id === accountId)?.name ?? null;

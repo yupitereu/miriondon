@@ -9,7 +9,7 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Badge, Button, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Badge, Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { ASSET_GROUP_ORDER, getCounterpartyRoleLabel, type AssetGroupKey, type AssetMarketQuote } from '@/previews/assets/assets-model';
@@ -28,7 +28,6 @@ export type SettingsAssetSavePayload = {
   typeLabel: string;
   currency?: string;
   owner: string;
-  includeInLivingBudget: boolean;
   currentBalance: number;
   counterparty?: string;
   memo?: string;
@@ -41,7 +40,6 @@ type AssetFormState = {
   group: AssetGroupKey;
   typeLabel: string;
   owner: string;
-  includeInLivingBudget: boolean;
   counterparty: string;
   memo: string;
   currentBalance: number | null;
@@ -63,9 +61,9 @@ const getMemoPlaceholder = (group: AssetGroupKey): string => {
   return '예: 카드 대금 결제용, 급여 입금, 비상금 통장';
 };
 
-const getInitialBalanceLabel = (group: AssetGroupKey): string => {
+const getInitialBalanceLabel = (group: AssetGroupKey, typeLabel: string): string => {
   if (group === 'debt') return '초기 남은 원금';
-  if (group === 'cash-liquid') return '초기 잔액';
+  if (group === 'cash-liquid' || typeLabel === '입출금 계좌') return '초기 잔액';
   return '초기 평가액';
 };
 
@@ -75,14 +73,13 @@ const createInitialFormState = (editingAsset: LedgerAssetRecord | null, owners: 
       name: '',
       institution: '',
       group: 'cash-liquid',
-      typeLabel: ASSET_SUBTYPE_OPTIONS['cash-liquid'][0] ?? '일반계좌',
+      typeLabel: ASSET_SUBTYPE_OPTIONS['cash-liquid'][0] ?? '입출금 계좌',
       owner: owners[0] ?? '영수',
-      includeInLivingBudget: true,
       counterparty: '',
       memo: '',
       currentBalance: 0,
       unitLabel: 'KRW',
-      quantityText: ''
+      quantityText: '0'
     };
   }
 
@@ -92,7 +89,6 @@ const createInitialFormState = (editingAsset: LedgerAssetRecord | null, owners: 
     group: editingAsset.group,
     typeLabel: editingAsset.typeLabel,
     owner: editingAsset.owner,
-    includeInLivingBudget: editingAsset.includeInLivingBudget,
     counterparty: editingAsset.counterparty ?? '',
     memo: editingAsset.memo ?? '',
     currentBalance: editingAsset.currentBalance,
@@ -156,7 +152,6 @@ export const SettingsAssetFormOverlay = ({
   const showInstitution = !isCounterpartyGroup && !isCash && form.typeLabel !== '금 실물' && form.typeLabel !== '부동산';
   const showCurrencySelect = isCash || isFxAccount;
   const showGoldUnitSelect = isGold;
-  const isKrwCashOrAccount = form.group === 'cash-liquid' && (!isCash || form.unitLabel === 'KRW');
 
   const isGroupLocked = isEdit && (hasConnections || editingAsset?.group === 'debt');
   const isTypeLocked = isEdit && hasConnections;
@@ -188,7 +183,8 @@ export const SettingsAssetFormOverlay = ({
     const trimmedName = form.name.trim();
     const quoteKind: 'fx' | 'gold' = isFx ? 'fx' : 'gold';
     const ratePerUnit = getReferenceRateForUnit(quoteKind, form.unitLabel);
-    const quoteValuation = calculateQuoteValuation(form.quantityText, ratePerUnit);
+    const quantity = !isEdit && !initialReviewFields.includes('balance') && !form.quantityText.trim() ? '0' : form.quantityText;
+    const quoteValuation = calculateQuoteValuation(quantity, ratePerUnit);
 
     if (!trimmedName) {
       nextInvalid.add('name');
@@ -200,9 +196,12 @@ export const SettingsAssetFormOverlay = ({
         nextInvalid.add('quantity');
         errors.push(`보유량(${form.unitLabel})을 0 이상 숫자로 입력해 주세요.`);
       }
-    } else if (!isEdit && (form.currentBalance == null || !Number.isSafeInteger(form.currentBalance) || form.currentBalance < 0)) {
+    } else if (
+      !isEdit &&
+      ((form.currentBalance === null && initialReviewFields.includes('balance')) || (form.currentBalance !== null && (!Number.isSafeInteger(form.currentBalance) || form.currentBalance < 0)))
+    ) {
       nextInvalid.add('balance');
-      errors.push(`${getInitialBalanceLabel(form.group)}은 0원 이상의 정수로 입력해 주세요.`);
+      errors.push(`${getInitialBalanceLabel(form.group, form.typeLabel)}은 0원 이상의 정수로 입력해 주세요.`);
     }
 
     if (errors.length > 0) {
@@ -249,7 +248,6 @@ export const SettingsAssetFormOverlay = ({
       typeLabel: resolvedTypeLabel,
       currency: isCash ? resolvedUnitLabel : undefined,
       owner: editingAsset ? editingAsset.owner : form.owner,
-      includeInLivingBudget: isKrwCashOrAccount ? form.includeInLivingBudget : false,
       currentBalance: nextBalance,
       counterparty: isCounterpartyGroup ? form.counterparty.trim() || undefined : undefined,
       memo: form.memo.trim() || undefined,
@@ -267,8 +265,7 @@ export const SettingsAssetFormOverlay = ({
           setInvalidFields(new Set());
           setForm((prev) => ({
             ...prev,
-            unitLabel: next,
-            includeInLivingBudget: mode === 'currency' && prev.typeLabel === '현금' && next !== 'KRW' ? false : prev.includeInLivingBudget
+            unitLabel: next
           }));
         }}
       >
@@ -293,9 +290,8 @@ export const SettingsAssetFormOverlay = ({
     </div>
   );
 
-  const isUnitInRow2 = !isCounterpartyGroup && !showInstitution && (showCurrencySelect || showGoldUnitSelect);
-  const isUnitInRow3 = !isUnitInRow2 && (showCurrencySelect || showGoldUnitSelect);
-  const nameColSpanClass = !isCounterpartyGroup && !showInstitution && !isUnitInRow2 ? 'sm:col-span-2' : '';
+  const hasUnitSelect = showCurrencySelect || showGoldUnitSelect;
+  const nameColSpanClass = !isCounterpartyGroup && !hasUnitSelect ? 'sm:col-span-2' : '';
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
@@ -348,8 +344,7 @@ export const SettingsAssetFormOverlay = ({
                         ...prev,
                         group,
                         typeLabel: nextType,
-                        unitLabel: nextType.startsWith('금 ') ? '돈' : nextType === '현금' ? 'KRW' : 'USD',
-                        includeInLivingBudget: group === 'cash-liquid' ? prev.includeInLivingBudget : false
+                        unitLabel: nextType.startsWith('금 ') ? '돈' : nextType === '현금' ? 'KRW' : 'USD'
                       }));
                     }}
                   >
@@ -378,8 +373,7 @@ export const SettingsAssetFormOverlay = ({
                         return {
                           ...prev,
                           typeLabel: nextType,
-                          unitLabel: nextUnit,
-                          includeInLivingBudget: prev.group === 'cash-liquid' && (nextType !== '현금' || nextUnit === 'KRW') ? prev.includeInLivingBudget : false
+                          unitLabel: nextUnit
                         };
                       });
                     }}
@@ -404,7 +398,24 @@ export const SettingsAssetFormOverlay = ({
               ) : null}
             </div>
 
-            {/* 2행: 자산명(부채명) · 금융기관 / 채무자·채권자 / 통화·단위 */}
+            {/* 온보딩 순서: 소유자 다음 자산명 */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-foreground">소유자</span>
+              <Select value={form.owner} disabled={isEdit} onValueChange={(nextOwner) => setForm((prev) => ({ ...prev, owner: nextOwner }))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {owners.map((memberName) => (
+                    <SelectItem key={memberName} value={memberName}>
+                      {memberName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 자산명과 자산별 필수 상대방·통화·단위 */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className={cn('flex flex-col gap-1.5', nameColSpanClass)}>
                 <label htmlFor="asset-form-name" className="text-xs font-semibold text-foreground">
@@ -436,20 +447,7 @@ export const SettingsAssetFormOverlay = ({
                     onChange={(event) => setForm((prev) => ({ ...prev, counterparty: event.target.value }))}
                   />
                 </div>
-              ) : showInstitution ? (
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="asset-form-inst" className="text-xs font-semibold text-foreground">
-                    금융기관(선택)
-                  </label>
-                  <Input
-                    id="asset-form-inst"
-                    maxLength={30}
-                    placeholder="예: 우리은행"
-                    value={form.institution}
-                    onChange={(event) => setForm((prev) => ({ ...prev, institution: event.target.value }))}
-                  />
-                </div>
-              ) : isUnitInRow2 ? (
+              ) : hasUnitSelect ? (
                 showCurrencySelect ? (
                   renderCurrencyOrUnitSelect('currency', isCurrencyLocked)
                 ) : (
@@ -458,13 +456,10 @@ export const SettingsAssetFormOverlay = ({
               ) : null}
             </div>
 
-            {/* 3행: 외화 계좌·금 통장의 통화/단위 또는 일반 자산 초기 금액 */}
-            {isUnitInRow3 ? (showCurrencySelect ? renderCurrencyOrUnitSelect('currency', isCurrencyLocked) : renderCurrencyOrUnitSelect('gold', isGoldUnitLocked)) : null}
-
             {!isEdit && !isQuoteAsset ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="asset-form-balance" className="text-xs font-semibold text-foreground">
-                  {getInitialBalanceLabel(form.group)}
+                  {getInitialBalanceLabel(form.group, form.typeLabel)}
                 </label>
                 <NumberInput
                   id="asset-form-balance"
@@ -503,41 +498,35 @@ export const SettingsAssetFormOverlay = ({
                 })()
               : null}
 
-            {/* 4행: 용도 · 메모 */}
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="asset-form-memo" className="text-xs font-semibold text-foreground">
-                용도 · 메모 (선택)
-              </label>
-              <Input
-                id="asset-form-memo"
-                maxLength={60}
-                placeholder={getMemoPlaceholder(form.group)}
-                value={form.memo}
-                onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
-              />
+            {/* 선택 입력: 온보딩과 같은 필수 항목 다음에 배치 */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {showInstitution ? (
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="asset-form-inst" className="text-xs font-semibold text-foreground">
+                    금융기관(선택)
+                  </label>
+                  <Input
+                    id="asset-form-inst"
+                    maxLength={30}
+                    placeholder="예: 우리은행"
+                    value={form.institution}
+                    onChange={(event) => setForm((prev) => ({ ...prev, institution: event.target.value }))}
+                  />
+                </div>
+              ) : null}
+              <div className={cn('flex flex-col gap-1.5', !showInstitution && 'sm:col-span-2')}>
+                <label htmlFor="asset-form-memo" className="text-xs font-semibold text-foreground">
+                  용도 · 메모 (선택)
+                </label>
+                <Input
+                  id="asset-form-memo"
+                  maxLength={60}
+                  placeholder={getMemoPlaceholder(form.group)}
+                  value={form.memo}
+                  onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
+                />
+              </div>
             </div>
-
-            {/* 5행: 소유자 (ASSET-01 명세: 입력 항목 맨 아래 배치) */}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-foreground">소유자</span>
-              <Select value={form.owner} disabled={isEdit} onValueChange={(nextOwner) => setForm((prev) => ({ ...prev, owner: nextOwner }))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {owners.map((memberName) => (
-                    <SelectItem key={memberName} value={memberName}>
-                      {memberName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isEdit ? <p className="text-[11px] text-muted-foreground">등록된 자산의 소유자는 바꿀 수 없어요.</p> : null}
-            </div>
-
-            {isKrwCashOrAccount ? (
-              <Checkbox label="생활비로 사용" checked={form.includeInLivingBudget} onCheckedChange={(checked) => setForm((prev) => ({ ...prev, includeInLivingBudget: checked === true }))} />
-            ) : null}
           </ResponsiveOverlayBody>
 
           <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
