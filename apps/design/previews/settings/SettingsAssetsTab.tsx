@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_TYPE_OPTIONS, type CardType } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -11,7 +12,7 @@ import {
   dialog
 } from '@repo/ui-composition';
 import { Badge, Button, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, CreditCard, Landmark, Plus, Wallet } from 'lucide-react';
+import { ChevronRight, CircleHelp, CreditCard, Landmark, Plus, Wallet, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { AssetDeactivationBlockDialog, type AssetDeactivationBlockInfo } from '@/previews/settings/AssetDeactivationBlockDialog';
@@ -37,10 +38,15 @@ import { MiniCardPlate } from '@/shared/MiniCardPlate';
 import { formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
 
-const CARD_GROUPS = [
-  { value: 'credit', label: '신용카드', icon: CreditCard, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
-  { value: 'debit', label: '체크카드', icon: Wallet, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' }
-] as const;
+const CARD_GROUP_STYLES: Record<CardType, { icon: LucideIcon; tint: string; iconColor: string }> = {
+  credit: { icon: CreditCard, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  debit: { icon: Wallet, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' }
+};
+
+const CARD_GROUPS = CARD_TYPE_OPTIONS.map((option) => ({
+  ...option,
+  ...CARD_GROUP_STYLES[option.value]
+}));
 
 type AssetModalState = {
   open: boolean;
@@ -103,7 +109,9 @@ export const SettingsAssetsTab = ({
   const visibleAssets = assets.filter((item) => !item.deletedAt);
   const visibleCards = cards.filter((card) => !card.deletedAt);
   const filteredVisibleAssets = activeSelectedOwners.size === 0 ? visibleAssets : visibleAssets.filter((item) => activeSelectedOwners.has(item.owner));
-  const filteredVisibleCards = (activeSelectedOwners.size === 0 ? visibleCards : visibleCards.filter((card) => activeSelectedOwners.has(card.owner))).sort((left, right) => Number(left.inactive) - Number(right.inactive));
+  const filteredVisibleCards = (activeSelectedOwners.size === 0 ? visibleCards : visibleCards.filter((card) => activeSelectedOwners.has(card.owner))).sort(
+    (left, right) => Number(left.inactive) - Number(right.inactive)
+  );
   const activeLiquidAccounts = visibleAssets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
   const hasLivingAccount = activeLiquidAccounts.length > 0;
   const editingAsset = assetModal.assetId ? (assets.find((item) => item.id === assetModal.assetId) ?? null) : null;

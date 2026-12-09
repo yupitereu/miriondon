@@ -10,6 +10,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@repo/domain": "workspace:*",
     "@repo/ui-composition": "workspace:*",
     "@repo/ui-core": "workspace:*",
     "lucide-react": "1.73.0",
