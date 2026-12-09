@@ -1,0 +1,89 @@
+'use client';
+
+import type { CardDetailsFormValue } from '../model/types';
+
+import { SettingsSelectField, SettingsTextField } from '@/shared/ui';
+
+type CardOption = {
+  value: string;
+  label: string;
+  description?: string;
+};
+
+export const CardDetailsFields = ({
+  value,
+  cardType,
+  ownerOptions,
+  ownerDisabled = false,
+  accountOptions,
+  paymentDayOptions,
+  invalid,
+  showSelectPlaceholders = false,
+  onChange
+}: {
+  value: CardDetailsFormValue;
+  cardType: string;
+  ownerOptions: ReadonlyArray<CardOption>;
+  ownerDisabled?: boolean;
+  accountOptions: ReadonlyArray<CardOption>;
+  paymentDayOptions: ReadonlyArray<CardOption>;
+  invalid: ReadonlyArray<string>;
+  showSelectPlaceholders?: boolean;
+  onChange: (field: keyof CardDetailsFormValue, nextValue: string) => void;
+}) => {
+  const isDebit = cardType === 'debit';
+  const accountPlaceholder = showSelectPlaceholders ? '계좌 선택' : undefined;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingsTextField label="카드 표시명" maxLength={80} value={value.name} invalid={invalid.includes('name')} onChange={(event) => onChange('name', event.target.value)} />
+      <SettingsSelectField
+        label="소유자"
+        value={value.ownerMemberId}
+        options={ownerOptions}
+        placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
+        invalid={invalid.includes('ownerMemberId')}
+        disabled={ownerDisabled}
+        onChange={(nextValue) => onChange('ownerMemberId', nextValue)}
+      />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <SettingsTextField
+          label="마지막 4자리"
+          inputMode="numeric"
+          maxLength={4}
+          value={value.lastFour}
+          invalid={invalid.includes('lastFour')}
+          onChange={(event) => onChange('lastFour', event.target.value.replace(/\D/g, '').slice(0, 4))}
+        />
+        <SettingsSelectField
+          label={isDebit ? '출금 계좌' : '결제 계좌'}
+          value={value.paymentAssetId}
+          options={accountOptions}
+          placeholder={accountPlaceholder}
+          invalid={invalid.includes('paymentAssetId')}
+          onChange={(nextValue) => onChange('paymentAssetId', nextValue)}
+        />
+        {!isDebit ? (
+          <>
+            <SettingsSelectField
+              label="송금 계좌"
+              value={value.fundingAssetId}
+              options={accountOptions}
+              placeholder={accountPlaceholder}
+              invalid={invalid.includes('fundingAssetId')}
+              onChange={(nextValue) => onChange('fundingAssetId', nextValue)}
+            />
+            <SettingsSelectField
+              label="결제일"
+              value={value.paymentDay}
+              options={paymentDayOptions}
+              placeholder={showSelectPlaceholders ? '결제일 선택' : undefined}
+              invalid={invalid.includes('paymentDay')}
+              onChange={(nextValue) => onChange('paymentDay', nextValue)}
+            />
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+};

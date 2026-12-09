@@ -17,13 +17,7 @@ type LedgerOptionListProps = {
   createLedgerHref?: string;
 };
 
-export const LedgerOptionList = ({
-  ledgers,
-  currentLedgerId,
-  onSelectLedger,
-  onAfterAction,
-  createLedgerHref = DEFAULT_CREATE_LEDGER_HREF
-}: LedgerOptionListProps) => (
+export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onAfterAction, createLedgerHref = DEFAULT_CREATE_LEDGER_HREF }: LedgerOptionListProps) => (
   <div className="flex flex-col gap-1">
     {ledgers.map((ledger) => {
       const selected = ledger.id === currentLedgerId;
@@ -77,13 +71,7 @@ type LedgerSwitcherProps = {
   createLedgerHref?: string;
 };
 
-export const LedgerSwitcher = ({
-  mode,
-  ledgers,
-  currentLedger,
-  onSelectLedger,
-  createLedgerHref = DEFAULT_CREATE_LEDGER_HREF
-}: LedgerSwitcherProps) => {
+export const LedgerSwitcher = ({ mode, ledgers, currentLedger, onSelectLedger, createLedgerHref = DEFAULT_CREATE_LEDGER_HREF }: LedgerSwitcherProps) => {
   const [open, setOpen] = useState(false);
 
   if (!currentLedger) return null;
@@ -116,13 +104,7 @@ export const LedgerSwitcher = ({
         )}
       </PopoverTrigger>
       <PopoverContent side={mode === 'rail' ? 'right' : 'bottom'} align="start" sideOffset={mode === 'rail' ? 8 : 4} className="w-56 p-1.5">
-        <LedgerOptionList
-          ledgers={ledgers}
-          currentLedgerId={currentLedger.id}
-          onSelectLedger={onSelectLedger}
-          onAfterAction={() => setOpen(false)}
-          createLedgerHref={createLedgerHref}
-        />
+        <LedgerOptionList ledgers={ledgers} currentLedgerId={currentLedger.id} onSelectLedger={onSelectLedger} onAfterAction={() => setOpen(false)} createLedgerHref={createLedgerHref} />
       </PopoverContent>
     </Popover>
   );

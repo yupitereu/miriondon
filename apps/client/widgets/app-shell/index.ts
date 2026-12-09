@@ -13,4 +13,5 @@ export {
   type AppShellProps,
   type AppShellUserProfile
 } from './model/navigation';
-export { AppShell } from './ui/AppShell';
+export { AppShell, useOpenAssistant } from './ui/AppShell';
+export { AppShellLoading, AppShellSpinner } from './ui/AppShellLoading';

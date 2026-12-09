@@ -59,22 +59,24 @@ export const DesktopSidebar = ({
             <BrandSymbol className="size-8" />
           </Link>
 
-          <button
-            type="button"
-            aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
-            aria-expanded={assistantOpen}
-            aria-controls="ai-chat-panel"
-            onClick={onToggleAssistant}
-            className={cn(
-              'flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
-              assistantOpen
-                ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
-                : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
-            )}
-          >
-            {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
-            <span>{assistantOpen ? '닫기' : 'AI 비서'}</span>
-          </button>
+          <div className="w-full px-2">
+            <button
+              type="button"
+              aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+              aria-expanded={assistantOpen}
+              aria-controls="ai-chat-panel"
+              onClick={onToggleAssistant}
+              className={cn(
+                'flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+                assistantOpen
+                  ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs'
+                  : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
+              )}
+            >
+              {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+              <span>{assistantOpen ? '닫기' : 'AI 비서'}</span>
+            </button>
+          </div>
 
           {currentLedger ? (
             <div className="w-full px-2">

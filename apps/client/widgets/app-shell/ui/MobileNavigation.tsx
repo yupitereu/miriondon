@@ -6,7 +6,15 @@ import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, Plus,
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { APP_NAV_ITEMS, MOBILE_OVERFLOW_NAV_KEYS, MOBILE_PRIMARY_NAV_KEYS, type AppNavKey, type AppShellBackAction, type AppShellUserProfile } from '../model/navigation';
+import {
+  APP_NAV_ITEMS,
+  MOBILE_OVERFLOW_NAV_KEYS,
+  MOBILE_PRIMARY_NAV_KEYS,
+  type AppNavKey,
+  type AppShellBackAction,
+  type AppShellUserProfile,
+  type ResolvedMobilePrimaryAction
+} from '../model/navigation';
 
 import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerOptionList } from './LedgerSwitcher';
@@ -22,21 +30,6 @@ const MOBILE_NAV_ACTIVE_TEXT_CLASS: Partial<Record<AppNavKey, string>> = {
 const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
 
 const getMobileNavTextClass = (key: AppNavKey, active: boolean) => (active ? (MOBILE_NAV_ACTIVE_TEXT_CLASS[key] ?? 'font-bold text-primary') : 'text-muted-foreground');
-
-export type ResolvedMobilePrimaryAction =
-  | {
-      kind: 'direct';
-      label: string;
-      tone: 'primary' | 'expense' | 'income';
-      onClick: () => void;
-    }
-  | {
-      kind: 'radial';
-      label: string;
-      tone: 'primary' | 'expense' | 'income';
-      onAddExpense: () => void;
-      onAddIncome: () => void;
-    };
 
 type MobileHeaderProps = {
   title: string;

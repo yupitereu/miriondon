@@ -4,6 +4,7 @@ import { dialog, toast } from '@repo/ui-composition';
 import { Button } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
+import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 
@@ -17,11 +18,11 @@ export const TAX_PROFILE_QUERY_KEY = ['onboarding', 'tax-profile'] as const;
 const fetchSession = async () => (await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' })).data;
 const fetchLedgerProfile = async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data;
 
-export const useSession = () =>
+export const useSession = (options?: { staleTime?: number; refetchOnMount?: boolean | 'always' }) =>
   useQuery({
     queryKey: AUTH_ME_QUERY_KEY,
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: options?.staleTime ?? 0,
+    refetchOnMount: options?.refetchOnMount ?? 'always',
     retry: false,
     queryFn: fetchSession
   });
@@ -89,16 +90,16 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
   return { logout, confirmAndLogout };
 };
 
-export const AuthGuard = ({ children }: { children: ReactNode }) => {
+export const AuthGuard = ({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) => {
   const router = useRouter();
-  const session = useSession();
+  const session = useSession({ staleTime: 60 * 1000, refetchOnMount: true });
   const unauthorized = axios.isAxiosError(session.error) && session.error.response?.status === 401;
 
   useEffect(() => {
     if (unauthorized && !session.isFetching) router.replace('/auth');
   }, [router, session.isFetching, unauthorized]);
 
-  if (session.isSuccess && !session.isFetching) return children;
+  if (session.isSuccess) return children;
   if (session.isError && !unauthorized && !session.isFetching) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-5 text-center">
@@ -109,5 +110,12 @@ export const AuthGuard = ({ children }: { children: ReactNode }) => {
       </main>
     );
   }
-  return <main className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">로그인 상태를 확인하고 있어요.</main>;
+  if (fallback !== undefined) return fallback;
+  return (
+    <main className="flex min-h-dvh items-center justify-center">
+      <div role="status" aria-label="불러오는 중">
+        <Loader2 aria-hidden="true" className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    </main>
+  );
 };

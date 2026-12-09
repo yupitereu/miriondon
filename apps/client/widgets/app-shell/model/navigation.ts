@@ -79,6 +79,21 @@ export type AppShellMobilePrimaryAction = {
   onClick: () => void;
 };
 
+export type ResolvedMobilePrimaryAction =
+  | {
+      kind: 'direct';
+      label: string;
+      tone: 'primary' | 'expense' | 'income';
+      onClick: () => void;
+    }
+  | {
+      kind: 'radial';
+      label: string;
+      tone: 'primary' | 'expense' | 'income';
+      onAddExpense: () => void;
+      onAddIncome: () => void;
+    };
+
 export type AppShellUserProfile = {
   name: string;
   email: string;

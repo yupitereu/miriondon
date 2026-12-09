@@ -1,0 +1,152 @@
+/**
+ * This file was auto-generated from OpenAPI spec.
+ * Do not make direct changes to the file.
+ */
+
+export interface SettlementMemberDto {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+}
+
+export interface SettlementCategoryBudgetDto {
+  id: string;
+  name: string;
+  nature: "consumption" | "saving";
+  budget: number;
+  carryOver: number;
+  spent: number;
+  spentByMemberId: Record<string, number>;
+}
+
+export interface SettlementIncomeLineDto {
+  name: string;
+  amount: number;
+}
+
+export interface SettlementIncomeEntryDto {
+  id: string;
+  ownerMemberId: string;
+  kind: string;
+  status: "pending" | "received";
+  payments: SettlementIncomeLineDto[];
+  deductions: SettlementIncomeLineDto[];
+}
+
+export interface SettlementDailyPointDto {
+  day: number;
+  amount: number;
+}
+
+export interface SettlementAccountPaymentItemDto {
+  id: string;
+  name: string;
+  amount: number;
+  date: string;
+  kind: "card" | "transfer";
+}
+
+export interface SettlementAccountPaymentDto {
+  accountId: string;
+  accountName: string;
+  ownerMemberId: string;
+  currentBalance: number | null;
+  totalDue: number;
+  shortfall: number;
+  entries: SettlementAccountPaymentItemDto[];
+}
+
+export interface SettlementCardBillDto {
+  monthKey: string;
+  amount: number;
+  date: string;
+  usagePeriod: string;
+}
+
+export interface SettlementCardAppliedRuleDto {
+  title: string;
+  basisLabel: string;
+  amount: number | null;
+}
+
+export interface SettlementCardBenefitDto {
+  name: string;
+  limit: string;
+}
+
+export interface SettlementCardTierDto {
+  step: number;
+  threshold: number;
+  benefits: SettlementCardBenefitDto[];
+}
+
+export interface SettlementCardRuleDto {
+  id: string;
+  title: string;
+  periodCaption?: string;
+  isNoCondition?: boolean;
+  applied?: SettlementCardAppliedRuleDto;
+  currentAmount: number | null;
+  tiers: SettlementCardTierDto[];
+}
+
+export interface SettlementCardItemDto {
+  id: string;
+  name: string;
+  issuer: string;
+  lastFour: string;
+  cardType: "credit" | "debit";
+  ownerMemberId: string;
+  ownerName: string;
+  needsReview: boolean;
+  officialUrl?: string;
+  currentPerformance: number | null;
+  previousPerformance: number | null;
+  bills: SettlementCardBillDto[];
+  rules: SettlementCardRuleDto[];
+  tiers: SettlementCardTierDto[];
+}
+
+export interface MonthlySettlementResponseDto {
+  year: number;
+  month: number;
+  hasMonthBudgets: boolean;
+  activeCategoryCount: number;
+  createdMonths: number[];
+  members: SettlementMemberDto[];
+  categories: SettlementCategoryBudgetDto[];
+  incomes: SettlementIncomeEntryDto[];
+  previousMonthIncomeByMemberId: Record<string, number>;
+  previousMonthExpenseByCategoryAndMember: Record<string, Record<string, number>>;
+  dailyCumulativeCurrent: SettlementDailyPointDto[];
+  dailyCumulativePrevious: SettlementDailyPointDto[];
+  referenceDay: number;
+  accountPayments: SettlementAccountPaymentDto[];
+  cards: SettlementCardItemDto[];
+}
+
+export interface SettlementOkDto {
+  ok: boolean;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/monthly — query params */
+export interface GetMonthlySettlementQuery {
+  month?: number;
+  year?: number;
+}
+
+/** POST /ledgers/{ledgerId}/settlement/months — request body */
+export interface CreateSettlementMonthRequest {
+  year: number;
+  month: number;
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — request body */
+export interface UpdateMonthlyBudgetsRequest {
+  year: number;
+  month: number;
+  budgets: {
+    categoryId: string;
+    amount: number;
+  }[];
+}

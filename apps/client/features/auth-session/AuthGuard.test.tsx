@@ -53,4 +53,25 @@ describe('AuthGuard', () => {
     expect(await screen.findByText('보호된 내용')).toBeTruthy();
     expect(replace).not.toHaveBeenCalled();
   });
+
+  it('keeps rendering protected content during background refetch when session is cached', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['auth', 'me'], { id: 'user' });
+    let resolve!: (value: unknown) => void;
+    get.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthGuard>
+          <div>보호된 내용</div>
+        </AuthGuard>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText('보호된 내용')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    resolve({ data: { id: 'user' } });
+  });
 });

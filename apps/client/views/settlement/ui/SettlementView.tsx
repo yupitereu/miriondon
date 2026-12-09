@@ -1,303 +1,87 @@
 'use client';
 
-import { PeriodPicker, SummaryHeroCard, type PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, NoticeBox, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
-import { ArrowDownRight, ArrowUpRight, CircleHelp } from 'lucide-react';
+import { FilterMultiSelect, PeriodPicker, dialog, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
+import { Button, Card, CardContent, NoticeBox, Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent } from 'react';
 
-import { AppShell } from '@/widgets/app-shell';
+import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, settlementIncomeNet, type CategoryBudgetItem } from '../model/monthly-settlement-data';
 
-export type SettlementMode = 'monthly' | 'annual';
+import { AnnualSettlementView } from './annual/AnnualSettlementView';
+import { MonthlySettlementView } from './monthly/MonthlySettlementView';
 
-const MONTH_NAMES = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
-const MONTHLY_EXPENSES = [3_860_000, 4_120_000, 3_710_000, 4_260_000, 4_010_000, 3_940_000, 4_380_000, 4_090_000, 3_780_000, 4_230_000, 4_180_000, 0];
-const MONTHLY_INCOMES = [6_320_000, 6_320_000, 6_420_000, 6_320_000, 7_310_000, 6_320_000, 6_320_000, 6_320_000, 6_320_000, 6_320_000, 6_320_000, 0];
-const ANNUAL_EXPENSES_2025 = [...MONTHLY_EXPENSES.slice(0, 11).map((amount) => Math.round((amount * 0.93) / 1000) * 1000), 3_980_000];
-const ANNUAL_INCOMES_2025 = [...MONTHLY_INCOMES.slice(0, 11).map((amount) => Math.round((amount * 0.95) / 1000) * 1000), 6_000_000];
-const CATEGORIES = [
-  { name: '식비', spent: 684_000, budget: 700_000, tone: 'bg-chart-1' },
-  { name: '생활', spent: 392_000, budget: 400_000, tone: 'bg-chart-2' },
-  { name: '주거', spent: 548_000, budget: 600_000, tone: 'bg-chart-3' },
-  { name: '교통', spent: 186_000, budget: 200_000, tone: 'bg-chart-4' },
-  { name: '저축·투자', spent: 2_370_000, budget: 2_500_000, tone: 'bg-chart-5' }
-];
+import { LEDGER_ICON_OPTIONS, MemberAvatar, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { BudgetEditOverlay } from '@/features/settlement-budget';
+import { apiClient } from '@/shared/api';
+import { formatWon } from '@/shared/lib';
+import type { ProfileSettingsDto } from '@/shared/types';
+import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
-const formatWon = (amount: number) => `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString('ko-KR')}원`;
-const formatSignedWon = (amount: number) => (amount > 0 ? `+${formatWon(amount)}` : formatWon(amount));
+const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
+const budgetDifferenceSummary = (difference: number) => (difference > 0 ? `월 예산이 수입보다 ${formatWon(difference)} 적어요.` : `월 예산이 수입보다 ${formatWon(-difference)} 많아요.`);
 
-const getMonthIndex = (period: PeriodMonthValue) => Math.max(0, Math.min(11, period.month - 1));
+export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => getSeoulCurrentPeriod());
+  const [periodYear, setPeriodYear] = useState(() => getSeoulCurrentPeriod().year);
+  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
+  const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
+  const [cardCompanies, setCardCompanies] = useState<Set<string>>(() => new Set());
+  const [budgetNatureFilter, setBudgetNatureFilter] = useState<'all' | 'consumption' | 'saving'>('all');
 
-const getMonthCellStatus = ({ year, month }: { year: number; month?: number }) => {
-  if (!month) return undefined;
-  if (year === 2026 && month <= 11) return { badge: '생성됨', tone: 'default' as const };
-  if (year === 2026 && month === 12) return { badge: '미생성', tone: 'muted' as const, disabled: true };
-  return { disabled: true, tone: 'muted' as const };
-};
+  const [budgetEditOpen, setBudgetEditOpen] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<Record<string, number | null | undefined>>({});
+  const [budgetError, setBudgetError] = useState('');
+  const [budgetConfirming, setBudgetConfirming] = useState(false);
 
-const MonthlySettlement = ({ period }: { period: PeriodMonthValue }) => {
-  const monthIndex = getMonthIndex(period);
-  const income = MONTHLY_INCOMES[monthIndex] ?? 0;
-  const expenses = MONTHLY_EXPENSES[monthIndex] ?? 0;
-  const isSampleMonth = expenses > 0;
-  const categories = CATEGORIES.map((category) => ({ ...category, spent: Math.round((category.spent / 4_180_000) * expenses) }));
-  const categoryTotal = categories.reduce((sum, category) => sum + category.spent, 0);
-  const availableBudget = categories.reduce((sum, category) => sum + category.budget, 0);
-  const remaining = availableBudget - expenses;
+  const profile = useQuery({
+    queryKey: ['profile'],
+    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
+  });
 
-  return (
-    <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
-      <section aria-label="월별 결산 요약">
-        {isSampleMonth ? (
-          <SummaryHeroCard
-            variant={remaining >= 0 ? 'hero-positive' : 'hero-expense'}
-            title="남은 생활비"
-            helpText="전월 이월금과 이번 달 예산에서 소비 지출과 저축·투자를 차감한 금액이에요."
-            value={formatWon(remaining)}
-            badge={<Badge variant={remaining >= 0 ? 'positive' : 'destructive'}>{remaining >= 0 ? '예산 안' : '예산 초과'}</Badge>}
-            items={[
-              { label: '수입', value: formatWon(income) },
-              { label: '예산', value: formatWon(availableBudget) },
-              { label: '지출', value: formatWon(expenses) }
-            ]}
-          />
-        ) : (
-          <Card className="py-8 text-center">
-            <p className="text-sm font-semibold text-foreground">아직 {period.month}월 결산 내역이 없어요.</p>
-            <p className="mt-1 text-xs text-muted-foreground">수입과 지출을 등록하면 이곳에 월별 요약이 표시돼요.</p>
-          </Card>
-        )}
-      </section>
+  const ledgers = profile.data?.ledgers ?? [];
+  const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
+  const shellLedgers: LedgerSummary[] = ledgers.map((ledger) => ({
+    id: ledger.id,
+    name: ledger.name,
+    iconKey: resolveIconKey(ledger.icon),
+    role: '구성원'
+  }));
 
-      {isSampleMonth ? (
-        <>
-          <section aria-label="수입과 지출 비교" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-                <CardTitle>수입 대비 지출</CardTitle>
-                <Badge variant="neutral" className="tabular-nums">
-                  지출 {Math.round((expenses / income) * 100)}%
-                </Badge>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <FlowBar label="수입" amount={income} max={income} tone="bg-income" />
-                <FlowBar label="지출" amount={expenses} max={income} tone="bg-expense" />
-                <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
-                  <span className="text-muted-foreground">수입 − 지출</span>
-                  <strong className="font-bold tabular-nums text-positive">{formatSignedWon(income - expenses)}</strong>
-                </div>
-              </CardContent>
-            </Card>
+  const settlementQuery = useQuery({
+    queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month),
+    enabled: mode === 'monthly' && Boolean(activeLedgerId),
+    queryFn: () => fetchMonthlySettlement(activeLedgerId, periodMonth.year, periodMonth.month)
+  });
 
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-                <CardTitle>분류별 지출 비율</CardTitle>
-                <span className="text-xs text-muted-foreground">{period.month}월</span>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex h-3 overflow-hidden rounded-full bg-muted" aria-label="분류별 지출 비율">
-                  {categories.map((category) => (
-                    <span key={category.name} className={cn('h-full', category.tone)} style={{ width: `${(category.spent / categoryTotal) * 100}%` }} />
-                  ))}
-                </div>
-                <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                  {categories.map((category) => (
-                    <li key={category.name} className="flex min-w-0 items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                        <span className={cn('size-2 shrink-0 rounded-full', category.tone)} />
-                        <span className="truncate">{category.name}</span>
-                      </span>
-                      <strong className="shrink-0 tabular-nums text-foreground">{Math.round((category.spent / categoryTotal) * 100)}%</strong>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </section>
+  const createMonthMutation = useMutation({
+    mutationFn: async (target: PeriodMonthValue) => (await apiClient.post(`/ledgers/${activeLedgerId}/settlement/months`, { year: target.year, month: target.month })).data,
+    onSuccess: async (_data, target) => {
+      setPeriodMonth(target);
+      await queryClient.invalidateQueries({ queryKey: monthlySettlementQueryKey(activeLedgerId, target.year, target.month) });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '월별 예산을 만들지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+    }
+  });
 
-          <section aria-label="예산과 지출">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
-                <CardTitle>예산 · 지출</CardTitle>
-                <span className="text-xs text-muted-foreground">이번 달</span>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {categories.map((category) => {
-                  const percent = Math.min(100, Math.round((category.spent / category.budget) * 100));
-                  const overBudget = category.spent > category.budget;
-                  return (
-                    <div key={category.name} className="space-y-1.5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                        <span className="font-semibold">{category.name}</span>
-                        <span className="tabular-nums text-muted-foreground">
-                          {formatWon(category.spent)} <span className="text-xs">/ {formatWon(category.budget)}</span>
-                        </span>
-                      </div>
-                      <div
-                        className="h-2 overflow-hidden rounded-full bg-muted"
-                        role="progressbar"
-                        aria-label={`${category.name} 예산 사용률`}
-                        aria-valuenow={percent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div className={cn('h-full rounded-full', overBudget ? 'bg-destructive' : category.tone)} style={{ width: `${percent}%` }} />
-                      </div>
-                      <p className={cn('text-right text-xs tabular-nums', overBudget ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
-                        {overBudget ? `예산 ${formatWon(category.spent - category.budget)} 초과` : `${formatWon(category.budget - category.spent)} 남음`}
-                      </p>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-          </section>
-
-          <section aria-label="카드 납부 예정">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
-                <div className="flex items-center gap-2">
-                  <CardTitle>카드 납부 예정</CardTitle>
-                  <Badge variant="warning">납부 대기</Badge>
-                </div>
-                <span className="text-xs text-muted-foreground">이번 달 청구</span>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <PaymentRow account="생활비 계좌" card="신한카드 · 1234" amount={1_247_800} date="12.14" />
-                <PaymentRow account="공동 계좌" card="현대카드 · 5678" amount={682_400} date="12.21" />
-                <PaymentRow account="생활비 계좌" card="국민카드 · 9012" amount={315_600} date="12.26" />
-              </CardContent>
-            </Card>
-          </section>
-        </>
-      ) : null}
-    </div>
-  );
-};
-
-const FlowBar = ({ label, amount, max, tone }: { label: string; amount: number; max: number; tone: string }) => (
-  <div className="space-y-1.5">
-    <div className="flex items-center justify-between gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <strong className={cn('tabular-nums', label === '수입' ? 'text-income' : 'text-expense')}>{formatWon(amount)}</strong>
-    </div>
-    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-      <div className={cn('h-full rounded-full', tone)} style={{ width: `${Math.min(100, Math.round((amount / max) * 100))}%` }} />
-    </div>
-  </div>
-);
-
-const PaymentRow = ({ account, card, amount, date }: { account: string; card: string; amount: number; date: string }) => (
-  <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-sm">
-    <div className="min-w-0">
-      <p className="truncate font-semibold">{card}</p>
-      <p className="text-xs text-muted-foreground">
-        {account} · 납부 예정 {date}
-      </p>
-    </div>
-    <strong className="shrink-0 tabular-nums">{formatWon(amount)}</strong>
-  </div>
-);
-
-const AnnualSettlement = ({ year }: { year: number }) => {
-  const availableMonths = year === 2026 ? 11 : year === 2025 ? 12 : 0;
-  const annualIncomes = year === 2025 ? ANNUAL_INCOMES_2025 : MONTHLY_INCOMES;
-  const annualExpenses = year === 2025 ? ANNUAL_EXPENSES_2025 : MONTHLY_EXPENSES;
-  const incomeTotal = annualIncomes.slice(0, availableMonths).reduce((sum, value) => sum + value, 0);
-  const expenseTotal = annualExpenses.slice(0, availableMonths).reduce((sum, value) => sum + value, 0);
-  const maxExpense = Math.max(...annualExpenses.slice(0, availableMonths), 1);
-
-  if (availableMonths === 0) {
-    return <Card className="py-8 text-center text-sm text-muted-foreground">{year}년 결산 내역이 없어요.</Card>;
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <SummaryHeroCard
-        variant="hero"
-        title="연간 잔액"
-        value={formatWon(incomeTotal - expenseTotal)}
-        items={[
-          { label: '연간 수입액', value: formatWon(incomeTotal) },
-          { label: '연간 지출액', value: formatWon(expenseTotal) },
-          { label: '결산 월', value: `${availableMonths}개월` }
-        ]}
-      />
-      <section aria-label="월별 수입과 지출" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>월별 지출</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-6 gap-2 sm:grid-cols-12">
-              {annualExpenses.slice(0, availableMonths).map((amount, index) => (
-                <div key={MONTH_NAMES[index]} className="flex min-w-0 flex-col items-center gap-2">
-                  <div className="flex h-36 w-full items-end rounded-md bg-muted/60 p-1">
-                    <div className="w-full rounded-sm bg-expense" style={{ height: `${Math.max(8, Math.round((amount / maxExpense) * 100))}%` }} />
-                  </div>
-                  <span className="text-[11px] text-muted-foreground">{MONTH_NAMES[index]}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>연간 핵심 통계</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <AnnualMetric icon={<ArrowUpRight aria-hidden="true" className="size-4" />} label="월평균 수입" value={formatWon(Math.round(incomeTotal / availableMonths))} tone="text-income" />
-            <AnnualMetric icon={<ArrowDownRight aria-hidden="true" className="size-4" />} label="월평균 지출" value={formatWon(Math.round(expenseTotal / availableMonths))} tone="text-expense" />
-            <AnnualMetric icon={<CircleHelp aria-hidden="true" className="size-4" />} label="수입 대비 지출" value={`${Math.round((expenseTotal / incomeTotal) * 100)}%`} tone="text-foreground" />
-          </CardContent>
-        </Card>
-      </section>
-      <Card>
-        <CardHeader>
-          <CardTitle>월별 결산</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y divide-border">
-            {Array.from({ length: availableMonths }, (_, index) => index)
-              .reverse()
-              .map((index) => (
-                <li key={MONTH_NAMES[index]} className="py-3 first:pt-0 last:pb-0">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">{MONTH_NAMES[index]}</h3>
-                    <strong className="text-sm tabular-nums">잔액 {formatWon((annualIncomes[index] ?? 0) - (annualExpenses[index] ?? 0))}</strong>
-                  </div>
-                  <dl className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="flex min-w-0 justify-between gap-1 sm:block">
-                      <dt className="text-muted-foreground">수입</dt>
-                      <dd className="whitespace-nowrap text-right font-semibold tabular-nums text-income">{formatWon(annualIncomes[index] ?? 0)}</dd>
-                    </div>
-                    <div className="flex min-w-0 justify-between gap-1 sm:block">
-                      <dt className="text-muted-foreground">지출</dt>
-                      <dd className="whitespace-nowrap text-right font-semibold tabular-nums text-expense">{formatWon(annualExpenses[index] ?? 0)}</dd>
-                    </div>
-                  </dl>
-                </li>
-              ))}
-          </ul>
-        </CardContent>
-      </Card>
-    </div>
-  );
-};
-
-const AnnualMetric = ({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: string }) => (
-  <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
-    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-      <span className={cn('flex size-7 items-center justify-center rounded-full bg-muted', tone)}>{icon}</span>
-      {label}
-    </div>
-    <strong className={cn('text-sm tabular-nums', tone)}>{value}</strong>
-  </div>
-);
-
-export const SettlementView = ({ mode }: { mode: SettlementMode }) => {
-  const [month, setMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
-  const [year, setYear] = useState(2026);
+  const saveBudgetsMutation = useMutation({
+    mutationFn: async (budgets: Array<{ categoryId: string; amount: number }>) =>
+      (await apiClient.patch(`/ledgers/${activeLedgerId}/settlement/monthly/budgets`, { year: periodMonth.year, month: periodMonth.month, budgets })).data,
+    onSuccess: async () => {
+      setBudgetEditOpen(false);
+      await queryClient.invalidateQueries({ queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month) });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '예산을 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+    }
+  });
 
   const tabs = (
     <Tabs variant="segment" value={mode} className="w-auto">
@@ -312,22 +96,286 @@ export const SettlementView = ({ mode }: { mode: SettlementMode }) => {
     </Tabs>
   );
 
+  if (mode === 'annual') {
+    return (
+      <AppShell
+        activeNav="settlement"
+        title="연간 결산"
+        ledgers={shellLedgers}
+        ledgerId={activeLedgerId}
+        onLedgerChange={setSelectedLedgerId}
+        periodControl={<PeriodPicker mode="year" value={periodYear} onChange={setPeriodYear} minYear={2025} maxYear={2026} />}
+        mobileActions={tabs}
+        desktopActions={tabs}
+      >
+        <NoticeBox variant="warning">연간 결산 화면의 금액은 예시이며 실제 가계부 데이터가 아니에요.</NoticeBox>
+        <AnnualSettlementView year={periodYear} />
+      </AppShell>
+    );
+  }
+
+  if (profile.isPending || (Boolean(activeLedgerId) && settlementQuery.isPending)) {
+    return (
+      <AppShell activeNav="settlement" title="월별 결산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} mobileActions={tabs} desktopActions={tabs}>
+        <AppShellSpinner />
+      </AppShell>
+    );
+  }
+
+  if (profile.isError || (Boolean(activeLedgerId) && settlementQuery.isError)) {
+    return (
+      <AppShell activeNav="settlement" title="월별 결산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} mobileActions={tabs} desktopActions={tabs}>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <p className="text-sm text-muted-foreground">월별 결산을 불러오지 못했어요.</p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (profile.isError) void profile.refetch();
+                else void settlementQuery.refetch();
+              }}
+            >
+              다시 불러오기
+            </Button>
+          </CardContent>
+        </Card>
+      </AppShell>
+    );
+  }
+
+  if (!activeLedgerId || !settlementQuery.data) {
+    return (
+      <AppShell activeNav="settlement" title="월별 결산" mobileActions={tabs} desktopActions={tabs}>
+        <Card className="py-8 text-center">
+          <p className="text-sm font-semibold text-foreground">등록된 가계부가 없어요.</p>
+          <p className="mt-1 text-xs text-muted-foreground">가계부를 만든 뒤 월별 결산을 확인할 수 있어요.</p>
+        </Card>
+      </AppShell>
+    );
+  }
+
+  const data = settlementQuery.data;
+  const settlementOwnerOptions = data.members.map((member) => member.name).filter(Boolean);
+  const selectedOwnerItems = data.members.filter((item) => selectedOwners.has(item.name));
+  const isAllOwners = selectedOwnerItems.length === 0 || selectedOwnerItems.length === data.members.length;
+  const hasSelectedOwners = !isAllOwners;
+  const selectedOwnerIds = new Set(selectedOwnerItems.map((item) => item.id));
+  const selectedOwnerLabels = selectedOwnerItems.map((item) => item.name);
+  const selectedOwnerSummary = selectedOwnerLabels.length <= 2 ? selectedOwnerLabels.join(', ') : `${selectedOwnerLabels[0]} 외 ${selectedOwnerLabels.length - 1}명`;
+
+  const previousMonth = addMonthsToPeriod(periodMonth, -1);
+
+  const categoryBudgets: CategoryBudgetItem[] = data.categories.map((category) => ({
+    ...category,
+    filteredSpent: isAllOwners
+      ? category.spent
+      : Object.entries(category.spentByMemberId)
+          .filter(([memberId]) => selectedOwnerIds.has(memberId))
+          .reduce((sum, [, amount]) => sum + amount, 0)
+  }));
+
+  const totals = categoryBudgets.reduce(
+    (acc, item) => ({
+      budget: acc.budget + item.budget,
+      carryOver: acc.carryOver + item.carryOver,
+      spent: acc.spent + item.spent,
+      filteredSpent: acc.filteredSpent + item.filteredSpent,
+      savingSpent: acc.savingSpent + (item.nature === 'saving' ? item.spent : 0)
+    }),
+    { budget: 0, carryOver: 0, spent: 0, filteredSpent: 0, savingSpent: 0 }
+  );
+
+  const sectionCategoryBudgets = budgetNatureFilter === 'all' ? categoryBudgets : categoryBudgets.filter((item) => item.nature === budgetNatureFilter);
+
+  const budgetIncome = data.incomes.reduce((total, income) => total + settlementIncomeNet(income), 0);
+  const filteredMonthIncomes = data.incomes.filter((income) => isAllOwners || selectedOwnerIds.has(income.ownerMemberId));
+  const filteredIncomeTotal = filteredMonthIncomes.reduce((total, income) => total + settlementIncomeNet(income), 0);
+  const prevIncomeEntries = Object.entries(data.previousMonthIncomeByMemberId).filter(([memberId]) => isAllOwners || selectedOwnerIds.has(memberId));
+  const filteredPrevIncomeTotal = prevIncomeEntries.reduce((sum, [, amount]) => sum + amount, 0);
+  const incomeMonthDiff = filteredMonthIncomes.length > 0 && prevIncomeEntries.length > 0 ? filteredIncomeTotal - filteredPrevIncomeTotal : null;
+
+  const filteredPrevExpenseTotal = data.categories
+    .filter((cat) => budgetNatureFilter === 'all' || cat.nature === budgetNatureFilter)
+    .reduce((sum, cat) => {
+      const prevByMember = data.previousMonthExpenseByCategoryAndMember[cat.id] ?? {};
+      return (
+        sum +
+        Object.entries(prevByMember)
+          .filter(([memberId]) => isAllOwners || selectedOwnerIds.has(memberId))
+          .reduce((s, [, amt]) => s + amt, 0)
+      );
+    }, 0);
+
+  const ownerCards = data.cards.filter((card) => isAllOwners || selectedOwnerIds.has(card.ownerMemberId));
+  const cardCompanyOptions = [...new Set(ownerCards.map((card) => card.issuer).filter(Boolean))];
+  const visibleCards = ownerCards.filter((card) => cardCompanies.size === 0 || cardCompanies.has(card.issuer)).sort((a, b) => (b.currentPerformance ?? 0) - (a.currentPerformance ?? 0));
+
+  const draftValues = categoryBudgets.map((item) => budgetDraft[item.id]);
+  const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
+
+  const createdSet = new Set(data.createdMonths);
+  const getMonthCellStatus = ({ year, month }: { year: number; month?: number }): PeriodCellStatus | undefined => {
+    if (!month) return undefined;
+    if (year === data.year && createdSet.has(month)) return { badge: '생성됨', tone: 'default' };
+    return { badge: '미생성', tone: 'muted' };
+  };
+
+  const handlePeriodChange = async (next: PeriodMonthValue) => {
+    if (next.year === data.year && !createdSet.has(next.month)) {
+      const ok = await dialog.confirm({
+        title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
+        description: '현재 분류와 기본 예산 설정을 그대로 복사해 시작해요.',
+        confirmText: '만들기'
+      });
+      if (!ok) return;
+      createMonthMutation.mutate(next);
+      return;
+    }
+    setPeriodMonth(next);
+  };
+
+  const handleEditBudget = () => {
+    setBudgetDraft(Object.fromEntries(categoryBudgets.map((item) => [item.id, item.budget])));
+    setBudgetError('');
+    setBudgetEditOpen(true);
+  };
+
+  const handleSaveBudget = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const invalid = categoryBudgets.find((item) => {
+      const value = budgetDraft[item.id];
+      return value == null || !Number.isSafeInteger(value) || value < 0;
+    });
+    if (invalid) {
+      setBudgetError(`${invalid.name}: 0원 이상의 정수 금액을 입력해 주세요.`);
+      return;
+    }
+    if (data.incomes.length > 0 && draftTotal !== null && draftTotal !== budgetIncome) {
+      setBudgetConfirming(true);
+      let confirmed = false;
+      try {
+        confirmed = await dialog.confirm({
+          title: '이대로 저장할까요?',
+          description: budgetDifferenceSummary(budgetIncome - draftTotal),
+          confirmText: '저장',
+          cancelText: '취소',
+          variant: 'destructive'
+        });
+      } finally {
+        setBudgetConfirming(false);
+      }
+      if (!confirmed) return;
+    }
+    saveBudgetsMutation.mutate(categoryBudgets.map((item) => ({ categoryId: item.id, amount: budgetDraft[item.id] ?? item.budget })));
+  };
+
+  const ownerFilter = (mobile: boolean) =>
+    settlementOwnerOptions.length > 1 ? (
+      <FilterMultiSelect
+        label="구성원"
+        options={settlementOwnerOptions}
+        selected={selectedOwners}
+        onChange={(nextOwners) => {
+          setSelectedOwners(nextOwners);
+          const nextOwnerIds = new Set(data.members.filter((m) => nextOwners.has(m.name)).map((m) => m.id));
+          const availableCompanies = new Set(data.cards.filter((card) => nextOwners.size === 0 || nextOwnerIds.has(card.ownerMemberId)).map((card) => card.issuer));
+          setCardCompanies((previous) => new Set([...previous].filter((company) => availableCompanies.has(company))));
+        }}
+        renderOption={(option) => <MemberAvatar name={option} size="xs" />}
+        align="end"
+        variant={mobile ? 'ghost' : 'outlined'}
+        className={mobile ? '-mr-2 min-h-9 max-w-none' : undefined}
+      />
+    ) : null;
+
+  const topNotice =
+    data.hasMonthBudgets && data.incomes.length > 0 && budgetIncome !== totals.budget ? (
+      <NoticeBox variant="warning">
+        <div className="flex items-start justify-between gap-3 leading-5">
+          <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
+          <button type="button" onClick={handleEditBudget} className="inline-flex shrink-0 cursor-pointer font-bold underline underline-offset-2">
+            예산 관리
+          </button>
+        </div>
+      </NoticeBox>
+    ) : null;
+
   return (
     <AppShell
       activeNav="settlement"
-      title={mode === 'monthly' ? '월별 결산' : '연간 결산'}
-      periodControl={
-        mode === 'monthly' ? (
-          <PeriodPicker mode="month" value={month} onChange={setMonth} getCellStatus={getMonthCellStatus} minYear={2026} maxYear={2026} />
-        ) : (
-          <PeriodPicker mode="year" value={year} onChange={setYear} minYear={2025} maxYear={2026} />
-        )
-      }
+      title="월별 결산"
+      ledgers={shellLedgers}
+      ledgerId={activeLedgerId}
+      onLedgerChange={(id) => {
+        setSelectedLedgerId(id);
+        setSelectedOwners(new Set());
+        setCardCompanies(new Set());
+      }}
+      topNotice={topNotice}
+      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} minYear={2024} maxYear={2030} />}
       mobileActions={tabs}
-      desktopActions={tabs}
+      mobilePeriodRight={ownerFilter(true)}
+      desktopActions={
+        <>
+          {ownerFilter(false)}
+          {tabs}
+        </>
+      }
     >
-      <NoticeBox variant="warning">결산 화면의 금액은 예시이며 실제 가계부 데이터가 아니에요.</NoticeBox>
-      {mode === 'monthly' ? <MonthlySettlement period={month} /> : <AnnualSettlement year={year} />}
+      <MonthlySettlementView
+        ledgerId={activeLedgerId}
+        periodMonth={periodMonth}
+        previousMonth={previousMonth}
+        hasMonthBudgets={data.hasMonthBudgets}
+        activeCategoryCount={data.activeCategoryCount}
+        hasMonthIncome={data.incomes.length > 0}
+        budgetIncome={budgetIncome}
+        members={data.members}
+        categoryBudgets={categoryBudgets}
+        totals={totals}
+        budgetNatureFilter={budgetNatureFilter}
+        onChangeBudgetNatureFilter={setBudgetNatureFilter}
+        sectionCategoryBudgets={sectionCategoryBudgets}
+        isAllOwners={isAllOwners}
+        hasSelectedOwners={hasSelectedOwners}
+        selectedOwnerSummary={selectedOwnerSummary}
+        selectedOwnerMemberIds={selectedOwnerIds}
+        filteredPrevExpenseTotal={filteredPrevExpenseTotal}
+        dailyCumulativeCurrent={data.dailyCumulativeCurrent}
+        dailyCumulativePrevious={data.dailyCumulativePrevious}
+        referenceDay={data.referenceDay}
+        filteredMonthIncomes={filteredMonthIncomes}
+        filteredIncomeTotal={filteredIncomeTotal}
+        incomeMonthDiff={incomeMonthDiff}
+        accountPayments={data.accountPayments}
+        hasAnyCards={ownerCards.length > 0}
+        visibleCards={visibleCards}
+        cardCompanyOptions={cardCompanyOptions}
+        cardCompanies={cardCompanies}
+        onChangeCardCompanies={setCardCompanies}
+        onEditBudget={handleEditBudget}
+        onCreateMonth={() => createMonthMutation.mutate(periodMonth)}
+        creatingMonth={createMonthMutation.isPending}
+      />
+      <BudgetEditOverlay
+        open={budgetEditOpen}
+        onOpenChange={setBudgetEditOpen}
+        year={periodMonth.year}
+        month={periodMonth.month}
+        categories={categoryBudgets}
+        hasMonthIncome={data.incomes.length > 0}
+        budgetIncome={budgetIncome}
+        draft={budgetDraft}
+        onDraftChange={setBudgetDraft}
+        error={budgetError}
+        onClearError={() => setBudgetError('')}
+        confirming={budgetConfirming || saveBudgetsMutation.isPending}
+        onSubmit={handleSaveBudget}
+        onManageCategories={() => {
+          setBudgetEditOpen(false);
+          router.push('/settings/budget');
+        }}
+      />
     </AppShell>
   );
 };

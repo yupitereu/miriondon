@@ -1,0 +1,190 @@
+'use client';
+
+import { dialog, toast } from '@repo/ui-composition';
+import { Badge, Button } from '@repo/ui-core';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { useState } from 'react';
+
+import { type CardDetailsFormValue } from '../model/types';
+
+import { CardDetailsFields } from './CardDetailsFields';
+import { getCardPaymentDayOptions } from './cardPaymentDayOptions';
+
+import { apiClient } from '@/shared/api';
+import type { LedgerSettingsResponseDto } from '@/shared/types';
+import { SettingsEditDialog } from '@/shared/ui';
+
+type LedgerCard = LedgerSettingsResponseDto['cards'][number];
+
+export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
+  const ledgerId = settings.ledger.id;
+  const queryClient = useQueryClient();
+  const isDebit = card.cardType === 'debit';
+  const isInactive = card.status === 'inactive';
+  const [form, setForm] = useState({
+    name: card.name,
+    ownerMemberId: card.ownerMemberId,
+    lastFour: card.lastFour,
+    paymentAssetId: card.paymentAssetId,
+    fundingAssetId: card.fundingAssetId,
+    paymentDay: card.paymentDay === null ? '' : String(card.paymentDay)
+  });
+  const [invalid, setInvalid] = useState<string[]>([]);
+  const ownerOptions = [...settings.members, ...settings.outsiders].map(({ id, name }) => ({ value: id, label: name }));
+  const accountOptions = settings.assets
+    .filter((asset) => (asset.subtype === 'bank_account' && !asset.inactive) || asset.id === card.paymentAssetId || (!isDebit && asset.id === card.fundingAssetId))
+    .map(({ id, name, inactive }) => ({ value: id, label: inactive ? `${name} (사용 중지)` : name }));
+  const change = (key: keyof CardDetailsFormValue, value: string) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    setInvalid((previous) => previous.filter((field) => field !== key));
+  };
+  const save = useMutation({
+    mutationFn: () =>
+      apiClient.patch(`/ledgers/${ledgerId}/cards/${card.id}`, {
+        name: form.name.trim(),
+        ownerMemberId: form.ownerMemberId,
+        lastFour: form.lastFour,
+        paymentAssetId: form.paymentAssetId,
+        fundingAssetId: isDebit ? form.paymentAssetId : form.fundingAssetId,
+        paymentDay: isDebit || form.paymentDay === '' ? null : Number(form.paymentDay),
+        version: card.version
+      }),
+    onSuccess: async () => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: '카드 정보를 저장했어요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '입력 내용을 확인한 뒤 다시 시도해 주세요.';
+      void dialog.alert({ title: '카드 정보를 저장하지 못했어요', description: message });
+    }
+  });
+  const toggleInactive = useMutation({
+    mutationFn: (nextInactive: boolean) =>
+      apiClient.patch(`/ledgers/${ledgerId}/cards/${card.id}`, {
+        name: card.name,
+        ownerMemberId: card.ownerMemberId,
+        lastFour: card.lastFour,
+        paymentAssetId: card.paymentAssetId,
+        fundingAssetId: card.fundingAssetId,
+        paymentDay: card.paymentDay,
+        inactive: nextInactive,
+        version: card.version
+      }),
+    onSuccess: async (_data, nextInactive) => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: nextInactive ? '카드를 사용 중지했어요' : '카드를 다시 사용해요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '상태를 변경하지 못했어요.';
+      void dialog.alert({ title: '카드 상태를 변경하지 못했어요', description: message });
+    }
+  });
+  const remove = useMutation({
+    mutationFn: () => apiClient.delete(`/ledgers/${ledgerId}/cards/${card.id}`),
+    onSuccess: async () => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: '카드를 삭제했어요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '카드를 삭제하지 못했어요.';
+      void dialog.alert({ title: '카드를 삭제하지 못했어요', description: message });
+    }
+  });
+  const handleToggleInactive = async () => {
+    const nextInactive = !isInactive;
+    const confirmed = await dialog.confirm({
+      title: nextInactive ? `${card.name} 사용을 중지할까요?` : `${card.name} 카드를 다시 사용할까요?`,
+      description: nextInactive ? '새 지출에서 선택할 수 없지만 기존 거래·예정 지출·실적 기록은 그대로 남아요.' : '지출·고정 지출의 결제 수단 목록에서 다시 선택할 수 있어요.',
+      confirmText: nextInactive ? '사용 중지' : '다시 사용',
+      variant: nextInactive ? 'destructive' : 'default'
+    });
+    if (!confirmed) return;
+    toggleInactive.mutate(nextInactive);
+  };
+  const handleDelete = async () => {
+    if (!isInactive) return;
+    const confirmed = await dialog.confirm({
+      title: `${card.name} 카드를 삭제할까요?`,
+      description: '카드 관리 목록에서 삭제되며 다시 복구할 수 없어요. 기존 거래와 연결된 고정 지출 기록은 유지돼요.',
+      confirmText: '삭제',
+      variant: 'destructive'
+    });
+    if (!confirmed) return;
+    remove.mutate();
+  };
+  const busy = save.isPending || toggleInactive.isPending || remove.isPending;
+
+  return (
+    <SettingsEditDialog
+      title={`${form.name.trim() || card.name} 카드 정보`}
+      description={isInactive ? '카드 정보 수정과 재사용·삭제를 관리해요.' : '수정할 카드 정보를 입력해요.'}
+      size="lg"
+      saving={busy}
+      secondaryAction={
+        isInactive ? (
+          <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
+            삭제
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleToggleInactive()}>
+            사용 중지
+          </Button>
+        )
+      }
+      onClose={onClose}
+      onSave={() => {
+        const day = Number(form.paymentDay);
+        const fields = [
+          ...(!form.name.trim() ? ['name'] : []),
+          ...(!/^\d{4}$/.test(form.lastFour) ? ['lastFour'] : []),
+          ...(!isDebit && form.paymentDay !== '' && (!Number.isInteger(day) || day < 1 || day > 31) ? ['paymentDay'] : [])
+        ];
+        if (fields.length) {
+          setInvalid(fields);
+          const messages: Record<string, string> = {
+            name: '카드 표시명을 입력해 주세요.',
+            lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+            paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
+          };
+          void dialog.alert({
+            title: '입력 내용을 확인해 주세요',
+            description: fields.map((field) => messages[field]).join('\n')
+          });
+          return;
+        }
+        save.mutate();
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        {isInactive ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
+            <div className="min-w-0">
+              <Badge variant="neutral">사용 중지</Badge>
+              <p className="mt-1 text-xs text-muted-foreground break-keep">새 지출 선택에서 제외돼요.</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
+              다시 사용
+            </Button>
+          </div>
+        ) : null}
+        <CardDetailsFields
+          value={form}
+          cardType={card.cardType}
+          ownerOptions={ownerOptions}
+          ownerDisabled={settings.ledger.role === 'member'}
+          accountOptions={accountOptions}
+          paymentDayOptions={getCardPaymentDayOptions(card.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer, card.paymentDay)}
+          invalid={invalid}
+          onChange={change}
+        />
+      </div>
+    </SettingsEditDialog>
+  );
+};

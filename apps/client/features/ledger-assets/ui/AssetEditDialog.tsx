@@ -1,0 +1,206 @@
+'use client';
+
+import { dialog, toast } from '@repo/ui-composition';
+import { Badge, Button } from '@repo/ui-core';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { useState } from 'react';
+
+import { type AssetDeactivationBlockInfo } from '../model/types';
+
+import { ASSET_GROUPS, ASSET_SUBTYPES } from './AssetCardSettings';
+import { AssetDeactivationBlockDialog } from './AssetDeactivationBlockDialog';
+import { AssetDetailsFields } from './AssetDetailsFields';
+
+import { apiClient } from '@/shared/api';
+import type { LedgerSettingsResponseDto } from '@/shared/types';
+import { SettingsEditDialog } from '@/shared/ui';
+
+type Asset = LedgerSettingsResponseDto['assets'][number];
+
+export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
+  const ledgerId = settings.ledger.id;
+  const queryClient = useQueryClient();
+  const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
+  const [name, setName] = useState(asset.name);
+  const [institution, setInstitution] = useState(asset.institution);
+  const [memo, setMemo] = useState(asset.memo);
+  const [nameInvalid, setNameInvalid] = useState(false);
+  const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
+  const owners = [...settings.members, ...settings.outsiders].map(({ id, name }) => ({ value: id, label: name }));
+  const save = useMutation({
+    mutationFn: () =>
+      apiClient.patch(`/ledgers/${ledgerId}/assets/${asset.id}`, {
+        name: name.trim(),
+        institution,
+        kind: asset.kind,
+        memo,
+        ownerMemberId,
+        subtype: asset.subtype,
+        inactive: asset.inactive,
+        version: asset.version
+      }),
+    onSuccess: async () => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '자산 정보를 저장하지 못했어요', description: '입력 내용을 확인한 뒤 다시 시도해 주세요.' });
+    }
+  });
+  const toggleInactive = useMutation({
+    mutationFn: (nextInactive: boolean) =>
+      apiClient.patch(`/ledgers/${ledgerId}/assets/${asset.id}`, {
+        name: asset.name,
+        institution: asset.institution,
+        kind: asset.kind,
+        memo: asset.memo,
+        ownerMemberId: asset.ownerMemberId,
+        subtype: asset.subtype,
+        inactive: nextInactive,
+        version: asset.version
+      }),
+    onSuccess: async (_data, nextInactive) => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: nextInactive ? '자산을 사용 중지했어요' : '자산을 다시 사용해요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '상태를 변경하지 못했어요.';
+      void dialog.alert({ title: '자산 상태를 변경하지 못했어요', description: message });
+    }
+  });
+  const collectDeactivationBlockers = (): AssetDeactivationBlockInfo | null => {
+    const currentBalance = asset.balance ? Number(asset.balance) : 0;
+    const connectedCards = settings.cards.filter((card) => card.paymentAssetId === asset.id || (card.cardType !== 'debit' && card.fundingAssetId === asset.id)).map((card) => card.name);
+    const connectedFixedIncomes = settings.recurringRules.filter((rule) => rule.assetId === asset.id && rule.kind === 'income' && rule.status !== 'deleted').map((rule) => rule.title);
+    const connectedFixedExpenses = settings.recurringRules.filter((rule) => rule.assetId === asset.id && rule.kind !== 'income' && rule.status !== 'deleted').map((rule) => rule.title);
+
+    if (currentBalance === 0 && connectedCards.length === 0 && connectedFixedIncomes.length === 0 && connectedFixedExpenses.length === 0) {
+      return null;
+    }
+
+    return {
+      assetName: asset.name,
+      currentBalance,
+      connectedCards,
+      connectedFixedIncomes,
+      connectedFixedExpenses
+    };
+  };
+  const handleToggleInactive = async () => {
+    const nextInactive = !asset.inactive;
+    if (nextInactive) {
+      const blockers = collectDeactivationBlockers();
+      if (blockers) {
+        setDeactivationBlock(blockers);
+        return;
+      }
+    }
+    const confirmed = await dialog.confirm({
+      title: nextInactive ? `${asset.name} 사용을 중지할까요?` : `${asset.name}을 다시 사용할까요?`,
+      description: nextInactive ? '새 거래 선택에서는 제외되지만 과거 거래와 자산 기록은 그대로 유지돼요.' : '새 거래·고정 거래 계좌 목록에서 다시 선택할 수 있어요.',
+      confirmText: nextInactive ? '사용 중지' : '다시 사용',
+      variant: nextInactive ? 'destructive' : 'default'
+    });
+    if (!confirmed) return;
+    toggleInactive.mutate(nextInactive);
+  };
+  const remove = useMutation({
+    mutationFn: () => apiClient.delete(`/ledgers/${ledgerId}/assets/${asset.id}`),
+    onSuccess: async () => {
+      onClose();
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      toast({ title: '자산을 삭제했어요' });
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '자산을 삭제하지 못했어요.';
+      void dialog.alert({ title: '자산을 삭제하지 못했어요', description: message });
+    }
+  });
+  const handleDelete = async () => {
+    if (!asset.inactive) return;
+    const blockers = collectDeactivationBlockers();
+    if (blockers) {
+      setDeactivationBlock(blockers);
+      return;
+    }
+    const confirmed = await dialog.confirm({
+      title: `${asset.name} 자산을 삭제할까요?`,
+      description: '목록에서 영구적으로 숨겨지며 다시 복구할 수 없어요. 과거 거래와 자산 기록은 그대로 유지돼요.',
+      confirmText: '삭제',
+      variant: 'destructive'
+    });
+    if (!confirmed) return;
+    remove.mutate();
+  };
+  const busy = save.isPending || toggleInactive.isPending || remove.isPending;
+  const nameLabel = asset.kind === 'liability' ? '부채명' : '자산명';
+
+  return (
+    <>
+      <SettingsEditDialog
+        title="자산 정보 수정"
+        description={asset.inactive ? '속성 변경과 재사용을 관리해요.' : '속성 변경과 사용 중지 여부를 관리해요.'}
+        saving={busy}
+        secondaryAction={
+          asset.inactive ? (
+            <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
+              삭제
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleToggleInactive()}>
+              사용 중지
+            </Button>
+          )
+        }
+        onClose={onClose}
+        onSave={() => {
+          if (!name.trim()) {
+            setNameInvalid(true);
+            void dialog.alert({ title: `${nameLabel}을 입력해 주세요.` });
+            return;
+          }
+          save.mutate();
+        }}
+      >
+        {asset.inactive ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
+            <div className="min-w-0">
+              <Badge variant="neutral">사용 중지</Badge>
+              <p className="mt-1 text-xs text-muted-foreground break-keep">새 거래 선택에서 제외돼요.</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
+              다시 사용
+            </Button>
+          </div>
+        ) : null}
+        <AssetDetailsFields
+          value={{ kind: asset.kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
+          kindOptions={ASSET_GROUPS}
+          subtypeOptions={ASSET_SUBTYPES[asset.kind] ?? []}
+          ownerOptions={owners}
+          kindDisabled
+          subtypeDisabled
+          ownerDisabled={settings.ledger.role === 'member'}
+          nameInvalid={nameInvalid}
+          isEdit
+          onChangeKind={() => {}}
+          onChangeSubtype={() => {}}
+          onChangeOwner={setOwnerMemberId}
+          onChangeName={(nextName) => {
+            setName(nextName);
+            setNameInvalid(false);
+          }}
+          onChangeInstitution={setInstitution}
+          onChangeMemo={setMemo}
+        />
+      </SettingsEditDialog>
+      <AssetDeactivationBlockDialog info={deactivationBlock} onClose={() => setDeactivationBlock(null)} />
+    </>
+  );
+};

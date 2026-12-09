@@ -1,5 +1,5 @@
-import { SettingsView } from '@/views/settings';
+import { LedgerSettingsView } from '@/views/settings';
 
 export default function SettingsLedgerPage() {
-  return <SettingsView activeTab="ledger" />;
+  return <LedgerSettingsView />;
 }

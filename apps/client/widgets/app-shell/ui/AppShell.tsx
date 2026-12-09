@@ -5,16 +5,29 @@ import { Button, cn } from '@repo/ui-core';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
-import { DEFAULT_CREATE_LEDGER_HREF, resolveActiveNav, type AppNavKey, type AppShellMobilePrimaryAction, type AppShellProps, type AppShellUserProfile } from '../model/navigation';
+import {
+  DEFAULT_CREATE_LEDGER_HREF,
+  resolveActiveNav,
+  type AppNavKey,
+  type AppShellMobilePrimaryAction,
+  type AppShellProps,
+  type AppShellUserProfile,
+  type ResolvedMobilePrimaryAction
+} from '../model/navigation';
 
 import { AiChatPanel } from './AiChatPanel';
 import { DesktopSidebar } from './DesktopSidebar';
-import { MobileBottomNav, MobileHeader, type ResolvedMobilePrimaryAction } from './MobileNavigation';
+import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 
 import { useCachedLedgerProfile, useCachedSession, useLogout } from '@/features/auth-session';
 import { PersonalProfileOverlay } from '@/features/personal-profile';
+import type { AiChatEntrySource } from '@/shared/ui';
+
+const OpenAssistantContext = createContext<((source?: AiChatEntrySource) => void) | null>(null);
+
+export const useOpenAssistant = () => useContext(OpenAssistantContext);
 
 const resolveMobilePrimaryAction = ({
   activeNav,
@@ -87,6 +100,20 @@ export const AppShell = ({
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantSource, setAssistantSource] = useState<AiChatEntrySource | null>(null);
+
+  const openAssistant = (source?: AiChatEntrySource) => {
+    setAssistantSource(source ?? null);
+    setAssistantOpen(true);
+  };
+
+  const toggleAssistant = () => {
+    setAssistantOpen((open) => {
+      const next = !open;
+      if (next) setAssistantSource(null);
+      return next;
+    });
+  };
 
   const useSessionProfile = profile === undefined;
   const session = useCachedSession(useSessionProfile);
@@ -155,7 +182,7 @@ export const AppShell = ({
         confirmationCount={confirmationCount}
         onOpenConfirmations={onOpenConfirmations}
         assistantOpen={assistantOpen}
-        onToggleAssistant={() => setAssistantOpen((open) => !open)}
+        onToggleAssistant={toggleAssistant}
       />
 
       {/* Main Content Area */}
@@ -224,7 +251,7 @@ export const AppShell = ({
               {mobilePeriodRow}
             </div>
           )}
-          {children}
+          <OpenAssistantContext value={openAssistant}>{children}</OpenAssistantContext>
         </main>
         <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
           <div className="flex w-full max-w-[1684px] flex-col gap-3 px-page-mobile py-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-page-tablet lg:px-page-desktop">
@@ -262,7 +289,7 @@ export const AppShell = ({
         activeNav={activeNav}
         primaryAction={primaryAction}
         assistantOpen={assistantOpen}
-        onToggleAssistant={() => setAssistantOpen((open) => !open)}
+        onToggleAssistant={toggleAssistant}
         ledgers={ledgers}
         currentLedger={currentLedger}
         onSelectLedger={onLedgerChange}
@@ -276,7 +303,7 @@ export const AppShell = ({
       ) : null}
 
       {overlays}
-      <AiChatPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} ledgerName={currentLedger?.name} />
+      <AiChatPanel open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerName={currentLedger?.name} />
     </div>
   );
 };
