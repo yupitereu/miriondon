@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ASSET_KIND_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
 import type { Response } from 'express';
 import { z } from 'zod';
 
@@ -61,7 +62,7 @@ export class LedgerAssetSettingsController {
         name: { type: 'string' },
         institution: { type: 'string' },
         ownerMemberId: { type: 'string', format: 'uuid' },
-        kind: { type: 'string', enum: ['cash_account', 'savings_investment', 'receivable_deposit', 'liability'] },
+        kind: { type: 'string', enum: [...ASSET_KIND_VALUES] },
         subtype: { type: 'string' },
         inactive: { type: 'boolean' },
         memo: { type: 'string' },
@@ -87,13 +88,13 @@ export class LedgerAssetSettingsController {
         name: { type: 'string' },
         institution: { type: 'string' },
         ownerMemberId: { type: 'string', format: 'uuid' },
-        kind: { type: 'string', enum: ['cash_account', 'savings_investment', 'receivable_deposit', 'liability'] },
+        kind: { type: 'string', enum: [...ASSET_KIND_VALUES] },
         subtype: { type: 'string' },
         balance: { type: 'string', nullable: true },
         memo: { type: 'string' },
         currency: { type: 'string' },
         quantity: { type: 'string', pattern: '^\\d{1,15}(?:\\.\\d{1,6})?$' },
-        quantityUnit: { type: 'string', enum: ['g', '돈'] }
+        quantityUnit: { type: 'string', enum: [...GOLD_UNIT_VALUES] }
       }
     }
   })

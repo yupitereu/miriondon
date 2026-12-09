@@ -1,18 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, type CreditPackCode, type PlanCode } from '@repo/domain';
 import { z } from 'zod';
 
-export type PlanCode = 'free' | 'basic' | 'plus';
-export type CreditPackCode = '500' | '1500';
+export type { CreditPackCode, PlanCode };
 
 export const changePlanSchema = z
   .object({
-    targetPlan: z.enum(['free', 'basic', 'plus']),
+    targetPlan: z.enum(PLAN_CODE_VALUES),
     retainMemberId: z.uuid().nullable().optional()
   })
   .strict();
 
 export const keepMemberSchema = z.object({ retainMemberId: z.uuid() }).strict();
-export const chargeCreditsSchema = z.object({ pack: z.enum(['500', '1500']) }).strict();
+export const chargeCreditsSchema = z.object({ pack: z.enum(CREDIT_PACK_CODE_VALUES) }).strict();
 
 class LedgerPlanScheduledChangeDto {
   @ApiProperty({ enum: ['free', 'basic'] }) targetPlan!: string;

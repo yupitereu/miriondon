@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { CARD_RULE_PERIODS } from '@repo/domain';
 import { and, desc, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
@@ -101,16 +102,16 @@ const MANUAL_PERIOD_META: Record<
   NewManualCardProductInput['performanceRules'][number]['period'],
   { periodType: string; periodUnit: string; periodLength: number; anchorType: string; periodOffset: number; aggregationType: string }
 > = {
-  '실적 조건 없음': { periodType: 'none', periodUnit: 'none', periodLength: 0, anchorType: 'none', periodOffset: 0, aggregationType: 'none' },
-  '전월 1일~말일': { periodType: 'fixed', periodUnit: 'month', periodLength: 1, anchorType: 'calendar_month', periodOffset: -1, aggregationType: 'sum' },
-  '당월 1일~말일': { periodType: 'fixed', periodUnit: 'month', periodLength: 1, anchorType: 'calendar_month', periodOffset: 0, aggregationType: 'sum' },
-  '최근 3개월 월평균': { periodType: 'rolling', periodUnit: 'month', periodLength: 3, anchorType: 'calendar_month', periodOffset: 0, aggregationType: 'average' },
-  '직전 3개월 월평균': { periodType: 'rolling', periodUnit: 'month', periodLength: 3, anchorType: 'calendar_month', periodOffset: -1, aggregationType: 'average' },
-  '달력 분기 누적': { periodType: 'fixed', periodUnit: 'quarter', periodLength: 1, anchorType: 'calendar_quarter', periodOffset: 0, aggregationType: 'sum' },
-  '직전 분기 실적': { periodType: 'fixed', periodUnit: 'quarter', periodLength: 1, anchorType: 'calendar_quarter', periodOffset: -1, aggregationType: 'sum' },
-  '달력 연간 누적': { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'calendar_year', periodOffset: 0, aggregationType: 'sum' },
-  '카드 발급일 기준 연간': { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'card_issued_month', periodOffset: 0, aggregationType: 'sum' },
-  '기준월 기준 연간': { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'anchor_month', periodOffset: 0, aggregationType: 'sum' }
+  [CARD_RULE_PERIODS.NONE]: { periodType: 'none', periodUnit: 'none', periodLength: 0, anchorType: 'none', periodOffset: 0, aggregationType: 'none' },
+  [CARD_RULE_PERIODS.PREV_MONTH]: { periodType: 'fixed', periodUnit: 'month', periodLength: 1, anchorType: 'calendar_month', periodOffset: -1, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.CURRENT_MONTH]: { periodType: 'fixed', periodUnit: 'month', periodLength: 1, anchorType: 'calendar_month', periodOffset: 0, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.ROLLING_3M_AVG]: { periodType: 'rolling', periodUnit: 'month', periodLength: 3, anchorType: 'calendar_month', periodOffset: 0, aggregationType: 'average' },
+  [CARD_RULE_PERIODS.PREV_3M_AVG]: { periodType: 'rolling', periodUnit: 'month', periodLength: 3, anchorType: 'calendar_month', periodOffset: -1, aggregationType: 'average' },
+  [CARD_RULE_PERIODS.CALENDAR_QUARTER]: { periodType: 'fixed', periodUnit: 'quarter', periodLength: 1, anchorType: 'calendar_quarter', periodOffset: 0, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.PREV_QUARTER]: { periodType: 'fixed', periodUnit: 'quarter', periodLength: 1, anchorType: 'calendar_quarter', periodOffset: -1, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.CALENDAR_YEAR]: { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'calendar_year', periodOffset: 0, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.ISSUED_YEAR]: { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'card_issued_month', periodOffset: 0, aggregationType: 'sum' },
+  [CARD_RULE_PERIODS.ANCHOR_YEAR]: { periodType: 'fixed', periodUnit: 'year', periodLength: 1, anchorType: 'anchor_month', periodOffset: 0, aggregationType: 'sum' }
 };
 
 @Injectable()
@@ -618,11 +619,11 @@ export class LedgerCardsService {
             periodUnit: meta.periodUnit,
             periodLength: meta.periodLength,
             anchorType: meta.anchorType,
-            anchorMonth: rule.period === '기준월 기준 연간' ? (rule.anchorMonth ?? 1) : null,
+            anchorMonth: rule.period === CARD_RULE_PERIODS.ANCHOR_YEAR ? (rule.anchorMonth ?? 1) : null,
             periodOffset: meta.periodOffset,
             aggregationType: meta.aggregationType
           });
-          if (rule.tiers.length && rule.period !== '실적 조건 없음') {
+          if (rule.tiers.length && rule.period !== CARD_RULE_PERIODS.NONE) {
             const sortedTiers = rule.tiers.slice().sort((a, b) => a.threshold - b.threshold);
             await tx.insert(cardConditionTiers).values(
               sortedTiers.map((tier, index) => ({

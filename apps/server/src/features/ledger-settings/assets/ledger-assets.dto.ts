@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const assetQuantitySchema = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/);
@@ -21,7 +22,7 @@ export const assetSettingsSchema = z
     name: z.string().trim().min(1).max(80),
     institution: z.string().trim().max(80),
     ownerMemberId: z.uuid(),
-    kind: z.enum(['cash_account', 'savings_investment', 'receivable_deposit', 'liability']),
+    kind: z.enum(ASSET_KIND_VALUES),
     subtype: z.string(),
     inactive: z.boolean(),
     memo: z.string().trim().max(300),
@@ -34,25 +35,8 @@ export const createAssetSchema = z
     name: z.string().trim().min(1).max(80),
     institution: z.string().trim().max(80),
     ownerMemberId: z.uuid(),
-    kind: z.enum(['cash_account', 'savings_investment', 'receivable_deposit', 'liability']),
-    subtype: z.enum([
-      'cash',
-      'bank_account',
-      'savings',
-      'investment',
-      'pension',
-      'foreign_currency_account',
-      'foreign_cash',
-      'gold_account',
-      'physical_gold',
-      'real_estate',
-      'loan_receivable',
-      'rental_deposit_asset',
-      'loan_payable',
-      'borrowed_money',
-      'rental_deposit_liability',
-      'other_liability'
-    ]),
+    kind: z.enum(ASSET_KIND_VALUES),
+    subtype: z.enum(ASSET_SUBTYPE_VALUES),
     balance: z
       .string()
       .regex(/^\d{1,15}$/)
@@ -62,19 +46,13 @@ export const createAssetSchema = z
     memo: z.string().trim().max(300),
     currency: z.string().regex(/^[A-Z]{3}$/),
     quantity: assetQuantitySchema.optional(),
-    quantityUnit: z.enum(['g', '돈']).optional()
+    quantityUnit: z.enum(GOLD_UNIT_VALUES).optional()
   })
   .strict()
   .refine((value) => {
-    const compatible: Record<string, readonly string[]> = {
-      cash_account: ['cash', 'bank_account'],
-      savings_investment: ['bank_account', 'savings', 'investment', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'],
-      receivable_deposit: ['loan_receivable', 'rental_deposit_asset'],
-      liability: ['loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability']
-    };
     const isGold = value.subtype === 'gold_account' || value.subtype === 'physical_gold';
     return (
-      (compatible[value.kind] ?? []).includes(value.subtype) &&
+      (ASSET_SUBTYPE_CODES_BY_KIND[value.kind] as readonly string[]).includes(value.subtype) &&
       (value.kind !== 'cash_account' || value.subtype !== 'cash' || value.currency === 'KRW') &&
       (value.subtype !== 'foreign_cash' || (value.currency !== 'KRW' && value.quantity !== undefined)) &&
       (isGold ? value.currency === 'KRW' && value.quantity !== undefined && value.quantityUnit !== undefined : value.quantityUnit === undefined) &&

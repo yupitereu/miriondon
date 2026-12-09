@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { CARD_RULE_PERIOD_OPTIONS, CARD_TYPE_VALUES, type CardType } from '@repo/domain';
 import { z } from 'zod';
 
 export const cardQuerySchema = z
@@ -28,7 +29,7 @@ export class CardProductDto {
   @ApiProperty() issuer!: string;
   @ApiProperty({ type: String, nullable: true }) partner!: string | null;
   @ApiProperty({ type: String, nullable: true }) edition!: string | null;
-  @ApiProperty({ enum: ['credit', 'debit'] }) cardType!: 'credit' | 'debit';
+  @ApiProperty({ enum: [...CARD_TYPE_VALUES] }) cardType!: CardType;
   @ApiProperty({ type: String, nullable: true }) sourceUrl!: string | null;
 }
 export class CardProductsDto {
@@ -41,23 +42,12 @@ export const createManualCardProductSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     issuer: z.string().trim().min(1).max(80),
-    cardType: z.enum(['credit', 'debit']),
+    cardType: z.enum(CARD_TYPE_VALUES),
     performanceRules: z
       .array(
         z
           .object({
-            period: z.enum([
-              '실적 조건 없음',
-              '전월 1일~말일',
-              '당월 1일~말일',
-              '최근 3개월 월평균',
-              '직전 3개월 월평균',
-              '달력 분기 누적',
-              '직전 분기 실적',
-              '달력 연간 누적',
-              '카드 발급일 기준 연간',
-              '기준월 기준 연간'
-            ]),
+            period: z.enum(CARD_RULE_PERIOD_OPTIONS),
             anchorMonth: z.number().int().min(1).max(12).nullable().optional(),
             tiers: z
               .array(
@@ -92,7 +82,7 @@ export class ManualCardAnalysisRuleDto {
 export class ManualCardAnalysisDto {
   @ApiProperty() name!: string;
   @ApiProperty({ type: String, nullable: true }) issuer!: string | null;
-  @ApiProperty({ enum: ['credit', 'debit'] }) cardType!: 'credit' | 'debit';
+  @ApiProperty({ enum: [...CARD_TYPE_VALUES] }) cardType!: CardType;
   @ApiProperty({ type: [ManualCardAnalysisRuleDto] }) performanceRules!: ManualCardAnalysisRuleDto[];
   @ApiProperty({ type: String, nullable: true }) exclusionText!: string | null;
   @ApiProperty({ type: String, nullable: true }) benefitDescription!: string | null;

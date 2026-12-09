@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import { CARD_RULE_PERIODS, INCOME_TYPE_LABELS } from '@repo/domain';
 import { and, asc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -28,17 +29,7 @@ import { LedgerAccessService } from '../ledger-settings/access/ledger-access.ser
 import { quarterAmount, quarterWindow, type QuarterPerformanceEntry } from './card-quarter.calculator';
 import type { CreateMonthInput, MonthlyQueryInput, MonthlySettlementResponseDto, UpdateMonthlyBudgetsInput } from './settlement.dto';
 
-const INCOME_TYPE_LABELS: Record<string, string> = {
-  employment: '근로소득',
-  business: '사업소득',
-  interest: '이자소득',
-  dividend: '배당소득',
-  pension: '연금소득',
-  other_income: '기타소득',
-  retirement: '퇴직소득',
-  asset_disposal: '자산 처분',
-  other_receipt: '기타 입금'
-};
+const INCOME_TYPE_LABEL_BY_CODE: Record<string, string> = INCOME_TYPE_LABELS;
 
 const getSeoulToday = () => {
   const formatted = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -344,7 +335,7 @@ export class SettlementMonthlyService {
           return {
             id: row.id,
             ownerMemberId: row.ownerMemberId,
-            kind: INCOME_TYPE_LABELS[row.incomeType] ?? row.incomeType,
+            kind: INCOME_TYPE_LABEL_BY_CODE[row.incomeType] ?? row.incomeType,
             status: row.status === 'received' ? ('received' as const) : ('pending' as const),
             payments: lines.payments,
             deductions: lines.deductions
@@ -541,7 +532,7 @@ export class SettlementMonthlyService {
               return {
                 id: rule.id,
                 title: rule.name,
-                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : '전월 1일~말일',
+                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : CARD_RULE_PERIODS.PREV_MONTH,
                 applied: {
                   title: `${month}월 적용 혜택`,
                   basisLabel: `${prev.month}월 인정 실적`,
@@ -567,7 +558,7 @@ export class SettlementMonthlyService {
                   {
                     id: `${card.id}-monthly`,
                     title: `${month}월 월간 실적`,
-                    periodCaption: '전월 1일~말일',
+                    periodCaption: CARD_RULE_PERIODS.PREV_MONTH,
                     applied: {
                       title: `${month}월 적용 혜택`,
                       basisLabel: `${prev.month}월 인정 실적`,
