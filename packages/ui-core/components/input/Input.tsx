@@ -12,8 +12,8 @@ export interface InputProps extends Omit<ComponentProps<'input'>, 'prefix' | 'si
 }
 
 const INPUT_SIZE_CLASS = {
-  md: 'min-h-control-md px-2.5 py-1.5 text-sm',
-  lg: 'min-h-control-lg px-3 py-2.5 text-sm'
+  md: 'h-control-md px-2.5 text-sm',
+  lg: 'h-control-lg px-3 text-sm'
 } as const;
 
 const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error, invalid = false, prefix, suffix, id, disabled, 'aria-describedby': ariaDescribedBy, ...props }: InputProps) => {

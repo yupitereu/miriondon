@@ -15,6 +15,7 @@ const buttonVariants = cva(
         income: 'bg-income text-income-foreground shadow-xs hover:bg-income/90',
         positive: 'bg-positive text-positive-foreground shadow-xs hover:bg-positive/90',
         secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
+        soft: 'border border-primary/20 bg-primary-tint text-primary shadow-xs hover:bg-accent',
         outline: 'border border-border-strong bg-card text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground',
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
         destructive: 'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
