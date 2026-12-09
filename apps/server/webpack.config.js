@@ -4,7 +4,8 @@ module.exports = {
   externals: {
     '@google-cloud/kms': 'commonjs @google-cloud/kms',
     '@fastify/static': 'commonjs @fastify/static',
-    '@nestjs/swagger': 'commonjs @nestjs/swagger'
+    '@nestjs/swagger': 'commonjs @nestjs/swagger',
+    'pdf-parse': 'commonjs pdf-parse'
   },
   resolve: {
     alias: {

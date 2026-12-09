@@ -6,10 +6,32 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { assetEvents, assets, ledgerKeys, ledgerMembers, ledgerSubscriptions, ledgers, operations, userBusinesses, userKeys, users } from '../../infra/database/schema';
+import {
+  assetEvents,
+  assets,
+  categories,
+  categoryBudgetRevisions,
+  ledgerKeys,
+  ledgerMembers,
+  ledgerSubscriptions,
+  ledgers,
+  operations,
+  userBusinesses,
+  userKeys,
+  users
+} from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 
 import { taxProfile, type OnboardingInput } from './onboarding.dto';
+
+const DEFAULT_ONBOARDING_CATEGORIES = [
+  { name: '식비', categoryType: 'consumption' },
+  { name: '생활', categoryType: 'consumption' },
+  { name: '주거', categoryType: 'consumption' },
+  { name: '교통', categoryType: 'consumption' },
+  { name: '통신', categoryType: 'consumption' },
+  { name: '저축', categoryType: 'saving_investment' }
+] as const;
 
 @Injectable()
 export class OnboardingService {
@@ -249,6 +271,34 @@ export class OnboardingService {
             actorMemberId: memberId
           });
         }
+      }
+      const categoryNow = new Date();
+      const effectiveMonth = `${categoryNow.getUTCFullYear()}-${String(categoryNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      for (let sortOrder = 0; sortOrder < DEFAULT_ONBOARDING_CATEGORIES.length; sortOrder += 1) {
+        const defaultCat = DEFAULT_ONBOARDING_CATEGORIES[sortOrder]!;
+        const categoryId = randomUUID();
+        const defaultBudgetCipher = enc('categories', categoryId, 'default_budget', '0');
+        await tx.insert(categories).values({
+          id: categoryId,
+          ledgerId,
+          name: defaultCat.name,
+          categoryType: defaultCat.categoryType,
+          sortOrder,
+          status: 'active',
+          defaultBudgetCipher,
+          createdAt: categoryNow,
+          updatedAt: categoryNow
+        });
+        await tx.insert(categoryBudgetRevisions).values({
+          id: randomUUID(),
+          ledgerId,
+          categoryId,
+          effectiveMonth,
+          status: 'active',
+          defaultBudgetCipher,
+          createdAt: categoryNow,
+          revision: BigInt(1)
+        });
       }
       return { ledgerId };
     });

@@ -54,7 +54,10 @@ integration('invitation lifecycle in PostgreSQL', () => {
       outsiders: [{ id: outsiderId, name: '가족' }],
       assets: [{ kind: 'cash', name: '현금', balance: 0, ownerId: outsiderId }]
     });
-    await db.orm.update(ledgerSubscriptions).set({ plan: 'plus', status: 'paid' }).where(eq(ledgerSubscriptions.ledgerId, ledgerId));
+    await db.orm
+      .update(ledgerSubscriptions)
+      .set({ plan: 'plus', status: 'paid', anchorDay: 1, periodStart: new Date('2026-01-01T00:00:00+09:00'), nextBillingDate: '2026-02-01' })
+      .where(eq(ledgerSubscriptions.ledgerId, ledgerId));
   });
   afterAll(async () => {
     await db.onModuleDestroy();
@@ -64,18 +67,16 @@ integration('invitation lifecycle in PostgreSQL', () => {
     const invitationId = randomUUID();
     const raw = createHmac('sha256', key).update(`invite:v2:${ledgerId}:${outsiderId}:${invitationId}`).digest('base64url');
     const [owner] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.userId, ownerId));
-    await db.orm
-      .insert(ledgerInvitations)
-      .values({
-        id: invitationId,
-        ledgerId,
-        memberId: outsiderId,
-        invitedRole: 'member',
-        createdBy: owner.id,
-        tokenHash: createHash('sha256').update(raw).digest(),
-        emailCipher: crypto.encrypt(key, 'example@example.test', `ledger:${ledgerId}:ledger_invitations:${invitationId}:email:1`, 1),
-        status: 'pending'
-      });
+    await db.orm.insert(ledgerInvitations).values({
+      id: invitationId,
+      ledgerId,
+      memberId: outsiderId,
+      invitedRole: 'member',
+      createdBy: owner.id,
+      tokenHash: createHash('sha256').update(raw).digest(),
+      emailCipher: crypto.encrypt(key, 'example@example.test', `ledger:${ledgerId}:ledger_invitations:${invitationId}:email:1`, 1),
+      status: 'pending'
+    });
     await service.send(auth, ledgerId, invitationId);
     return invitationId;
   };

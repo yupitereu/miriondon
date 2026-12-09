@@ -1,0 +1,54 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { z } from 'zod';
+
+export type PlanCode = 'free' | 'basic' | 'plus';
+export type CreditPackCode = '500' | '1500';
+
+export const changePlanSchema = z
+  .object({
+    targetPlan: z.enum(['free', 'basic', 'plus']),
+    retainMemberId: z.uuid().nullable().optional()
+  })
+  .strict();
+
+export const keepMemberSchema = z.object({ retainMemberId: z.uuid() }).strict();
+export const chargeCreditsSchema = z.object({ pack: z.enum(['500', '1500']) }).strict();
+
+class LedgerPlanScheduledChangeDto {
+  @ApiProperty({ enum: ['free', 'basic'] }) targetPlan!: string;
+  @ApiProperty() effectiveDate!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' }) retainMemberId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) retainMemberName!: string | null;
+}
+
+class LedgerPlanEventGrantDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() issued!: number;
+  @ApiProperty() remaining!: number;
+  @ApiProperty({ type: String, nullable: true }) expiresAt!: string | null;
+  @ApiProperty() active!: boolean;
+}
+
+class LedgerPlanCreditsDto {
+  @ApiProperty() totalAvailable!: number;
+  @ApiProperty() eventRemaining!: number;
+  @ApiProperty() eventGranted!: number;
+  @ApiProperty() monthlyRemaining!: number;
+  @ApiProperty() monthlyProvided!: number;
+  @ApiProperty() chargedRemaining!: number;
+  @ApiProperty() totalCharged!: number;
+  @ApiProperty({ type: [LedgerPlanEventGrantDto] }) eventGrants!: LedgerPlanEventGrantDto[];
+}
+
+export class LedgerPlanResponseDto {
+  @ApiProperty({ enum: ['free', 'basic', 'plus'] }) plan!: string;
+  @ApiProperty({ enum: ['free', 'trial', 'paid'] }) status!: string;
+  @ApiProperty() monthlyPrice!: number;
+  @ApiProperty() seatLimit!: number;
+  @ApiProperty() monthlyCreditQuota!: number;
+  @ApiProperty({ type: String, nullable: true }) nextBillingDate!: string | null;
+  @ApiProperty() trialEligible!: boolean;
+  @ApiPropertyOptional({ type: LedgerPlanScheduledChangeDto, nullable: true }) scheduledChange!: LedgerPlanScheduledChangeDto | null;
+  @ApiProperty({ type: LedgerPlanCreditsDto }) credits!: LedgerPlanCreditsDto;
+}

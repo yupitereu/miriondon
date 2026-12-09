@@ -5,10 +5,14 @@ import request from 'supertest';
 
 import { AuthService } from '../src/features/auth/auth.service';
 import { SessionGuard } from '../src/features/auth/session.guard';
-import { LedgerSettingsController } from '../src/features/ledger-settings/ledger-settings.controller';
-import { LedgerSettingsService } from '../src/features/ledger-settings/ledger-settings.service';
+import { LedgerAssetSettingsController } from '../src/features/ledger-settings/assets/ledger-asset-settings.controller';
+import { LedgerAssetSettingsService } from '../src/features/ledger-settings/assets/ledger-asset-settings.service';
+import { LedgerBasicSettingsController } from '../src/features/ledger-settings/ledger-basic-settings.controller';
+import { LedgerBasicSettingsService } from '../src/features/ledger-settings/ledger-basic-settings.service';
+import { LedgerPlanController } from '../src/features/ledger-settings/plan/ledger-plan.controller';
+import { LedgerPlanService } from '../src/features/ledger-settings/plan/ledger-plan.service';
 
-describe('ledger asset settings HTTP', () => {
+describe('ledger asset and basic settings HTTP', () => {
   let app: INestApplication;
   const auth = {
     authenticate: jest.fn().mockResolvedValue({ id: 'session', user: { id: 'user' } }),
@@ -16,14 +20,32 @@ describe('ledger asset settings HTTP', () => {
     origin: () => 'https://client.example',
     cookieOptions: () => ({ httpOnly: true })
   };
-  const settings = { createAsset: jest.fn().mockResolvedValue({ ok: true }) };
+  const assetSettings = {
+    createAsset: jest.fn().mockResolvedValue({ ok: true }),
+    updateCard: jest.fn().mockResolvedValue({ ok: true }),
+    getExchangeRate: jest.fn().mockResolvedValue({ currency: 'JPY', baseUnit: 'JPY(100)', price: '819.96' }),
+    getGoldPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
+  };
+  const basicSettings = { deleteLedger: jest.fn().mockResolvedValue({ ok: true }) };
+  const planSettings = {
+    getPlan: jest.fn().mockResolvedValue({ plan: 'free', status: 'free' }),
+    changePlan: jest.fn().mockResolvedValue({ ok: true, mode: 'immediate' }),
+    chargeCredits: jest.fn().mockResolvedValue({ ok: true, credits: 500, price: 2500 })
+  };
   const ledgerId = '22222222-2222-4222-8222-222222222222';
   const ownerMemberId = '33333333-3333-4333-8333-333333333333';
   const asset = { name: '비상금', institution: '은행', ownerMemberId, kind: 'savings_investment', subtype: 'bank_account', memo: '', currency: 'KRW' };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [LedgerSettingsController],
-      providers: [{ provide: AuthService, useValue: auth }, { provide: LedgerSettingsService, useValue: settings }, SessionGuard, { provide: APP_GUARD, useExisting: SessionGuard }]
+      controllers: [LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: LedgerAssetSettingsService, useValue: assetSettings },
+        { provide: LedgerBasicSettingsService, useValue: basicSettings },
+        { provide: LedgerPlanService, useValue: planSettings },
+        SessionGuard,
+        { provide: APP_GUARD, useExisting: SessionGuard }
+      ]
     }).compile();
     app = module.createNestApplication();
     await app.init();
@@ -31,20 +53,137 @@ describe('ledger asset settings HTTP', () => {
   afterAll(async () => app.close());
 
   it('accepts a savings account without the former flag and defaults its balance to zero', async () => {
-    await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/settings/assets`).set('Origin', 'https://client.example').send(asset).expect(201);
-    expect(settings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'bank_account', balance: '0' }), 'secret');
+    await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/assets`).set('Origin', 'https://client.example').send(asset).expect(201);
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'bank_account', balance: '0' }), 'secret');
   });
 
   it('rejects the removed flag and invalid category and subtype combinations', async () => {
     await request(app.getHttpServer())
-      .post(`/ledgers/${ledgerId}/settings/assets`)
+      .post(`/ledgers/${ledgerId}/assets`)
       .set('Origin', 'https://client.example')
       .send({ ...asset, livingExpense: false })
       .expect(400);
     await request(app.getHttpServer())
-      .post(`/ledgers/${ledgerId}/settings/assets`)
+      .post(`/ledgers/${ledgerId}/assets`)
       .set('Origin', 'https://client.example')
       .send({ ...asset, kind: 'liability' })
       .expect(400);
+  });
+
+  it('restricts living cash to KRW and foreign cash to the savings group and a foreign currency', async () => {
+    const endpoint = `/ledgers/${ledgerId}/assets`;
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, kind: 'cash_account', subtype: 'cash', currency: 'KRW' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, kind: 'cash_account', subtype: 'cash', currency: 'USD' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, kind: 'cash_account', subtype: 'foreign_cash', currency: 'USD' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, kind: 'savings_investment', subtype: 'foreign_cash', currency: 'KRW' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, kind: 'savings_investment', subtype: 'foreign_cash', currency: 'USD', quantity: '12.345600' })
+      .expect(201);
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ quantity: '12.345600' }), 'secret');
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, subtype: 'foreign_cash', currency: 'USD' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, subtype: 'foreign_cash', currency: 'USD', quantity: '-1' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, subtype: 'foreign_cash', currency: 'USD', quantity: '0.0000001' })
+      .expect(400);
+    await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/exchange-rates/JPY`).set('Origin', 'https://client.example').expect(200);
+    expect(assetSettings.getExchangeRate).toHaveBeenCalledWith(expect.anything(), ledgerId, 'JPY', 'secret');
+  });
+
+  it('accepts gold quantities with a supported unit and rejects incomplete or invalid input', async () => {
+    const endpoint = `/ledgers/${ledgerId}/assets`;
+    const gold = { ...asset, subtype: 'physical_gold', quantity: '1.250000', quantityUnit: '돈' };
+    await request(app.getHttpServer()).post(endpoint).set('Origin', 'https://client.example').send(gold).expect(201);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...gold, subtype: 'gold_account', quantityUnit: 'g' })
+      .expect(201);
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ quantity: '1.250000', quantityUnit: 'g', currency: 'KRW' }), 'secret');
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...gold, quantityUnit: 'kg' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...gold, quantity: '-1' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...gold, quantityUnit: undefined })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...gold, currency: 'USD' })
+      .expect(400);
+    await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/gold-price`).set('Origin', 'https://client.example').expect(200);
+    expect(assetSettings.getGoldPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+    await request(app.getHttpServer()).get('/ledgers/invalid/assets/gold-price').set('Origin', 'https://client.example').expect(400);
+  });
+
+  it('allows only the five editable card fields and rejects changes to protected fields', async () => {
+    const cardId = '44444444-4444-4444-8444-444444444444';
+    const accountId = '55555555-5555-4555-8555-555555555555';
+    const input = { name: '카드', lastFour: '0042', paymentAssetId: accountId, fundingAssetId: accountId, paymentDay: 14, version: '1' };
+    const endpoint = `/ledgers/${ledgerId}/cards/${cardId}`;
+    await request(app.getHttpServer()).patch(endpoint).set('Origin', 'https://client.example').send(input).expect(200);
+    for (const extra of [{ exclusionText: '임의 조건', exclusionEffectiveOn: '2026-01-01' }, { issuer: '임의 카드사' }, { status: 'inactive' }, { ownerMemberId }]) {
+      await request(app.getHttpServer())
+        .patch(endpoint)
+        .set('Origin', 'https://client.example')
+        .send({ ...input, ...extra })
+        .expect(400);
+    }
+  });
+
+  it('delegates ledger deletion for a valid ledger id and rejects invalid ids', async () => {
+    await request(app.getHttpServer()).delete(`/ledgers/${ledgerId}`).set('Origin', 'https://client.example').expect(200);
+    expect(basicSettings.deleteLedger).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+
+    await request(app.getHttpServer()).delete('/ledgers/not-a-uuid').set('Origin', 'https://client.example').expect(400);
+  });
+
+  it('delegates plan queries, changes, and credit charges', async () => {
+    await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/plan`).set('Origin', 'https://client.example').expect(200);
+    expect(planSettings.getPlan).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+
+    await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/plan/change`).set('Origin', 'https://client.example').send({ targetPlan: 'plus' }).expect(201);
+    expect(planSettings.changePlan).toHaveBeenCalledWith(expect.anything(), ledgerId, { targetPlan: 'plus' }, 'secret');
+
+    await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/plan/credits/charge`).set('Origin', 'https://client.example').send({ pack: '500' }).expect(201);
+    expect(planSettings.chargeCredits).toHaveBeenCalledWith(expect.anything(), ledgerId, '500', 'secret');
+
+    await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/plan/credits/charge`).set('Origin', 'https://client.example').send({ pack: '999' }).expect(400);
   });
 });

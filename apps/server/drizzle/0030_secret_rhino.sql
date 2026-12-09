@@ -1,0 +1,1 @@
+ALTER TABLE "app"."recurring_rules" ADD COLUMN "card_points_cipher" "bytea";

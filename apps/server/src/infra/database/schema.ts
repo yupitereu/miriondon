@@ -315,9 +315,9 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_investment: 저축·투자, receivable_deposit: 채권·보증금, liability: 부채) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_investment: 저축·투자·외화, receivable_deposit: 채권·보증금, liability: 부채) */
     kind: text('kind').notNull(),
-    /** 자산 세부 유형 (cash, bank_account, savings, investment, pension, loan_payable 등) */
+    /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, investment, pension, loan_payable 등) */
     subtype: text('subtype').notNull(),
     /** 암호화된 자산·계좌명 */
     nameCipher: bytea('name_cipher').notNull(),
@@ -382,10 +382,12 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'investment', 'pension', 'foreign_currency_account', 'gold_account', 'physical_gold', 'real_estate'))
+        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'investment', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'))
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
+    check('assets_cash_currency_check', sql`${t.subtype} <> 'cash' OR ${t.kind} <> 'cash_account' OR ${t.currency} IS NULL OR ${t.currency} = 'KRW'`),
+    check('assets_foreign_cash_currency_check', sql`${t.subtype} <> 'foreign_cash' OR (${t.currency} IS NOT NULL AND ${t.currency} <> 'KRW')`),
     check('assets_status_check', sql`${t.status} IN ('active', 'inactive', 'deleted')`),
     check('assets_valuation_mode_check', sql`${t.valuationMode} IN ('market', 'manual')`),
     check('assets_version_check', sql`${t.version} > 0`)
@@ -733,6 +735,41 @@ export const marketPrices = app.table(
   ]
 );
 
+/** 공용 카드사별 결제일 기준 청구 이용기간 */
+export const cardIssuerBillingCycles = app.table(
+  'card_issuer_billing_cycles',
+  {
+    /** 이 테이블 레코드의 전역 고유 식별자 */
+    id: uuid('id').primaryKey(),
+    /** 카드사 표준 명칭 (예: 신한카드, KB국민카드, 삼성카드, 현대카드) */
+    issuer: text('issuer').notNull(),
+    /** 카드 결제일 (1~31) */
+    paymentDay: smallint('payment_day').notNull(),
+    /** 청구 월 기준 이용 시작월 오프셋 (-2: 전전월, -1: 전월, 0: 당월) */
+    startMonthOffset: smallint('start_month_offset').notNull(),
+    /** 이용 시작일 (1~31) */
+    startDay: smallint('start_day').notNull(),
+    /** 청구 월 기준 이용 종료월 오프셋 (-1: 전월, 0: 당월) */
+    endMonthOffset: smallint('end_month_offset').notNull(),
+    /** 이용 종료일 (0: 해당 월 말일, 1~31: 지정 일자) */
+    endDay: smallint('end_day').notNull(),
+    /** 전월 1일~전월 말일과 일치하는 권장 결제일 여부 */
+    isMonthEndAligned: boolean('is_month_end_aligned').notNull().default(false),
+    /** 카드사별 특수 안내 및 비고 */
+    notes: text('notes'),
+    /** 서버가 기록한 생성 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    unique('card_issuer_billing_cycles_issuer_payment_day_unique').on(t.issuer, t.paymentDay),
+    check('card_issuer_billing_cycles_payment_day_check', sql`payment_day BETWEEN 1 AND 31`),
+    check('card_issuer_billing_cycles_start_day_check', sql`start_day BETWEEN 1 AND 31`),
+    check('card_issuer_billing_cycles_end_day_check', sql`end_day BETWEEN 0 AND 31`),
+    check('card_issuer_billing_cycles_start_offset_check', sql`start_month_offset BETWEEN -2 AND 0`),
+    check('card_issuer_billing_cycles_end_offset_check', sql`end_month_offset BETWEEN -1 AND 0`)
+  ]
+);
+
 /** 공용 카드 상품 */
 export const cardProducts = app.table(
   'card_products',
@@ -743,33 +780,31 @@ export const cardProducts = app.table(
     issuer: text('issuer').notNull(),
     /** 공용 카드 상품명 */
     productName: text('product_name').notNull(),
+    /** 카드 상품의 제휴 금융기관 명칭 */
+    partner: text('partner'),
+    /** 동일 상품의 발급 버전 또는 에디션 */
+    edition: text('edition'),
     /** credit: 신용카드 debit: 체크카드 */
     cardType: text('card_type').notNull(),
+    /** 직접 등록 검수 전 소속 가계부 식별자. NULL이면 공용 상품 */
+    submittedLedgerId: uuid('submitted_ledger_id').references(() => ledgers.id, { onDelete: 'set null', onUpdate: 'restrict' }),
     /** 서버가 기록한 생성 시각 */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     /** 서버가 기록한 마지막 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
   },
-  (t) => [check('card_products_rule_1_check', sql`card_type IN ('credit', 'debit')`)]
+  (t) => [index('card_products_submitted_ledger_id_idx').on(t.submittedLedgerId), check('card_products_rule_1_check', sql`card_type IN ('credit', 'debit')`)]
 );
 
-/** 공용 또는 가계부별 카드 조건 버전 */
+/** 공용 카드 조건 버전 */
 export const cardConditions = app.table(
   'card_conditions',
   {
     /** 이 테이블 레코드의 전역 고유 식별자 */
     id: uuid('id').primaryKey(),
-    /** 소속 가계부 식별자 */
-    ledgerId: uuid('ledger_id').references(() => ledgers.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** card_products 테이블의 대상 레코드 식별자 */
     productId: uuid('product_id').references(() => cardProducts.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
-    /** 복제 원본인 공용 카드 조건의 불변 버전 식별자 */
-    sourceConditionId: uuid('source_condition_id'),
-    /** source_condition_id가 있으면 public, 없으면 NULL인 생성 컬럼. 복합 FK에 사용 */
-    sourceScope: text('source_scope').generatedAlwaysAs(sql`CASE WHEN source_condition_id IS NOT NULL THEN 'public' END`),
-    /** public: 공용 조건 원본 ledger: 가계부 전용 조건 스냅샷 */
-    scope: text('scope').notNull(),
-    /** 공용 원본 또는 가계부 스냅샷의 조건 버전 */
+    /** 공용 카드 조건의 버전 */
     version: integer('version').notNull(),
     /** 카드 실적을 산정하는 기간 규칙 */
     performancePeriod: text('performance_period').notNull(),
@@ -777,10 +812,6 @@ export const cardConditions = app.table(
     discountRule: text('discount_rule').notNull(),
     /** 할부 거래 실적 인정 규칙 */
     installmentRule: text('installment_rule'),
-    /** 카드 실적 제외 조건의 구조화 정보 암호문 */
-    exclusionRulesCipher: bytea('exclusion_rules_cipher'),
-    /** 카드 혜택 설명과 조건의 암호문 */
-    benefitDescriptionCipher: bytea('benefit_description_cipher'),
     /** 카드 조건을 확인한 공식 자료 주소 */
     sourceUrl: text('source_url').notNull(),
     /** 카드 조건 확인·검수 시각 */
@@ -791,24 +822,61 @@ export const cardConditions = app.table(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     /** 카드사 공식 적용일. NULL은 확인되지 않은 상태이며 자동 적용할 수 없음 */
     effectiveOn: date('effective_on'),
-    /** 공용 조건의 실적 제외 조건. 가계부 사본에서는 NULL */
+    /** 기존 공용 실적 제외 조건 구조화 정보. 이전 데이터 보존용 */
     exclusionRules: jsonb('exclusion_rules'),
-    /** 공용 조건의 혜택 설명. 가계부 사본에서는 NULL */
+    /** 공용 실적 제외 조건 문장. NULL은 미확인 */
+    exclusionText: text('exclusion_text'),
+    /** 공식 자료에서 확인한 실적 산정 기간과 기준·단계 설명 */
+    performanceDescription: text('performance_description'),
+    /** 공용 조건의 혜택 설명 */
     benefitDescription: text('benefit_description')
   },
+  (t) => [index('card_conditions_product_id_idx').on(t.productId), index('card_conditions_product_id_version_idx').on(t.productId, t.version)]
+);
+
+/** 카드 조건별 실적 산정 규칙 */
+export const cardPerformanceRules = app.table(
+  'card_performance_rules',
+  {
+    /** 이 테이블 레코드의 전역 고유 식별자 */
+    id: uuid('id').primaryKey(),
+    /** card_conditions 테이블의 대상 레코드 식별자 */
+    conditionId: uuid('condition_id')
+      .notNull()
+      .references(() => cardConditions.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    /** 카드 조건 내 실적 규칙 표시 순서 */
+    sortOrder: integer('sort_order').notNull().default(0),
+    /** 실적 규칙 명칭 (예: 월간 실적, 직전 3개월 월평균, 연간 실적) */
+    name: text('name').notNull(),
+    /** fixed: 고정 기간 / rolling: 이동 기간 / none: 실적 조건 없음 */
+    periodType: text('period_type').notNull(),
+    /** month: 월 / quarter: 달력 분기 / year: 연 / none: 없음 */
+    periodUnit: text('period_unit').notNull(),
+    /** 산정 기간 길이 (예: 1, 3, 6, 12) */
+    periodLength: integer('period_length').notNull().default(1),
+    /** calendar_month: 달력 월 / calendar_quarter: 달력 분기 / calendar_year: 달력 연도 / card_issued_month: 카드 발급일 기준 / anchor_month: 기준월 / none: 없음 */
+    anchorType: text('anchor_type').notNull(),
+    /** anchor_type이 anchor_month일 때 기준 시작 월(1~12) */
+    anchorMonth: smallint('anchor_month'),
+    /** 기준 기간 대비 이동 오프셋. 달력 분기는 당분기 0, 직전 분기 -1 */
+    periodOffset: integer('period_offset').notNull().default(-1),
+    /** sum: 합계 / average: 월평균 / none: 없음 */
+    aggregationType: text('aggregation_type').notNull(),
+    /** 서버가 기록한 생성 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
   (t) => [
-    unique('card_conditions_ledger_id_id_unique').on(t.ledgerId, t.id),
-    unique('card_conditions_id_scope_unique').on(t.id, t.scope),
-    foreignKey({ name: 'card_conditions_public_source_fk', columns: [t.sourceConditionId, t.sourceScope], foreignColumns: [t.id, t.scope] })
-      .onDelete('restrict')
-      .onUpdate('restrict'),
-    index('card_conditions_source_idx').on(t.sourceConditionId, t.sourceScope),
-    index('card_conditions_product_id_idx').on(t.productId),
-    index('card_conditions_ledger_id_product_id_version_idx').on(t.ledgerId, t.productId, t.version),
+    unique('card_performance_rules_condition_id_sort_order_unique').on(t.conditionId, t.sortOrder),
+    check('card_performance_rules_period_type_check', sql`period_type IN ('fixed', 'rolling', 'none')`),
+    check('card_performance_rules_period_unit_check', sql`period_unit IN ('month', 'quarter', 'year', 'none')`),
+    check('card_performance_rules_anchor_type_check', sql`anchor_type IN ('calendar_month', 'calendar_quarter', 'calendar_year', 'card_issued_month', 'anchor_month', 'none')`),
     check(
-      'card_conditions_rule_1_check',
-      sql`(scope = 'public' AND ledger_id IS NULL AND source_condition_id IS NULL AND exclusion_rules_cipher IS NULL AND benefit_description_cipher IS NULL) OR (scope = 'ledger' AND ledger_id IS NOT NULL AND exclusion_rules IS NULL AND benefit_description IS NULL)`
-    )
+      'card_performance_rules_quarter_check',
+      sql`(period_unit <> 'quarter' AND anchor_type <> 'calendar_quarter') OR (period_unit = 'quarter' AND anchor_type = 'calendar_quarter' AND period_type = 'fixed' AND period_length = 1 AND aggregation_type = 'sum' AND period_offset IN (-1, 0))`
+    ),
+    check('card_performance_rules_aggregation_type_check', sql`aggregation_type IN ('sum', 'average', 'none')`),
+    check('card_performance_rules_period_length_check', sql`period_length >= 0`),
+    check('card_performance_rules_anchor_month_check', sql`(anchor_month IS NULL OR anchor_month BETWEEN 1 AND 12)`)
   ]
 );
 
@@ -822,18 +890,16 @@ export const cardConditionTiers = app.table(
     conditionId: uuid('condition_id')
       .notNull()
       .references(() => cardConditions.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    /** card_performance_rules 테이블의 대상 레코드 식별자 */
+    performanceRuleId: uuid('performance_rule_id').references(() => cardPerformanceRules.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 카드 실적 단계 순서 */
     rank: integer('rank').notNull(),
-    /** 가계부 스냅샷의 카드 실적 단계 기준 금액 암호문 */
-    thresholdCipher: bytea('threshold_cipher'),
-    /** 실적 단계별 혜택 설명 암호문 */
-    benefitTextCipher: bytea('benefit_text_cipher'),
-    /** 공용 조건의 실적 기준 금액(원). 가계부 사본에서는 NULL */
+    /** 공용 조건의 실적 기준 금액(원) */
     threshold: bigint('threshold', { mode: 'bigint' }),
-    /** 공용 조건의 단계별 혜택. 가계부 사본에서는 NULL */
+    /** 공용 조건의 단계별 혜택 */
     benefitText: text('benefit_text')
   },
-  (t) => [unique('card_condition_tiers_condition_id_rank_unique').on(t.conditionId, t.rank)]
+  (t) => [unique('card_condition_tiers_rule_id_rank_unique').on(t.performanceRuleId, t.rank), index('card_condition_tiers_condition_id_rank_idx').on(t.conditionId, t.rank)]
 );
 
 /** 가계부 구성원이 등록한 카드 */
@@ -851,7 +917,9 @@ export const cards = app.table(
     /** 가계부 내 등록을 수행한 구성원 */
     createdBy: uuid('created_by').notNull(),
     /** card_conditions 테이블의 대상 레코드 식별자 */
-    conditionId: uuid('condition_id').notNull(),
+    conditionId: uuid('condition_id')
+      .notNull()
+      .references(() => cardConditions.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 표시 이름 암호문 */
     displayNameCipher: bytea('display_name_cipher').notNull(),
     /** 숫자 네 자리 카드 식별 값 암호문, 앞자리 0 보존 */
@@ -888,9 +956,6 @@ export const cards = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('cards_ledger_created_by_idx').on(t.ledgerId, t.createdBy),
-    foreignKey({ name: 'cards_ledger_condition_id_fk', columns: [t.ledgerId, t.conditionId], foreignColumns: [cardConditions.ledgerId, cardConditions.id] })
-      .onDelete('restrict')
-      .onUpdate('restrict'),
     index('cards_ledger_condition_id_idx').on(t.ledgerId, t.conditionId),
     foreignKey({ name: 'cards_ledger_payment_asset_id_fk', columns: [t.ledgerId, t.paymentAssetId], foreignColumns: [assets.ledgerId, assets.id] })
       .onDelete('restrict')
@@ -920,7 +985,9 @@ export const cardConditionAssignments = app.table(
     /** cards 테이블의 대상 레코드 식별자 */
     cardId: uuid('card_id').notNull(),
     /** card_conditions 테이블의 대상 레코드 식별자 */
-    conditionId: uuid('condition_id').notNull(),
+    conditionId: uuid('condition_id')
+      .notNull()
+      .references(() => cardConditions.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 카드사의 조건이 실제로 적용되기 시작하는 날짜 */
     effectiveOn: date('effective_on').notNull(),
     /** 서버가 기록한 생성 시각 */
@@ -930,9 +997,6 @@ export const cardConditionAssignments = app.table(
     unique('card_condition_assignments_ledger_id_id_unique').on(t.ledgerId, t.id),
     unique('card_assignments_effective_unique').on(t.ledgerId, t.cardId, t.effectiveOn),
     foreignKey({ name: 'card_condition_assignments_ledger_card_id_fk', columns: [t.ledgerId, t.cardId], foreignColumns: [cards.ledgerId, cards.id] })
-      .onDelete('restrict')
-      .onUpdate('restrict'),
-    foreignKey({ name: 'card_condition_assignments_ledger_condition_id_fk', columns: [t.ledgerId, t.conditionId], foreignColumns: [cardConditions.ledgerId, cardConditions.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('card_condition_assignments_ledger_condition_id_idx').on(t.ledgerId, t.conditionId)
@@ -984,7 +1048,15 @@ export const recurringRules = app.table(
     /** kind=income일 때 incomes.income_type과 동일 코드 필수; expense는 NULL */
     incomeType: text('income_type'),
     /** 고정 수입의 상용·일용 등 수입 종류별 기본 사실과 구조 버전 암호문 */
-    incomeDetailsCipher: bytea('income_details_cipher')
+    incomeDetailsCipher: bytea('income_details_cipher'),
+    /** 고정 지출의 카드사 할인 예정 금액 암호문 */
+    discountAmountCipher: bytea('discount_amount_cipher'),
+    /** 고정 지출의 예정 포인트 적립량 암호문 */
+    cardPointsCipher: bytea('card_points_cipher'),
+    /** 고정 지출 카드 결제 시 카드 이용 실적 반영 여부 */
+    performanceIncluded: boolean('performance_included'),
+    /** 고정 지출의 연말정산·현금영수증·사업경비 등 세무 정보 암호문 */
+    expenseDetailsCipher: bytea('expense_details_cipher')
   },
   (t) => [
     unique('recurring_rules_ledger_id_id_unique').on(t.ledgerId, t.id),
@@ -1183,7 +1255,7 @@ export const incomes = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** assets 테이블의 대상 레코드 식별자 */
     assetId: uuid('asset_id').notNull(),
-    /** employment: 근로소득 business: 사업소득 interest: 이자소득 dividend: 배당소득 pension: 연금소득 other_income: 기타소득 retirement: 퇴직소득 asset_disposal: 자산 처분 other_receipt: 그 밖의 입금 */
+    /** employment: 근로소득 business: 사업소득 interest: 이자소득 dividend: 배당소득 pension: 연금소득 other_income: 기타소득 retirement: 퇴직소득 asset_disposal: 자산 처분 other_receipt: 기타 입금 */
     incomeType: text('income_type').notNull(),
     /** 수입 또는 반복 거래 내용 암호문 */
     titleCipher: bytea('title_cipher').notNull(),
@@ -1345,7 +1417,7 @@ export const expenses = app.table(
     /** manual: 직접 입력 payment_assist: 결제 캡처·글 입력 보조 card_file: 카드 파일 standard_file: 표준 양식 파일 recurring: 고정 지출 생성 */
     sourceKind: text('source_kind').notNull(),
     /** card_conditions 테이블의 대상 레코드 식별자 */
-    conditionId: uuid('condition_id'),
+    conditionId: uuid('condition_id').references(() => cardConditions.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 낙관적 동시 수정 검사용 버전 번호 */
     version: bigint('version', { mode: 'bigint' }).notNull(),
     /** 서버가 기록한 생성 시각 */
@@ -1379,9 +1451,6 @@ export const expenses = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('expenses_ledger_user_member_id_idx').on(t.ledgerId, t.userMemberId),
-    foreignKey({ name: 'expenses_ledger_condition_id_fk', columns: [t.ledgerId, t.conditionId], foreignColumns: [cardConditions.ledgerId, cardConditions.id] })
-      .onDelete('restrict')
-      .onUpdate('restrict'),
     index('expenses_ledger_condition_id_idx').on(t.ledgerId, t.conditionId)
   ]
 );
@@ -2262,9 +2331,13 @@ export const ledgerSubscriptions = app.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
-    check('ledger_subscriptions_plan_check', sql`${t.plan} IN ('free', 'basic', 'plus')`),
-    check('ledger_subscriptions_status_check', sql`${t.status} IN ('free', 'trial', 'paid')`),
-    check('ledger_subscriptions_anchor_check', sql`${t.anchorDay} IS NULL OR ${t.anchorDay} BETWEEN 1 AND 31`),
+    check(
+      'ledger_subscriptions_state_check',
+      sql`(${t.plan} = 'free' AND ${t.status} = 'free' AND ${t.anchorDay} IS NULL AND ${t.periodStart} IS NULL AND ${t.nextBillingDate} IS NULL)
+      OR (((${t.plan} = 'basic' AND ${t.status} = 'trial') OR (${t.plan} IN ('basic', 'plus') AND ${t.status} = 'paid'))
+        AND ${t.anchorDay} IS NOT NULL AND ${t.anchorDay} BETWEEN 1 AND 31 AND ${t.periodStart} IS NOT NULL
+        AND ${t.nextBillingDate} IS NOT NULL AND ${t.nextBillingDate} > (${t.periodStart} AT TIME ZONE 'Asia/Seoul')::date)`
+    ),
     check('ledger_subscriptions_version_check', sql`${t.version} > 0`)
   ]
 );
@@ -2371,13 +2444,18 @@ export const billingPeriods = app.table(
     nextAnchorDate: date('next_anchor_date').notNull(),
     /** 주기 시작 시각 */
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    /** 갱신, 무료 전환 또는 즉시 취소로 이용 주기가 종료된 시각 */
+    endedAt: timestamp('ended_at', { withTimezone: true }),
     /** 기록 시각 */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
     unique('billing_periods_ledger_id_id_unique').on(t.ledgerId, t.id),
-    unique('billing_periods_ledger_anchor_unique').on(t.ledgerId, t.anchorDate),
-    check('billing_periods_dates_check', sql`${t.nextAnchorDate} > ${t.anchorDate}`)
+    uniqueIndex('billing_periods_open_anchor_unique')
+      .on(t.ledgerId, t.anchorDate)
+      .where(sql`${t.endedAt} IS NULL`),
+    check('billing_periods_dates_check', sql`${t.nextAnchorDate} > ${t.anchorDate}`),
+    check('billing_periods_end_check', sql`${t.endedAt} IS NULL OR ${t.endedAt} >= ${t.startedAt}`)
   ]
 );
 
@@ -2395,6 +2473,8 @@ export const payments = app.table(
     payerUserId: uuid('payer_user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 상태 또는 구분 */
     kind: text('kind').notNull(),
+    /** 청구 대상 플랜. 크레딧 충전 시에는 NULL */
+    targetPlan: text('target_plan'),
     /** 실제 결제금액 암호문 */
     amountCipher: bytea('amount_cipher').notNull(),
     /** 상태 또는 구분 */
@@ -2407,8 +2487,10 @@ export const payments = app.table(
     idempotencyKey: uuid('idempotency_key').notNull(),
     /** 연결 정보 또는 선택 값 */
     billingPeriodId: uuid('billing_period_id'),
-    /** 연결 정보 또는 선택 값 */
+    /** 차액 청구의 근거가 된 같은 주기의 성공한 베이직 기본 결제 */
     previousPaymentId: uuid('previous_payment_id'),
+    /** 차액 청구의 외래키가 참조할 수 있는 성공한 베이직 기본 결제 ID */
+    confirmedBasicPaymentId: uuid('confirmed_basic_payment_id').generatedAlwaysAs(sql`CASE WHEN kind = 'subscription' AND target_plan = 'basic' AND status = 'succeeded' THEN id END`),
     /** 정규화 요청 HMAC */
     requestHash: bytea('request_hash').notNull(),
     /** 상태 또는 구분 */
@@ -2420,21 +2502,35 @@ export const payments = app.table(
   },
   (t) => [
     unique('payments_ledger_id_id_unique').on(t.ledgerId, t.id),
+    unique('payments_confirmed_basic_unique').on(t.ledgerId, t.billingPeriodId, t.confirmedBasicPaymentId),
     foreignKey({ name: 'payments_ledger_billingPeriodId_fk', columns: [t.ledgerId, t.billingPeriodId], foreignColumns: [billingPeriods.ledgerId, billingPeriods.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
-    foreignKey({ name: 'payments_previous_payment_fk', columns: [t.ledgerId, t.previousPaymentId], foreignColumns: [t.ledgerId, t.id] })
+    foreignKey({
+      name: 'payments_confirmed_basic_fk',
+      columns: [t.ledgerId, t.billingPeriodId, t.previousPaymentId],
+      foreignColumns: [t.ledgerId, t.billingPeriodId, t.confirmedBasicPaymentId]
+    })
       .onDelete('restrict')
       .onUpdate('restrict'),
     unique('payments_idempotency_key_unique').on(t.idempotencyKey),
     uniqueIndex('payments_provider_reference_unique')
       .on(t.provider, t.providerReference)
       .where(sql`${t.providerReference} IS NOT NULL`),
-    uniqueIndex('payments_period_kind_live_unique')
-      .on(t.ledgerId, t.billingPeriodId, t.kind)
-      .where(sql`${t.billingPeriodId} IS NOT NULL AND ${t.status} IN ('pending', 'succeeded')`),
-    check('payments_kind_check', sql`${t.kind} IN ('subscription', 'upgrade', 'credit_purchase')`),
-    check('payments_status_check', sql`${t.status} IN ('pending', 'succeeded', 'failed', 'canceled')`)
+    uniqueIndex('payments_period_base_live_unique')
+      .on(t.ledgerId, t.billingPeriodId)
+      .where(sql`${t.billingPeriodId} IS NOT NULL AND ${t.previousPaymentId} IS NULL AND ${t.status} IN ('pending', 'succeeded')`),
+    uniqueIndex('payments_upgrade_delta_live_unique')
+      .on(t.previousPaymentId)
+      .where(sql`${t.previousPaymentId} IS NOT NULL AND ${t.status} IN ('pending', 'succeeded')`),
+    check(
+      'payments_charge_check',
+      sql`(${t.kind} = 'credit_purchase' AND ${t.billingPeriodId} IS NULL AND ${t.targetPlan} IS NULL AND ${t.previousPaymentId} IS NULL)
+      OR (${t.kind} = 'subscription' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} IN ('basic', 'plus') AND ${t.previousPaymentId} IS NULL)
+      OR (${t.kind} = 'upgrade' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} = 'plus')`
+    ),
+    check('payments_status_check', sql`${t.status} IN ('pending', 'succeeded', 'failed', 'canceled')`),
+    check('payments_success_time_check', sql`(${t.status} = 'succeeded') = (${t.succeededAt} IS NOT NULL)`)
   ]
 );
 
@@ -2477,6 +2573,9 @@ export const paymentAttempts = app.table(
       .onUpdate('restrict'),
     unique('payment_attempts_number_unique').on(t.paymentId, t.attemptNo),
     unique('payment_attempts_provider_key_unique').on(t.providerIdempotencyKey),
+    uniqueIndex('payment_attempts_live_unique')
+      .on(t.paymentId)
+      .where(sql`${t.status} IN ('pending', 'uncertain', 'succeeded')`),
     check('payment_attempts_status_check', sql`${t.status} IN ('pending', 'uncertain', 'succeeded', 'failed')`),
     check('payment_attempts_number_check', sql`${t.attemptNo} > 0`)
   ]
@@ -2498,6 +2597,10 @@ export const creditGrants = app.table(
     granted: bigint('granted', { mode: 'bigint' }).notNull(),
     /** 잔여 수량 */
     remaining: bigint('remaining', { mode: 'bigint' }).notNull(),
+    /** 충전 환불 결과가 확정될 때까지 사용할 수 없는 예약 수량 */
+    refundReserved: bigint('refund_reserved', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
     /** 해당 시각 */
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     /** 연결 정보 또는 선택 값 */
@@ -2517,6 +2620,7 @@ export const creditGrants = app.table(
   },
   (t) => [
     unique('credit_grants_ledger_id_id_unique').on(t.ledgerId, t.id),
+    unique('credit_grants_purchase_identity_unique').on(t.ledgerId, t.paymentId, t.id),
     foreignKey({ name: 'credit_grants_ledger_paymentId_fk', columns: [t.ledgerId, t.paymentId], foreignColumns: [payments.ledgerId, payments.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
@@ -2533,9 +2637,18 @@ export const creditGrants = app.table(
     uniqueIndex('credit_grants_one_creation')
       .on(t.ledgerId)
       .where(sql`${t.sourceKind} = 'ledger_creation'`),
+    uniqueIndex('credit_grants_monthly_payment_unique')
+      .on(t.paymentId)
+      .where(sql`${t.kind} = 'monthly' AND ${t.paymentId} IS NOT NULL`),
+    uniqueIndex('credit_grants_monthly_trial_unique')
+      .on(t.trialUseId)
+      .where(sql`${t.kind} = 'monthly' AND ${t.trialUseId} IS NOT NULL`),
     index('credit_grants_kind_expiry_idx').on(t.ledgerId, t.kind, t.expiresAt),
     check('credit_grants_kind_check', sql`${t.kind} IN ('event', 'monthly', 'purchased')`),
     check('credit_grants_amount_check', sql`${t.granted} >= 0 AND ${t.remaining} >= 0 AND ${t.remaining} <= ${t.granted}`),
+    check('credit_grants_refund_reserved_check', sql`${t.refundReserved} BETWEEN 0 AND ${t.remaining} AND (${t.kind} = 'purchased' OR ${t.refundReserved} = 0)`),
+    check('credit_grants_monthly_origin_check', sql`${t.kind} <> 'monthly' OR ((${t.paymentId} IS NOT NULL) <> (${t.trialUseId} IS NOT NULL))`),
+    check('credit_grants_purchase_origin_check', sql`${t.kind} <> 'purchased' OR (${t.paymentId} IS NOT NULL AND ${t.trialUseId} IS NULL)`),
     check('credit_grants_expiry_check', sql`${t.kind} <> 'purchased' OR ${t.expiresAt} IS NULL`)
   ]
 );
@@ -2558,8 +2671,10 @@ export const paymentRefunds = app.table(
     kind: text('kind').notNull(),
     /** 상태 또는 구분 */
     status: text('status').notNull(),
-    /** 연결 정보 또는 선택 값 */
+    /** 환불 요청 시점의 실제 환불액 암호문 */
     amountCipher: bytea('amount_cipher'),
+    /** 환불 시작 시점에 예약한 충전 크레딧 수량 */
+    reservedCredits: bigint('reserved_credits', { mode: 'bigint' }),
     /** 대상 식별자 */
     idempotencyKey: uuid('idempotency_key').notNull(),
     /** 기록 시각 */
@@ -2572,14 +2687,26 @@ export const paymentRefunds = app.table(
     foreignKey({ name: 'payment_refunds_ledger_paymentId_fk', columns: [t.ledgerId, t.paymentId], foreignColumns: [payments.ledgerId, payments.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
-    foreignKey({ name: 'payment_refunds_ledger_creditGrantId_fk', columns: [t.ledgerId, t.creditGrantId], foreignColumns: [creditGrants.ledgerId, creditGrants.id] })
+    foreignKey({
+      name: 'payment_refunds_purchase_grant_fk',
+      columns: [t.ledgerId, t.paymentId, t.creditGrantId],
+      foreignColumns: [creditGrants.ledgerId, creditGrants.paymentId, creditGrants.id]
+    })
       .onDelete('restrict')
       .onUpdate('restrict'),
     unique('payment_refunds_idempotency_key_unique').on(t.idempotencyKey),
-    uniqueIndex('payment_refunds_one_active')
+    uniqueIndex('payment_refunds_one_live_or_succeeded')
       .on(t.paymentId)
-      .where(sql`${t.status} IN ('pending', 'uncertain')`),
+      .where(sql`${t.status} IN ('pending', 'uncertain', 'succeeded')`),
     check('payment_refunds_kind_check', sql`${t.kind} IN ('subscription_cancel', 'credit_refund', 'review')`),
+    check(
+      'payment_refunds_credit_shape_check',
+      sql`(${t.kind} = 'credit_refund' AND ${t.creditGrantId} IS NOT NULL
+        AND (${t.reservedCredits} IS NULL OR ${t.reservedCredits} > 0)
+        AND (${t.status} NOT IN ('pending', 'uncertain', 'succeeded') OR (${t.reservedCredits} IS NOT NULL AND ${t.amountCipher} IS NOT NULL)))
+      OR (${t.kind} <> 'credit_refund' AND ${t.creditGrantId} IS NULL AND ${t.reservedCredits} IS NULL)`
+    ),
+    check('payment_refunds_review_check', sql`${t.kind} <> 'review' OR ${t.status} IN ('requested', 'review', 'failed')`),
     check('payment_refunds_status_check', sql`${t.status} IN ('requested', 'pending', 'uncertain', 'succeeded', 'failed', 'review')`)
   ]
 );

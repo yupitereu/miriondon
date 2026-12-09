@@ -11,6 +11,7 @@ import { InvitationsModule } from './features/invitations/invitations.module';
 import { LedgerSettingsModule } from './features/ledger-settings/ledger-settings.module';
 import { OnboardingModule } from './features/onboarding/onboarding.module';
 import { SecurityModule } from './features/security/security.module';
+import { SettlementModule } from './features/settlement/settlement.module';
 import { UsersModule } from './features/users/users.module';
 
 const appRoot = process.cwd();
@@ -27,7 +28,8 @@ const envFilePath = [path.resolve(appRoot, '.env.local'), path.resolve(appRoot, 
     LedgerSettingsModule,
     OnboardingModule,
     UsersModule,
-    SecurityModule
+    SecurityModule,
+    SettlementModule
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useExisting: SessionGuard }]

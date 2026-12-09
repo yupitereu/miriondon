@@ -1,0 +1,162 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { z } from 'zod';
+
+export const monthlyQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional()
+});
+
+export const createMonthSchema = z
+  .object({
+    year: z.number().int().min(2000).max(2100),
+    month: z.number().int().min(1).max(12)
+  })
+  .strict();
+
+export const updateMonthlyBudgetsSchema = z
+  .object({
+    year: z.number().int().min(2000).max(2100),
+    month: z.number().int().min(1).max(12),
+    budgets: z
+      .array(
+        z
+          .object({
+            categoryId: z.uuid(),
+            amount: z.number().int().min(0).max(999_999_999_999)
+          })
+          .strict()
+      )
+      .min(1)
+  })
+  .strict();
+
+export type MonthlyQueryInput = z.infer<typeof monthlyQuerySchema>;
+export type CreateMonthInput = z.infer<typeof createMonthSchema>;
+export type UpdateMonthlyBudgetsInput = z.infer<typeof updateMonthlyBudgetsSchema>;
+
+export class SettlementOkDto {
+  @ApiProperty() ok!: boolean;
+}
+
+export class SettlementMemberDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: string;
+}
+
+export class SettlementCategoryBudgetDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['consumption', 'saving'] }) nature!: 'consumption' | 'saving';
+  @ApiProperty() budget!: number;
+  @ApiProperty() carryOver!: number;
+  @ApiProperty() spent!: number;
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) spentByMemberId!: Record<string, number>;
+}
+
+export class SettlementDailyPointDto {
+  @ApiProperty() day!: number;
+  @ApiProperty() amount!: number;
+}
+
+export class SettlementIncomeLineDto {
+  @ApiProperty() name!: string;
+  @ApiProperty() amount!: number;
+}
+
+export class SettlementIncomeEntryDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty() kind!: string;
+  @ApiProperty({ enum: ['pending', 'received'] }) status!: 'pending' | 'received';
+  @ApiProperty({ type: [SettlementIncomeLineDto] }) payments!: SettlementIncomeLineDto[];
+  @ApiProperty({ type: [SettlementIncomeLineDto] }) deductions!: SettlementIncomeLineDto[];
+}
+
+export class SettlementAccountPaymentItemDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty() date!: string;
+  @ApiProperty({ enum: ['card', 'transfer'] }) kind!: 'card' | 'transfer';
+}
+
+export class SettlementAccountPaymentDto {
+  @ApiProperty({ format: 'uuid' }) accountId!: string;
+  @ApiProperty() accountName!: string;
+  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty({ type: Number, nullable: true }) currentBalance!: number | null;
+  @ApiProperty() totalDue!: number;
+  @ApiProperty() shortfall!: number;
+  @ApiProperty({ type: [SettlementAccountPaymentItemDto] }) entries!: SettlementAccountPaymentItemDto[];
+}
+
+export class SettlementCardBenefitDto {
+  @ApiProperty() name!: string;
+  @ApiProperty() limit!: string;
+}
+
+export class SettlementCardTierDto {
+  @ApiProperty() step!: number;
+  @ApiProperty() threshold!: number;
+  @ApiProperty({ type: [SettlementCardBenefitDto] }) benefits!: SettlementCardBenefitDto[];
+}
+
+export class SettlementCardAppliedRuleDto {
+  @ApiProperty() title!: string;
+  @ApiProperty() basisLabel!: string;
+  @ApiProperty({ type: Number, nullable: true }) amount!: number | null;
+}
+
+export class SettlementCardRuleDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiPropertyOptional() periodCaption?: string;
+  @ApiPropertyOptional() isNoCondition?: boolean;
+  @ApiPropertyOptional({ type: SettlementCardAppliedRuleDto }) applied?: SettlementCardAppliedRuleDto;
+  @ApiProperty({ type: Number, nullable: true }) currentAmount!: number | null;
+  @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
+}
+
+export class SettlementCardBillDto {
+  @ApiProperty() monthKey!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty() date!: string;
+  @ApiProperty() usagePeriod!: string;
+}
+
+export class SettlementCardItemDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() issuer!: string;
+  @ApiProperty() lastFour!: string;
+  @ApiProperty({ enum: ['credit', 'debit'] }) cardType!: 'credit' | 'debit';
+  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty() ownerName!: string;
+  @ApiProperty() needsReview!: boolean;
+  @ApiPropertyOptional() officialUrl?: string;
+  @ApiProperty({ type: Number, nullable: true }) currentPerformance!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) previousPerformance!: number | null;
+  @ApiProperty({ type: [SettlementCardBillDto] }) bills!: SettlementCardBillDto[];
+  @ApiProperty({ type: [SettlementCardRuleDto] }) rules!: SettlementCardRuleDto[];
+  @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
+}
+
+export class MonthlySettlementResponseDto {
+  @ApiProperty() year!: number;
+  @ApiProperty() month!: number;
+  @ApiProperty() hasMonthBudgets!: boolean;
+  @ApiProperty() activeCategoryCount!: number;
+  @ApiProperty({ type: [Number] }) createdMonths!: number[];
+  @ApiProperty({ type: [SettlementMemberDto] }) members!: SettlementMemberDto[];
+  @ApiProperty({ type: [SettlementCategoryBudgetDto] }) categories!: SettlementCategoryBudgetDto[];
+  @ApiProperty({ type: [SettlementIncomeEntryDto] }) incomes!: SettlementIncomeEntryDto[];
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) previousMonthIncomeByMemberId!: Record<string, number>;
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'object', additionalProperties: { type: 'number' } } })
+  previousMonthExpenseByCategoryAndMember!: Record<string, Record<string, number>>;
+  @ApiProperty({ type: [SettlementDailyPointDto] }) dailyCumulativeCurrent!: SettlementDailyPointDto[];
+  @ApiProperty({ type: [SettlementDailyPointDto] }) dailyCumulativePrevious!: SettlementDailyPointDto[];
+  @ApiProperty() referenceDay!: number;
+  @ApiProperty({ type: [SettlementAccountPaymentDto] }) accountPayments!: SettlementAccountPaymentDto[];
+  @ApiProperty({ type: [SettlementCardItemDto] }) cards!: SettlementCardItemDto[];
+}

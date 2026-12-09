@@ -112,6 +112,58 @@ return 1`,
     return result === 1;
   }
 
+  async reserveCardSearch(userHash: string, queryHash: string, token: string): Promise<'ok' | 'busy' | 'limit'> {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    const result = await client.eval<[string, number, number, number, number], number>(
+      `if redis.call('EXISTS', KEYS[3]) == 1 then return 2 end
+if tonumber(redis.call('GET', KEYS[1]) or '0') >= tonumber(ARGV[2]) or tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[3]) then return 0 end
+redis.call('SET', KEYS[3], ARGV[1], 'EX', tonumber(ARGV[5]))
+for i = 1, 2 do
+  local count = redis.call('INCR', KEYS[i])
+  if count == 1 then redis.call('EXPIRE', KEYS[i], tonumber(ARGV[4])) end
+end
+return 1`,
+      ['card-search:global', `card-search:user:${userHash}`, `card-search:query:${queryHash}`],
+      [token, 300, 20, 3600, 300]
+    );
+    return result === 1 ? 'ok' : result === 2 ? 'busy' : 'limit';
+  }
+
+  async releaseCardSearch(queryHash: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    await client.eval<[string], number>(`if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`, [`card-search:query:${queryHash}`], [token]);
+  }
+
+  async reserveCardSourceRequest(issuer: string, token: string): Promise<number> {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    return client.eval<[string, number, number, number], number>(
+      `local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+local next = tonumber(redis.call('GET', KEYS[2]) or '0')
+if now < next then return next - now end
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then
+  local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+  return math.max(1, tonumber(oldest[2]) - now)
+end
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[4]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[4]))
+redis.call('SET', KEYS[2], now + tonumber(ARGV[3]), 'PX', tonumber(ARGV[3]))
+return 0`,
+      [`card-source:active:${issuer}`, `card-source:next:${issuer}`],
+      [token, 2, 1000, 30000]
+    );
+  }
+
+  async releaseCardSourceRequest(issuer: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    await client.zrem(`card-source:active:${issuer}`, token);
+  }
+
   async touchSession(key: string, now: number, idleSeconds: number): Promise<unknown> {
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');
