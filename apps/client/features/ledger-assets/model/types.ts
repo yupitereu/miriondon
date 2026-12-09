@@ -1,3 +1,7 @@
+import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod } from '@repo/domain';
+
+export { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod };
+
 export type CardDetailsFormValue = {
   name: string;
   ownerMemberId: string;
@@ -23,21 +27,6 @@ export type AssetDeactivationBlockInfo = {
   connectedFixedIncomes: string[];
   connectedFixedExpenses: string[];
 };
-
-export const CARD_RULE_PERIOD_OPTIONS = [
-  '실적 조건 없음',
-  '전월 1일~말일',
-  '당월 1일~말일',
-  '최근 3개월 월평균',
-  '직전 3개월 월평균',
-  '달력 분기 누적',
-  '직전 분기 실적',
-  '달력 연간 누적',
-  '카드 발급일 기준 연간',
-  '기준월 기준 연간'
-] as const;
-
-export type CardRulePeriod = (typeof CARD_RULE_PERIOD_OPTIONS)[number];
 
 export type DraftPerformanceTier = {
   id: string;

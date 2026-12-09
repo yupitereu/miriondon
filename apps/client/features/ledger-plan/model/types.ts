@@ -1,5 +1,6 @@
-export type PlanCode = 'free' | 'basic' | 'plus';
-export type CreditPackCode = '500' | '1500';
+import type { CreditPackCode, PlanCode } from '@repo/domain';
+
+export type { CreditPackCode, PlanCode };
 
 export type LedgerPlanDto = {
   plan: PlanCode;

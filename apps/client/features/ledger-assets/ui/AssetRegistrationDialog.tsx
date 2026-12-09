@@ -1,5 +1,6 @@
 'use client';
 
+import { CURRENCY_NAMES, CURRENCY_OPTIONS, GOLD_UNIT_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -23,31 +24,6 @@ import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
 import { apiClient } from '@/shared/api';
 import type { LedgerSettingsResponseDto, MarketPriceDto } from '@/shared/types';
 import { AiChatEntryBanner, type AiChatEntrySource, SettingsSelectField } from '@/shared/ui';
-
-const currencyNames: ReadonlyArray<readonly [string, string]> = [
-  ['KRW', '대한민국 원'],
-  ['JPY', '일본 엔'],
-  ['VND', '베트남 동'],
-  ['USD', '미국 달러'],
-  ['THB', '태국 바트'],
-  ['PHP', '필리핀 페소'],
-  ['TWD', '대만 달러'],
-  ['CNY', '중국 위안'],
-  ['HKD', '홍콩 달러'],
-  ['SGD', '싱가포르 달러'],
-  ['MYR', '말레이시아 링깃'],
-  ['IDR', '인도네시아 루피아'],
-  ['EUR', '유로'],
-  ['GBP', '영국 파운드'],
-  ['AUD', '호주 달러'],
-  ['CAD', '캐나다 달러'],
-  ['CHF', '스위스 프랑']
-];
-const currencies = currencyNames.map(([code, name]) => ({ value: code, label: `${code} (${name})` }));
-const goldUnits = [
-  { value: '돈', label: '돈 (3.75g)' },
-  { value: 'g', label: 'g (그램)' }
-];
 const fieldClass = 'flex flex-col gap-1.5';
 const labelClass = 'text-xs font-semibold text-foreground';
 
@@ -106,7 +82,7 @@ export const AssetRegistrationDialog = ({
     const divisor = 10n ** BigInt(fraction.length + priceFraction.length) * (isGold && form.unit === '돈' ? 100n : rate.data.baseUnit.endsWith('(100)') ? 100n : 1n);
     valuation = ((numerator + divisor / 2n) / divisor).toLocaleString('ko-KR');
   }
-  const quantityCurrency = currencyNames.find(([code]) => code === form.unit)?.[1];
+  const quantityCurrency = CURRENCY_NAMES[form.unit];
 
   const save = useMutation({
     mutationFn: () =>
@@ -168,14 +144,14 @@ export const AssetRegistrationDialog = ({
   const isAssetDirty = () =>
     Boolean(
       form.name ||
-        form.memo ||
-        form.institution ||
-        form.balance !== 0 ||
-        quantity !== '0' ||
-        form.subtype !== 'bank_account' ||
-        form.kind !== 'cash_account' ||
-        form.ownerMemberId !== memberId ||
-        form.unit !== 'KRW'
+      form.memo ||
+      form.institution ||
+      form.balance !== 0 ||
+      quantity !== '0' ||
+      form.subtype !== 'bank_account' ||
+      form.kind !== 'cash_account' ||
+      form.ownerMemberId !== memberId ||
+      form.unit !== 'KRW'
     );
 
   return (
@@ -214,7 +190,7 @@ export const AssetRegistrationDialog = ({
               memoPlaceholder={memoPlaceholder}
               nameInlineSlot={
                 hasUnits ? (
-                  <SettingsSelectField label={isGold ? '단위' : '통화'} value={form.unit} options={isGold ? goldUnits : currencies.slice(1)} onChange={(unit) => change('unit', unit)} />
+                  <SettingsSelectField label={isGold ? '단위' : '통화'} value={form.unit} options={isGold ? GOLD_UNIT_OPTIONS : CURRENCY_OPTIONS.slice(1)} onChange={(unit) => change('unit', unit)} />
                 ) : undefined
               }
               valuationSlot={
@@ -248,8 +224,8 @@ export const AssetRegistrationDialog = ({
                           <p className="text-[11px] text-muted-foreground">참고 {isGold ? '금 시세를' : '환율을'} 불러오는 중이에요.</p>
                         ) : rate.data ? (
                           <p className="text-[11px] text-muted-foreground">
-                            {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {rate.data.price}원 · {new Date(rate.data.quotedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}{' '}
-                            기준
+                            {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {rate.data.price}원 ·{' '}
+                            {new Date(rate.data.quotedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 기준
                           </p>
                         ) : (
                           <p className="text-[11px] text-muted-foreground">

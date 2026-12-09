@@ -6,7 +6,7 @@ import { useSettingsData } from '../shared/SettingsFrame';
 
 import { FixedRuleSection } from './FixedRuleSection';
 
-import { RecurringRuleDialog } from '@/features/ledger-budget';
+import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { useOpenAssistant } from '@/widgets/app-shell';
 
@@ -27,7 +27,7 @@ export const FixedSettingsView = () => {
   const categoryMap = new Map(settings.categories.map((category) => [category.id, category.name]));
 
   const resolveMember = (memberId: string) => memberMap.get(memberId) ?? { name: '구성원', isNonMember: false };
-  const resolveIncomeBadge = (rule: Rule) => (rule.incomeType === '그 밖의 입금' ? '기타 입금' : (rule.incomeType ?? '수입'));
+  const resolveIncomeBadge = (rule: Rule) => (rule.incomeType ? resolveIncomeKind(rule.incomeType) : '수입');
   const resolveExpenseBadge = (rule: Rule) => (rule.categoryId ? (categoryMap.get(rule.categoryId) ?? '미분류') : '미분류');
   const resolveIncomeMethod = (rule: Rule) => (rule.assetId ? (assetMap.get(rule.assetId) ?? '계좌 미지정') : '입금 계좌 미지정');
 

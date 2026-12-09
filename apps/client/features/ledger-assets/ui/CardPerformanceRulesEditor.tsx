@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_NO_PERFORMANCE_PERIOD, CARD_RULE_PERIODS } from '@repo/domain';
 import { Button, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -9,7 +10,7 @@ import { formatWon } from '@/shared/lib';
 
 const ANCHOR_MONTH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
-const getRollingAverageMonths = (period: CardRulePeriod): number | null => (period === '최근 3개월 월평균' || period === '직전 3개월 월평균' ? 3 : null);
+const getRollingAverageMonths = (period: CardRulePeriod): number | null => (period === CARD_RULE_PERIODS.ROLLING_3M_AVG || period === CARD_RULE_PERIODS.PREV_3M_AVG ? 3 : null);
 
 export const validateDraftPerformanceRules = (rules: readonly DraftPerformanceRule[]): { errors: string[]; invalidFields: Set<string> } => {
   const errors: string[] = [];
@@ -26,11 +27,11 @@ export const validateDraftPerformanceRules = (rules: readonly DraftPerformanceRu
     } else {
       seenPeriods.add(rule.period);
     }
-    if (rule.period === '기준월 기준 연간' && (!rule.anchorMonth || rule.anchorMonth < 1 || rule.anchorMonth > 12)) {
+    if (rule.period === CARD_RULE_PERIODS.ANCHOR_YEAR && (!rule.anchorMonth || rule.anchorMonth < 1 || rule.anchorMonth > 12)) {
       invalidFields.add(`rule-anchor-${rule.id}`);
       hasAnchorMonthError = true;
     }
-    if (rule.period !== '실적 조건 없음') {
+    if (rule.period !== CARD_NO_PERFORMANCE_PERIOD) {
       for (let index = 0; index < rule.tiers.length; index += 1) {
         const tier = rule.tiers[index];
         if (!tier) continue;
@@ -64,9 +65,9 @@ export const CardPerformanceRulesEditor = ({
   onClearInvalid: (key: string) => void;
 }) => {
   const isMulti = rules.length > 1;
-  const isNoConditionSingle = rules.length === 1 && rules[0]?.period === '실적 조건 없음';
+  const isNoConditionSingle = rules.length === 1 && rules[0]?.period === CARD_NO_PERFORMANCE_PERIOD;
   const usedPeriods = new Set(rules.map((rule) => rule.period));
-  const nextAvailablePeriod = CARD_RULE_PERIOD_OPTIONS.find((option) => option !== '실적 조건 없음' && !usedPeriods.has(option));
+  const nextAvailablePeriod = CARD_RULE_PERIOD_OPTIONS.find((option) => option !== CARD_NO_PERFORMANCE_PERIOD && !usedPeriods.has(option));
 
   const updateRule = (ruleId: string, updater: (rule: DraftPerformanceRule) => DraftPerformanceRule) => {
     onChange(rules.map((rule) => (rule.id === ruleId ? updater(rule) : rule)));
@@ -90,7 +91,7 @@ export const CardPerformanceRulesEditor = ({
                 {
                   id: `rule-${Date.now()}`,
                   period: nextAvailablePeriod,
-                  anchorMonth: nextAvailablePeriod === '기준월 기준 연간' ? 1 : null,
+                  anchorMonth: nextAvailablePeriod === CARD_RULE_PERIODS.ANCHOR_YEAR ? 1 : null,
                   tiers: [{ id: `tier-${Date.now()}-0`, threshold: null, benefit: '' }]
                 }
               ])
@@ -103,9 +104,9 @@ export const CardPerformanceRulesEditor = ({
 
       {rules.map((rule, ruleIndex) => {
         const rollingAvgMonths = getRollingAverageMonths(rule.period);
-        const isNoCondition = rule.period === '실적 조건 없음';
+        const isNoCondition = rule.period === CARD_NO_PERFORMANCE_PERIOD;
         const selectablePeriods = CARD_RULE_PERIOD_OPTIONS.filter((option) => {
-          if (isMulti && option === '실적 조건 없음') return false;
+          if (isMulti && option === CARD_NO_PERFORMANCE_PERIOD) return false;
           return option === rule.period || !usedPeriods.has(option);
         });
 
@@ -127,8 +128,8 @@ export const CardPerformanceRulesEditor = ({
                   updateRule(rule.id, (prev) => ({
                     ...prev,
                     period,
-                    anchorMonth: period === '기준월 기준 연간' ? (prev.anchorMonth ?? 1) : null,
-                    tiers: period === '실적 조건 없음' ? [] : prev.tiers.length ? prev.tiers : [{ id: `tier-${Date.now()}-0`, threshold: null, benefit: '' }]
+                    anchorMonth: period === CARD_RULE_PERIODS.ANCHOR_YEAR ? (prev.anchorMonth ?? 1) : null,
+                    tiers: period === CARD_NO_PERFORMANCE_PERIOD ? [] : prev.tiers.length ? prev.tiers : [{ id: `tier-${Date.now()}-0`, threshold: null, benefit: '' }]
                   }));
                   onClearInvalid(`rule-period-${rule.id}`);
                 }}
@@ -146,7 +147,7 @@ export const CardPerformanceRulesEditor = ({
               </Select>
             </div>
 
-            {rule.period === '기준월 기준 연간' ? (
+            {rule.period === CARD_RULE_PERIODS.ANCHOR_YEAR ? (
               <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-3">
                 <span className="text-xs font-semibold text-foreground">연간 기준월</span>
                 <Select

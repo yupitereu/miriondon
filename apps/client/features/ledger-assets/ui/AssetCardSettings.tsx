@@ -1,5 +1,6 @@
 'use client';
 
+import { ASSET_KIND_OPTIONS, ASSET_SUBTYPES_BY_KIND, CARD_NO_PERFORMANCE_PERIOD, CARD_RULE_PERIODS, CARD_TYPE_OPTIONS, getCardTypeLabel, type AssetKind, type CardType } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -10,7 +11,7 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, CreditCard, Handshake, Landmark, Link2, PiggyBank, Plus, Wallet } from 'lucide-react';
+import { ChevronRight, CircleHelp, CreditCard, Handshake, Landmark, Link2, PiggyBank, Plus, Wallet, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { CardRegistrationDialog } from './CardRegistrationDialog';
@@ -23,51 +24,38 @@ type Asset = LedgerSettingsResponseDto['assets'][number];
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 type Owner = Pick<LedgerSettingsResponseDto['members'][number], 'id' | 'name' | 'pending'>;
 
-export const ASSET_GROUPS = [
-  { value: 'cash_account', label: '생활 자금', icon: Wallet, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary', column: '연결 항목' },
-  { value: 'savings_investment', label: '저축·투자·외화', icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive', column: '금융기관' },
-  { value: 'receivable_deposit', label: '대여·임차보증금', icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning', column: '채무자' },
-  { value: 'liability', label: '부채·임대보증금', icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive', column: '채권자' }
-] as const;
-const CARD_GROUPS = [
-  { value: 'credit', label: '신용카드', icon: CreditCard, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
-  { value: 'debit', label: '체크카드', icon: Wallet, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' }
-] as const;
-export const ASSET_SUBTYPES: Record<string, Array<{ value: string; label: string }>> = {
-  cash_account: [
-    { value: 'bank_account', label: '입출금 계좌' },
-    { value: 'cash', label: '현금' }
-  ],
-  savings_investment: [
-    { value: 'bank_account', label: '입출금 계좌' },
-    { value: 'savings', label: '예·적금' },
-    { value: 'investment', label: '투자상품' },
-    { value: 'pension', label: '연금' },
-    { value: 'foreign_currency_account', label: '외화 계좌' },
-    { value: 'foreign_cash', label: '외화 현금' },
-    { value: 'gold_account', label: '금 통장' },
-    { value: 'physical_gold', label: '금 실물' },
-    { value: 'real_estate', label: '부동산' }
-  ],
-  receivable_deposit: [
-    { value: 'rental_deposit_asset', label: '임차 보증금' },
-    { value: 'loan_receivable', label: '대여금' }
-  ],
-  liability: [
-    { value: 'loan_payable', label: '대출' },
-    { value: 'borrowed_money', label: '차입금' },
-    { value: 'rental_deposit_liability', label: '임대 보증금' },
-    { value: 'other_liability', label: '기타 부채' }
-  ]
+const ASSET_GROUP_STYLES: Record<AssetKind, { icon: LucideIcon; tint: string; iconColor: string }> = {
+  cash_account: { icon: Wallet, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  savings_investment: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
+  receivable_deposit: { icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
+  liability: { icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
 };
+
+const CARD_GROUP_STYLES: Record<CardType, { icon: LucideIcon; tint: string; iconColor: string }> = {
+  credit: { icon: CreditCard, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  debit: { icon: Wallet, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' }
+};
+
+export const ASSET_GROUPS = ASSET_KIND_OPTIONS.map((option) => ({
+  ...option,
+  column: option.counterpartyColumn,
+  ...ASSET_GROUP_STYLES[option.value]
+}));
+
+const CARD_GROUPS = CARD_TYPE_OPTIONS.map((option) => ({
+  ...option,
+  ...CARD_GROUP_STYLES[option.value]
+}));
+
+export const ASSET_SUBTYPES: Record<string, readonly { value: string; label: string }[]> = ASSET_SUBTYPES_BY_KIND;
 
 const subtypeName = (asset: Asset) => ASSET_SUBTYPES[asset.kind]?.find(({ value }) => value === asset.subtype)?.label ?? '유형 확인 필요';
 const formatRulePeriod = (rule: LedgerCard['performanceRules'][number]) =>
   rule.periodType === 'none'
-    ? '실적 조건 없음'
+    ? CARD_NO_PERFORMANCE_PERIOD
     : rule.periodType === 'fixed' && rule.periodLength === 1 && rule.aggregationType === 'sum'
       ? rule.anchorType === 'calendar_month' && rule.periodOffset === -1
-        ? '전월 1일~말일'
+        ? CARD_RULE_PERIODS.PREV_MONTH
         : rule.anchorType === 'calendar_quarter' && rule.periodOffset === -1
           ? '직전 분기'
           : rule.anchorType === 'calendar_quarter' && rule.periodOffset === 0
@@ -113,7 +101,7 @@ const groupRulesByThreshold = (rules: LedgerCard['performanceRules']) => {
   }));
 };
 
-const cardKind = (card: LedgerCard) => (card.cardType === 'debit' ? '체크카드' : '신용카드');
+const cardKind = (card: LedgerCard) => getCardTypeLabel(card.cardType);
 
 const extractPerformanceBasis = (text: string | null | undefined): string | null => {
   const lines = (text ?? '')
@@ -490,13 +478,14 @@ export const AssetCardSettings = ({
                     const detailLabel =
                       item.cardType === 'debit'
                         ? `${item.issuer} · ${paymentAssetName}`
-                        : `${item.issuer} · ${
-                            item.paymentDay ? (item.paymentDay === 31 ? '매월 말일 결제' : `매월 ${item.paymentDay}일 결제`) : '결제일 미설정'
-                          }`;
+                        : `${item.issuer} · ${item.paymentDay ? (item.paymentDay === 31 ? '매월 말일 결제' : `매월 ${item.paymentDay}일 결제`) : '결제일 미설정'}`;
                     return (
                       <li
                         key={item.id}
-                        className={cn('relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/25', item.status === 'inactive' && 'bg-muted/25 opacity-75')}
+                        className={cn(
+                          'relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/25',
+                          item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                        )}
                       >
                         <button
                           type="button"
@@ -672,7 +661,9 @@ export const AssetCardSettings = ({
                               <div className="flex flex-col gap-1.5">
                                 {group.buckets.map((bucket) => (
                                   <div key={bucket.threshold ?? 'unknown'} className="flex flex-col gap-1 rounded-md bg-card px-2.5 py-2 text-xs tabular-nums">
-                                    <span className="font-bold text-foreground">{bucket.threshold !== null ? `${BigInt(bucket.threshold).toLocaleString('ko-KR')}원 이상` : '기준 금액 확인 필요'}</span>
+                                    <span className="font-bold text-foreground">
+                                      {bucket.threshold !== null ? `${BigInt(bucket.threshold).toLocaleString('ko-KR')}원 이상` : '기준 금액 확인 필요'}
+                                    </span>
                                     <ul className="flex flex-col gap-0.5 text-muted-foreground">
                                       {bucket.items.map((item, idx) => (
                                         <li key={idx} className="min-w-0 break-keep text-foreground whitespace-pre-line">

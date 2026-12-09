@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
+    "@repo/domain": "workspace:*",
     "@repo/ui-composition": "workspace:*",
     "@repo/ui-core": "workspace:*",
     "@tanstack/react-query": "^5.108.4",

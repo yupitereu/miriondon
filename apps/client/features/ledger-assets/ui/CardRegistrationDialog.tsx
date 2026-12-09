@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_NO_PERFORMANCE_PERIOD, CARD_RULE_PERIODS, getCardTypeLabel } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -253,8 +254,8 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
           cardType: manualDraft.cardType as 'credit' | 'debit',
           performanceRules: manualDraft.rules.map((rule) => ({
             period: rule.period,
-            anchorMonth: rule.period === '기준월 기준 연간' ? (rule.anchorMonth ?? 1) : null,
-            tiers: rule.period === '실적 조건 없음' ? [] : rule.tiers.map((tier) => ({ threshold: tier.threshold ?? 0, benefit: tier.benefit.trim() }))
+            anchorMonth: rule.period === CARD_RULE_PERIODS.ANCHOR_YEAR ? (rule.anchorMonth ?? 1) : null,
+            tiers: rule.period === CARD_NO_PERFORMANCE_PERIOD ? [] : rule.tiers.map((tier) => ({ threshold: tier.threshold ?? 0, benefit: tier.benefit.trim() }))
           })),
           exclusionText: manualDraft.exclusionText.trim() || null,
           benefitDescription: manualDraft.benefitDescription.trim() || null
@@ -443,7 +444,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
                             <strong className="block text-sm text-foreground">{product.name}</strong>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {product.issuer}
-                              {product.partner ? ` · ${product.partner} 제휴` : ''} · {product.cardType === 'credit' ? '신용카드' : '체크카드'}
+                              {product.partner ? ` · ${product.partner} 제휴` : ''} · {getCardTypeLabel(product.cardType)}
                               {product.edition ? ` · ${product.edition}` : ''}
                             </p>
                             {product.sourceUrl?.startsWith('https://') ? (

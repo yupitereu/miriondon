@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_NO_PERFORMANCE_PERIOD, CARD_TYPE_OPTIONS } from '@repo/domain';
 import { dialog } from '@repo/ui-composition';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { FileText, Loader2, Trash2, Upload } from 'lucide-react';
@@ -25,7 +26,7 @@ export const INITIAL_MANUAL_DRAFT: ManualDraftState = {
   issuer: '',
   customIssuer: '',
   cardType: '',
-  rules: [{ id: 'rule-0', period: '실적 조건 없음', anchorMonth: null, tiers: [] }],
+  rules: [{ id: 'rule-0', period: CARD_NO_PERFORMANCE_PERIOD, anchorMonth: null, tiers: [] }],
   exclusionText: '',
   benefitDescription: ''
 };
@@ -35,11 +36,11 @@ export const applyAnalysisToDraft = (analysis: ManualCardAnalysisDto): Partial<M
   const rules: DraftPerformanceRule[] = analysis.performanceRules.length
     ? analysis.performanceRules.map((rule, ruleIdx) => ({
         id: `rule-${ruleIdx}`,
-        period: CARD_RULE_PERIOD_OPTIONS.includes(rule.period as CardRulePeriod) ? (rule.period as CardRulePeriod) : '실적 조건 없음',
+        period: CARD_RULE_PERIOD_OPTIONS.includes(rule.period as CardRulePeriod) ? (rule.period as CardRulePeriod) : CARD_NO_PERFORMANCE_PERIOD,
         anchorMonth: rule.anchorMonth,
         tiers: rule.tiers.map((tier, tierIdx) => ({ id: `tier-${ruleIdx}-${tierIdx}`, threshold: tier.threshold, benefit: tier.benefit }))
       }))
-    : [{ id: 'rule-0', period: '실적 조건 없음', anchorMonth: null, tiers: [] }];
+    : [{ id: 'rule-0', period: CARD_NO_PERFORMANCE_PERIOD, anchorMonth: null, tiers: [] }];
 
   return {
     stage: 'review',
@@ -247,8 +248,11 @@ export const ManualCardRegistrationStep = ({
               <SelectValue placeholder="카드 종류 선택" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="credit">신용카드</SelectItem>
-              <SelectItem value="debit">체크카드</SelectItem>
+              {CARD_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
