@@ -4,10 +4,12 @@
 
 ## 범위와 구조
 
-- 기능 코드는 `src/features/<feature>/` 아래에 두고, NestJS에서 필요한 module 구조(`*.module.ts`, `*.controller.ts`, `*.service.ts`, `dto/`)를 유지합니다.
-- Controller는 HTTP 요청·응답과 경계 검증에 집중하며, 비즈니스 규칙·권한 확인·트랜잭션·데이터 접근 조율이 필요한 경우 service를 둡니다. 단순 전달만 하는 service나 별도 파일은 만들지 않습니다.
+- 기능 코드는 `src/features/<feature>/` 아래에 큰 제품 경계 단위로 둡니다. 하나의 `<feature>` 안에 서로 다른 엔티티·변경 주기를 가진 하위 도메인이 2개 이상 생기면 `features/` 루트에 접두사 폴더를 늘리지 말고 `src/features/<feature>/<subdomain>/` 하위 디렉토리로 분리합니다.
+- 각 `<subdomain>/`은 독립된 NestJS module(`*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.dto.ts` 또는 `dto/`)을 유지하며, 기존 controller·service·dto 파일에 다른 도메인의 엔드포인트나 스키마를 덧붙이지 않습니다.
+- `<feature>` 내부에서만 공통으로 쓰는 접근 검증·키 복호화 등은 `<feature>/access/` 같은 내부 공용 모듈로 분리해 `exports`로 재사용하고, 2개 이상의 최상위 `<feature>`에서 쓰이게 될 때만 `src/features/` 최상위 모듈로 승격합니다.
+- Controller는 HTTP 요청·응답과 경계 검증에 집중하며, 각 엔드포인트 메서드에는 Swagger 데코레이터와 함께 요청 처리 역할이 한눈에 보이도록 간결한 JSDoc 주석을 유지합니다. 비즈니스 규칙·권한 확인·트랜잭션·데이터 접근 조율이 필요한 경우 service를 두며, 단순 전달만 하는 service나 별도 파일은 만들지 않습니다.
 - 복잡하거나 독립 검증이 필요한 **금융 계산 및 상태 전이 규칙**(할부·할인·1/N 정산 배분, 월별 이월, 카드 실적 판정 등)은 NestJS DI·DB에 의존하지 않는 순수 TypeScript 모듈(`*.calculator.ts` 등)로 분리합니다.
-- 기능이 공용 인프라에 의존하면 `src/infra/`의 module을 통해 주입받습니다. 새 module은 `AppModule`에 등록하고, 타 모듈이 재사용하는 service는 해당 module의 `exports`로 명시적으로 공개합니다.
+- 기능이 공용 인프라에 의존하면 `src/infra/`의 module을 통해 주입받습니다. 새 최상위 feature module은 `AppModule`에 등록하고, 하위 `<subdomain>` module은 상위 `<feature>.module.ts`의 `imports`로 집계하며, 타 모듈이 재사용하는 service는 해당 module의 `exports`로 명시적으로 공개합니다.
 - 모듈 간 의존성은 단방향으로 유지하며 `forwardRef`를 통한 순환 참조를 금지합니다.
 - PostgreSQL은 `DatabaseService`의 `pg` 풀 위에서 **Drizzle ORM**으로 접근하고, Upstash Redis는 `RedisService`를 통해 접근합니다. 직접 client를 새로 만들거나 자격 증명을 중복 해석하지 않습니다.
 - 복잡한 잠금(`FOR UPDATE`)·특수 쿼리만 Drizzle `sql` 템플릿(parameterized query)으로 작성하며 문자열 보간 SQL을 금지합니다.
