@@ -21,6 +21,11 @@
 - 테마와 스타일 토큰은 `@repo/ui-core`를 사용하고, 소비 앱에서 `@repo/ui-core/globals.css`를 불러옵니다.
 - `'use client'`는 state, effect, 이벤트 핸들러 등이 필요한 파일에만 선언합니다.
 
+## `@repo/domain`
+
+- `packages/domain`은 서버·클라이언트·디자인·어드민 앱이 공통으로 참조하는 도메인 코드, 허용 조합, 기본 라벨, 순수 타입만 둡니다. React, NestJS, UI 스타일 토큰, DB 드라이버 의존성을 두지 않습니다.
+- 빌드 산출물(`dist/`)은 `pnpm --filter @repo/domain build`로 생성하며, public API는 `src/index.ts`와 `package.json`의 `exports`로 제공합니다.
+
 ## `@repo/project-config`
 
 - 공유 ESLint, Stylelint, TypeScript 설정 변경은 모든 workspace에 영향을 줍니다. 설정을 완화하거나 새 규칙을 추가할 때 대상 workspace를 확인하고 최소한의 검증을 실행합니다.
@@ -29,6 +34,9 @@
 ## 검증
 
 ```bash
+pnpm --filter @repo/domain build
+pnpm --filter @repo/domain lint
+pnpm --filter @repo/domain check-types
 pnpm --filter @repo/ui-core lint
 pnpm --filter @repo/ui-core check-types
 pnpm --filter @repo/ui-composition lint

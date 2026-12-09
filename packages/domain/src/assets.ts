@@ -1,0 +1,162 @@
+export const ASSET_KIND_VALUES = ['cash_account', 'savings_investment', 'receivable_deposit', 'liability'] as const;
+
+export type AssetKind = (typeof ASSET_KIND_VALUES)[number];
+
+export type AssetKindOption = {
+  value: AssetKind;
+  label: string;
+  counterpartyColumn: string;
+};
+
+export const ASSET_KIND_OPTIONS: readonly AssetKindOption[] = [
+  { value: 'cash_account', label: '생활 자금', counterpartyColumn: '연결 항목' },
+  { value: 'savings_investment', label: '저축·투자·외화', counterpartyColumn: '금융기관' },
+  { value: 'receivable_deposit', label: '대여·임차보증금', counterpartyColumn: '채무자' },
+  { value: 'liability', label: '부채·임대보증금', counterpartyColumn: '채권자' }
+] as const;
+
+export const ASSET_SUBTYPE_VALUES = [
+  'cash',
+  'bank_account',
+  'savings',
+  'investment',
+  'pension',
+  'foreign_currency_account',
+  'foreign_cash',
+  'gold_account',
+  'physical_gold',
+  'real_estate',
+  'loan_receivable',
+  'rental_deposit_asset',
+  'loan_payable',
+  'borrowed_money',
+  'rental_deposit_liability',
+  'other_liability'
+] as const;
+
+export type AssetSubtype = (typeof ASSET_SUBTYPE_VALUES)[number];
+
+export type AssetSubtypeOption = {
+  value: AssetSubtype;
+  label: string;
+};
+
+export const ASSET_SUBTYPES_BY_KIND: Record<AssetKind, readonly AssetSubtypeOption[]> = {
+  cash_account: [
+    { value: 'bank_account', label: '입출금 계좌' },
+    { value: 'cash', label: '현금' }
+  ],
+  savings_investment: [
+    { value: 'bank_account', label: '입출금 계좌' },
+    { value: 'savings', label: '예·적금' },
+    { value: 'investment', label: '투자상품' },
+    { value: 'pension', label: '연금' },
+    { value: 'foreign_currency_account', label: '외화 계좌' },
+    { value: 'foreign_cash', label: '외화 현금' },
+    { value: 'gold_account', label: '금 통장' },
+    { value: 'physical_gold', label: '금 실물' },
+    { value: 'real_estate', label: '부동산' }
+  ],
+  receivable_deposit: [
+    { value: 'rental_deposit_asset', label: '임차 보증금' },
+    { value: 'loan_receivable', label: '대여금' }
+  ],
+  liability: [
+    { value: 'loan_payable', label: '대출' },
+    { value: 'borrowed_money', label: '차입금' },
+    { value: 'rental_deposit_liability', label: '임대 보증금' },
+    { value: 'other_liability', label: '기타 부채' }
+  ]
+};
+
+export const ASSET_SUBTYPE_CODES_BY_KIND: Record<AssetKind, readonly AssetSubtype[]> = {
+  cash_account: ASSET_SUBTYPES_BY_KIND.cash_account.map(({ value }) => value),
+  savings_investment: ASSET_SUBTYPES_BY_KIND.savings_investment.map(({ value }) => value),
+  receivable_deposit: ASSET_SUBTYPES_BY_KIND.receivable_deposit.map(({ value }) => value),
+  liability: ASSET_SUBTYPES_BY_KIND.liability.map(({ value }) => value)
+};
+
+export const CARD_TYPE_VALUES = ['credit', 'debit'] as const;
+
+export type CardType = (typeof CARD_TYPE_VALUES)[number];
+
+export type CardTypeOption = {
+  value: CardType;
+  label: string;
+};
+
+export const CARD_TYPE_OPTIONS: readonly CardTypeOption[] = [
+  { value: 'credit', label: '신용카드' },
+  { value: 'debit', label: '체크카드' }
+] as const;
+
+export const CARD_TYPE_LABELS: Record<CardType, string> = {
+  credit: '신용카드',
+  debit: '체크카드'
+};
+
+export const getCardTypeLabel = (cardType: string): string => (cardType === 'debit' ? CARD_TYPE_LABELS.debit : CARD_TYPE_LABELS.credit);
+
+export const CARD_RULE_PERIODS = {
+  NONE: '실적 조건 없음',
+  PREV_MONTH: '전월 1일~말일',
+  CURRENT_MONTH: '당월 1일~말일',
+  ROLLING_3M_AVG: '최근 3개월 월평균',
+  PREV_3M_AVG: '직전 3개월 월평균',
+  CALENDAR_QUARTER: '달력 분기 누적',
+  PREV_QUARTER: '직전 분기 실적',
+  CALENDAR_YEAR: '달력 연간 누적',
+  ISSUED_YEAR: '카드 발급일 기준 연간',
+  ANCHOR_YEAR: '기준월 기준 연간'
+} as const;
+
+export const CARD_NO_PERFORMANCE_PERIOD = CARD_RULE_PERIODS.NONE;
+
+export const CARD_RULE_PERIOD_OPTIONS = [
+  CARD_RULE_PERIODS.NONE,
+  CARD_RULE_PERIODS.PREV_MONTH,
+  CARD_RULE_PERIODS.CURRENT_MONTH,
+  CARD_RULE_PERIODS.ROLLING_3M_AVG,
+  CARD_RULE_PERIODS.PREV_3M_AVG,
+  CARD_RULE_PERIODS.CALENDAR_QUARTER,
+  CARD_RULE_PERIODS.PREV_QUARTER,
+  CARD_RULE_PERIODS.CALENDAR_YEAR,
+  CARD_RULE_PERIODS.ISSUED_YEAR,
+  CARD_RULE_PERIODS.ANCHOR_YEAR
+] as const;
+
+export type CardRulePeriod = (typeof CARD_RULE_PERIOD_OPTIONS)[number];
+
+export const GOLD_UNIT_VALUES = ['g', '돈'] as const;
+
+export type GoldUnit = (typeof GOLD_UNIT_VALUES)[number];
+
+export const GOLD_UNIT_OPTIONS: readonly { value: GoldUnit; label: string }[] = [
+  { value: '돈', label: '돈 (3.75g)' },
+  { value: 'g', label: 'g (그램)' }
+] as const;
+
+export const CURRENCY_NAMES: Record<string, string> = {
+  KRW: '대한민국 원',
+  JPY: '일본 엔',
+  VND: '베트남 동',
+  USD: '미국 달러',
+  THB: '태국 바트',
+  PHP: '필리핀 페소',
+  TWD: '대만 달러',
+  CNY: '중국 위안',
+  HKD: '홍콩 달러',
+  SGD: '싱가포르 달러',
+  MYR: '말레이시아 링깃',
+  IDR: '인도네시아 루피아',
+  EUR: '유로',
+  GBP: '영국 파운드',
+  AUD: '호주 달러',
+  CAD: '캐나다 달러',
+  CHF: '스위스 프랑'
+};
+
+export const CURRENCY_OPTIONS: readonly { value: string; label: string }[] = Object.entries(CURRENCY_NAMES).map(([code, name]) => ({
+  value: code,
+  label: `${code} (${name})`
+}));
