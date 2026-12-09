@@ -32,13 +32,14 @@ import {
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { ArrowDownCircle, ArrowUpCircle, CircleHelp, Pencil, Plus } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
   INCOME_KINDS,
+  INCOME_KIND_DESCRIPTIONS,
   createIncomeLines,
   sumIncomeLines,
   type IncomeDetailKey,
@@ -103,6 +104,7 @@ type FixedIncomeDraft = {
 type FixedExpenseDraft = {
   id: string | null;
   title: string;
+  payer: string;
   categoryId: string;
   paymentChoiceValue: string;
   actualUser: string;
@@ -110,6 +112,7 @@ type FixedExpenseDraft = {
   startMonth: PeriodMonthValue;
   approvedAmount: number | null;
   discountAmount: number | null;
+  cardPoints?: number | null;
   performanceIncluded: boolean;
   taxInfo?: ExpenseTaxInfo;
   applyNow: boolean;
@@ -139,6 +142,7 @@ const incomeDraftFromRule = (rule: FixedIncomeRuleRecord, applyNow = false): Fix
 const expenseDraftFromRule = (rule: FixedExpenseRuleRecord, applyNow = false): FixedExpenseDraft => ({
   id: rule.id,
   title: rule.title,
+  payer: rule.payer ?? '',
   categoryId: rule.categoryId,
   paymentChoiceValue: `${rule.paymentMethodType}:${rule.paymentTargetId}`,
   actualUser: rule.actualUser,
@@ -197,6 +201,11 @@ export const SettingsFixedTab = ({
       )
   );
   const [expenseDraft, setExpenseDraft] = useState<FixedExpenseDraft | null>(() => (reviewTarget?.kind === 'expense' ? expenseDraftFromRule(reviewTarget.rule, reviewTarget.applyNow) : null));
+  const [expenseDiscountExpanded, setExpenseDiscountExpanded] = useState(false);
+  const [expensePointsExpanded, setExpensePointsExpanded] = useState(false);
+  const expenseDiscountVisible = expenseDiscountExpanded || (expenseDraft?.discountAmount ?? 0) > 0;
+  const expensePointsVisible = expensePointsExpanded || (expenseDraft?.cardPoints ?? 0) > 0;
+  const isExpenseCardPayment = Boolean(expenseDraft?.paymentChoiceValue.startsWith('card:'));
   const [expenseInitialJson, setExpenseInitialJson] = useState<string | null>(null);
   const [expenseInvalid, setExpenseInvalid] = useState<Set<string>>(
     () =>
@@ -316,9 +325,9 @@ export const SettingsFixedTab = ({
     const nextInvalid = new Set<string>();
     const startYm = formatYearMonth(incomeDraft.startMonth);
 
-    if (!incomeDraft.title.trim()) {
-      nextInvalid.add('title');
-      errors.push('내용을 입력해 주세요.');
+    if (!incomeDraft.payer.trim()) {
+      nextInvalid.add('payer');
+      errors.push('지급처를 입력해 주세요.');
     }
     if (!incomeDraft.accountId) {
       nextInvalid.add('accountId');
@@ -435,6 +444,7 @@ export const SettingsFixedTab = ({
     const nextDraft: FixedExpenseDraft = {
       id: null,
       title: '',
+      payer: '',
       categoryId: activeCategories[0]?.id ?? '',
       paymentChoiceValue: defaultPaymentChoice,
       actualUser: actualUsers[0] ?? '영수',
@@ -471,9 +481,9 @@ export const SettingsFixedTab = ({
     const startYm = formatYearMonth(expenseDraft.startMonth);
     const { type: paymentMethodType, targetId: paymentTargetId } = parsePaymentChoice(expenseDraft.paymentChoiceValue);
 
-    if (!expenseDraft.title.trim()) {
-      nextInvalid.add('title');
-      errors.push('내용을 입력해 주세요.');
+    if (!expenseDraft.payer.trim()) {
+      nextInvalid.add('payer');
+      errors.push('사용처를 입력해 주세요.');
     }
     if (!expenseDraft.categoryId) {
       nextInvalid.add('categoryId');
@@ -489,12 +499,12 @@ export const SettingsFixedTab = ({
     }
 
     const approved = expenseDraft.approvedAmount ?? 0;
-    const discount = paymentMethodType === 'card' ? (expenseDraft.discountAmount ?? 0) : 0;
+    const discount = expenseDraft.discountAmount ?? 0;
     if (expenseDraft.approvedAmount == null || !Number.isSafeInteger(approved) || approved <= 0) {
       nextInvalid.add('approvedAmount');
-      errors.push('기본 예정 금액을 0원보다 큰 정수로 입력해 주세요.');
+      errors.push('결제 금액을 0원보다 큰 정수로 입력해 주세요.');
     }
-    if (paymentMethodType === 'card' && (!Number.isSafeInteger(discount) || discount < 0 || approved - discount <= 0)) {
+    if (!Number.isSafeInteger(discount) || discount < 0 || approved - discount <= 0) {
       nextInvalid.add('discountAmount');
       errors.push('할인 후 예정 금액이 0원보다 커야 해요.');
     }
@@ -522,6 +532,7 @@ export const SettingsFixedTab = ({
     const savedRule: FixedExpenseRuleRecord = {
       id: expenseDraft.id ?? `fix-exp-${Date.now()}`,
       title: expenseDraft.title.trim(),
+      payer: expenseDraft.payer.trim() || undefined,
       categoryId: expenseDraft.categoryId,
       paymentMethodType,
       paymentTargetId,
@@ -595,7 +606,7 @@ export const SettingsFixedTab = ({
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                    매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요. 실제 입금 보정과 완료 처리는 수입 내역에서 진행해요.
+                    매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요. 고정 수입을 기반으로 기본 예산을 설정할 수 있어요.
                   </PopoverContent>
                 </Popover>
               </div>
@@ -608,8 +619,8 @@ export const SettingsFixedTab = ({
               <EmptyState title="등록된 고정 수입이 없어요" description="매월 들어오는 급여나 정기 수입을 등록하면 월 예산과 바로 대조할 수 있어요." />
             ) : (
               <>
-                {/* 모바일 카드 리스트 */}
-                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border md:hidden">
+                {/* 모바일 리스트 */}
+                <div className="divide-y divide-border border-t border-border md:hidden">
                   {sortedFixedIncomes.map((rule) => {
                     const netAmount = sumIncomeLines(rule.payments) - sumIncomeLines(rule.deductions);
                     return (
@@ -618,7 +629,7 @@ export const SettingsFixedTab = ({
                         role="button"
                         tabIndex={0}
                         aria-label={`${rule.title} 수정`}
-                        className="flex cursor-pointer flex-col gap-2 p-3 transition-colors hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                        className="flex cursor-pointer flex-col gap-2 py-3 transition-colors last:pb-0 hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         onClick={() => openFixedIncomeEditor(rule)}
                         onKeyDown={(event) => {
                           if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -626,17 +637,22 @@ export const SettingsFixedTab = ({
                           openFixedIncomeEditor(rule);
                         }}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex rounded-md bg-primary-tint/55 px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums">매월 {rule.day}일</span>
-                          <Badge variant="neutral">{rule.kind}</Badge>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="font-medium text-muted-foreground">{rule.kind}</span>
+                          <span aria-hidden="true" className="text-muted-foreground">
+                            ·
+                          </span>
+                          <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
                         </div>
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <strong className="text-sm font-bold break-keep text-foreground">{rule.title}</strong>
-                            </div>
+                            <strong className="block truncate text-sm font-bold text-foreground">{rule.title || rule.payer || '고정 수입'}</strong>
+                            {rule.title && rule.payer ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.payer}</p> : null}
                           </div>
-                          <strong className="shrink-0 text-sm font-bold whitespace-nowrap text-income tabular-nums">{formatWon(netAmount)}</strong>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <strong className="text-sm font-bold whitespace-nowrap text-income tabular-nums">{formatWon(netAmount)}</strong>
+                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                          </div>
                         </div>
                         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <MemberAvatar name={rule.owner} size="sm" mode="icon-hover" />
@@ -652,17 +668,17 @@ export const SettingsFixedTab = ({
                   <table className="w-full table-fixed border-collapse text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="w-20 px-2 py-2.5 text-left font-medium whitespace-nowrap lg:w-24">
+                        <th scope="col" className="w-20 px-2 py-2.5 text-center font-medium whitespace-nowrap lg:w-24">
                           예정일
                         </th>
-                        <th scope="col" className="w-20 px-2 py-2.5 text-left font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-2 py-2.5 text-center font-medium whitespace-nowrap">
                           소득 분류
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-left font-medium whitespace-nowrap">
                           내용
                         </th>
                         <th scope="col" className="w-30 px-2 py-2.5 text-left font-medium whitespace-nowrap lg:w-40">
-                          귀속 · 입금 계좌
+                          입금 계좌 · 구성원
                         </th>
                         <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-28">
                           예정 실수령액
@@ -677,10 +693,10 @@ export const SettingsFixedTab = ({
                         const netAmount = sumIncomeLines(rule.payments) - sumIncomeLines(rule.deductions);
                         return (
                           <tr key={rule.id} className="hover:bg-muted/20">
-                            <td className="px-2 py-2.5 text-xs">
+                            <td className="px-2 py-2.5 text-center text-xs">
                               <p className="font-semibold text-foreground tabular-nums">매월 {rule.day}일</p>
                             </td>
-                            <td className="px-2 py-2.5">
+                            <td className="px-2 py-2.5 text-center">
                               <Badge variant="neutral">{rule.kind}</Badge>
                             </td>
                             <td className="px-3 py-2.5">
@@ -743,8 +759,8 @@ export const SettingsFixedTab = ({
               <EmptyState title="등록된 고정 지출이 없어요" description="매월 고정으로 나가는 지출을 등록하면 신규 생성 월 장부에 예정 지출로 자동 반영해요." />
             ) : (
               <>
-                {/* 모바일 카드 리스트 */}
-                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border md:hidden">
+                {/* 모바일 리스트 */}
+                <div className="divide-y divide-border border-t border-border md:hidden">
                   {sortedFixedExpenses.map((rule) => {
                     const discountedAmount = rule.approvedAmount - rule.discountAmount;
                     return (
@@ -753,7 +769,7 @@ export const SettingsFixedTab = ({
                         role="button"
                         tabIndex={0}
                         aria-label={`${rule.title} 수정`}
-                        className="flex cursor-pointer flex-col gap-2 p-3 transition-colors hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                        className="flex cursor-pointer flex-col gap-2 py-3 transition-colors last:pb-0 hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         onClick={() => openFixedExpenseEditor(rule)}
                         onKeyDown={(event) => {
                           if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -761,18 +777,20 @@ export const SettingsFixedTab = ({
                           openFixedExpenseEditor(rule);
                         }}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex rounded-md bg-primary-tint/55 px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums">매월 {rule.day}일</span>
-                          <Badge variant="neutral">{findCategoryName(rule.categoryId)}</Badge>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="font-medium text-muted-foreground">{findCategoryName(rule.categoryId)}</span>
+                          <span aria-hidden="true" className="text-muted-foreground">
+                            ·
+                          </span>
+                          <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
                         </div>
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <strong className="text-sm font-bold break-keep text-foreground">{rule.title}</strong>
-                            </div>
+                            <strong className="block truncate text-sm font-bold text-foreground">{rule.title}</strong>
                           </div>
-                          <div className="shrink-0 text-right">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <strong className="block text-sm font-bold whitespace-nowrap text-expense tabular-nums">{formatWon(discountedAmount)}</strong>
+                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                           </div>
                         </div>
                         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -789,17 +807,17 @@ export const SettingsFixedTab = ({
                   <table className="w-full table-fixed border-collapse text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="w-20 px-2 py-2.5 text-left font-medium whitespace-nowrap lg:w-24">
+                        <th scope="col" className="w-20 px-2 py-2.5 text-center font-medium whitespace-nowrap lg:w-24">
                           예정일
                         </th>
-                        <th scope="col" className="w-20 px-2 py-2.5 text-left font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-2 py-2.5 text-center font-medium whitespace-nowrap">
                           지출 분류
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-left font-medium whitespace-nowrap">
                           내용
                         </th>
                         <th scope="col" className="w-30 px-2 py-2.5 text-left font-medium whitespace-nowrap lg:w-40">
-                          지출 수단 · 구성원
+                          결제 수단 · 실사용자
                         </th>
                         <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-28">
                           할인 전 금액
@@ -812,10 +830,10 @@ export const SettingsFixedTab = ({
                     <tbody className="divide-y divide-border">
                       {sortedFixedExpenses.map((rule) => (
                         <tr key={rule.id} className="hover:bg-muted/20">
-                          <td className="px-2 py-2.5 text-xs">
+                          <td className="px-2 py-2.5 text-center text-xs">
                             <p className="font-medium text-foreground tabular-nums">매월 {rule.day}일</p>
                           </td>
-                          <td className="px-2 py-2.5">
+                          <td className="px-2 py-2.5 text-center">
                             <Badge variant="neutral">{findCategoryName(rule.categoryId)}</Badge>
                           </td>
                           <td className="px-3 py-2.5">
@@ -869,7 +887,35 @@ export const SettingsFixedTab = ({
               ) : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">소득 분류</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs font-semibold text-foreground">분류</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="분류 안내"
+                          className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <CircleHelp aria-hidden="true" className="size-3.5" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        aria-label="분류 안내"
+                        tabIndex={0}
+                        className="max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-3 text-xs leading-relaxed break-keep"
+                      >
+                        <dl className="divide-y divide-border">
+                          {INCOME_KINDS.map((kind) => (
+                            <div key={kind} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
+                              <dt className="font-semibold text-foreground">{kind}</dt>
+                              <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
                   <Select
                     value={incomeDraft.kind}
                     onValueChange={(nextKind) => {
@@ -906,35 +952,7 @@ export const SettingsFixedTab = ({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="fix-inc-title" className="text-xs font-semibold text-foreground">
-                    내용
-                  </label>
-                  <Input
-                    id="fix-inc-title"
-                    placeholder="예: 정규 월 급여"
-                    value={incomeDraft.title}
-                    invalid={incomeInvalid.has('title')}
-                    onChange={(event) => {
-                      setIncomeDraft((prev) => (prev ? { ...prev, title: event.target.value } : null));
-                      clearIncomeInvalid('title');
-                    }}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="fix-inc-payer" className="text-xs font-semibold text-foreground">
-                    지급처 · 선택
-                  </label>
-                  <Input
-                    id="fix-inc-payer"
-                    placeholder="예: (주)미리온테크"
-                    value={incomeDraft.payer}
-                    onChange={(event) => setIncomeDraft((prev) => (prev ? { ...prev, payer: event.target.value } : null))}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">귀속자</span>
+                  <span className="text-xs font-semibold text-foreground">구성원</span>
                   <Select
                     value={incomeDraft.owner}
                     onValueChange={(nextOwner) => {
@@ -954,6 +972,36 @@ export const SettingsFixedTab = ({
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="fix-inc-payer" className="text-xs font-semibold text-foreground">
+                    지급처
+                  </label>
+                  <Input
+                    id="fix-inc-payer"
+                    placeholder="예: (주)미리온테크"
+                    value={incomeDraft.payer}
+                    invalid={incomeInvalid.has('payer')}
+                    onChange={(event) => {
+                      setIncomeDraft((prev) => (prev ? { ...prev, payer: event.target.value } : null));
+                      clearIncomeInvalid('payer');
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="fix-inc-title" className="text-xs font-semibold text-foreground">
+                    상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+                  </label>
+                  <Input
+                    id="fix-inc-title"
+                    placeholder="예: 정규 월 급여"
+                    value={incomeDraft.title}
+                    onChange={(event) => {
+                      setIncomeDraft((prev) => (prev ? { ...prev, title: event.target.value } : null));
+                    }}
+                  />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -1024,6 +1072,25 @@ export const SettingsFixedTab = ({
                 </div>
               </div>
 
+              <IncomeLineItemsEditor
+                key={incomeDraft.kind}
+                kind={incomeDraft.kind}
+                payments={incomeDraft.payments}
+                deductions={incomeDraft.deductions}
+                taxRecordingEnabled={taxRecordingEnabled}
+                expandedSections={{ payments: incomePaymentsOpen, deductions: incomeDeductionsOpen }}
+                onExpandedChange={(section, expanded) => {
+                  if (section === 'payments') setIncomePaymentsOpen(expanded);
+                  else setIncomeDeductionsOpen(expanded);
+                }}
+                minPaymentRows={1}
+                errors={incomeInvalid.has('payments') ? { payments: { amount: new Set(incomeDraft.payments.map((line) => line.id)) } } : undefined}
+                onLinesChange={(section, rows) => {
+                  setIncomeDraft((prev) => (prev ? { ...prev, [section]: rows } : null));
+                  clearIncomeInvalid(section);
+                }}
+              />
+
               <IncomeTaxSection
                 owner={incomeDraft.owner}
                 kind={incomeDraft.kind}
@@ -1056,25 +1123,6 @@ export const SettingsFixedTab = ({
                       .filter((item) => item.startsWith('detail:'))
                       .map((item) => item.slice('detail:'.length))
                   )
-                }}
-              />
-
-              <IncomeLineItemsEditor
-                key={incomeDraft.kind}
-                kind={incomeDraft.kind}
-                payments={incomeDraft.payments}
-                deductions={incomeDraft.deductions}
-                taxRecordingEnabled={taxRecordingEnabled}
-                expandedSections={{ payments: incomePaymentsOpen, deductions: incomeDeductionsOpen }}
-                onExpandedChange={(section, expanded) => {
-                  if (section === 'payments') setIncomePaymentsOpen(expanded);
-                  else setIncomeDeductionsOpen(expanded);
-                }}
-                minPaymentRows={1}
-                errors={incomeInvalid.has('payments') ? { payments: { amount: new Set(incomeDraft.payments.map((line) => line.id)) } } : undefined}
-                onLinesChange={(section, rows) => {
-                  setIncomeDraft((prev) => (prev ? { ...prev, [section]: rows } : null));
-                  clearIncomeInvalid(section);
                 }}
               />
 
@@ -1152,17 +1200,31 @@ export const SettingsFixedTab = ({
               ) : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
+                  <label htmlFor="fix-exp-payer" className="text-xs font-semibold text-foreground">
+                    사용처
+                  </label>
+                  <Input
+                    id="fix-exp-payer"
+                    placeholder="예: KT, 관리사무소"
+                    value={expenseDraft.payer}
+                    invalid={expenseInvalid.has('payer')}
+                    onChange={(event) => {
+                      setExpenseDraft((prev) => (prev ? { ...prev, payer: event.target.value } : null));
+                      clearExpenseInvalid('payer');
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
                   <label htmlFor="fix-exp-title" className="text-xs font-semibold text-foreground">
-                    내용
+                    상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
                   </label>
                   <Input
                     id="fix-exp-title"
                     placeholder="예: 월세 · 관리비, 통신비"
                     value={expenseDraft.title}
-                    invalid={expenseInvalid.has('title')}
                     onChange={(event) => {
                       setExpenseDraft((prev) => (prev ? { ...prev, title: event.target.value } : null));
-                      clearExpenseInvalid('title');
                     }}
                   />
                 </div>
@@ -1190,67 +1252,7 @@ export const SettingsFixedTab = ({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">결제 수단</span>
-                  <Select
-                    value={expenseDraft.paymentChoiceValue}
-                    onValueChange={(next) => {
-                      const parsed = parsePaymentChoice(next);
-                      const ownerOfMethod = parsed.type === 'card' ? cards.find((c) => c.id === parsed.targetId)?.owner : assets.find((a) => a.id === parsed.targetId)?.owner;
-                      setExpenseDraft((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              paymentChoiceValue: next,
-                              actualUser: ownerOfMethod ?? prev.actualUser,
-                              discountAmount: parsed.type === 'card' ? prev.discountAmount : 0,
-                              performanceIncluded: parsed.type === 'card',
-                              taxInfo: parsed.type === 'card' && prev.taxInfo?.cashReceiptType ? { ...prev.taxInfo, cashReceiptType: undefined } : prev.taxInfo
-                            }
-                          : null
-                      );
-                      clearExpenseInvalid('paymentChoiceValue');
-                    }}
-                  >
-                    <SelectTrigger invalid={expenseInvalid.has('paymentChoiceValue')}>
-                      <SelectValue placeholder="결제 수단 선택" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {activeCards.length > 0 ? (
-                        <SelectGroup>
-                          <SelectLabel>카드</SelectLabel>
-                          {activeCards.map((card) => (
-                            <SelectItem key={card.id} value={`card:${card.id}`}>
-                              {card.label} · {card.last4} ({card.owner})
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : null}
-                      {activeDepositAccounts.length > 0 ? (
-                        <SelectGroup>
-                          <SelectLabel>계좌 이체</SelectLabel>
-                          {activeDepositAccounts.map((acc) => (
-                            <SelectItem key={acc.id} value={`account:${acc.id}`}>
-                              {acc.name} ({acc.owner})
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : null}
-                      {activeCashAssets.length > 0 ? (
-                        <SelectGroup>
-                          <SelectLabel>현금</SelectLabel>
-                          {activeCashAssets.map((acc) => (
-                            <SelectItem key={acc.id} value={`cash:${acc.id}`}>
-                              {acc.name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : null}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">구성원</span>
+                  <span className="text-xs font-semibold text-foreground">실사용자</span>
                   <Select value={expenseDraft.actualUser} onValueChange={(next) => setExpenseDraft((prev) => (prev ? { ...prev, actualUser: next } : null))}>
                     <SelectTrigger>
                       <SelectValue />
@@ -1263,6 +1265,22 @@ export const SettingsFixedTab = ({
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-foreground">적용 시작월</span>
+                  <PeriodPicker
+                    mode="month"
+                    variant="outlined"
+                    size="default"
+                    className="px-2"
+                    value={expenseDraft.startMonth}
+                    invalid={expenseInvalid.has('startMonth')}
+                    onChange={(next) => {
+                      setExpenseDraft((prev) => (prev ? { ...prev, startMonth: next } : null));
+                      clearExpenseInvalid('startMonth');
+                    }}
+                  />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -1281,56 +1299,190 @@ export const SettingsFixedTab = ({
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">적용 시작월</span>
-                  <PeriodPicker
-                    mode="month"
-                    variant="outlined"
-                    size="default"
-                    className="min-h-control-lg px-2"
-                    value={expenseDraft.startMonth}
-                    invalid={expenseInvalid.has('startMonth')}
-                    onChange={(next) => {
-                      setExpenseDraft((prev) => (prev ? { ...prev, startMonth: next } : null));
-                      clearExpenseInvalid('startMonth');
-                    }}
-                  />
-                </div>
+              </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="fix-exp-amount" className="text-xs font-semibold text-foreground">
-                    {parsePaymentChoice(expenseDraft.paymentChoiceValue).type === 'card' ? '기본 예정 금액 (할인 전)' : '기본 예정 금액'}
-                  </label>
-                  <NumberInput
-                    id="fix-exp-amount"
-                    suffix="원"
-                    value={expenseDraft.approvedAmount}
-                    invalid={expenseInvalid.has('approvedAmount')}
-                    onValueChange={(next) => {
-                      setExpenseDraft((prev) => (prev ? { ...prev, approvedAmount: next } : null));
-                      clearExpenseInvalid('approvedAmount');
-                    }}
-                  />
+              <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-foreground">결제 정보</h3>
                 </div>
-
-                {parsePaymentChoice(expenseDraft.paymentChoiceValue).type === 'card' ? (
+                <div className="flex flex-col gap-2.5">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="fix-exp-discount" className="text-xs font-semibold text-foreground">
-                      카드사 할인
-                    </label>
-                    <NumberInput
-                      id="fix-exp-discount"
-                      suffix="원"
-                      value={expenseDraft.discountAmount}
-                      invalid={expenseInvalid.has('discountAmount')}
+                    <span className="text-xs font-semibold text-foreground">결제 수단</span>
+                    <Select
+                      value={expenseDraft.paymentChoiceValue}
                       onValueChange={(next) => {
-                        setExpenseDraft((prev) => (prev ? { ...prev, discountAmount: next } : null));
-                        clearExpenseInvalid('discountAmount');
+                        const parsed = parsePaymentChoice(next);
+                        const ownerOfMethod = parsed.type === 'card' ? cards.find((c) => c.id === parsed.targetId)?.owner : assets.find((a) => a.id === parsed.targetId)?.owner;
+                        setExpenseDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                paymentChoiceValue: next,
+                                actualUser: ownerOfMethod ?? prev.actualUser,
+                                performanceIncluded: parsed.type === 'card',
+                                taxInfo: parsed.type === 'card' && prev.taxInfo?.cashReceiptType ? { ...prev.taxInfo, cashReceiptType: undefined } : prev.taxInfo
+                              }
+                            : null
+                        );
+                        clearExpenseInvalid('paymentChoiceValue');
+                      }}
+                    >
+                      <SelectTrigger invalid={expenseInvalid.has('paymentChoiceValue')}>
+                        <SelectValue placeholder="결제 수단 선택" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {activeCards.length > 0 ? (
+                          <SelectGroup>
+                            <SelectLabel>카드</SelectLabel>
+                            {activeCards.map((card) => (
+                              <SelectItem key={card.id} value={`card:${card.id}`}>
+                                {card.label} · {card.last4} ({card.owner})
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ) : null}
+                        {activeDepositAccounts.length > 0 ? (
+                          <SelectGroup>
+                            <SelectLabel>계좌 이체</SelectLabel>
+                            {activeDepositAccounts.map((acc) => (
+                              <SelectItem key={acc.id} value={`account:${acc.id}`}>
+                                {acc.name} ({acc.owner})
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ) : null}
+                        {activeCashAssets.length > 0 ? (
+                          <SelectGroup>
+                            <SelectLabel>현금</SelectLabel>
+                            {activeCashAssets.map((acc) => (
+                              <SelectItem key={acc.id} value={`cash:${acc.id}`}>
+                                {acc.name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ) : null}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="fix-exp-amount" className="text-xs font-semibold text-foreground">
+                        {expenseDiscountVisible ? '결제 금액 (할인 전)' : '결제 금액'}
+                      </label>
+                      {!expenseDiscountVisible || !expensePointsVisible ? (
+                        <div className="flex shrink-0 items-center gap-1">
+                          {!expenseDiscountVisible ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpenseDiscountExpanded(true)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+                            >
+                              <Plus aria-hidden="true" className="size-3" />
+                              <span>할인</span>
+                            </button>
+                          ) : null}
+                          {!expensePointsVisible ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpensePointsExpanded(true)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+                            >
+                              <Plus aria-hidden="true" className="size-3" />
+                              <span>포인트</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    <NumberInput
+                      id="fix-exp-amount"
+                      suffix="원"
+                      value={expenseDraft.approvedAmount}
+                      invalid={expenseInvalid.has('approvedAmount')}
+                      onValueChange={(next) => {
+                        setExpenseDraft((prev) => (prev ? { ...prev, approvedAmount: next } : null));
+                        clearExpenseInvalid('approvedAmount');
                       }}
                     />
                   </div>
-                ) : null}
-              </div>
+
+                  {expenseDiscountVisible || expensePointsVisible ? (
+                    <div className={cn('grid items-end gap-2 md:gap-3', expenseDiscountVisible && expensePointsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
+                      {expenseDiscountVisible ? (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="fix-exp-discount" className="text-xs font-semibold text-foreground">
+                              할인 금액
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpenseDiscountExpanded(false);
+                                setExpenseDraft((prev) => (prev ? { ...prev, discountAmount: 0 } : null));
+                                clearExpenseInvalid('discountAmount');
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              <X aria-hidden="true" className="size-3" />
+                              <span>닫기</span>
+                            </button>
+                          </div>
+                          <NumberInput
+                            id="fix-exp-discount"
+                            suffix="원"
+                            value={expenseDraft.discountAmount}
+                            invalid={expenseInvalid.has('discountAmount')}
+                            onValueChange={(next) => {
+                              setExpenseDraft((prev) => (prev ? { ...prev, discountAmount: next } : null));
+                              clearExpenseInvalid('discountAmount');
+                            }}
+                          />
+                        </div>
+                      ) : null}
+
+                      {expensePointsVisible ? (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="fix-exp-points" className="text-xs font-semibold text-foreground">
+                              포인트 적립
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpensePointsExpanded(false);
+                                setExpenseDraft((prev) => (prev ? { ...prev, cardPoints: 0 } : null));
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              <X aria-hidden="true" className="size-3" />
+                              <span>닫기</span>
+                            </button>
+                          </div>
+                          <NumberInput
+                            id="fix-exp-points"
+                            suffix="P"
+                            placeholder="0"
+                            value={expenseDraft.cardPoints ?? null}
+                            onValueChange={(next) => {
+                              setExpenseDraft((prev) => (prev ? { ...prev, cardPoints: next } : null));
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {isExpenseCardPayment ? (
+                    <Checkbox
+                      wrapperClassName="min-h-7"
+                      label="카드 이용 실적에 반영"
+                      checked={expenseDraft.performanceIncluded}
+                      onCheckedChange={(checked) => setExpenseDraft((prev) => (prev ? { ...prev, performanceIncluded: checked === true } : null))}
+                    />
+                  ) : null}
+                </div>
+              </section>
 
               {(() => {
                 const { owner: methodOwner, methodKind } = resolveExpenseMethodOwner(expenseDraft.paymentChoiceValue, expenseDraft.actualUser);
@@ -1351,26 +1503,13 @@ export const SettingsFixedTab = ({
                 );
               })()}
 
-              {parsePaymentChoice(expenseDraft.paymentChoiceValue).type === 'card' || !expenseDraft.id || reviewTarget?.action === 'add' ? (
-                <div className="flex flex-col gap-1.5">
-                  {parsePaymentChoice(expenseDraft.paymentChoiceValue).type === 'card' ? (
-                    <Checkbox
-                      wrapperClassName="min-h-7"
-                      label="카드 이용 실적에 반영"
-                      checked={expenseDraft.performanceIncluded}
-                      onCheckedChange={(checked) => setExpenseDraft((prev) => (prev ? { ...prev, performanceIncluded: checked === true } : null))}
-                    />
-                  ) : null}
-
-                  {!expenseDraft.id || reviewTarget?.action === 'add' ? (
-                    <Checkbox
-                      wrapperClassName="min-h-7"
-                      label={`적용 시작월(${formatDisplayMonth(formatYearMonth(expenseDraft.startMonth))}) 이후 지출 내역에도 지금 바로 추가`}
-                      checked={expenseDraft.applyNow}
-                      onCheckedChange={(checked) => setExpenseDraft((prev) => (prev ? { ...prev, applyNow: checked === true } : null))}
-                    />
-                  ) : null}
-                </div>
+              {!expenseDraft.id || reviewTarget?.action === 'add' ? (
+                <Checkbox
+                  wrapperClassName="min-h-7"
+                  label={`적용 시작월(${formatDisplayMonth(formatYearMonth(expenseDraft.startMonth))}) 이후 지출 내역에도 지금 바로 추가`}
+                  checked={expenseDraft.applyNow}
+                  onCheckedChange={(checked) => setExpenseDraft((prev) => (prev ? { ...prev, applyNow: checked === true } : null))}
+                />
               ) : null}
 
               <NoticeBox variant="info">

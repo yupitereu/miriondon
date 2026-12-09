@@ -2,13 +2,24 @@ import { INITIAL_DETAILED_ASSETS } from '@/previews/assets/assets-model';
 import { getAnnualExample } from '@/previews/settlement/annual-settlement-data';
 import { DESIGN_PROFILE_NAME } from '@/shared/design-personal-businesses';
 
-export const INCOME_KINDS = ['근로소득', '사업소득', '이자소득', '배당소득', '연금소득', '기타소득', '퇴직소득', '자산 처분', '그 밖의 입금'] as const;
+export const INCOME_KINDS = ['근로소득', '사업소득', '이자소득', '배당소득', '연금소득', '기타소득', '퇴직소득', '자산 처분', '기타 입금'] as const;
 export const INCOME_OWNERS = [DESIGN_PROFILE_NAME, '영숙'] as const;
 export const INCOME_STATUSES = ['입금 완료', '입금 예정'] as const;
 export const EMPLOYMENT_OPTIONS = ['상용근로', '일용근로'] as const;
 export const TAX_OPTIONS = ['과세', '비과세'] as const;
 
 export type IncomeKind = (typeof INCOME_KINDS)[number];
+export const INCOME_KIND_DESCRIPTIONS: Record<IncomeKind, string> = {
+  근로소득: '고용되어 일하고 받은 급여·상여금·일용임금.',
+  사업소득: '개인사업이나 계속해서 하는 프리랜서 일로 번 돈.',
+  이자소득: '예금·적금·채권 등에서 받은 이자.',
+  배당소득: '주식 배당금이나 배당으로 분류된 펀드·ETF 분배금.',
+  연금소득: '국민연금이나 연금저축 등에서 연금으로 받은 돈.',
+  기타소득: '일회성 강연료·원고료·공모전 상금 등.',
+  퇴직소득: '퇴직할 때 받는 퇴직금 등.',
+  '자산 처분': '주식·부동산·금 등을 판 대금.',
+  '기타 입금': '실업급여·정부 지원금·세금 환급금·증여·상속 등.'
+};
 
 export type IncomeDetailKey =
   | 'employment'
@@ -63,7 +74,7 @@ export const INCOME_DETAIL_FIELDS: Record<IncomeKind, readonly IncomeDetailField
     { key: 'acquisitionCost', label: '취득가액 (원)', type: 'amount' },
     { key: 'disposalExpenses', label: '처분 부대비용 (원)', type: 'amount' }
   ],
-  '그 밖의 입금': []
+  '기타 입금': []
 };
 
 export type IncomeTaxStatus = (typeof TAX_OPTIONS)[number];
@@ -154,7 +165,7 @@ export const INCOME_LINE_ITEMS: Record<IncomeKind, { payments: IncomeLineItem[];
     payments: [{ id: 'asset-sale-proceeds', label: '처분대금', aliases: ['처분대금'] }],
     deductions: [{ id: 'sale-fee', label: '수수료' }]
   },
-  '그 밖의 입금': {
+  '기타 입금': {
     payments: [{ id: 'other-deposit', label: '입금액', aliases: ['입금액'] }],
     deductions: []
   }
@@ -218,7 +229,7 @@ export const createIncome = (month: string, id: string): IncomeRecord => ({
 
 export const INITIAL_INCOMES = getAnnualExample(2026).incomes.map((record, index): IncomeRecord => {
   const month = `2026-${String(record.month).padStart(2, '0')}`;
-  const kind = INCOME_KINDS.find((item) => item === record.kind) ?? '그 밖의 입금';
+  const kind = INCOME_KINDS.find((item) => item === record.kind) ?? '기타 입금';
   const salary = kind === '근로소득';
   const mine = record.owner === 'me';
   return {

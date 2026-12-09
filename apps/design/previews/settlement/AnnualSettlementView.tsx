@@ -37,7 +37,7 @@ const INCOME_KIND_COLORS: Record<string, string> = {
   기타소득: 'hsl(var(--chart-5))',
   퇴직소득: 'hsl(var(--brand-secondary))',
   '자산 처분': '#64748B',
-  '그 밖의 입금': '#94A3B8'
+  '기타 입금': '#94A3B8'
 };
 
 const AnnualChart = ({

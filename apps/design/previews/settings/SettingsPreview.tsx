@@ -1,6 +1,6 @@
 'use client';
 
-import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
+import { FilterMultiSelect, ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
 import { Badge, Button, Checkbox, Input, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { ChevronRight, CreditCard, Repeat, RotateCw, Settings2, Tags, X } from 'lucide-react';
 import Link from 'next/link';
@@ -118,6 +118,21 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   const isOwner = myRole === '소유자';
   const canConfigure = myRole === '소유자' || myRole === '관리자';
   const ownerNames = members.map((member) => member.name);
+  const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
+  const activeSelectedOwners = new Set(Array.from(selectedOwners).filter((owner) => ownerNames.includes(owner)));
+  const ownerFilter = (mobile: boolean) =>
+    activeTab === 'assets' && ownerNames.length > 1 ? (
+      <FilterMultiSelect
+        label="구성원"
+        options={ownerNames}
+        selected={activeSelectedOwners}
+        onChange={setSelectedOwners}
+        renderOption={(option) => <MemberAvatar name={option} size="xs" />}
+        align="end"
+        variant={mobile ? 'ghost' : 'outlined'}
+        className={mobile ? '-mr-2 min-h-9 max-w-none' : undefined}
+      />
+    ) : null;
   const pendingOwnerNames = pending.map((member) => member.name);
   const actualUserNames = [...ownerNames, ...outsiders];
   const memberManageOwner = editMember ? (editMember.id === 'me' ? DESIGN_PROFILE_NAME : editMember.name) : null;
@@ -399,7 +414,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
     </ResponsiveOverlay>
   );
   return (
-    <DesignAppShell activeNav="settings" title="가계부 설정">
+    <DesignAppShell activeNav="settings" title="가계부 설정" mobileActions={ownerFilter(true)} desktopActions={ownerFilter(false)}>
       <div className="flex w-full flex-col gap-5">
         <nav aria-label="가계부 설정 메뉴" className="grid grid-cols-2 gap-1.5 min-[520px]:grid-cols-4 md:hidden">
           {SETTING_MENUS.map((menu) => {
@@ -439,6 +454,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
           <SettingsAssetsTab
             owners={ownerNames}
             pendingOwners={pendingOwnerNames}
+            selectedOwners={activeSelectedOwners}
             assets={assets}
             onAssetsChange={setAssets}
             cards={cards}

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  FilterMultiSelect,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
   ResponsiveOverlayContent,
@@ -11,12 +10,11 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Badge, Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, CreditCard, Landmark, Plus } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Badge, Button, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { ChevronRight, CircleHelp, CreditCard, Landmark, Plus, Wallet } from 'lucide-react';
+import { useState } from 'react';
 
 import { AssetDeactivationBlockDialog, type AssetDeactivationBlockInfo } from '@/previews/settings/AssetDeactivationBlockDialog';
-import { CardPerformanceRulesEditor, normalizePerformanceRules, toDraftPerformanceRules, validatePerformanceRules, type DraftPerformanceRule } from '@/previews/settings/CardPerformanceRulesEditor';
 import { PaymentAccountLabel } from '@/previews/settings/PaymentAccountLabel';
 import { SettingsAssetFormOverlay, type SettingsAssetSavePayload } from '@/previews/settings/SettingsAssetFormOverlay';
 import { SettingsAssetsDesktopList } from '@/previews/settings/SettingsAssetsDesktopList';
@@ -24,15 +22,10 @@ import { SettingsAssetsMobileList } from '@/previews/settings/SettingsAssetsMobi
 import { SettingsCardRegistrationOverlay } from '@/previews/settings/SettingsCardRegistrationOverlay';
 import { TransferAccountLabel } from '@/previews/settings/TransferAccountLabel';
 import {
-  CARD_EXCLUSION_GROUPS,
-  expandCardExclusions,
   formatPerformancePeriodLabel,
   getRollingAverageMonths,
   hasUnconfirmedCardCondition,
-  needsCardIssuedAt,
   suggestCardBillingPeriod,
-  type CardRuleDiscount,
-  type CardRuleInstallment,
   type FixedExpenseRuleRecord,
   type FixedIncomeRuleRecord,
   type LedgerAssetRecord,
@@ -44,7 +37,10 @@ import { MiniCardPlate } from '@/shared/MiniCardPlate';
 import { formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
 
-const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
+const CARD_GROUPS = [
+  { value: 'credit', label: '신용카드', icon: CreditCard, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  { value: 'debit', label: '체크카드', icon: Wallet, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' }
+] as const;
 
 type AssetModalState = {
   open: boolean;
@@ -59,22 +55,12 @@ type CardEditFormState = {
   paymentAccountId: string;
   transferSourceAccountId: string;
   dueDay: string;
-  billingPeriod: string;
-};
-
-type CardConditionFormState = {
-  id: string;
-  discountRule: CardRuleDiscount;
-  installmentRule: CardRuleInstallment;
-  exclusions: string[];
-  performanceRules: DraftPerformanceRule[];
-  issuedAt: string;
-  exclusionInput: string;
 };
 
 export const SettingsAssetsTab = ({
   owners,
-  pendingOwners = [],
+  pendingOwners: _pendingOwners = [],
+  selectedOwners = new Set(),
   assets,
   onAssetsChange,
   cards,
@@ -85,6 +71,7 @@ export const SettingsAssetsTab = ({
 }: {
   owners: readonly string[];
   pendingOwners?: readonly string[];
+  selectedOwners?: Set<string>;
   assets: readonly LedgerAssetRecord[];
   onAssetsChange: (updater: (prev: LedgerAssetRecord[]) => LedgerAssetRecord[]) => void;
   cards: readonly LedgerCardRecord[];
@@ -94,7 +81,6 @@ export const SettingsAssetsTab = ({
   reviewCard?: { card: LedgerCardRecord; onClose: () => void };
 }) => {
   const [assetModal, setAssetModal] = useState<AssetModalState>({ open: false, assetId: null, nonce: 0 });
-  const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const activeSelectedOwners = new Set(Array.from(selectedOwners).filter((owner) => owners.includes(owner)));
   const [cardRegOpen, setCardRegOpen] = useState(false);
@@ -106,32 +92,18 @@ export const SettingsAssetsTab = ({
           last4: reviewCard.card.last4,
           paymentAccountId: reviewCard.card.paymentAccountId,
           transferSourceAccountId: reviewCard.card.transferSourceAccountId,
-          dueDay: reviewCard.card.dueDay,
-          billingPeriod: reviewCard.card.kind === 'credit' ? (reviewCard.card.billingPeriod ?? suggestCardBillingPeriod(reviewCard.card.issuer, reviewCard.card.dueDay)) : ''
+          dueDay: reviewCard.card.dueDay
         }
       : null
   );
   const [cardEditInvalid, setCardEditInvalid] = useState<Set<string>>(() => new Set(reviewCard && !/^[0-9]{4}$/.test(reviewCard.card.last4) ? ['last4'] : []));
   const [cardInfoEditing, setCardInfoEditing] = useState(Boolean(reviewCard));
-  const [conditionDraft, setConditionDraft] = useState<CardConditionFormState | null>(() =>
-    reviewCard
-      ? {
-          id: reviewCard.card.id,
-          discountRule: reviewCard.card.discountRule,
-          installmentRule: reviewCard.card.installmentRule ?? '첫 달 전체 승인금액',
-          exclusions: expandCardExclusions(reviewCard.card.exclusions),
-          performanceRules: toDraftPerformanceRules(reviewCard.card.performanceRules),
-          issuedAt: reviewCard.card.issuedAt ?? '',
-          exclusionInput: ''
-        }
-      : null
-  );
-  const [conditionInvalid, setConditionInvalid] = useState<Set<string>>(() => new Set());
 
   const findAssetName = (assetId: string) => assets.find((item) => item.id === assetId)?.name ?? '계좌 확인 필요';
   const visibleAssets = assets.filter((item) => !item.deletedAt);
   const visibleCards = cards.filter((card) => !card.deletedAt);
   const filteredVisibleAssets = activeSelectedOwners.size === 0 ? visibleAssets : visibleAssets.filter((item) => activeSelectedOwners.has(item.owner));
+  const filteredVisibleCards = (activeSelectedOwners.size === 0 ? visibleCards : visibleCards.filter((card) => activeSelectedOwners.has(card.owner))).sort((left, right) => Number(left.inactive) - Number(right.inactive));
   const activeLiquidAccounts = visibleAssets.filter((item) => !item.inactive && item.group === 'cash-liquid' && item.typeLabel !== '현금');
   const hasLivingAccount = activeLiquidAccounts.length > 0;
   const editingAsset = assetModal.assetId ? (assets.find((item) => item.id === assetModal.assetId) ?? null) : null;
@@ -292,19 +264,8 @@ export const SettingsAssetsTab = ({
       last4: card.last4,
       paymentAccountId: card.paymentAccountId,
       transferSourceAccountId: card.transferSourceAccountId,
-      dueDay: card.dueDay,
-      billingPeriod: card.kind === 'credit' ? (card.billingPeriod ?? suggestCardBillingPeriod(card.issuer, card.dueDay)) : ''
+      dueDay: card.dueDay
     });
-    setConditionDraft({
-      id: card.id,
-      discountRule: card.discountRule,
-      installmentRule: card.installmentRule ?? '첫 달 전체 승인금액',
-      exclusions: expandCardExclusions(card.exclusions),
-      performanceRules: toDraftPerformanceRules(card.performanceRules),
-      issuedAt: card.issuedAt ?? '',
-      exclusionInput: ''
-    });
-    setConditionInvalid(new Set());
   };
 
   const openCardInfo = (card: LedgerCardRecord) => {
@@ -314,10 +275,8 @@ export const SettingsAssetsTab = ({
 
   const closeCardInfo = () => {
     setCardEditForm(null);
-    setConditionDraft(null);
     setCardInfoEditing(false);
     setCardEditInvalid(new Set());
-    setConditionInvalid(new Set());
     reviewCard?.onClose();
   };
 
@@ -357,13 +316,12 @@ export const SettingsAssetsTab = ({
   };
 
   const handleSaveCardInfo = () => {
-    if (!cardEditForm || !conditionDraft) return;
+    if (!cardEditForm) return;
     const editingCard = cards.find((item) => item.id === cardEditForm.id);
     if (!editingCard) return;
 
     const errors: string[] = [];
     const nextCardInvalid = new Set<string>();
-    const nextConditionInvalid = new Set<string>();
     const trimmedLabel = cardEditForm.label.trim();
     const trimmedLast4 = cardEditForm.last4.trim();
 
@@ -390,27 +348,12 @@ export const SettingsAssetsTab = ({
       }
     }
 
-    const rulesValidation = validatePerformanceRules(conditionDraft.performanceRules, conditionDraft.issuedAt);
-    rulesValidation.invalidFields.forEach((field) => nextConditionInvalid.add(field));
-    errors.push(...rulesValidation.errors);
     if (errors.length > 0) {
       setCardEditInvalid(nextCardInvalid);
-      setConditionInvalid(nextConditionInvalid);
       void showValidationAlert(errors, '저장할 수 없어요');
       return;
     }
 
-    const knownExclusions = new Set(CARD_EXCLUSION_GROUPS.flatMap((group) => group.items));
-    const exclusions = [...new Set(conditionDraft.exclusions)];
-    const currentExclusions = expandCardExclusions(editingCard.exclusions);
-    const normalizedRules = normalizePerformanceRules(conditionDraft.performanceRules);
-    const nextIssuedAt = needsCardIssuedAt(normalizedRules) ? conditionDraft.issuedAt.trim() || undefined : undefined;
-    const hasConditionChanges =
-      conditionDraft.discountRule !== editingCard.discountRule ||
-      (editingCard.kind === 'credit' && conditionDraft.installmentRule !== (editingCard.installmentRule ?? '첫 달 전체 승인금액')) ||
-      JSON.stringify(exclusions) !== JSON.stringify(currentExclusions) ||
-      JSON.stringify(normalizedRules) !== JSON.stringify(editingCard.performanceRules) ||
-      nextIssuedAt !== editingCard.issuedAt;
     onCardsChange((prev) =>
       prev.map((item) =>
         item.id === cardEditForm.id
@@ -421,31 +364,12 @@ export const SettingsAssetsTab = ({
               paymentAccountId: cardEditForm.paymentAccountId,
               transferSourceAccountId: item.kind === 'credit' ? cardEditForm.transferSourceAccountId : cardEditForm.paymentAccountId,
               dueDay: item.kind === 'credit' ? cardEditForm.dueDay : '',
-              billingPeriod: item.kind === 'credit' ? cardEditForm.billingPeriod.trim() || suggestCardBillingPeriod(item.issuer, cardEditForm.dueDay) : undefined,
-              issuedAt: nextIssuedAt,
-              discountRule: conditionDraft.discountRule,
-              installmentRule: item.kind === 'credit' ? conditionDraft.installmentRule : undefined,
-              exclusions,
-              exclusionDetails: Object.fromEntries(Object.entries(item.exclusionDetails ?? {}).filter(([key]) => exclusions.includes(key))),
-              customExclusions: exclusions.filter((exclusion) => !knownExclusions.has(exclusion)),
-              performanceRules: normalizedRules,
-              conditionSource: hasConditionChanges ? 'personal' : item.conditionSource
+              billingPeriod: item.kind === 'credit' && item.dueDay === cardEditForm.dueDay ? item.billingPeriod : undefined
             }
           : item
       )
     );
     closeCardInfo();
-  };
-
-  const addConditionExclusion = () => {
-    if (!conditionDraft) return;
-    const value = conditionDraft.exclusionInput.trim();
-    const knownExclusions = CARD_EXCLUSION_GROUPS.flatMap((group) => group.items);
-    if (!value || knownExclusions.includes(value) || conditionDraft.exclusions.includes(value)) {
-      void showValidationAlert([value ? '이미 등록된 제외 항목이에요.' : '제외 항목을 입력해 주세요.'], '추가할 수 없어요');
-      return;
-    }
-    setConditionDraft((prev) => (prev ? { ...prev, exclusions: [...prev.exclusions, value], exclusionInput: '' } : null));
   };
 
   const editingCardTarget = cardEditForm ? (cards.find((item) => item.id === cardEditForm.id) ?? null) : null;
@@ -464,21 +388,9 @@ export const SettingsAssetsTab = ({
                   {filteredVisibleAssets.length}
                 </Badge>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <FilterMultiSelect
-                  label="구성원"
-                  options={owners}
-                  selected={activeSelectedOwners}
-                  onChange={setSelectedOwners}
-                  renderOption={(option) => <MemberAvatar name={option} size="xs" />}
-                  align="end"
-                  variant="ghost"
-                  className="min-h-8 max-w-28 px-2 md:max-w-44 md:px-2.5"
-                />
-                <Button type="button" variant="primary" size="sm" onClick={openCreateAsset}>
-                  <Plus className="size-4" /> 자산 등록
-                </Button>
-              </div>
+              <Button type="button" variant="primary" size="sm" onClick={openCreateAsset}>
+                <Plus className="size-4" /> 자산 등록
+              </Button>
             </div>
 
             <SettingsAssetsMobileList assets={filteredVisibleAssets} showOwnerOnRows={activeSelectedOwners.size !== 1} isFiltered={activeSelectedOwners.size > 0} onEditAsset={openEditAsset} />
@@ -493,13 +405,13 @@ export const SettingsAssetsTab = ({
           </section>
 
           {/* 카드 섹션 */}
-          <section className={sectionClass} aria-label="카드 목록 관리">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <section className="md:rounded-xl md:border md:border-border md:bg-card md:p-5" aria-label="카드 목록 관리">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
               <div className="flex items-center gap-1.5">
                 <CreditCard aria-hidden="true" className="size-4 text-primary" />
                 <h2 className="text-base font-bold">카드</h2>
                 <Badge variant="count" className="tabular-nums">
-                  {visibleCards.length}
+                  {filteredVisibleCards.length}
                 </Badge>
                 <Popover>
                   <PopoverTrigger asChild>
@@ -524,71 +436,164 @@ export const SettingsAssetsTab = ({
               <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">생활비로 사용하는 계좌를 1개 이상 등록하면 카드를 등록할 수 있어요.</p>
             ) : null}
 
-            <div className="flex flex-col">
-              {(() => {
-                const ownerCardGroups = owners
-                  .map((ownerName) => ({
-                    ownerName,
-                    ownedCards: visibleCards.filter((card) => card.owner === ownerName).sort((left, right) => Number(left.inactive) - Number(right.inactive))
-                  }))
-                  .filter((group) => group.ownedCards.length > 0);
-
-                if (ownerCardGroups.length === 0) {
-                  return <p className="py-4 text-center text-xs text-muted-foreground">등록된 카드가 없어요.</p>;
-                }
-
-                return ownerCardGroups.map(({ ownerName, ownedCards }, index) => (
-                  <Fragment key={ownerName}>
-                    {index > 0 ? <div aria-hidden="true" className="mx-2 my-5 h-px bg-border-strong" /> : null}
-                    <div className="flex flex-col gap-4 rounded-xl border border-border-strong/70 bg-muted/20 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 md:gap-4">
+              {filteredVisibleCards.length === 0 ? (
+                <p className="rounded-xl border border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground md:bg-muted/20 md:py-8">
+                  {activeSelectedOwners.size > 0 ? '선택한 구성원의 카드가 없어요.' : '등록된 카드가 없어요.'}
+                </p>
+              ) : null}
+              {CARD_GROUPS.map(({ value, label, icon: Icon, tint, iconColor }) => {
+                const groupCards = filteredVisibleCards.filter((card) => card.kind === value);
+                if (groupCards.length === 0) return null;
+                return (
+                  <div key={value} className="overflow-hidden rounded-xl border border-border-strong/75 bg-card">
+                    <header className={cn('flex items-center justify-between gap-2 border-b border-border px-3 py-2', tint)}>
                       <div className="flex items-center gap-2">
-                        <MemberAvatar name={ownerName} size="sm" mode="icon-hover" />
-                        <h3 className="text-sm font-bold text-foreground">{ownerName}</h3>
-                        {pendingOwners.includes(ownerName) ? <Badge variant="warning">초대중</Badge> : null}
-                        <Badge variant="neutral" className="tabular-nums">
-                          {ownedCards.length}장
-                        </Badge>
+                        <span className={cn('inline-flex size-7 items-center justify-center rounded-lg', iconColor)}>
+                          <Icon aria-hidden="true" className="size-4" />
+                        </span>
+                        <h3 className="text-xs font-bold text-foreground">{label}</h3>
                       </div>
-
-                      <div className="grid grid-cols-1 gap-3">
-                        {ownedCards.map((card) => {
-                          const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
-                          return (
-                            <article
-                              key={card.id}
-                              className="relative flex items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3.5 transition-colors hover:bg-muted/25"
-                            >
-                              <button
-                                type="button"
-                                aria-label={`${card.label} 카드 정보`}
-                                className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
-                                onClick={() => openCardInfo(card)}
-                              />
-                              <div className="flex min-w-0 flex-1 items-center gap-3">
-                                <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                  {needsConditionCheck || card.inactive ? (
-                                    <div className="mb-0.5 flex flex-wrap items-center gap-1">
-                                      {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
-                                      {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
-                                    </div>
+                      <span className="text-[11px] text-muted-foreground tabular-nums">{groupCards.length}장</span>
+                    </header>
+                    <ul className="divide-y divide-border/80 md:hidden">
+                      {groupCards.map((card) => {
+                        const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
+                        const paymentAssetName = findAssetName(card.paymentAccountId);
+                        const detailLabel = `${card.issuer} · ${card.kind === 'credit' ? `매월 ${card.dueDay}일 결제` : paymentAssetName}`;
+                        return (
+                          <li
+                            key={card.id}
+                            className={cn('relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/25', card.inactive && 'bg-muted/25 opacity-75')}
+                          >
+                            <button
+                              type="button"
+                              aria-label={`${card.label} 카드 정보`}
+                              className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                              onClick={() => openCardInfo(card)}
+                            />
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
+                              <div className="flex min-w-0 flex-col gap-0.5">
+                                {needsConditionCheck || card.inactive ? (
+                                  <div className="mb-0.5 flex flex-wrap items-center gap-1">
+                                    {needsConditionCheck ? <Badge variant="warning">조건 확인 필요</Badge> : null}
+                                    {card.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
+                                  </div>
+                                ) : null}
+                                <strong className={cn('truncate text-sm font-bold text-foreground', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
+                                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                                  {activeSelectedOwners.size !== 1 ? (
+                                    <Popover>
+                                      <PopoverTrigger asChild>
+                                        <button
+                                          type="button"
+                                          aria-label={`소유자: ${card.owner}`}
+                                          onClick={(event) => event.stopPropagation()}
+                                          className="relative z-20 inline-flex shrink-0 cursor-pointer items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+                                        >
+                                          <MemberAvatar name={card.owner} size="xs" mode="icon-hover" />
+                                        </button>
+                                      </PopoverTrigger>
+                                      <PopoverContent side="top" align="start" className="w-auto px-2.5 py-1.5 text-xs font-semibold">
+                                        {card.owner}
+                                      </PopoverContent>
+                                    </Popover>
                                   ) : null}
-                                  <strong className={cn('truncate text-sm font-bold text-foreground', card.inactive && 'text-muted-foreground line-through')}>{card.label}</strong>
-                                  <p className="truncate text-xs text-muted-foreground tabular-nums">{card.kind === 'credit' ? `신용 · 매월 ${card.dueDay}일 결제` : '체크카드'}</p>
+                                  <span className="truncate">{detailLabel}</span>
                                 </div>
                               </div>
-                              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground md:hidden" />
-                              <Button type="button" size="sm" variant="outline" className="hidden shrink-0 md:inline-flex" onClick={() => openCardInfo(card)}>
-                                카드 정보
-                              </Button>
-                            </article>
+                            </div>
+                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <table className="hidden w-full table-fixed border-collapse text-sm md:table">
+                      <thead className="border-b border-border bg-background text-xs text-muted-foreground">
+                        <tr>
+                          <th scope="col" className="py-2 pl-4 pr-2 text-left font-medium">
+                            카드
+                          </th>
+                          <th scope="col" className="w-[88px] px-2 py-2 text-left font-medium lg:w-28">
+                            소유자
+                          </th>
+                          <th scope="col" className="w-32 px-2 py-2 text-left font-medium lg:w-40">
+                            {value === 'credit' ? '결제일 · 이용기간' : '유형'}
+                          </th>
+                          <th scope="col" className="w-[126px] px-2 py-2 text-left font-medium lg:w-40">
+                            {value === 'credit' ? '결제 계좌' : '출금 계좌'}
+                          </th>
+                          <th scope="col" className="w-[92px] py-2 pl-2 pr-4 text-right font-medium lg:w-24">
+                            관리
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/80">
+                        {groupCards.map((card) => {
+                          const needsConditionCheck = !card.inactive && hasUnconfirmedCardCondition(card);
+                          const paymentAssetName = findAssetName(card.paymentAccountId);
+                          const paymentDayText = card.dueDay === '31' ? '매월 말일' : `매월 ${card.dueDay}일`;
+                          const billingPeriod = value === 'credit' ? (card.billingPeriod ?? suggestCardBillingPeriod(card.issuer, card.dueDay)) : undefined;
+                          return (
+                            <tr key={card.id} className={cn('hover:bg-muted/25', card.inactive && 'bg-muted/25 opacity-75')}>
+                              <td className="py-2.5 pl-4 pr-2">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <MiniCardPlate issuer={card.issuer} last4={card.last4} kind={card.kind} inactive={card.inactive} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className={cn('truncate font-semibold', card.inactive && 'text-muted-foreground line-through')} title={card.label}>
+                                        {card.label}
+                                      </span>
+                                      {card.inactive ? (
+                                        <Badge variant="neutral" className="shrink-0">
+                                          사용 중지
+                                        </Badge>
+                                      ) : needsConditionCheck ? (
+                                        <Badge variant="warning" className="shrink-0">
+                                          조건 확인 필요
+                                        </Badge>
+                                      ) : null}
+                                    </div>
+                                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{card.issuer}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-2 py-2.5 text-xs font-medium">
+                                <MemberAvatar name={card.owner} size="xs" />
+                              </td>
+                              <td className="px-2 py-2.5">
+                                {value === 'credit' ? (
+                                  <>
+                                    <p className="truncate text-xs font-medium tabular-nums">{paymentDayText}</p>
+                                    {billingPeriod ? (
+                                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums" title={billingPeriod}>
+                                        {billingPeriod}
+                                      </p>
+                                    ) : null}
+                                  </>
+                                ) : (
+                                  <p className="truncate text-xs font-medium">체크카드</p>
+                                )}
+                              </td>
+                              <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                                <span className="block truncate" title={paymentAssetName}>
+                                  {paymentAssetName}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pl-2 pr-4 text-right">
+                                <Button type="button" size="sm" variant="outline" onClick={() => openCardInfo(card)}>
+                                  카드 정보
+                                </Button>
+                              </td>
+                            </tr>
                           );
                         })}
-                      </div>
-                    </div>
-                  </Fragment>
-                ));
-              })()}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -629,12 +634,12 @@ export const SettingsAssetsTab = ({
           if (!open) closeCardInfo();
         }}
       >
-        {cardEditForm && conditionDraft && editingCardTarget ? (
+        {cardEditForm && editingCardTarget ? (
           <ResponsiveOverlayContent size="lg">
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>{editingCardTarget.label} 카드 정보</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>
-                {editingCardTarget.issuer} · {editingCardTarget.kind === 'credit' ? '신용카드' : '체크카드'} · {editingCardTarget.owner}
+                {cardInfoEditing ? '수정할 카드 정보를 입력해요.' : `${editingCardTarget.issuer} · ${editingCardTarget.kind === 'credit' ? '신용카드' : '체크카드'} · ${editingCardTarget.owner}`}
               </ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
             <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
@@ -657,13 +662,10 @@ export const SettingsAssetsTab = ({
                           }}
                         />
                       </div>
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-semibold text-foreground">카드 상품명</span>
-                        <p className="text-sm text-muted-foreground break-keep">{editingCardTarget.productName}</p>
-                      </div>
+
                       <div className="flex flex-col gap-1.5">
                         <label htmlFor="edit-card-last4" className="text-xs font-semibold text-foreground">
-                          마지막 4자리 (필수)
+                          마지막 4자리
                         </label>
                         <Input
                           id="edit-card-last4"
@@ -684,7 +686,7 @@ export const SettingsAssetsTab = ({
                           <Select
                             value={cardEditForm.dueDay}
                             onValueChange={(next) => {
-                              setCardEditForm((prev) => (prev ? { ...prev, dueDay: next, billingPeriod: suggestCardBillingPeriod(editingCardTarget.issuer, next) } : null));
+                              setCardEditForm((prev) => (prev ? { ...prev, dueDay: next } : null));
                               clearCardEditInvalid('dueDay');
                             }}
                           >
@@ -704,21 +706,7 @@ export const SettingsAssetsTab = ({
                           </Select>
                         </div>
                       ) : null}
-                      {editingCardTarget.kind === 'credit' ? (
-                        <div className="flex flex-col gap-1.5">
-                          <label htmlFor="edit-card-billing-period" className="text-xs font-semibold text-foreground">
-                            청구 대상 기간
-                          </label>
-                          <Input
-                            id="edit-card-billing-period"
-                            placeholder="예: 전월 1일~말일"
-                            value={cardEditForm.billingPeriod}
-                            onChange={(event) => {
-                              setCardEditForm((prev) => (prev ? { ...prev, billingPeriod: event.target.value } : null));
-                            }}
-                          />
-                        </div>
-                      ) : null}
+
                       {editingCardTarget.kind === 'credit' ? (
                         <div className="flex flex-col gap-1.5">
                           <TransferAccountLabel />
@@ -765,222 +753,154 @@ export const SettingsAssetsTab = ({
                       </div>
                     </div>
                   </section>
-
-                  <section className="flex flex-col gap-4 rounded-xl border border-border p-3.5 sm:p-4">
-                    <h3 className="text-sm font-bold text-foreground">실적 조건</h3>
-                    <div className={cn('grid grid-cols-1 gap-3', editingCardTarget.kind === 'credit' && 'sm:grid-cols-2')}>
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-semibold text-foreground">할인 거래 실적</span>
-                        <Select value={conditionDraft.discountRule} onValueChange={(next) => setConditionDraft((prev) => (prev ? { ...prev, discountRule: next as CardRuleDiscount } : null))}>
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="거래 전체 제외">거래 전체 제외</SelectItem>
-                            <SelectItem value="할인액만 제외">할인액만 제외</SelectItem>
-                            <SelectItem value="전액 인정">전액 인정</SelectItem>
-                            <SelectItem value="확인 필요">확인 필요</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {editingCardTarget.kind === 'credit' ? (
-                        <div className="flex flex-col gap-1.5">
-                          <span className="text-xs font-semibold text-foreground">할부 실적 반영</span>
-                          <Select
-                            value={conditionDraft.installmentRule}
-                            onValueChange={(next) => setConditionDraft((prev) => (prev ? { ...prev, installmentRule: next as CardRuleInstallment } : null))}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="첫 달 전체 승인금액">첫 달 전체 승인금액</SelectItem>
-                              <SelectItem value="매월 납부금액">매월 납부금액</SelectItem>
-                              <SelectItem value="확인 필요">확인 필요</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <CardPerformanceRulesEditor
-                      rules={conditionDraft.performanceRules}
-                      onChange={(nextRules) => setConditionDraft((prev) => (prev ? { ...prev, performanceRules: nextRules } : null))}
-                      issuedAt={conditionDraft.issuedAt}
-                      onIssuedAtChange={(nextIssuedAt) => setConditionDraft((prev) => (prev ? { ...prev, issuedAt: nextIssuedAt } : null))}
-                      invalidFields={conditionInvalid}
-                      onClearInvalid={(key) => {
-                        setConditionInvalid((prev) => {
-                          if (!prev.has(key)) return prev;
-                          const next = new Set(prev);
-                          next.delete(key);
-                          return next;
-                        });
-                      }}
-                    />
-
-                    <div className="flex flex-col gap-2.5">
-                      <div>
-                        <h4 className="text-xs font-bold text-foreground">실적 제외 항목</h4>
-                        <p className="text-xs text-muted-foreground">선택한 항목은 카드 실적에서 제외해요.</p>
-                      </div>
-                      <div className="flex flex-col gap-3">
-                        {[
-                          ...CARD_EXCLUSION_GROUPS,
-                          ...(conditionDraft.exclusions.some((item) => !CARD_EXCLUSION_GROUPS.some((group) => group.items.includes(item)))
-                            ? [{ group: '직접 추가', items: conditionDraft.exclusions.filter((item) => !CARD_EXCLUSION_GROUPS.some((group) => group.items.includes(item))) }]
-                            : [])
-                        ].map((group) => (
-                          <div key={group.group} className="rounded-lg border border-border p-3">
-                            <p className="mb-2 text-xs font-semibold text-muted-foreground">{group.group}</p>
-                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                              {group.items.map((item) => (
-                                <Checkbox
-                                  key={item}
-                                  label={item}
-                                  checked={conditionDraft.exclusions.includes(item)}
-                                  onCheckedChange={(checked) =>
-                                    setConditionDraft((prev) =>
-                                      prev ? { ...prev, exclusions: checked === true ? [...prev.exclusions, item] : prev.exclusions.filter((entry) => entry !== item) } : null
-                                    )
-                                  }
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          placeholder="목록에 없는 제외 항목 직접 입력"
-                          value={conditionDraft.exclusionInput}
-                          onChange={(event) => setConditionDraft((prev) => (prev ? { ...prev, exclusionInput: event.target.value } : null))}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault();
-                              addConditionExclusion();
-                            }
-                          }}
-                        />
-                        <Button type="button" variant="outline" size="md" className="shrink-0" onClick={addConditionExclusion}>
-                          추가
-                        </Button>
-                      </div>
-                    </div>
-                  </section>
                 </>
               ) : (
                 <>
-                  <section className="flex flex-col gap-3 rounded-xl border border-border p-3.5 sm:p-4">
+                  <section className="flex flex-col gap-2">
                     <h3 className="text-sm font-bold text-foreground">카드 정보</h3>
-                    <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                      <div className="flex justify-between gap-3 sm:col-span-2">
-                        <dt className="shrink-0 text-muted-foreground">카드 상품명</dt>
-                        <dd className="text-right font-medium text-foreground break-keep">{editingCardTarget.productName}</dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">마지막 4자리</dt>
-                        <dd className="tabular-nums font-medium text-foreground">{editingCardTarget.last4}</dd>
-                      </div>
-                      {editingCardTarget.kind === 'credit' ? (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">결제일</dt>
-                          <dd className="font-medium text-foreground tabular-nums">매월 {editingCardTarget.dueDay}일</dd>
+                    <div className="rounded-xl border border-border p-3.5 sm:p-4">
+                      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                        <div className="flex flex-col gap-0.5 sm:col-span-2">
+                          <dt className="text-xs text-muted-foreground">카드 상품명</dt>
+                          <dd className="font-medium text-foreground break-keep">{editingCardTarget.productName}</dd>
                         </div>
-                      ) : null}
-                      {editingCardTarget.kind === 'credit' ? (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">청구 대상 기간</dt>
-                          <dd className="text-right font-medium text-foreground tabular-nums">
-                            {editingCardTarget.billingPeriod || suggestCardBillingPeriod(editingCardTarget.issuer, editingCardTarget.dueDay)}
-                          </dd>
+                        <div className="flex flex-col gap-0.5">
+                          <dt className="text-xs text-muted-foreground">마지막 4자리</dt>
+                          <dd className="tabular-nums font-medium text-foreground">{editingCardTarget.last4}</dd>
                         </div>
-                      ) : null}
-                      {editingCardTarget.kind === 'credit' ? (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">송금 계좌</dt>
-                          <dd className="text-right font-medium text-foreground">{findAssetName(editingCardTarget.transferSourceAccountId)}</dd>
+                        {editingCardTarget.kind === 'credit' ? (
+                          <div className="flex flex-col gap-0.5">
+                            <dt className="text-xs text-muted-foreground">결제일</dt>
+                            <dd className="font-medium text-foreground tabular-nums">매월 {editingCardTarget.dueDay}일</dd>
+                          </div>
+                        ) : null}
+                        {editingCardTarget.kind === 'credit' ? (
+                          <div className="flex flex-col gap-0.5">
+                            <dt className="text-xs text-muted-foreground">청구 대상 기간</dt>
+                            <dd className="font-medium text-foreground tabular-nums">
+                              {editingCardTarget.billingPeriod || suggestCardBillingPeriod(editingCardTarget.issuer, editingCardTarget.dueDay)}
+                            </dd>
+                          </div>
+                        ) : null}
+                        {editingCardTarget.kind === 'credit' ? (
+                          <div className="flex flex-col gap-0.5">
+                            <dt className="text-xs text-muted-foreground">송금 계좌</dt>
+                            <dd className="font-medium text-foreground">{findAssetName(editingCardTarget.transferSourceAccountId)}</dd>
+                          </div>
+                        ) : null}
+                        <div className="flex flex-col gap-0.5">
+                          <dt className="text-xs text-muted-foreground">{editingCardTarget.kind === 'credit' ? '결제 계좌' : '출금 계좌'}</dt>
+                          <dd className="font-medium text-foreground">{findAssetName(editingCardTarget.paymentAccountId)}</dd>
                         </div>
-                      ) : null}
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">{editingCardTarget.kind === 'credit' ? '결제 계좌' : '출금 계좌'}</dt>
-                        <dd className="text-right font-medium text-foreground">{findAssetName(editingCardTarget.paymentAccountId)}</dd>
-                      </div>
-                    </dl>
+                      </dl>
+                    </div>
                   </section>
-                  <section className="flex flex-col gap-3 rounded-xl border border-border p-3.5 sm:p-4">
+                  <section className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-bold text-foreground">실적 조건</h3>
                       <span className="text-xs text-muted-foreground">확인일 {editingCardTarget.verifiedAt}</span>
                     </div>
-                    <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">할인 거래 실적</dt>
-                        <dd className="text-right font-medium text-foreground">{editingCardTarget.discountRule}</dd>
-                      </div>
-                      {editingCardTarget.kind === 'credit' ? (
+                    <div className="flex flex-col gap-3 rounded-xl border border-border p-3.5 sm:p-4">
+                      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                         <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">할부 실적 반영</dt>
-                          <dd className="text-right font-medium text-foreground">{editingCardTarget.installmentRule ?? '확인 필요'}</dd>
+                          <dt className="text-muted-foreground">할인 거래 실적</dt>
+                          <dd className="text-right font-medium text-foreground">{editingCardTarget.discountRule}</dd>
                         </div>
-                      ) : null}
-                      {editingCardTarget.issuedAt ? (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">카드 발급일</dt>
-                          <dd className="text-right font-medium text-foreground tabular-nums">{editingCardTarget.issuedAt}</dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    <div className="flex flex-col gap-2">
-                      <h4 className="text-xs font-bold text-foreground">실적 기준 · 단계</h4>
-                      <div className="flex flex-col gap-2.5">
-                        {editingCardTarget.performanceRules.map((rule, ruleIndex) => {
-                          const rollingAvgMonths = getRollingAverageMonths(rule.period);
-                          return (
-                            <div key={rule.id} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-bold text-foreground">{editingCardTarget.performanceRules.length > 1 ? `실적 기준 ${ruleIndex + 1}` : '실적 산정 기간'}</span>
-                                <Badge variant={rule.period === '실적 조건 없음' ? 'neutral' : 'wine'}>{formatPerformancePeriodLabel(rule)}</Badge>
-                              </div>
-                              {rule.period === '실적 조건 없음' ? (
-                                <p className="text-xs text-muted-foreground">전월·연간 실적 조건 없이 혜택을 받는 카드예요.</p>
-                              ) : rule.tiers.length > 0 ? (
-                                <div className="flex flex-col gap-1.5">
-                                  {rule.tiers.map((tier, index) => (
-                                    <div key={tier.id} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-md bg-card px-2.5 py-1.5 text-xs tabular-nums">
-                                      <span className="font-semibold text-foreground">{index + 1}단계</span>
-                                      <span className="text-right font-medium text-foreground">
-                                        {rollingAvgMonths ? `월평균 ${formatWon(tier.threshold)}` : formatWon(tier.threshold)} 이상
-                                        {rollingAvgMonths ? (
-                                          <span className="ml-1 text-[11px] font-normal text-muted-foreground">
-                                            ({rollingAvgMonths}개월 합산 {formatWon(tier.threshold * rollingAvgMonths)})
-                                          </span>
-                                        ) : null}
-                                      </span>
-                                    </div>
-                                  ))}
+                        {editingCardTarget.kind === 'credit' ? (
+                          <div className="flex justify-between gap-3">
+                            <dt className="text-muted-foreground">할부 실적 반영</dt>
+                            <dd className="text-right font-medium text-foreground">{editingCardTarget.installmentRule ?? '확인 필요'}</dd>
+                          </div>
+                        ) : null}
+                        {editingCardTarget.issuedAt ? (
+                          <div className="flex justify-between gap-3">
+                            <dt className="text-muted-foreground">카드 발급일</dt>
+                            <dd className="text-right font-medium text-foreground tabular-nums">{editingCardTarget.issuedAt}</dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                      <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-3">
+                          {(() => {
+                            const byPeriod = new Map<
+                              string,
+                              {
+                                period: string;
+                                isNoCondition: boolean;
+                                rollingAvgMonths: number | null;
+                                tiers: Map<number, Array<{ benefit: string; limit: number; limitUnit?: '원' | '점' }>>;
+                              }
+                            >();
+                            for (const rule of editingCardTarget.performanceRules) {
+                              const periodLabel = formatPerformancePeriodLabel(rule);
+                              const existing = byPeriod.get(periodLabel) ?? {
+                                period: periodLabel,
+                                isNoCondition: rule.period === '실적 조건 없음',
+                                rollingAvgMonths: getRollingAverageMonths(rule.period),
+                                tiers: new Map()
+                              };
+                              for (const tier of rule.tiers) {
+                                const list = existing.tiers.get(tier.threshold) ?? [];
+                                list.push({ benefit: tier.benefit, limit: tier.limit, limitUnit: tier.limitUnit });
+                                existing.tiers.set(tier.threshold, list);
+                              }
+                              byPeriod.set(periodLabel, existing);
+                            }
+                            return Array.from(byPeriod.values()).map((group) => {
+                              const buckets = Array.from(group.tiers.entries()).sort((a, b) => a[0] - b[0]);
+                              return (
+                                <div key={group.period}>
+                                  <h4 className="mb-1.5 text-xs font-bold text-foreground">{group.period}</h4>
+                                  <div className="rounded-lg border border-border bg-muted/20 p-2.5">
+                                    {group.isNoCondition ? (
+                                      <p className="text-xs text-muted-foreground">전월·연간 실적 조건 없이 혜택을 받는 카드예요.</p>
+                                    ) : buckets.length > 0 ? (
+                                      <div className="flex flex-col gap-1.5">
+                                        {buckets.map(([threshold, items]) => {
+                                          const visibleItems = items.filter((item) => item.benefit.trim() || item.limit > 0);
+                                          return (
+                                            <div key={threshold} className="flex flex-col gap-1 rounded-md bg-card px-2.5 py-2 text-xs tabular-nums">
+                                              <span className="font-bold text-foreground">
+                                                {group.rollingAvgMonths ? `월평균 ${formatWon(threshold)}` : formatWon(threshold)} 이상
+                                                {group.rollingAvgMonths ? (
+                                                  <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                                                    ({group.rollingAvgMonths}개월 합산 {formatWon(threshold * group.rollingAvgMonths)})
+                                                  </span>
+                                                ) : null}
+                                              </span>
+                                              {visibleItems.length > 0 ? (
+                                                <ul className="flex flex-col gap-0.5 text-foreground">
+                                                  {visibleItems.map((item, idx) => (
+                                                    <li key={idx} className="min-w-0 break-keep whitespace-pre-line">
+                                                      {item.benefit.trim() || '혜택 제공'}
+                                                      {item.limit > 0 ? (
+                                                        <span className="text-muted-foreground">
+                                                          {' '}
+                                                          · 한도 {item.limitUnit === '점' ? `${item.limit.toLocaleString('ko-KR')}점` : formatWon(item.limit)}
+                                                        </span>
+                                                      ) : null}
+                                                    </li>
+                                                  ))}
+                                                </ul>
+                                              ) : null}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <p className="text-xs text-muted-foreground">등록된 실적 단계가 없어요.</p>
+                                    )}
+                                  </div>
                                 </div>
-                              ) : (
-                                <p className="text-xs text-muted-foreground">등록된 실적 단계가 없어요.</p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <h4 className="text-xs font-bold text-foreground">실적 제외 항목</h4>
-                      {conditionDraft.exclusions.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {conditionDraft.exclusions.map((item) => (
-                            <Badge key={item} variant="neutral">
-                              {item}
-                            </Badge>
-                          ))}
+                              );
+                            });
+                          })()}
                         </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">제외 항목 없음</p>
-                      )}
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <h4 className="text-xs font-bold text-foreground">실적 제외 조건</h4>
+                        <p className="text-sm whitespace-pre-wrap text-foreground">{editingCardTarget.exclusionText || '확인 필요'}</p>
+                      </div>
                     </div>
                   </section>
                 </>

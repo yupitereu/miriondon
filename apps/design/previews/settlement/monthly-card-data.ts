@@ -14,6 +14,7 @@ export type CardBill = {
 export type MonthlyCardPerformanceRuleSpec =
   | { id: string; period: '전월 1일~말일'; tiers: CardTierItem[] }
   | { id: string; period: '실적 조건 없음'; tiers: [] }
+  | { id: string; period: '당분기 합산' | '직전 분기 합산'; tiers: CardTierItem[] }
   | { id: string; period: '직전 3개월 합산' | '직전 6개월 합산' | '직전 12개월 합산'; months: 3 | 6 | 12; tiers: CardTierItem[] }
   | { id: string; period: '직전 3개월 월평균' | '직전 6개월 월평균'; months: 3 | 6; tiers: CardTierItem[] }
   | { id: string; period: '카드 발급일 기준 연간'; issuedMonthDay: string; annualAccumulated: number; previousAnnualAccumulated?: number; tiers: CardTierItem[] }
@@ -62,6 +63,7 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
     tiers: KB_MONTHLY_TIERS,
     performanceRules: [
       { id: 'card-a-monthly', period: '전월 1일~말일', tiers: KB_MONTHLY_TIERS },
+      { id: 'card-a-quarter', period: '당분기 합산', tiers: [{ step: 1, threshold: 4000000, benefits: [] }] },
       {
         id: 'card-a-annual',
         period: '카드 발급일 기준 연간',
@@ -151,6 +153,22 @@ export const buildMonthlyCardPerformanceRules = (card: MonthlyCard, periodMonth:
           currentAmount: card.performance[toYmKey(periodMonth)] ?? null,
           tiers: rule.tiers
         };
+      case '당분기 합산':
+      case '직전 분기 합산': {
+        const quarterStart = Math.floor((periodMonth.month - 1) / 3) * 3 + 1;
+        const start = { year: periodMonth.year, month: quarterStart };
+        const previousEnd = shiftMonth(start, -1);
+        const previous = sumWindowMonths(card.performance, previousEnd, 3);
+        const current = sumWindowMonths(card.performance, periodMonth, periodMonth.month - quarterStart + 1);
+        return {
+          id: rule.id,
+          title: '분기 실적',
+          periodCaption: `${periodMonth.year}.${String(quarterStart).padStart(2, '0')}~${periodMonth.year}.${String(quarterStart + 2).padStart(2, '0')} · ${periodMonth.month}월까지`,
+          ...(rule.period === '직전 분기 합산' ? { applied: { title: `${periodMonth.month}월 적용 혜택`, basisLabel: `직전 분기 ${previous.rangeLabel}`, amount: previous.sum } } : {}),
+          currentAmount: current.sum,
+          tiers: rule.tiers
+        };
+      }
       case '직전 3개월 합산':
       case '직전 6개월 합산':
       case '직전 12개월 합산': {

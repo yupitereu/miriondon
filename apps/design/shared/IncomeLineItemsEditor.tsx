@@ -172,17 +172,15 @@ export const IncomeLineItemsEditor = ({
                     </div>
                   );
                 })}
-                <div className="flex justify-end pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="gap-1"
-                    onClick={() => onLinesChange(key, [...rows, { id: crypto.randomUUID(), label: '', amount: '0', ...(isPayment ? { taxStatus: '과세' as const } : {}) }])}
-                  >
-                    <Plus className="size-3.5" /> {label} 추가
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-1 w-full justify-center gap-1"
+                  onClick={() => onLinesChange(key, [...rows, { id: crypto.randomUUID(), label: '', amount: '0', ...(isPayment ? { taxStatus: '과세' as const } : {}) }])}
+                >
+                  <Plus className="size-3.5" /> {label} 추가
+                </Button>
               </div>
             ) : null}
           </section>

@@ -179,6 +179,10 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
                       <Badge variant="warning" className="whitespace-nowrap">
                         조건 확인 필요
                       </Badge>
+                    ) : appliedAmount === null ? (
+                      <Badge variant="warning" className="whitespace-nowrap">
+                        실적 확인 필요
+                      </Badge>
                     ) : appliedTier ? (
                       <Badge variant="positive" className="whitespace-nowrap">
                         {appliedTier.step}단계 적용 중

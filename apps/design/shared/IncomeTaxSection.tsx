@@ -100,7 +100,7 @@ export const resolveIncomeTaxMeta = (
   const employment = EMPLOYMENT_OPTIONS.find((option) => option === resolvedDetails.employment) ?? '';
   const detailFields = INCOME_DETAIL_FIELDS[kind].filter(({ key }) => key !== 'vatAmount' || resolvedDetails.vatStatus === '포함' || resolvedDetails.vatStatus === '별도');
   const activeDetailFields = taxRecordingEnabled ? detailFields : [];
-  const showEmploymentField = kind === '근로소득' && isOwnerWorker;
+  const showEmploymentField = kind === '근로소득';
   const showBusinessField = kind === '사업소득' && (availableBusinesses.length > 0 || Boolean(retainedBusiness));
   const employmentInvalid = taxRecordingEnabled && showEmploymentField && !employment;
   const invalidServiceRange = taxRecordingEnabled && Boolean(resolvedDetails.serviceStart && resolvedDetails.serviceEnd && resolvedDetails.serviceEnd < resolvedDetails.serviceStart);

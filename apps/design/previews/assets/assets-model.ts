@@ -66,8 +66,8 @@ export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   },
   {
     key: 'savings-invest',
-    label: '저축·투자',
-    shortLabel: '저축·투자',
+    label: '저축·투자·외화',
+    shortLabel: '저축·투자·외화',
     description: '입출금 계좌 · 예·적금 · 투자상품 · 연금 · 외화 · 금 · 부동산'
   },
   {
@@ -238,8 +238,8 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
   {
     id: 'asset-minji-cash-usd',
     name: 'USD 현금',
-    group: 'cash-liquid',
-    typeLabel: '현금',
+    group: 'savings-invest',
+    typeLabel: '외화 현금',
     currency: 'USD',
     owner: '영수',
 

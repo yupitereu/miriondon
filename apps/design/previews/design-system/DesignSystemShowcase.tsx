@@ -326,6 +326,9 @@ export const DesignSystemShowcase = () => {
                   <Button variant="secondary" size="md">
                     보조 액션
                   </Button>
+                  <Button variant="soft" size="md">
+                    소프트 액션
+                  </Button>
                   <Button variant="outline" size="md">
                     취소
                   </Button>

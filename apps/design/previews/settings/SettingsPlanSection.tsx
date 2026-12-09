@@ -363,13 +363,13 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
 
           <div>
             {isOwner ? (
-              <div className="flex flex-wrap gap-2 sm:justify-end">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
                 {canTryBasic ? (
                   <>
                     <Button
                       type="button"
                       size="lg"
-                      className="min-w-[9rem] flex-1 sm:flex-none"
+                      className="w-full sm:w-auto"
                       onClick={async () => {
                         if (
                           await dialog.confirm({
@@ -384,23 +384,16 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                       <Sparkles aria-hidden="true" />
                       베이직 1개월 무료 체험
                     </Button>
-                    <Button type="button" variant="outline" size="lg" className="min-w-[8rem] flex-1 sm:flex-none" onClick={() => openPlanModal('플러스')}>
+                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('플러스')}>
                       플랜 업그레이드
                     </Button>
                   </>
-                ) : state.plan !== '플러스' ? (
-                  <>
-                    <Button type="button" size="lg" className="min-w-[9rem] flex-1 sm:flex-none" onClick={() => openPlanModal('플러스')}>
-                      플랜 업그레이드
-                    </Button>
-                    {state.plan === '베이직' ? (
-                      <Button type="button" variant="outline" size="lg" onClick={() => openPlanModal('베이직')}>
-                        플랜 변경
-                      </Button>
-                    ) : null}
-                  </>
+                ) : state.plan === '무료' ? (
+                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('플러스')}>
+                    플랜 업그레이드
+                  </Button>
                 ) : (
-                  <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('플러스')}>
+                  <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal(state.plan)}>
                     플랜 변경
                   </Button>
                 )}
@@ -441,7 +434,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
           </div>
 
           {hasAnyCreditTrack ? (
-            <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-3 lg:gap-4">
+            <div className="space-y-3 border-t border-border pt-3">
               <CreditTrack
                 order={1}
                 label="무료(이벤트)"
@@ -451,8 +444,15 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                 actionLabel="상세"
                 onAction={() => setEventDetailsOpen(true)}
               />
-              <CreditTrack order={2} label="월간" hint="결제일 초기화" remaining={state.monthlyCredits} total={plan.credits} ariaLabel="월간 크레딧 잔여 비율" />
-              <CreditTrack order={3} label="충전" hint="유효기간 없음" remaining={state.chargedCredits} total={state.totalChargedCredits} ariaLabel="충전 크레딧 잔여 비율" />
+              {state.plan !== '무료' ? <CreditTrack order={2} label="월간" hint="결제일 초기화" remaining={state.monthlyCredits} total={plan.credits} ariaLabel="월간 크레딧 잔여 비율" /> : null}
+              <CreditTrack
+                order={state.plan !== '무료' ? 3 : 2}
+                label="충전"
+                hint="유효기간 없음"
+                remaining={state.chargedCredits}
+                total={state.totalChargedCredits}
+                ariaLabel="충전 크레딧 잔여 비율"
+              />
             </div>
           ) : (
             <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-muted-foreground break-keep">
@@ -525,7 +525,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
       <ResponsiveOverlay open={planModalOpen} onOpenChange={setPlanModalOpen}>
         <ResponsiveOverlayContent aria-describedby={undefined}>
           <ResponsiveOverlayHeader>
-            <ResponsiveOverlayTitle>{state.plan === '플러스' ? '플랜 변경' : '플랜 업그레이드'}</ResponsiveOverlayTitle>
+            <ResponsiveOverlayTitle>{state.plan === '무료' ? '플랜 업그레이드' : '플랜 변경'}</ResponsiveOverlayTitle>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="flex max-h-[calc(100dvh-11rem)] flex-col gap-3.5">
             <div className="space-y-2" role="radiogroup" aria-label="플랜 선택">

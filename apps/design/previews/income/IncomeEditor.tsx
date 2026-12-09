@@ -20,6 +20,7 @@ import {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
   INCOME_KINDS,
+  INCOME_KIND_DESCRIPTIONS,
   INCOME_OWNERS,
   INCOME_STATUSES,
   getIncomeDepositAccounts,
@@ -40,18 +41,6 @@ import { useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } fr
 import { showValidationAlert } from '@/shared/design-validation';
 
 const sectionClassName = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4';
-
-const incomeKindDescriptions: Record<IncomeRecord['kind'], string> = {
-  근로소득: '고용되어 일하고 받은 급여·상여금·일용임금.',
-  사업소득: '개인사업이나 계속해서 하는 프리랜서 일로 번 돈.',
-  이자소득: '예금·적금·채권 등에서 받은 이자.',
-  배당소득: '주식 배당금이나 배당으로 분류된 펀드·ETF 분배금.',
-  연금소득: '국민연금이나 연금저축 등에서 연금으로 받은 돈.',
-  기타소득: '일회성 강연료·원고료·공모전 상금 등.',
-  퇴직소득: '퇴직할 때 받는 퇴직금 등.',
-  '자산 처분': '주식·부동산·금 등을 판 대금.',
-  '그 밖의 입금': '증여·상속으로 받은 돈이나 세금 환급금 등.'
-};
 
 const parseDate = (value: string): Date | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -291,9 +280,9 @@ export const IncomeEditor = ({
     }
     const errors: string[] = [];
     if (duplicateReview && !duplicateReview.decision) errors.push('중복 내역 여부를 선택해 주세요.');
-    if (!kindConfirmed) errors.push('소득 분류를 선택해 주세요.');
-    if (fieldErrors.title || fieldErrors.payer || fieldErrors.month || fieldErrors.date || fieldErrors.attributionMonth) {
-      errors.push(taxRecordingEnabled ? '내용, 지급처, 입금일, 예산 반영월과 귀속월을 입력해 주세요.' : '내용, 지급처, 입금일과 예산 반영월을 입력해 주세요.');
+    if (!kindConfirmed) errors.push('분류를 선택해 주세요.');
+    if (fieldErrors.payer || fieldErrors.month || fieldErrors.date || fieldErrors.attributionMonth) {
+      errors.push(taxRecordingEnabled ? '지급처, 입금일, 예산 반영월과 귀속월을 입력해 주세요.' : '지급처, 입금일과 예산 반영월을 입력해 주세요.');
     }
     if (fieldErrors.accountId) {
       errors.push('입금 계좌를 선택해 주세요.');
@@ -336,13 +325,13 @@ export const IncomeEditor = ({
         </div>
         <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
           <Field
-            label="소득 분류"
+            label="분류"
             help={
               <dl className="divide-y divide-border">
                 {INCOME_KINDS.map((kind) => (
                   <div key={kind} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
                     <dt className="font-semibold text-foreground">{kind}</dt>
-                    <dd className="text-muted-foreground">{incomeKindDescriptions[kind]}</dd>
+                    <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
                   </div>
                 ))}
               </dl>
@@ -383,8 +372,8 @@ export const IncomeEditor = ({
               />
             )}
           </Field>
-          <Field label="내용">{(id) => <Input id={id} invalid={Boolean(invalidFields?.title)} value={draft.title} onChange={(e) => update('title', e.target.value)} />}</Field>
           <Field label="지급처">{(id) => <Input id={id} invalid={Boolean(invalidFields?.payer)} value={draft.payer} onChange={(e) => update('payer', e.target.value)} />}</Field>
+          <Field label="상세내역 (선택)">{(id) => <Input id={id} value={draft.title} onChange={(e) => update('title', e.target.value)} />}</Field>
           <Field label="입금 계좌">
             {(id) => (
               <Select value={draft.accountId} disabled={!depositAccounts.length} onValueChange={(value) => update('accountId', value)}>

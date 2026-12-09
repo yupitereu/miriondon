@@ -6,15 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
 import { SettingsAssetsTab } from '@/previews/settings/SettingsAssetsTab';
-import {
-  expandCardExclusions,
-  formatPerformancePeriodLabel,
-  INITIAL_FIXED_EXPENSES,
-  INITIAL_FIXED_INCOMES,
-  INITIAL_LEDGER_ASSETS,
-  INITIAL_LEDGER_CARDS,
-  type LedgerCardRecord
-} from '@/previews/settings/settings-model';
+import { formatPerformancePeriodLabel, INITIAL_FIXED_EXPENSES, INITIAL_FIXED_INCOMES, INITIAL_LEDGER_ASSETS, INITIAL_LEDGER_CARDS, type LedgerCardRecord } from '@/previews/settings/settings-model';
 import { AiReviewActionGroups, AiReviewChanges, reviewRowClassName } from '@/shared/AiReviewActionGroups';
 import { MiniCardPlate } from '@/shared/MiniCardPlate';
 
@@ -92,7 +84,7 @@ export const AiCardReviewExample = ({ open, onOpenChange }: { open: boolean; onO
                     { label: '할인 거래 실적', before: row.original.discountRule, after: row.card.discountRule },
                     { label: '할부 실적 반영', before: row.original.installmentRule ?? '', after: row.card.installmentRule ?? '' },
                     { label: '실적 기준 · 단계', before: formatRules(row.original), after: formatRules(row.card) },
-                    { label: '실적 제외 항목', before: expandCardExclusions(row.original.exclusions).join(', '), after: expandCardExclusions(row.card.exclusions).join(', ') }
+                    { label: '실적 제외 조건', before: row.original.exclusionText, after: row.card.exclusionText }
                   ]}
                 />
               ) : null}

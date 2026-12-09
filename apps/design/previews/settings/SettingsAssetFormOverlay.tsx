@@ -13,7 +13,7 @@ import { Badge, Button, Input, NumberInput, Select, SelectContent, SelectItem, S
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { ASSET_GROUP_ORDER, getCounterpartyRoleLabel, type AssetGroupKey, type AssetMarketQuote } from '@/previews/assets/assets-model';
-import { ASSET_SUBTYPE_OPTIONS, CASH_CURRENCY_OPTIONS, FX_CURRENCY_OPTIONS, GOLD_UNIT_OPTIONS, getReferenceRateForUnit, type LedgerAssetRecord } from '@/previews/settings/settings-model';
+import { ASSET_SUBTYPE_OPTIONS, FX_CURRENCY_OPTIONS, GOLD_UNIT_OPTIONS, getReferenceRateForUnit, type LedgerAssetRecord } from '@/previews/settings/settings-model';
 import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
 import { MarketQuoteValuationFields, calculateQuoteValuation } from '@/shared/MarketQuoteValuationFields';
 import { showValidationAlert } from '@/shared/design-validation';
@@ -51,7 +51,7 @@ const getNamePlaceholder = (group: AssetGroupKey, typeLabel: string): string => 
   if (group === 'debt') return '예: 전세자금 대출, 학자금 대출';
   if (group === 'loan-deposit') return '예: 신혼집 전세 보증금';
   if (group === 'savings-invest') return '예: S&P500 ETF, 우리 자유적금';
-  if (typeLabel === '현금') return '예: 영수 현금, 여행용 USD 현금';
+  if (typeLabel === '현금') return '예: 지갑 현금';
   return '예: 우리 생활비 통장';
 };
 
@@ -145,12 +145,13 @@ export const SettingsAssetFormOverlay = ({
   const isDebt = form.group === 'debt';
   const isCounterpartyGroup = form.group === 'loan-deposit' || isDebt;
   const isCash = form.typeLabel === '현금';
+  const isForeignCash = form.typeLabel === '외화 현금';
   const isFxAccount = form.typeLabel === '외화 계좌';
-  const isFx = isFxAccount || (isCash && form.unitLabel !== 'KRW');
+  const isFx = isFxAccount || isForeignCash;
   const isGold = form.typeLabel === '금 통장' || form.typeLabel === '금 실물';
   const isQuoteAsset = isFx || isGold;
-  const showInstitution = !isCounterpartyGroup && !isCash && form.typeLabel !== '금 실물' && form.typeLabel !== '부동산';
-  const showCurrencySelect = isCash || isFxAccount;
+  const showInstitution = !isCounterpartyGroup && !isCash && !isForeignCash && form.typeLabel !== '금 실물' && form.typeLabel !== '부동산';
+  const showCurrencySelect = isForeignCash || isFxAccount;
   const showGoldUnitSelect = isGold;
 
   const isGroupLocked = isEdit && (hasConnections || editingAsset?.group === 'debt');
@@ -246,7 +247,7 @@ export const SettingsAssetFormOverlay = ({
       institution: showInstitution ? form.institution.trim() : '',
       group: resolvedGroup,
       typeLabel: resolvedTypeLabel,
-      currency: isCash ? resolvedUnitLabel : undefined,
+      currency: isCash ? 'KRW' : isForeignCash ? resolvedUnitLabel : undefined,
       owner: editingAsset ? editingAsset.owner : form.owner,
       currentBalance: nextBalance,
       counterparty: isCounterpartyGroup ? form.counterparty.trim() || undefined : undefined,
@@ -274,7 +275,7 @@ export const SettingsAssetFormOverlay = ({
         </SelectTrigger>
         <SelectContent>
           {mode === 'currency'
-            ? (isCash ? CASH_CURRENCY_OPTIONS : FX_CURRENCY_OPTIONS).map((currency) => (
+            ? FX_CURRENCY_OPTIONS.map((currency) => (
                 <SelectItem key={currency.code} value={currency.code}>
                   {currency.label}
                 </SelectItem>
@@ -369,7 +370,7 @@ export const SettingsAssetFormOverlay = ({
                     onValueChange={(nextType) => {
                       setInvalidFields(new Set());
                       setForm((prev) => {
-                        const nextUnit = nextType.startsWith('금 ') ? '돈' : nextType === '현금' ? 'KRW' : nextType === '외화 계좌' ? 'USD' : prev.unitLabel;
+                        const nextUnit = nextType.startsWith('금 ') ? '돈' : nextType === '현금' ? 'KRW' : nextType === '외화 계좌' || nextType === '외화 현금' ? 'USD' : prev.unitLabel;
                         return {
                           ...prev,
                           typeLabel: nextType,

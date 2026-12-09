@@ -53,11 +53,13 @@ export const SettlementOnboardingChecklist = () => {
   };
 
   return (
-    <section aria-label="가계부 시작 가이드" className="rounded-xl border border-primary/25 bg-card p-4 sm:p-5">
+    <section aria-label="가계부 시작 가이드" className="rounded-xl border border-primary/40 bg-primary-tint/45 p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Sparkles aria-hidden="true" className="size-4 text-primary" />
+            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Sparkles className="size-3.5" />
+            </span>
             <h2 className="text-sm font-bold text-foreground sm:text-base">가계부 시작 가이드</h2>
             <Badge variant="wine" className="tabular-nums">
               {doneCount} / {CHECKLIST_ITEMS.length} 완료
@@ -82,17 +84,35 @@ export const SettlementOnboardingChecklist = () => {
           const done = completedIds.has(id);
           const targetHref = preservedSearch ? `${href}${preservedSearch}` : href;
           return (
-            <li key={id} className={cn('flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 transition-colors', done ? 'border-border bg-muted/30' : 'border-border bg-card')}>
-              <button type="button" onClick={() => void toggleItem(id)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left">
+            <li
+              key={id}
+              className={cn(
+                'flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 transition-colors',
+                done ? 'border-border/80 bg-card/70' : 'border-border-strong/70 bg-card shadow-2xs'
+              )}
+            >
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={done}
+                aria-label={`${label} 완료 여부`}
+                onClick={() => void toggleItem(id)}
+                className="-my-1 -ml-1.5 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+                    'inline-flex size-5 items-center justify-center rounded-full border transition-colors',
                     done ? 'border-positive bg-positive text-white' : 'border-border-strong bg-background text-transparent'
                   )}
                 >
                   <Check className="size-3" />
                 </span>
+              </button>
+              <Link
+                href={targetHref}
+                className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-md py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', done ? 'text-muted-foreground' : 'text-primary')} />
@@ -100,10 +120,10 @@ export const SettlementOnboardingChecklist = () => {
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted-foreground break-keep">{description}</p>
                 </div>
-              </button>
-              <Link href={targetHref} className="inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-md px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint">
-                <span>설정</span>
-                <ChevronRight aria-hidden="true" className="size-3.5" />
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-semibold text-primary">
+                  <span>설정</span>
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </span>
               </Link>
             </li>
           );

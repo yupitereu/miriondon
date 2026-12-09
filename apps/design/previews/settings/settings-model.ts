@@ -68,7 +68,7 @@ export const getReferenceRateForUnit = (kind: 'fx' | 'gold', unitLabel: string):
 
 export const ASSET_SUBTYPE_OPTIONS: Record<AssetGroupKey, readonly string[]> = {
   'cash-liquid': ['입출금 계좌', '현금'],
-  'savings-invest': ['입출금 계좌', '예·적금', '투자상품', '연금', '외화 계좌', '금 통장', '금 실물', '부동산'],
+  'savings-invest': ['입출금 계좌', '예·적금', '투자상품', '연금', '외화 계좌', '외화 현금', '금 통장', '금 실물', '부동산'],
   'loan-deposit': ['임차 보증금', '대여금'],
   debt: ['대출', '차입금', '임대 보증금', '기타 부채']
 };
@@ -86,6 +86,8 @@ export type CardConditionSource = 'public-verified' | 'official-pending' | 'ai-p
 export type CardRulePeriod =
   | '전월 1일~말일'
   | '실적 조건 없음'
+  | '당분기 합산'
+  | '직전 분기 합산'
   | '직전 3개월 합산'
   | '직전 6개월 합산'
   | '직전 12개월 합산'
@@ -98,6 +100,8 @@ export type CardRulePeriod =
 export const CARD_RULE_PERIOD_OPTIONS: readonly CardRulePeriod[] = [
   '전월 1일~말일',
   '실적 조건 없음',
+  '당분기 합산',
+  '직전 분기 합산',
   '직전 3개월 합산',
   '직전 6개월 합산',
   '직전 12개월 합산',
@@ -131,6 +135,7 @@ export type CardProductTemplate = {
   id: string;
   name: string;
   issuer: string;
+  partner?: string;
   kind: CardKind;
   edition: string;
   source: 'public-verified' | 'official-pending' | 'ai-pending';
@@ -138,8 +143,7 @@ export type CardProductTemplate = {
   verifiedAt: string;
   discountRule: CardRuleDiscount;
   installmentRule?: CardRuleInstallment;
-  exclusions: string[];
-  exclusionDetails?: Record<string, string>;
+  exclusionText: string;
   performanceRules: Array<{
     period: CardRulePeriod;
     anchorMonth?: number;
@@ -170,35 +174,10 @@ export type LedgerCardRecord = {
   verifiedAt: string;
   discountRule: CardRuleDiscount;
   installmentRule?: CardRuleInstallment;
-  exclusions: string[];
-  exclusionDetails?: Record<string, string>;
-  customExclusions: string[];
+  exclusionText: string;
   performanceRules: CardPerformanceRule[];
   benefitGuide?: CardBenefitGuideItem[];
 };
-
-export const CARD_ISSUER_OPTIONS = ['KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC카드', '예시 카드사', '기타'] as const;
-
-export const CARD_EXCLUSION_GROUPS: ReadonlyArray<{ group: string; items: readonly string[] }> = [
-  { group: '주거 · 공과금', items: ['아파트 관리비', '전기요금', '수도요금', '도시가스 요금'] },
-  { group: '세금 · 사회보험', items: ['국세', '지방세', '건강보험료', '국민연금', '고용보험료', '산재보험료'] },
-  { group: '상품권 · 충전', items: ['상품권 구매', '선불카드 구매', '선불카드 충전', '선불전자지급수단 구매', '선불전자지급수단 충전', '기프트카드 구매', '기프트카드 충전'] },
-  { group: '금융 · 카드 비용', items: ['단기카드대출', '장기카드대출', '연회비', '할부 수수료', '기타 수수료', '이자', '연체료'] },
-  { group: '할부 · 혜택', items: ['무이자 할부', '부분 무이자 할부', '포인트 사용 금액'] },
-  { group: '교육 · 지원금', items: ['유치원 납입금', '초·중·고등학교 납입금', '대학·대학원 등록금', '정부지원금 이용금액'] },
-  { group: '교통 · 무승인 거래', items: ['후불교통 이용금액', '자판기 이용금액', '터널 통행료', '항공기 내 이용금액'] },
-  { group: '보험', items: ['보험료'] }
-];
-
-const LEGACY_CARD_EXCLUSIONS: Record<string, string[]> = {
-  '도시가스 · 전기요금': ['도시가스 요금', '전기요금'],
-  '국세 · 지방세 · 4대보험': ['국세', '지방세', '건강보험료', '국민연금', '고용보험료', '산재보험료'],
-  '상품권 · 선불충전': ['상품권 구매', '선불카드 충전', '선불전자지급수단 충전'],
-  '단기카드대출 · 금융비용': ['단기카드대출', '기타 수수료', '이자'],
-  '등록금 · 교육비': ['초·중·고등학교 납입금', '대학·대학원 등록금']
-};
-
-export const expandCardExclusions = (items: readonly string[]) => [...new Set(items.flatMap((item) => LEGACY_CARD_EXCLUSIONS[item] ?? [item]))];
 
 export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
   {
@@ -213,7 +192,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     verifiedAt: '2026.11.28',
     discountRule: '확인 필요',
     installmentRule: '확인 필요',
-    exclusions: ['아파트 관리비', '국세 · 지방세 · 4대보험', '상품권 · 선불충전'],
+    exclusionText: '아파트 관리비 · 국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [
       {
         period: '전월 1일~말일',
@@ -239,7 +218,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     verifiedAt: '2026.11.04',
     discountRule: '할인액만 제외',
     installmentRule: '첫 달 전체 승인금액',
-    exclusions: ['아파트 관리비', '상품권 · 선불충전'],
+    exclusionText: '아파트 관리비 · 상품권 · 선불충전',
     performanceRules: [
       {
         period: '전월 1일~말일',
@@ -261,7 +240,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     verifiedAt: '2026.11.04',
     discountRule: '전액 인정',
     installmentRule: '첫 달 전체 승인금액',
-    exclusions: ['아파트 관리비'],
+    exclusionText: '아파트 관리비',
     performanceRules: [
       {
         period: '직전 3개월 월평균',
@@ -275,13 +254,14 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
   {
     id: 'example-daily-debit',
     name: '데일리 체크카드',
-    issuer: '신한카드',
+    issuer: '예시 카드사',
+    partner: '예시증권',
     kind: 'debit',
     edition: '',
     source: 'public-verified',
     verifiedAt: '2026.11.04',
     discountRule: '거래 전체 제외',
-    exclusions: ['국세 · 지방세 · 4대보험', '상품권 · 선불충전'],
+    exclusionText: '국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [{ period: '실적 조건 없음', tiers: [] }]
   }
 ];
@@ -474,8 +454,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     verifiedAt: '11.04',
     discountRule: '할인액만 제외',
     installmentRule: '첫 달 전체 승인금액',
-    exclusions: ['아파트 관리비', '상품권 · 선불충전'],
-    customExclusions: [],
+    exclusionText: '아파트 관리비 · 상품권 · 선불충전',
     performanceRules: [
       {
         id: 'rule-deep-dream-1',
@@ -509,8 +488,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     verifiedAt: '11.28',
     discountRule: '확인 필요',
     installmentRule: '확인 필요',
-    exclusions: ['아파트 관리비', '국세 · 지방세 · 4대보험', '상품권 · 선불충전'],
-    customExclusions: [],
+    exclusionText: '아파트 관리비 · 국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [
       {
         id: 'rule-kb-easy-1',
@@ -548,8 +526,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     verifiedAt: '11.04',
     discountRule: '확인 필요',
     installmentRule: '첫 달 전체 승인금액',
-    exclusions: ['아파트 관리비'],
-    customExclusions: [],
+    exclusionText: '아파트 관리비',
     performanceRules: [
       {
         id: 'rule-tantan-1',
@@ -578,8 +555,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     conditionSource: 'public-verified',
     verifiedAt: '11.04',
     discountRule: '거래 전체 제외',
-    exclusions: ['국세 · 지방세 · 4대보험', '상품권 · 선불충전'],
-    customExclusions: [],
+    exclusionText: '국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [{ id: 'rule-junho-debit-1', period: '실적 조건 없음', tiers: [] }]
   }
 ];
@@ -778,6 +754,7 @@ export type FixedIncomeRuleRecord = {
 export type FixedExpenseRuleRecord = {
   id: string;
   title: string;
+  payer?: string;
   categoryId: string;
   paymentMethodType: 'card' | 'account' | 'cash';
   paymentTargetId: string;
@@ -874,13 +851,6 @@ export const CURRENT_PREVIEW_MONTH = '2026-11';
 
 export const getAssetGroupLabel = (group: AssetGroupKey): string => ASSET_GROUP_ORDER.find((meta) => meta.key === group)?.label ?? group;
 
-export const getConditionSourceBadge = (source: CardConditionSource): { label: string; variant: 'positive' | 'warning' | 'neutral' } => {
-  if (source === 'public-verified') return { label: '공용 검수', variant: 'positive' };
-  if (source === 'official-pending') return { label: '공식 자료 · 검수 전', variant: 'warning' };
-  if (source === 'ai-pending') return { label: 'AI 탐색 · 검수 전', variant: 'warning' };
-  return { label: '개인 조건', variant: 'neutral' };
-};
-
 export const getRollingAverageMonths = (period: CardRulePeriod): 3 | 6 | null => {
   if (period === '직전 3개월 월평균') return 3;
   if (period === '직전 6개월 월평균') return 6;
@@ -922,8 +892,6 @@ export const formatPerformancePeriodLabel = (rule: Pick<CardPerformanceRule, 'pe
 };
 
 export const hasUnconfirmedCardCondition = (card: LedgerCardRecord): boolean =>
-  card.conditionSource === 'official-pending' ||
-  card.conditionSource === 'ai-pending' ||
   card.performanceRules.some((rule) => rule.period === '기준월 기준 연간' && !rule.anchorMonth) ||
   (needsCardIssuedAt(card.performanceRules) && !card.issuedAt) ||
   card.discountRule === '확인 필요' ||

@@ -294,6 +294,24 @@ export const CardPerformanceRulesEditor = ({ rules, onChange, issuedAt, onIssued
                           </span>
                         ) : null}
                       </label>
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-foreground">
+                        혜택 요약 (선택)
+                        <textarea
+                          rows={2}
+                          maxLength={2000}
+                          aria-label={`${tierIndex + 1}단계 혜택 요약`}
+                          placeholder="예: 온라인 쇼핑 5% 할인 (월 1만원 한도)"
+                          value={tier.benefit}
+                          onChange={(event) => {
+                            const nextBenefit = event.target.value;
+                            updateRule(rule.id, (prev) => ({
+                              ...prev,
+                              tiers: prev.tiers.map((item) => (item.id === tier.id ? { ...item, benefit: nextBenefit } : item))
+                            }));
+                          }}
+                          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm font-normal focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        />
+                      </label>
                     </div>
                   );
                 })}
