@@ -1,34 +1,31 @@
 'use client';
 
 import { FilterMultiSelect, PeriodPicker, dialog, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
-import { Button, Card, CardContent, NoticeBox, Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
+import { NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, settlementIncomeNet, type CategoryBudgetItem } from '../model/monthly-settlement-data';
+import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, settlementIncomeNet, type CategoryBudgetItem } from '../../model/monthly-settlement-data';
+import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, useSettlementLedgerShell } from '../shared/SettlementShell';
 
-import { AnnualSettlementView } from './annual/AnnualSettlementView';
-import { MonthlySettlementView } from './monthly/MonthlySettlementView';
+import { MonthlySettlementView } from './MonthlySettlementView';
 
-import { LEDGER_ICON_OPTIONS, MemberAvatar, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { MemberAvatar } from '@/entities/ledger';
 import { BudgetEditOverlay } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
-import type { ProfileSettingsDto } from '@/shared/types';
-import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
+import { AppShell } from '@/widgets/app-shell';
 
-const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const budgetDifferenceSummary = (difference: number) => (difference > 0 ? `월 예산이 수입보다 ${formatWon(difference)} 적어요.` : `월 예산이 수입보다 ${formatWon(-difference)} 많아요.`);
 
-export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
+/** 월별 결산 페이지 엔트리 스크린: 가계부·월 선택, 월 생성, 예산 편집 및 구성원·카드사 필터를 조합한다. */
+export const MonthlySettlementScreen = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { profile, activeLedgerId, shellLedgers, setSelectedLedgerId } = useSettlementLedgerShell();
   const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => getSeoulCurrentPeriod());
-  const [periodYear, setPeriodYear] = useState(() => getSeoulCurrentPeriod().year);
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [cardCompanies, setCardCompanies] = useState<Set<string>>(() => new Set());
   const [budgetNatureFilter, setBudgetNatureFilter] = useState<'all' | 'consumption' | 'saving'>('all');
@@ -38,23 +35,9 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
   const [budgetError, setBudgetError] = useState('');
   const [budgetConfirming, setBudgetConfirming] = useState(false);
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
-
-  const ledgers = profile.data?.ledgers ?? [];
-  const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
-  const shellLedgers: LedgerSummary[] = ledgers.map((ledger) => ({
-    id: ledger.id,
-    name: ledger.name,
-    iconKey: resolveIconKey(ledger.icon),
-    role: '구성원'
-  }));
-
   const settlementQuery = useQuery({
     queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month),
-    enabled: mode === 'monthly' && Boolean(activeLedgerId),
+    enabled: Boolean(activeLedgerId),
     queryFn: () => fetchMonthlySettlement(activeLedgerId, periodMonth.year, periodMonth.month)
   });
 
@@ -83,75 +66,29 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
     }
   });
 
-  const tabs = (
-    <Tabs variant="segment" value={mode} className="w-auto">
-      <TabsList className="w-auto">
-        <TabsTrigger value="monthly" asChild className="px-3.5 md:px-4">
-          <Link href="/settlement/monthly">월별</Link>
-        </TabsTrigger>
-        <TabsTrigger value="annual" asChild className="px-3.5 md:px-4">
-          <Link href="/settlement/annual">연간</Link>
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
-  );
-
-  if (mode === 'annual') {
-    return (
-      <AppShell
-        activeNav="settlement"
-        title="연간 결산"
-        ledgers={shellLedgers}
-        ledgerId={activeLedgerId}
-        onLedgerChange={setSelectedLedgerId}
-        periodControl={<PeriodPicker mode="year" value={periodYear} onChange={setPeriodYear} minYear={2025} maxYear={2026} />}
-        mobileActions={tabs}
-        desktopActions={tabs}
-      >
-        <NoticeBox variant="warning">연간 결산 화면의 금액은 예시이며 실제 가계부 데이터가 아니에요.</NoticeBox>
-        <AnnualSettlementView year={periodYear} />
-      </AppShell>
-    );
-  }
-
   if (profile.isPending || (Boolean(activeLedgerId) && settlementQuery.isPending)) {
-    return (
-      <AppShell activeNav="settlement" title="월별 결산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} mobileActions={tabs} desktopActions={tabs}>
-        <AppShellSpinner />
-      </AppShell>
-    );
+    return <SettlementLoadingShell title="월별 결산" mode="monthly" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} />;
   }
 
   if (profile.isError || (Boolean(activeLedgerId) && settlementQuery.isError)) {
     return (
-      <AppShell activeNav="settlement" title="월별 결산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} mobileActions={tabs} desktopActions={tabs}>
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
-            <p className="text-sm text-muted-foreground">월별 결산을 불러오지 못했어요.</p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (profile.isError) void profile.refetch();
-                else void settlementQuery.refetch();
-              }}
-            >
-              다시 불러오기
-            </Button>
-          </CardContent>
-        </Card>
-      </AppShell>
+      <SettlementErrorShell
+        title="월별 결산"
+        mode="monthly"
+        ledgers={shellLedgers}
+        ledgerId={activeLedgerId}
+        onLedgerChange={setSelectedLedgerId}
+        message="월별 결산을 불러오지 못했어요."
+        onRetry={() => {
+          if (profile.isError) void profile.refetch();
+          else void settlementQuery.refetch();
+        }}
+      />
     );
   }
 
   if (!activeLedgerId || !settlementQuery.data) {
-    return (
-      <AppShell activeNav="settlement" title="월별 결산" mobileActions={tabs} desktopActions={tabs}>
-        <Card className="py-8 text-center">
-          <p className="text-sm font-semibold text-foreground">등록된 가계부가 없어요.</p>
-          <p className="mt-1 text-xs text-muted-foreground">가계부를 만든 뒤 월별 결산을 확인할 수 있어요.</p>
-        </Card>
-      </AppShell>
-    );
+    return <SettlementEmptyLedgerShell title="월별 결산" mode="monthly" />;
   }
 
   const data = settlementQuery.data;
@@ -220,6 +157,7 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
     return { badge: '미생성', tone: 'muted' };
   };
 
+  // 아직 생성되지 않은 월을 선택하면 기본 예산을 복사해 새 월을 먼저 생성할지 확인한다.
   const handlePeriodChange = async (next: PeriodMonthValue) => {
     if (next.year === data.year && !createdSet.has(next.month)) {
       const ok = await dialog.confirm({
@@ -240,6 +178,7 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
     setBudgetEditOpen(true);
   };
 
+  // 수입이 등록된 월에서 수입 합계와 다른 예산을 저장할 때는 의도된 차액인지 재확인한다.
   const handleSaveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const invalid = categoryBudgets.find((item) => {
@@ -300,6 +239,8 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
       </NoticeBox>
     ) : null;
 
+  const tabs = <SettlementModeTabs mode="monthly" />;
+
   return (
     <AppShell
       activeNav="settlement"
@@ -356,6 +297,7 @@ export const SettlementView = ({ mode }: { mode: 'monthly' | 'annual' }) => {
         onEditBudget={handleEditBudget}
         onCreateMonth={() => createMonthMutation.mutate(periodMonth)}
         creatingMonth={createMonthMutation.isPending}
+        onboarding={data.onboarding}
       />
       <BudgetEditOverlay
         open={budgetEditOpen}

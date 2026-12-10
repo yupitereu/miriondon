@@ -108,6 +108,11 @@ export interface SettlementCardItemDto {
   tiers: SettlementCardTierDto[];
 }
 
+export interface SettlementOnboardingStateDto {
+  checkedSteps: string[];
+  dismissedAt: string | null;
+}
+
 export interface MonthlySettlementResponseDto {
   year: number;
   month: number;
@@ -124,6 +129,53 @@ export interface MonthlySettlementResponseDto {
   referenceDay: number;
   accountPayments: SettlementAccountPaymentDto[];
   cards: SettlementCardItemDto[];
+  onboarding: SettlementOnboardingStateDto;
+}
+
+export interface AnnualSettlementCategoryDto {
+  id: string;
+  name: string;
+  nature: "consumption" | "saving";
+}
+
+export interface AnnualSettlementBudgetItemDto {
+  month: number;
+  categoryId: string;
+  amount: number;
+  initialCarry: number;
+}
+
+export interface AnnualSettlementExpenseItemDto {
+  month: number;
+  categoryId: string;
+  ownerMemberId: string;
+  amount: number;
+}
+
+export interface AnnualSettlementIncomeItemDto {
+  id: string;
+  month: number;
+  ownerMemberId: string;
+  kind: string;
+  status: "received" | "pending";
+  payments: SettlementIncomeLineDto[];
+  deductions: SettlementIncomeLineDto[];
+}
+
+export interface AnnualSettlementResponseDto {
+  year: number;
+  remainingAsOfMonth: number | null;
+  createdMonths: number[];
+  members: SettlementMemberDto[];
+  categories: AnnualSettlementCategoryDto[];
+  budgets: AnnualSettlementBudgetItemDto[];
+  expenses: AnnualSettlementExpenseItemDto[];
+  incomes: AnnualSettlementIncomeItemDto[];
+  previousYearExpenses: AnnualSettlementExpenseItemDto[];
+  previousYearIncomes: AnnualSettlementIncomeItemDto[];
+  hasCards: boolean;
+  hasMonthBudgets: boolean;
+  onboarding: SettlementOnboardingStateDto;
 }
 
 export interface SettlementOkDto {
@@ -133,6 +185,11 @@ export interface SettlementOkDto {
 /** GET /ledgers/{ledgerId}/settlement/monthly — query params */
 export interface GetMonthlySettlementQuery {
   month?: number;
+  year?: number;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/annual — query params */
+export interface GetAnnualSettlementQuery {
   year?: number;
 }
 
@@ -150,4 +207,10 @@ export interface UpdateMonthlyBudgetsRequest {
     categoryId: string;
     amount: number;
   }[];
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */
+export interface UpdateSettlementOnboardingGuideRequest {
+  checkedSteps?: ("members" | "cards" | "fixed" | "budget")[];
+  dismissed?: boolean;
 }

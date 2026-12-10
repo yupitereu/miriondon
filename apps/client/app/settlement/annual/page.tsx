@@ -1,5 +1,5 @@
-import { SettlementView } from '@/views/settlement';
+import { AnnualSettlementScreen } from '@/views/settlement';
 
 export default function AnnualSettlementPage() {
-  return <SettlementView mode="annual" />;
+  return <AnnualSettlementScreen />;
 }

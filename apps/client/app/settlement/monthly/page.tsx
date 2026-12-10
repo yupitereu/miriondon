@@ -1,5 +1,5 @@
-import { SettlementView } from '@/views/settlement';
+import { MonthlySettlementScreen } from '@/views/settlement';
 
 export default function MonthlySettlementPage() {
-  return <SettlementView mode="monthly" />;
+  return <MonthlySettlementScreen />;
 }

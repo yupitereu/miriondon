@@ -7,15 +7,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type { CategoryBudgetItem, SettlementAccountPayment, SettlementCardItem, SettlementDailyPoint, SettlementIncomeEntry, SettlementMember } from '../../model/monthly-settlement-data';
+import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
 
 import { MonthlyBudgetSection } from './MonthlyBudgetSection';
 import { MonthlyCardAccountPayments } from './MonthlyCardAccountPayments';
 import { MonthlyCardStatusSection } from './MonthlyCardStatusSection';
 import { MonthlyIncomeSection } from './MonthlyIncomeSection';
 import { MonthlyOverviewCharts } from './MonthlyOverviewCharts';
-import { SettlementOnboardingChecklist } from './SettlementOnboardingChecklist';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
+import type { SettlementOnboardingStateDto } from '@/shared/types';
 
 export const MonthlySettlementView = ({
   ledgerId,
@@ -50,7 +51,8 @@ export const MonthlySettlementView = ({
   onChangeCardCompanies,
   onEditBudget,
   onCreateMonth,
-  creatingMonth
+  creatingMonth,
+  onboarding
 }: {
   ledgerId: string;
   periodMonth: PeriodMonthValue;
@@ -85,6 +87,7 @@ export const MonthlySettlementView = ({
   onEditBudget: () => void;
   onCreateMonth: () => void;
   creatingMonth: boolean;
+  onboarding: SettlementOnboardingStateDto;
 }) => {
   const router = useRouter();
   const totalConsumptionSpent = Math.max(0, totals.spent - totals.savingSpent);
@@ -120,7 +123,7 @@ export const MonthlySettlementView = ({
 
   return (
     <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
-      {isInitialEmptyState ? <SettlementOnboardingChecklist ledgerId={ledgerId} hasCards={hasAnyCards} /> : null}
+      {isInitialEmptyState ? <SettlementOnboardingChecklist ledgerId={ledgerId} hasCards={hasAnyCards} onboarding={onboarding} /> : null}
 
       {hasMonthBudgets ? (
         <>

@@ -2,9 +2,13 @@
 
 import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+
+import { apiClient } from '@/shared/api';
+import type { SettlementOnboardingStateDto } from '@/shared/types';
 
 const CHECKLIST_ITEMS = [
   { id: 'members', label: '구성원 · 초대 관리', description: '혼자 쓰거나 가족·배우자를 초대해 함께 기록해요.', href: '/settings/ledger', icon: Users },
@@ -13,13 +17,27 @@ const CHECKLIST_ITEMS = [
   { id: 'budget', label: '분류 · 기본 예산 맞추기', description: '월별 기본 예산을 분류별로 정해요.', href: '/settings/budget', icon: Tags }
 ] as const;
 
-export const SettlementOnboardingChecklist = ({ ledgerId, hasCards }: { ledgerId: string; hasCards: boolean }) => {
+/**
+ * 초기 가계부 설정 진행 상태를 표시하고 체크·닫기 상태를 서버 DB(`app.ledgers`)와 동기화하는 시작 가이드 카드.
+ */
+export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }: { ledgerId: string; hasCards: boolean; onboarding: SettlementOnboardingStateDto }) => {
+  const queryClient = useQueryClient();
+  // 네트워크 응답 전에도 즉각적인 UI 반응을 유지하기 위해 가계부별 낙관적 상태를 함께 보관한다.
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [checkedByLedger, setCheckedByLedger] = useState<Record<string, string[]>>({});
 
-  if (dismissedIds.has(ledgerId)) return null;
+  const updateMutation = useMutation({
+    mutationFn: async (payload: { checkedSteps?: string[]; dismissed?: boolean }) => (await apiClient.patch(`/ledgers/${ledgerId}/settlement/onboarding`, payload)).data,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['settlement'] });
+    }
+  });
 
-  const currentList = checkedByLedger[ledgerId] ?? ['members', ...(hasCards ? ['cards'] : [])];
+  if (onboarding.dismissedAt !== null || dismissedIds.has(ledgerId)) return null;
+
+  // 카드가 이미 등록된 가계부는 서버 저장값과 무관하게 '보유 자산 · 카드 등록' 단계를 자동 완료 처리한다.
+  const baseSteps = Array.from(new Set([...onboarding.checkedSteps, ...(hasCards ? ['cards'] : [])]));
+  const currentList = checkedByLedger[ledgerId] ?? baseSteps;
   const completedIds = new Set(currentList);
   const doneCount = CHECKLIST_ITEMS.filter((item) => completedIds.has(item.id)).length;
 
@@ -34,12 +52,21 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards }: { ledgerId
     setCheckedByLedger((prev) => ({ ...prev, [ledgerId]: nextList }));
 
     if (nextList.length === CHECKLIST_ITEMS.length) {
+      updateMutation.mutate({ checkedSteps: nextList, dismissed: true });
       await dialog.alert({
         title: '가계부 설정이 끝났어요',
         description: '이제 본격적으로 가계부를 활용해 보세요.\n필요한 항목은 언제든 가계부 설정에서 바꿀 수 있어요.'
       });
       setDismissedIds((prev) => new Set(prev).add(ledgerId));
+      return;
     }
+
+    updateMutation.mutate({ checkedSteps: nextList });
+  };
+
+  const handleDismiss = () => {
+    setDismissedIds((prev) => new Set(prev).add(ledgerId));
+    updateMutation.mutate({ dismissed: true });
   };
 
   return (
@@ -57,14 +84,7 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards }: { ledgerId
           </div>
           <p className="text-xs text-muted-foreground break-keep">필요한 항목만 천천히 설정해도 괜찮아요. 완료한 항목은 체크해 주세요.</p>
         </div>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label="시작 가이드 닫기"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-          onClick={() => setDismissedIds((prev) => new Set(prev).add(ledgerId))}
-        >
+        <Button type="button" size="icon-xs" variant="ghost" aria-label="시작 가이드 닫기" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={handleDismiss}>
           <X className="size-4" />
         </Button>
       </div>
@@ -98,7 +118,10 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards }: { ledgerId
                   <Check className="size-3" />
                 </span>
               </button>
-              <Link href={href} className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-md py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
+              <Link
+                href={href}
+                className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-md py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', done ? 'text-muted-foreground' : 'text-primary')} />
