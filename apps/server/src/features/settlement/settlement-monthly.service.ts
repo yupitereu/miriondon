@@ -19,6 +19,7 @@ import {
   expenseSplits,
   incomeItems,
   incomes,
+  ledgers,
   ledgerMembers,
   ledgerMonths,
   monthlyBudgets
@@ -104,7 +105,8 @@ export class SettlementMonthlyService {
       const decrypt = (cipher: Buffer | null | undefined, table: string, id: string, column: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${column}:${nameVersion}`) : null;
 
-      const [memberRows, yearMonthRows, categoryRows, assetRows, cardRows] = await Promise.all([
+      const [ledgerRows, memberRows, yearMonthRows, categoryRows, assetRows, cardRows] = await Promise.all([
+        this.db.orm.select({ onboardingCheckedSteps: ledgers.onboardingCheckedSteps, onboardingDismissedAt: ledgers.onboardingDismissedAt }).from(ledgers).where(eq(ledgers.id, ledgerId)),
         this.db.orm
           .select({
             id: ledgerMembers.id,
@@ -608,7 +610,11 @@ export class SettlementMonthlyService {
         dailyCumulativePrevious,
         referenceDay,
         accountPayments,
-        cards: cardsResult
+        cards: cardsResult,
+        onboarding: {
+          checkedSteps: ledgerRows[0]?.onboardingCheckedSteps ?? ['members'],
+          dismissedAt: ledgerRows[0]?.onboardingDismissedAt ? ledgerRows[0].onboardingDismissedAt.toISOString() : null
+        }
       };
     } finally {
       key.fill(0);

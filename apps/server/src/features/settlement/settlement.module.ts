@@ -5,12 +5,14 @@ import { DatabaseModule } from '../../infra/database/database.module';
 import { AuthModule } from '../auth/auth.module';
 import { LedgerAccessModule } from '../ledger-settings/access/ledger-access.module';
 
+import { SettlementAnnualService } from './settlement-annual.service';
 import { SettlementMonthlyService } from './settlement-monthly.service';
+import { SettlementOnboardingService } from './settlement-onboarding.service';
 import { SettlementController } from './settlement.controller';
 
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule],
   controllers: [SettlementController],
-  providers: [SettlementMonthlyService]
+  providers: [SettlementMonthlyService, SettlementAnnualService, SettlementOnboardingService]
 })
 export class SettlementModule {}

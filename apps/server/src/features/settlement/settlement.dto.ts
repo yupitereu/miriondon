@@ -6,6 +6,10 @@ export const monthlyQuerySchema = z.object({
   month: z.coerce.number().int().min(1).max(12).optional()
 });
 
+export const annualQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional()
+});
+
 export const createMonthSchema = z
   .object({
     year: z.number().int().min(2000).max(2100),
@@ -30,12 +34,28 @@ export const updateMonthlyBudgetsSchema = z
   })
   .strict();
 
+export const ONBOARDING_STEP_IDS = ['members', 'cards', 'fixed', 'budget'] as const;
+
+export const updateOnboardingGuideSchema = z
+  .object({
+    checkedSteps: z.array(z.enum(ONBOARDING_STEP_IDS)).optional(),
+    dismissed: z.boolean().optional()
+  })
+  .strict();
+
 export type MonthlyQueryInput = z.infer<typeof monthlyQuerySchema>;
+export type AnnualQueryInput = z.infer<typeof annualQuerySchema>;
 export type CreateMonthInput = z.infer<typeof createMonthSchema>;
 export type UpdateMonthlyBudgetsInput = z.infer<typeof updateMonthlyBudgetsSchema>;
+export type UpdateOnboardingGuideInput = z.infer<typeof updateOnboardingGuideSchema>;
 
 export class SettlementOkDto {
   @ApiProperty() ok!: boolean;
+}
+
+export class SettlementOnboardingStateDto {
+  @ApiProperty({ type: [String] }) checkedSteps!: string[];
+  @ApiProperty({ type: String, nullable: true }) dismissedAt!: string | null;
 }
 
 export class SettlementMemberDto {
@@ -160,4 +180,51 @@ export class MonthlySettlementResponseDto {
   @ApiProperty() referenceDay!: number;
   @ApiProperty({ type: [SettlementAccountPaymentDto] }) accountPayments!: SettlementAccountPaymentDto[];
   @ApiProperty({ type: [SettlementCardItemDto] }) cards!: SettlementCardItemDto[];
+  @ApiProperty({ type: SettlementOnboardingStateDto }) onboarding!: SettlementOnboardingStateDto;
+}
+
+export class AnnualSettlementCategoryDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['consumption', 'saving'] }) nature!: 'consumption' | 'saving';
+}
+
+export class AnnualSettlementBudgetItemDto {
+  @ApiProperty() month!: number;
+  @ApiProperty({ format: 'uuid' }) categoryId!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty() initialCarry!: number;
+}
+
+export class AnnualSettlementExpenseItemDto {
+  @ApiProperty() month!: number;
+  @ApiProperty({ format: 'uuid' }) categoryId!: string;
+  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty() amount!: number;
+}
+
+export class AnnualSettlementIncomeItemDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() month!: number;
+  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty() kind!: string;
+  @ApiProperty({ enum: ['received', 'pending'] }) status!: 'received' | 'pending';
+  @ApiProperty({ type: [SettlementIncomeLineDto] }) payments!: SettlementIncomeLineDto[];
+  @ApiProperty({ type: [SettlementIncomeLineDto] }) deductions!: SettlementIncomeLineDto[];
+}
+
+export class AnnualSettlementResponseDto {
+  @ApiProperty() year!: number;
+  @ApiProperty({ type: Number, nullable: true }) remainingAsOfMonth!: number | null;
+  @ApiProperty({ type: [Number] }) createdMonths!: number[];
+  @ApiProperty({ type: [SettlementMemberDto] }) members!: SettlementMemberDto[];
+  @ApiProperty({ type: [AnnualSettlementCategoryDto] }) categories!: AnnualSettlementCategoryDto[];
+  @ApiProperty({ type: [AnnualSettlementBudgetItemDto] }) budgets!: AnnualSettlementBudgetItemDto[];
+  @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) expenses!: AnnualSettlementExpenseItemDto[];
+  @ApiProperty({ type: [AnnualSettlementIncomeItemDto] }) incomes!: AnnualSettlementIncomeItemDto[];
+  @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) previousYearExpenses!: AnnualSettlementExpenseItemDto[];
+  @ApiProperty({ type: [AnnualSettlementIncomeItemDto] }) previousYearIncomes!: AnnualSettlementIncomeItemDto[];
+  @ApiProperty() hasCards!: boolean;
+  @ApiProperty() hasMonthBudgets!: boolean;
+  @ApiProperty({ type: SettlementOnboardingStateDto }) onboarding!: SettlementOnboardingStateDto;
 }

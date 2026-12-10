@@ -6,8 +6,20 @@ import { AuthService } from '../auth/auth.service';
 import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/access/ledger-access.service';
 
+import { SettlementAnnualService } from './settlement-annual.service';
 import { SettlementMonthlyService } from './settlement-monthly.service';
-import { MonthlySettlementResponseDto, SettlementOkDto, createMonthSchema, monthlyQuerySchema, updateMonthlyBudgetsSchema } from './settlement.dto';
+import { SettlementOnboardingService } from './settlement-onboarding.service';
+import {
+  AnnualSettlementResponseDto,
+  MonthlySettlementResponseDto,
+  ONBOARDING_STEP_IDS,
+  SettlementOkDto,
+  annualQuerySchema,
+  createMonthSchema,
+  monthlyQuerySchema,
+  updateMonthlyBudgetsSchema,
+  updateOnboardingGuideSchema
+} from './settlement.dto';
 
 @ApiTags('Settlement')
 @ApiCookieAuth('session')
@@ -15,6 +27,8 @@ import { MonthlySettlementResponseDto, SettlementOkDto, createMonthSchema, month
 export class SettlementController {
   constructor(
     private readonly monthly: SettlementMonthlyService,
+    private readonly annual: SettlementAnnualService,
+    private readonly onboarding: SettlementOnboardingService,
     private readonly auth: AuthService
   ) {}
 
@@ -28,6 +42,18 @@ export class SettlementController {
     const parsedQuery = monthlyQuerySchema.safeParse(query);
     if (!parsedId.success || !parsedQuery.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
     return this.monthly.getMonthly(req.authenticated, parsedId.data, parsedQuery.data, ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 지정 연도의 연간 결산 요약 및 월별·카테고리별 내역을 반환합니다. */
+  @Get('annual')
+  @ApiOperation({ operationId: 'getAnnualSettlement', summary: '연간 결산 조회' })
+  @ApiQuery({ name: 'year', required: false, type: Number })
+  @ApiOkResponse({ type: AnnualSettlementResponseDto })
+  getAnnual(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Query() query: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsedId = ledgerIdSchema.safeParse(ledgerId);
+    const parsedQuery = annualQuerySchema.safeParse(query);
+    if (!parsedId.success || !parsedQuery.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
+    return this.annual.getAnnual(req.authenticated, parsedId.data, parsedQuery.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
   @Post('months')
@@ -79,5 +105,25 @@ export class SettlementController {
     const parsedBody = updateMonthlyBudgetsSchema.safeParse(body);
     if (!parsedId.success || !parsedBody.success) throw new BadRequestException('입력한 정보를 확인해 주세요.');
     return this.monthly.updateMonthlyBudgets(req.authenticated, parsedId.data, parsedBody.data, ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 가계부 시작 가이드의 완료 단계 및 닫기 상태를 저장합니다. */
+  @Patch('onboarding')
+  @ApiOperation({ operationId: 'updateSettlementOnboardingGuide', summary: '가계부 시작 가이드 상태 수정' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        checkedSteps: { type: 'array', items: { type: 'string', enum: [...ONBOARDING_STEP_IDS] } },
+        dismissed: { type: 'boolean' }
+      }
+    }
+  })
+  @ApiOkResponse({ type: SettlementOkDto })
+  updateOnboardingGuide(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsedId = ledgerIdSchema.safeParse(ledgerId);
+    const parsedBody = updateOnboardingGuideSchema.safeParse(body);
+    if (!parsedId.success || !parsedBody.success) throw new BadRequestException('입력한 정보를 확인해 주세요.');
+    return this.onboarding.updateOnboardingGuide(req.authenticated, parsedId.data, parsedBody.data, ensureRequestKeySecret(this.auth, req, res));
   }
 }
