@@ -321,12 +321,16 @@ export class LedgerCardsService {
                 createdAt: now,
                 updatedAt: now
               });
+            const hasMonthlyRules = (candidate.monthlyRules?.length ?? 0) > 0;
+            const hasQuarterRules = (candidate.quarterRules?.length ?? 0) > 0;
+            const isNoCondition = !hasMonthlyRules && !hasQuarterRules && Boolean(candidate.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(candidate.performanceDescription));
+            const performancePeriod = isNoCondition ? 'none' : hasMonthlyRules && hasQuarterRules ? 'mixed' : hasMonthlyRules ? 'month' : hasQuarterRules ? 'quarter' : 'unknown';
             const conditionId = randomUUID();
             await tx.insert(cardConditions).values({
               id: conditionId,
               productId,
               version: 1,
-              performancePeriod: 'unknown',
+              performancePeriod,
               discountRule: 'unknown',
               installmentRule: null,
               sourceUrl: candidate.sourceUrl,
@@ -353,23 +357,26 @@ export class LedgerCardsService {
               return lines.length ? lines.join('\n') : null;
             };
 
-            const monthlyByThreshold = new Map<number, typeof candidate.monthlyRules>();
+            const monthlyByOffset = new Map<0 | -1, Map<number, typeof candidate.monthlyRules>>();
             for (const rule of candidate.monthlyRules ?? []) {
-              monthlyByThreshold.set(rule.threshold, [...(monthlyByThreshold.get(rule.threshold) ?? []), rule]);
+              const offset = rule.offset === 0 ? 0 : -1;
+              const byThreshold = monthlyByOffset.get(offset) ?? new Map<number, typeof candidate.monthlyRules>();
+              byThreshold.set(rule.threshold, [...(byThreshold.get(rule.threshold) ?? []), rule]);
+              monthlyByOffset.set(offset, byThreshold);
             }
-            if (monthlyByThreshold.size) {
+            for (const [offset, byThreshold] of Array.from(monthlyByOffset.entries())) {
               const ruleId = randomUUID();
-              const tiers = Array.from(monthlyByThreshold.entries()).sort(([a], [b]) => a - b);
+              const tiers = Array.from(byThreshold.entries()).sort(([a], [b]) => a - b);
               await tx.insert(cardPerformanceRules).values({
                 id: ruleId,
                 conditionId,
                 sortOrder: sortOrder++,
-                name: '월간 실적',
+                name: offset === 0 ? '당월 실적' : '월간 실적',
                 periodType: 'fixed',
                 periodUnit: 'month',
                 periodLength: 1,
                 anchorType: 'calendar_month',
-                periodOffset: -1,
+                periodOffset: offset,
                 aggregationType: 'sum'
               });
               await tx.insert(cardConditionTiers).values(

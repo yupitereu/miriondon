@@ -135,6 +135,7 @@ export class SettlementCardItemDto {
   @ApiProperty() ownerName!: string;
   @ApiProperty() needsReview!: boolean;
   @ApiPropertyOptional() officialUrl?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) benefitDescription?: string | null;
   @ApiProperty({ type: Number, nullable: true }) currentPerformance!: number | null;
   @ApiProperty({ type: Number, nullable: true }) previousPerformance!: number | null;
   @ApiProperty({ type: [SettlementCardBillDto] }) bills!: SettlementCardBillDto[];

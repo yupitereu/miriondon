@@ -344,4 +344,33 @@ describe('card discovery source validation', () => {
     const result = await service.find('ZERO');
     expect(result[0]?.performanceDescription).toBe('- 산정 기간: 전월 이용금액 조건 없음\n- 기준 금액: 별도 조건 없음');
   });
+
+  it('accepts current-month (offset 0) monthly rules when collected text specifies 이번 달 or 당월', async () => {
+    sources.find.mockResolvedValue([
+      {
+        url: 'https://www.lottecard.co.kr/card/edu',
+        text: '디지로카 Edu 이번 달 1일 ~ 말일 50만원 이상 이용 시 교육비 5% 할인 혜택 제공'
+      }
+    ]);
+    const product = {
+      sourceId: 0,
+      name: '디지로카 Edu',
+      issuer: '롯데카드',
+      cardType: 'credit',
+      partner: null,
+      edition: null,
+      performanceDescription: '- 산정 기간: 이번 달 1일 ~ 말일\n- 기준 금액: 50만원 이상 이용 시 혜택 제공',
+      performanceEvidence: '이번 달 1일 ~ 말일 50만원 이상 이용 시',
+      exclusionText: null,
+      exclusionEvidence: null,
+      benefitDescription: '[교육비 할인]\n- 5% 할인',
+      quarterRules: [],
+      monthlyRules: [{ groupName: null, threshold: 500000, offset: 0, benefitText: '교육비 5% 할인', evidence: '이번 달 1일 ~ 말일 50만원 이상 이용 시' }]
+    };
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ products: [product] }) }] }] })));
+    const result = await service.find('디지로카 Edu');
+    expect(result[0]?.monthlyRules).toEqual([{ groupName: null, threshold: 500000, offset: 0, benefitText: '교육비 5% 할인', evidence: '이번 달 1일 ~ 말일 50만원 이상 이용 시' }]);
+  });
 });

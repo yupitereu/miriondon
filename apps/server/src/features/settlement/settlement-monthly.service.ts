@@ -64,15 +64,19 @@ const formatBillingUsagePeriod = (billYear: number, billMonth: number, cycle: { 
   return `${String(startTarget.month).padStart(2, '0')}.${String(sDay).padStart(2, '0')}–${String(endTarget.month).padStart(2, '0')}.${String(eDay).padStart(2, '0')}`;
 };
 
+const NO_PERFORMANCE_CONDITION_PATTERN = /(?:실적|이용\s*금액)\s*조건\s*없음/;
+
+export const isNoPerformanceCondition = (condition: Pick<typeof cardConditions.$inferSelect, 'performancePeriod' | 'performanceDescription'> | undefined, hasPerformanceRules: boolean) =>
+  Boolean(condition) &&
+  !hasPerformanceRules &&
+  (condition!.performancePeriod === 'none' ||
+    (condition!.performancePeriod === 'unknown' && Boolean(condition!.performanceDescription && NO_PERFORMANCE_CONDITION_PATTERN.test(condition!.performanceDescription))));
+
 export const hasIncompleteCardConditions = (
-  condition: Pick<typeof cardConditions.$inferSelect, 'discountRule' | 'installmentRule' | 'performancePeriod'> | undefined,
-  cardType: string,
+  condition: Pick<typeof cardConditions.$inferSelect, 'performancePeriod' | 'performanceDescription'> | undefined,
+  _cardType: string,
   hasPerformanceRules: boolean
-) =>
-  !condition ||
-  !['include_all', 'exclude_discount', 'exclude_transaction'].includes(condition.discountRule) ||
-  (cardType === 'credit' && !condition.installmentRule) ||
-  (!hasPerformanceRules && (!condition.performancePeriod || condition.performancePeriod === 'unknown'));
+) => !condition || (!hasPerformanceRules && !isNoPerformanceCondition(condition, hasPerformanceRules) && (!condition.performancePeriod || condition.performancePeriod === 'unknown'));
 
 @Injectable()
 export class SettlementMonthlyService {
@@ -529,22 +533,23 @@ export class SettlementMonthlyService {
                   tiers: []
                 };
               }
+              const isCurrentMonthRule = rule.periodUnit === 'month' && rule.periodOffset === 0;
               return {
                 id: rule.id,
                 title: rule.name,
-                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : CARD_RULE_PERIODS.PREV_MONTH,
+                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : isCurrentMonthRule ? CARD_RULE_PERIODS.CURRENT_MONTH : CARD_RULE_PERIODS.PREV_MONTH,
                 applied: {
                   title: `${month}월 적용 혜택`,
-                  basisLabel: `${prev.month}월 인정 실적`,
-                  amount: hasPrevPerf ? prevPerf : 0
+                  basisLabel: `${isCurrentMonthRule ? month : prev.month}월 인정 실적`,
+                  amount: isCurrentMonthRule ? (hasCurrPerf ? currPerf : 0) : hasPrevPerf ? prevPerf : 0
                 },
                 currentAmount: hasCurrPerf ? currPerf : 0,
                 tiers: ruleTiers
               };
             })
-          : !cond || cond.performancePeriod === 'unknown'
+          : !cond || (cond.performancePeriod === 'unknown' && !isNoPerformanceCondition(cond, false))
             ? []
-            : tiers.length === 0 || cond.performancePeriod === 'none'
+            : tiers.length === 0 || cond.performancePeriod === 'none' || isNoPerformanceCondition(cond, false)
               ? [
                   {
                     id: `${card.id}-none`,
@@ -578,7 +583,8 @@ export class SettlementMonthlyService {
           ownerMemberId: card.ownerMemberId,
           ownerName: memberNameById.get(card.ownerMemberId) ?? '',
           needsReview: hasIncompleteCardConditions(cond, card.cardType, definedRules.length > 0),
-          ...(cond?.sourceUrl ? { officialUrl: cond.sourceUrl } : {}),
+          ...(cond?.sourceUrl && /^https?:\/\//i.test(cond.sourceUrl) ? { officialUrl: cond.sourceUrl } : {}),
+          benefitDescription: cond?.benefitDescription?.trim() || null,
           currentPerformance: hasCurrPerf ? currPerf : 0,
           previousPerformance: hasPrevPerf ? prevPerf : 0,
           bills,
