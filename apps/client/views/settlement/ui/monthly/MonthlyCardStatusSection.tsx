@@ -37,6 +37,7 @@ export const MonthlyCardStatusSection = ({
         tiers: card.tiers,
         rules: card.rules,
         needsReview: card.needsReview,
+        benefitDescription: card.benefitDescription,
         officialUrl: card.officialUrl,
         meta: (
           <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">

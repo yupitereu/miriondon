@@ -100,6 +100,7 @@ export interface SettlementCardItemDto {
   ownerName: string;
   needsReview: boolean;
   officialUrl?: string;
+  benefitDescription?: string | null;
   currentPerformance: number | null;
   previousPerformance: number | null;
   bills: SettlementCardBillDto[];

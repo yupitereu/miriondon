@@ -69,7 +69,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
   const [benefitOpen, setBenefitOpen] = useState(false);
   const hasSheetTrigger = Boolean(period || card.rules?.length);
   const appliedRules = resolvedRules.filter((rule) => !rule.isNoCondition && Boolean(rule.applied));
-  const isAllNoCondition = resolvedRules.every((rule) => rule.isNoCondition);
+  const isAllNoCondition = resolvedRules.length > 0 && resolvedRules.every((rule) => rule.isNoCondition);
   const formatRuleKindLabel = (title: string) => title.replace(/^\d+월\s+/, '');
   const performanceSectionTitle = period ? `${period.month}월 실적 현황` : '실적 현황';
 
@@ -90,7 +90,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
               </ResponsiveOverlayHeader>
               <ResponsiveOverlayBody sheetClassName="max-h-[65dvh] gap-3 pb-1" dialogClassName="gap-3">
                 {card.needsReview ? <p className="text-xs font-medium text-warning">카드 조건을 확인해 주세요.</p> : null}
-                <CardBenefitGuide guide={card.benefitGuide} officialUrl={card.officialUrl} />
+                <CardBenefitGuide guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
               </ResponsiveOverlayBody>
             </ResponsiveOverlayContent>
           </ResponsiveOverlay>

@@ -40,5 +40,6 @@ export type CardPerformanceItem = {
   tiers: CardTierItem[];
   rules?: CardPerformanceRuleProgress[];
   benefitGuide?: CardBenefitGuideItem[];
+  benefitDescription?: string | null;
   officialUrl?: string;
 };

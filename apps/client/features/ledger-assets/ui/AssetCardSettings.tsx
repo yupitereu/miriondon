@@ -56,11 +56,13 @@ const formatRulePeriod = (rule: LedgerCard['performanceRules'][number]) =>
     : rule.periodType === 'fixed' && rule.periodLength === 1 && rule.aggregationType === 'sum'
       ? rule.anchorType === 'calendar_month' && rule.periodOffset === -1
         ? CARD_RULE_PERIODS.PREV_MONTH
-        : rule.anchorType === 'calendar_quarter' && rule.periodOffset === -1
-          ? '직전 분기'
-          : rule.anchorType === 'calendar_quarter' && rule.periodOffset === 0
-            ? '이번 분기'
-            : '산정 기간 확인 필요'
+        : rule.anchorType === 'calendar_month' && rule.periodOffset === 0
+          ? CARD_RULE_PERIODS.CURRENT_MONTH
+          : rule.anchorType === 'calendar_quarter' && rule.periodOffset === -1
+            ? '직전 분기'
+            : rule.anchorType === 'calendar_quarter' && rule.periodOffset === 0
+              ? '이번 분기'
+              : '산정 기간 확인 필요'
       : '산정 기간 확인 필요';
 
 const groupRulesByThreshold = (rules: LedgerCard['performanceRules']) => {
@@ -102,6 +104,10 @@ const groupRulesByThreshold = (rules: LedgerCard['performanceRules']) => {
 };
 
 const cardKind = (card: LedgerCard) => getCardTypeLabel(card.cardType);
+
+const isNoPerformanceCard = (card: LedgerCard) =>
+  (card.performanceRules.length > 0 && card.performanceRules.every((rule) => rule.periodType === 'none')) ||
+  (!card.performanceRules.length && Boolean(card.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(card.performanceDescription)));
 
 const extractPerformanceBasis = (text: string | null | undefined): string | null => {
   const lines = (text ?? '')
@@ -654,7 +660,7 @@ export const AssetCardSettings = ({
                           <h4 className="mb-1.5 text-xs font-bold text-foreground">{group.period}</h4>
                           <div className="rounded-lg border border-border bg-muted/20 p-2.5">
                             {group.isNoCondition ? (
-                              <p className="text-xs text-muted-foreground">
+                              <p className="text-sm leading-relaxed text-foreground">
                                 {group.noConditionLabels.length ? `${group.noConditionLabels.join(', ')} — 실적 조건 없이 제공` : '전월·연간 실적 조건 없이 혜택을 받는 카드예요.'}
                               </p>
                             ) : group.buckets.length ? (
@@ -681,8 +687,13 @@ export const AssetCardSettings = ({
                         </div>
                       ))}
                     </div>
+                  ) : isNoPerformanceCard(card) ? (
+                    <FormattedConditionText text={card.performanceDescription} fallback="실적 조건 없음" />
                   ) : (
-                    <FormattedConditionText text={card.performanceDescription} fallback="확인 필요" />
+                    <>
+                      <h4 className="mb-1 text-xs font-bold">실적 산정 기준</h4>
+                      <FormattedConditionText text={card.performanceDescription} fallback="확인 필요" />
+                    </>
                   )}
                   {card.performanceRules.length && extractPerformanceBasis(card.performanceDescription) ? (
                     <>
@@ -690,15 +701,12 @@ export const AssetCardSettings = ({
                       <FormattedConditionText text={extractPerformanceBasis(card.performanceDescription)} fallback="확인 필요" />
                     </>
                   ) : null}
-                  <h4 className="mt-3 mb-1 text-xs font-bold">실적 제외 조건</h4>
-                  <FormattedConditionText
-                    text={card.exclusionText}
-                    fallback={
-                      !card.performanceRules.length && card.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(card.performanceDescription)
-                        ? '해당 없음 (실적 조건 없음)'
-                        : '확인 필요'
-                    }
-                  />
+                  {!isNoPerformanceCard(card) || card.exclusionText?.trim() ? (
+                    <>
+                      <h4 className="mt-3 mb-1 text-xs font-bold">실적 제외 조건</h4>
+                      <FormattedConditionText text={card.exclusionText} fallback="확인 필요" />
+                    </>
+                  ) : null}
                 </div>
               </section>
               <section className="flex flex-col gap-2">

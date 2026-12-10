@@ -4,8 +4,10 @@ import { Button } from '@repo/ui-core';
 
 import type { CardBenefitGuideItem } from '../model/types';
 
-export const CardBenefitGuide = ({ guide, officialUrl }: { guide?: CardBenefitGuideItem[]; officialUrl?: string }) => {
+export const CardBenefitGuide = ({ guide, benefitDescription, officialUrl }: { guide?: CardBenefitGuideItem[]; benefitDescription?: string | null; officialUrl?: string }) => {
+  const trimmedDescription = benefitDescription?.trim() || null;
   const hasGuide = Boolean(guide?.length);
+  const hasContent = hasGuide || Boolean(trimmedDescription);
 
   return (
     <div className="flex flex-col gap-2">
@@ -19,7 +21,7 @@ export const CardBenefitGuide = ({ guide, officialUrl }: { guide?: CardBenefitGu
           </Button>
         ) : null}
       </div>
-      {!hasGuide && !officialUrl ? (
+      {!hasContent && !officialUrl ? (
         <p className="text-xs text-muted-foreground break-keep">카드 혜택 요약과 공식 안내 주소를 확인하지 못했어요.</p>
       ) : (
         <>
@@ -42,6 +44,8 @@ export const CardBenefitGuide = ({ guide, officialUrl }: { guide?: CardBenefitGu
                 </div>
               ))}
             </div>
+          ) : trimmedDescription ? (
+            <div className="rounded-lg border border-border p-3 text-xs leading-relaxed whitespace-pre-line text-foreground break-keep">{trimmedDescription}</div>
           ) : (
             <p className="text-xs text-muted-foreground break-keep">혜택 요약을 확인하지 못했어요.</p>
           )}
