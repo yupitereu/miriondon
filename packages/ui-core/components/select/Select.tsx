@@ -2,41 +2,74 @@
 
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { ComponentProps } from 'react';
+import { createContext, useContext, useState, type ComponentProps } from 'react';
 
 import { cn } from '../../lib/utils';
 import { Icon } from '../icon/Icon';
 
-const Select = SelectPrimitive.Root;
+const SelectOpenContext = createContext<{ open: boolean; onOpenChange: (open: boolean) => void } | null>(null);
+
+const Select = ({ open: openProp, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof SelectPrimitive.Root>) => {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen ?? false);
+  const open = openProp ?? uncontrolledOpen;
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (openProp === undefined) setUncontrolledOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
+
+  return (
+    <SelectOpenContext.Provider value={{ open, onOpenChange: handleOpenChange }}>
+      <SelectPrimitive.Root {...props} open={open} onOpenChange={handleOpenChange} />
+    </SelectOpenContext.Provider>
+  );
+};
 const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
 export interface SelectTriggerProps extends ComponentProps<typeof SelectPrimitive.Trigger> {
-  size?: 'md' | 'lg';
+  size?: 'compact' | 'md' | 'lg';
   error?: string;
   invalid?: boolean;
   wrapperClassName?: string;
 }
 
 const SELECT_TRIGGER_SIZE_CLASS = {
+  compact: 'min-h-control-md gap-0.25 px-1 py-1 text-[11px] [&_svg]:size-3',
   md: 'min-h-control-md px-2.5 py-1.5 text-sm',
   lg: 'min-h-control-lg px-3 py-2.5 text-sm'
 } as const;
 
-const SelectTrigger = ({ className, wrapperClassName, size = 'md', children, error, invalid = false, ...props }: SelectTriggerProps) => {
+const SelectTrigger = ({ className, wrapperClassName, size = 'md', children, error, invalid = false, onClick, onPointerDown, ...props }: SelectTriggerProps) => {
   const isInvalid = Boolean(error || invalid);
+  const selectState = useContext(SelectOpenContext);
+
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-1', wrapperClassName)}>
       <SelectPrimitive.Trigger
         aria-invalid={isInvalid ? true : undefined}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left text-foreground transition-colors',
+          'flex w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left font-normal text-foreground transition-colors',
           SELECT_TRIGGER_SIZE_CLASS[size],
           'placeholder:text-muted-foreground focus:outline-none',
           'disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 [&>span]:line-clamp-1',
           isInvalid && 'border-destructive',
+          selectState?.open && 'pointer-events-auto',
           className
         )}
+        data-ui-select-trigger=""
+        onPointerDown={(event) => {
+          onPointerDown?.(event);
+          if (!event.defaultPrevented && event.pointerType === 'mouse' && event.button === 0 && !event.ctrlKey) {
+            event.preventDefault();
+          }
+        }}
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented && event.detail > 0) {
+            selectState?.onOpenChange(!selectState.open);
+            event.preventDefault();
+          }
+        }}
         {...props}
       >
         {children}
@@ -65,7 +98,7 @@ const SelectScrollDownButton = ({ className, ...props }: ComponentProps<typeof S
   );
 };
 
-const SelectContent = ({ className, children, position = 'popper', ...props }: ComponentProps<typeof SelectPrimitive.Content>) => {
+const SelectContent = ({ className, children, position = 'popper', onPointerDownOutside, ...props }: ComponentProps<typeof SelectPrimitive.Content>) => {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -75,6 +108,18 @@ const SelectContent = ({ className, children, position = 'popper', ...props }: C
           position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className
         )}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          if (event.defaultPrevented || event.detail.originalEvent.pointerType !== 'touch') return;
+
+          const ownerDocument = (event.target instanceof Node ? event.target.ownerDocument : null) ?? document;
+          const suppressClick = (clickEvent: MouseEvent) => {
+            clickEvent.preventDefault();
+            clickEvent.stopPropagation();
+          };
+          ownerDocument.addEventListener('click', suppressClick, { capture: true, once: true });
+          window.setTimeout(() => ownerDocument.removeEventListener('click', suppressClick, true), 500);
+        }}
         {...props}
       >
         <SelectScrollUpButton />

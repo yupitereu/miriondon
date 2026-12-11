@@ -33,7 +33,7 @@ const LedgerFormInner = ({ mode, initialName, initialIconKey, onCancel, onSubmit
   };
 
   return (
-    <ResponsiveOverlayContent>
+    <ResponsiveOverlayContent preventOutsideDismiss>
       <ResponsiveOverlayHeader>
         <ResponsiveOverlayTitle>{mode === 'create' ? '가계부 추가' : '가계부 수정'}</ResponsiveOverlayTitle>
       </ResponsiveOverlayHeader>

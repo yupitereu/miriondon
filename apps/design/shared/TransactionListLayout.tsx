@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type TransactionListHeaderProps = {
@@ -38,20 +39,31 @@ type TransactionMobileRowProps = {
 export const TransactionMobileRow = ({ date, category, content, amount, metadata, status, leading, buttonClassName, onClick }: TransactionMobileRowProps) => {
   const body = (
     <>
-      <div className="flex items-end justify-between gap-2">
-        {date}
-        {category}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {category ? <div className="min-w-0 truncate">{category}</div> : null}
+          {category && date ? (
+            <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">
+              ·
+            </span>
+          ) : null}
+          {date ? <div className="shrink-0">{date}</div> : null}
+        </div>
+        {status ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {status}
+            <span aria-hidden="true" className="size-4 shrink-0" />
+          </div>
+        ) : null}
       </div>
       <div className="flex items-start justify-between gap-2">
         {content}
-        {amount}
-      </div>
-      {metadata || status ? (
-        <div className="flex items-center justify-between gap-2">
-          {metadata}
-          {status}
+        <div className="flex shrink-0 items-center gap-1.5 leading-5">
+          {amount}
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </div>
-      ) : null}
+      </div>
+      {metadata ? <div className="flex items-center justify-between gap-2">{metadata}</div> : null}
     </>
   );
 

@@ -178,7 +178,7 @@ const DatePicker = ({
         }
       }}
       className={cn(
-        'flex min-h-control-md w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card py-1.5 pl-2.5 text-left text-sm transition-colors',
+        'flex min-h-control-md w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card py-1.5 pl-2.5 text-left text-sm font-normal transition-colors',
         showClear ? 'pr-16' : 'pr-3',
         'focus-visible:outline-none',
         'disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60',

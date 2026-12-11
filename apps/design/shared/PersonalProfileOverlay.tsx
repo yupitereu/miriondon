@@ -319,7 +319,7 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
         if (!nextOpen) closeOverlay();
       }}
     >
-      <ResponsiveOverlayContent aria-describedby={undefined}>
+      <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{activeTitle}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>

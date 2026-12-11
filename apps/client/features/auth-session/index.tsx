@@ -8,6 +8,8 @@ import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 
+import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
+import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
@@ -66,9 +68,11 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
       await apiClient.post('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' });
     },
     onSuccess: () => {
+      useLedgerSelection.getState().selectLedger(null);
       queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
       queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
       queryClient.removeQueries({ queryKey: TAX_PROFILE_QUERY_KEY });
+      queryClient.removeQueries({ queryKey: ASSET_STATES_QUERY_KEY });
       toast({ title: '로그아웃했어요' });
       options?.onSuccess?.();
     },

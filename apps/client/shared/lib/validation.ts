@@ -5,6 +5,6 @@ export const showValidationAlert = async (messages: readonly string[], title = '
   if (!unique.length) return;
   await dialog.alert({
     title,
-    description: unique.join('\n')
+    description: unique.length > 1 ? unique.map((message) => `• ${message}`).join('\n') : unique[0]
   });
 };

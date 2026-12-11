@@ -42,13 +42,25 @@ const sheetContentVariants = cva('fixed z-50 flex flex-col gap-3 border-border-s
 
 export interface SheetContentProps extends ComponentProps<typeof DialogPrimitive.Content>, VariantProps<typeof sheetContentVariants> {
   showCloseButton?: boolean;
+  preventOutsideDismiss?: boolean;
 }
 
-const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, ...props }: SheetContentProps) => {
+const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, preventOutsideDismiss = false, onPointerDownOutside, onInteractOutside, ...props }: SheetContentProps) => {
   return (
     <SheetPortal>
       <SheetOverlay />
-      <DialogPrimitive.Content className={cn(sheetContentVariants({ side }), className)} {...props}>
+      <DialogPrimitive.Content
+        className={cn(sheetContentVariants({ side }), className)}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          if (preventOutsideDismiss) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (preventOutsideDismiss) event.preventDefault();
+        }}
+        {...props}
+      >
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close
@@ -64,15 +76,15 @@ const SheetContent = ({ side = 'bottom', className, children, showCloseButton = 
 };
 
 const SheetHeader = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex shrink-0 flex-col gap-1 pr-7 text-left', className)} {...props} />;
+  return <div className={cn('flex shrink-0 flex-col gap-1.5 pr-7 text-left', className)} {...props} />;
 };
 
 const SheetTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
-  return <DialogPrimitive.Title className={cn('text-base font-bold leading-snug tracking-tight text-foreground', className)} {...props} />;
+  return <DialogPrimitive.Title className={cn('text-base font-bold leading-snug tracking-tight text-foreground md:text-lg', className)} {...props} />;
 };
 
 const SheetDescription = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Description>) => {
-  return <DialogPrimitive.Description className={cn('text-xs leading-relaxed text-muted-foreground break-keep', className)} {...props} />;
+  return <DialogPrimitive.Description className={cn('text-xs font-normal leading-relaxed text-muted-foreground break-keep md:text-[13px]', className)} {...props} />;
 };
 
 const SheetBody = ({ className, ...props }: ComponentProps<'div'>) => {

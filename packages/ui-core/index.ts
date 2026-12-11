@@ -18,6 +18,7 @@ export {
   type DialogContentProps
 } from './components/dialog/Dialog';
 export { Icon, type IconSize } from './components/icon/Icon';
+export { FormField } from './components/form/FormField';
 export { MoonIcon } from './components/icon/MoonIcon';
 export { SunIcon } from './components/icon/SunIcon';
 export { Input, type InputProps } from './components/input/Input';

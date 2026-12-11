@@ -7,13 +7,14 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Button, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import type { ComponentProps, ReactNode } from 'react';
 
 export const SettingsEditDialog = ({
   title,
   description,
   saving,
+  saveDisabled = false,
   size,
   secondaryAction,
   children,
@@ -23,6 +24,7 @@ export const SettingsEditDialog = ({
   title: string;
   description?: string;
   saving: boolean;
+  saveDisabled?: boolean;
   size?: ComponentProps<typeof ResponsiveOverlayContent>['size'];
   secondaryAction?: ReactNode;
   children: ReactNode;
@@ -35,12 +37,12 @@ export const SettingsEditDialog = ({
       if (!open && !saving) onClose();
     }}
   >
-    <ResponsiveOverlayContent size={size} {...(description ? {} : { 'aria-describedby': undefined })}>
+    <ResponsiveOverlayContent size={size} preventOutsideDismiss {...(description ? {} : { 'aria-describedby': undefined })}>
       <form
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!saving) onSave();
+          if (!saving && !saveDisabled) onSave();
         }}
       >
         <ResponsiveOverlayHeader>
@@ -55,7 +57,7 @@ export const SettingsEditDialog = ({
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             취소
           </Button>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || saveDisabled}>
             {saving ? '저장 중…' : '저장'}
           </Button>
         </ResponsiveOverlayFooter>
@@ -64,11 +66,10 @@ export const SettingsEditDialog = ({
   </ResponsiveOverlay>
 );
 
-export const SettingsTextField = ({ label, ...input }: ComponentProps<typeof Input> & { label: string }) => (
-  <label className="flex flex-col gap-1.5 text-sm font-semibold">
-    {label}
-    <Input {...input} />
-  </label>
+export const SettingsTextField = ({ label, id, ...input }: ComponentProps<typeof Input> & { label: string }) => (
+  <FormField label={label} id={id}>
+    {(fieldId) => <Input {...input} id={fieldId} />}
+  </FormField>
 );
 
 export const SettingsSelectField = ({
@@ -78,6 +79,7 @@ export const SettingsSelectField = ({
   placeholder,
   invalid,
   disabled,
+  renderOption,
   onChange
 }: {
   label: string;
@@ -86,22 +88,24 @@ export const SettingsSelectField = ({
   placeholder?: string;
   invalid?: boolean;
   disabled?: boolean;
+  renderOption?: (option: { value: string; label: string; description?: string }) => ReactNode;
   onChange?: (value: string) => void;
 }) => (
-  <div className="flex flex-col gap-1.5 text-sm font-semibold">
-    <span>{label}</span>
+  <FormField label={label}>
+    {(id) => (
     <Select value={value} disabled={disabled} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} invalid={invalid}>
+      <SelectTrigger id={id} aria-label={label} invalid={invalid}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
-            <span>{option.label}</span>
+            {renderOption ? renderOption(option) : <span>{option.label}</span>}
             {option.description ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">{option.description}</span> : null}
           </SelectItem>
         ))}
       </SelectContent>
     </Select>
-  </div>
+    )}
+  </FormField>
 );

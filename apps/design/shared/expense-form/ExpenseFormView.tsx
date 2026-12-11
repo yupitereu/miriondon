@@ -1319,7 +1319,7 @@ export const ExpenseFormOverlay = ({
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
-      <ResponsiveOverlayContent size="lg">
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>

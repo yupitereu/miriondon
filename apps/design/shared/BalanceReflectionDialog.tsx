@@ -19,14 +19,16 @@ import {
 } from '@repo/ui-core';
 import { useEffect, useRef, useState } from 'react';
 
+import { MemberAvatar } from '@/shared/MemberAvatar';
 import { INITIAL_DESIGN_ASSETS, type AccountBalanceDelta } from '@/shared/design-assets-store';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 
 export type BalanceReflectionItem = {
   id: string;
-  kind: 'status' | 'recovery';
+  kind: 'registration' | 'status' | 'recovery';
   title: string;
-  detail: string;
+  detail?: string;
+  memberName?: string;
   defaultChecked: boolean;
   amount?: number;
   amountLabel?: string;
@@ -79,11 +81,13 @@ export const useBalanceReflection = () => {
 export const BalanceReflectionDialog = ({
   items,
   onClose,
-  onConfirm
+  onConfirm,
+  confirmVariant
 }: {
   items: BalanceReflectionItem[];
   onClose: () => void;
   onConfirm: (selected: string[], sources: Record<string, string>) => void;
+  confirmVariant?: 'income';
 }) => {
   const [selected, setSelected] = useState(() => new Set(items.filter((item) => item.defaultChecked).map((item) => item.id)));
   const [sources, setSources] = useState<Record<string, string>>(() => Object.fromEntries(items.filter((item) => item.transfer).map((item) => [item.id, item.transfer!.sourceId])));
@@ -117,18 +121,22 @@ export const BalanceReflectionDialog = ({
           <DialogDescription>내역을 저장할 때 계좌 잔액에도 반영할 항목을 선택해 주세요.</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
-          {(['status', 'recovery'] as const).map((kind) => {
+          {(['registration', 'status', 'recovery'] as const).map((kind) => {
             const group = items.filter((item) => item.kind === kind);
             if (!group.length) return null;
             return (
               <section key={kind} className="space-y-2">
-                <h3 className="text-sm font-bold">{kind === 'status' ? '상태 변경' : '1/N 회수금'}</h3>
+                {kind !== 'registration' ? <h3 className="text-sm font-bold">{kind === 'status' ? '상태 변경' : '1/N 회수금'}</h3> : null}
                 {group.map((item) => (
                   <div key={item.id} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-bold text-foreground">{item.title}</p>
-                        <p className="mt-0.5 text-muted-foreground">{item.detail}</p>
+                        <p className="truncate text-sm font-bold text-foreground">{item.title}</p>
+                        {item.memberName ? (
+                          <MemberAvatar name={item.memberName} size="xs" mode="icon-label" className="mt-1" />
+                        ) : item.detail ? (
+                          <p className="mt-0.5 text-muted-foreground">{item.detail}</p>
+                        ) : null}
                       </div>
                       {item.amount !== undefined ? (
                         <div className="shrink-0 text-right">
@@ -137,7 +145,7 @@ export const BalanceReflectionDialog = ({
                         </div>
                       ) : null}
                     </div>
-                    <div className="mt-2.5 border-t border-border/70 pt-2">
+                    <div className="mt-2 border-t border-border/70 pt-1.5">
                       <Checkbox
                         label="계좌 잔액에 반영"
                         disabled={Boolean(item.unavailableReason)}
@@ -153,13 +161,15 @@ export const BalanceReflectionDialog = ({
                       />
                       {item.unavailableReason ? <p className="mt-1 text-xs text-muted-foreground">{item.unavailableReason}</p> : null}
                       {selected.has(item.id) && item.preview ? (
-                        <div className="mt-1.5 rounded-md bg-muted/50 p-2.5 text-muted-foreground">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span>
-                              {item.preview.accountName} · {formatSignedWon(item.preview.delta)}
+                        <div className="mt-1 rounded-md border border-border bg-muted/50 p-2.5">
+                          <p className="text-xs font-medium text-muted-foreground">{item.preview.accountName}</p>
+                          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 tabular-nums">
+                            <span className="min-w-0 whitespace-normal break-all text-left text-sm font-semibold text-foreground">{formatWon(item.preview.before)}</span>
+                            <span aria-hidden="true" className="text-center text-muted-foreground">
+                              →
                             </span>
-                            <span className="font-semibold">
-                              {formatWon(item.preview.before)} → {formatWon(item.preview.before + item.preview.delta)}
+                            <span className={`min-w-0 whitespace-normal break-all text-right text-base font-extrabold ${item.preview.delta < 0 ? 'text-expense' : 'text-income'}`}>
+                              {formatWon(item.preview.before + item.preview.delta)}
                             </span>
                           </div>
                         </div>
@@ -228,15 +238,19 @@ export const BalanceReflectionDialog = ({
                 ))}
             </div>
           ) : null}
-          <NoticeBox variant="info" className="text-xs">
-            선택하지 않은 항목은 내역만 저장하며 계좌 잔액은 변경되지 않아요.
-          </NoticeBox>
+          {items.some((item) => item.unavailableReason || !selected.has(item.id)) ? (
+            <NoticeBox variant="info" className="text-xs">
+              선택하지 않은 항목은 내역만 저장하며 계좌 잔액은 변경되지 않아요.
+            </NoticeBox>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             취소
           </Button>
-          <Button onClick={() => onConfirm([...selected], sources)}>저장</Button>
+          <Button variant={confirmVariant} onClick={() => onConfirm([...selected], sources)}>
+            저장
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

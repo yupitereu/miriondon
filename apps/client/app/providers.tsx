@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { InvitationDialog } from '@/features/ledger-invitation';
 import { apiClient, createQueryClient } from '@/shared/api';
+import { UnsavedChangesProvider } from '@/shared/ui';
 import { useOnboardingDraftStore } from '@/views/onboarding';
 
 export const Providers = ({ children }: { children: ReactNode }) => {
@@ -23,8 +24,10 @@ export const Providers = ({ children }: { children: ReactNode }) => {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
-      <InvitationDialog />
+      <UnsavedChangesProvider>
+        {children}
+        <InvitationDialog />
+      </UnsavedChangesProvider>
     </QueryClientProvider>
   );
 };

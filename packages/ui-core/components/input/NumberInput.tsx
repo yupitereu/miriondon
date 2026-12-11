@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent, type FocusEvent } from 'react';
+import { useState, type ChangeEvent, type FocusEvent, type InputEvent, type KeyboardEvent } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -41,13 +41,44 @@ const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits
   };
 };
 
-const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onBlur, ...props }: NumberInputProps) => {
+const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onBlur, onKeyDown, onBeforeInput, ...props }: NumberInputProps) => {
   const isControlled = value !== undefined;
   const [uncontrolledValue, setUncontrolledValue] = useState<number | null>(defaultValue ?? null);
   const [pendingMinus, setPendingMinus] = useState(false);
 
   const currentNumber = isControlled ? (value ?? null) : uncontrolledValue;
   const displayValue = pendingMinus && currentNumber === null ? '-' : formatNumericDisplay(currentNumber, formatThousands);
+
+  const canInsertMinus = (target: HTMLInputElement) => {
+    if (!allowNegative) return false;
+    const start = target.selectionStart ?? 0;
+    const end = target.selectionEnd ?? 0;
+    const before = target.value.slice(0, start);
+    const after = target.value.slice(end);
+    return start === 0 && !before.includes('-') && !after.includes('-');
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(e);
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return;
+
+    if (e.key.length === 1) {
+      if (/^[0-9]$/.test(e.key)) return;
+      if (e.key === '-' && canInsertMinus(e.currentTarget)) return;
+      e.preventDefault();
+    }
+  };
+
+  const handleBeforeInput = (e: InputEvent<HTMLInputElement>) => {
+    onBeforeInput?.(e);
+    if (e.defaultPrevented) return;
+    const data = e.data;
+    if (!data) return;
+
+    if (/^[0-9]+$/.test(data)) return;
+    if (data === '-' && canInsertMinus(e.currentTarget)) return;
+    e.preventDefault();
+  };
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { displayDigits, parsed } = parseNumericInput(e.target.value, allowNegative);
@@ -71,6 +102,8 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
       type="text"
       inputMode={allowNegative ? 'text' : 'numeric'}
       value={displayValue}
+      onKeyDown={handleKeyDown}
+      onBeforeInput={handleBeforeInput}
       onChange={handleChange}
       onBlur={handleBlur}
       className={cn('text-right tabular-nums', className)}

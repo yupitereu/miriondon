@@ -95,7 +95,9 @@ type DesignAppShellProps = {
   title: string;
   back?: DesignAppShellBackAction;
   topNotice?: ReactNode;
+  beforePeriodRow?: ReactNode;
   periodControl?: ReactNode;
+  desktopPeriodRow?: ReactNode;
   mobilePeriodInTitle?: boolean;
   mobilePeriodRight?: ReactNode;
   actions?: ReactNode;
@@ -114,7 +116,9 @@ export const DesignAppShell = ({
   title,
   back,
   topNotice,
+  beforePeriodRow,
   periodControl,
+  desktopPeriodRow,
   mobilePeriodInTitle = false,
   mobilePeriodRight,
   actions,
@@ -196,8 +200,8 @@ export const DesignAppShell = ({
     setMobileMoreOpen(false);
     if (ledgers.some((ledger) => ledger.role.startsWith('소유자') && (getDesignPlan(ledger.id).plan === '무료' || getDesignPlan(ledger.id).trial))) {
       void dialog.alert({
-        title: '새 가계부를 만들 수 없어요',
-        description: '무료 또는 무료 체험 중인 가계부를 소유하고 있으면 새 무료 가계부를 만들 수 없어요.\n기존 가계부를 유료 플랜으로 전환하면 1개 더 만들 수 있어요.'
+        title: '무료 가계부는 1개만 만들 수 있어요',
+        description: '새 가계부를 만들려면 기존 가계부를 유료 플랜으로 전환해 주세요.'
       });
       return;
     }
@@ -330,8 +334,8 @@ export const DesignAppShell = ({
           <span>{back.label}</span>
         </Button>
       ) : null}
-      <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
-      {periodControl}
+      <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl && !desktopPeriodRow ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
+      {!desktopPeriodRow ? periodControl : null}
     </div>
   );
 
@@ -607,7 +611,20 @@ export const DesignAppShell = ({
 
         <main className={cn('flex w-full max-w-[1684px] flex-1 flex-col gap-stack-mobile p-page-mobile md:p-page-tablet lg:gap-stack-desktop lg:p-page-desktop', mainClassName)}>
           {topNotice}
-          {isSubPage ? (
+          {beforePeriodRow ? (
+            <>
+              {!isSubPage && !mobilePeriodInTitle ? (
+                <div className="-mb-1.5 md:hidden">
+                  <div className="flex min-h-9 items-center justify-between gap-2">
+                    <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
+                    {resolvedMobileActions ? <div className="flex shrink-0 items-center gap-1.5">{resolvedMobileActions}</div> : null}
+                  </div>
+                </div>
+              ) : null}
+              {beforePeriodRow}
+              {!mobilePeriodInTitle && mobilePeriodRow ? <div className="md:hidden">{mobilePeriodRow}</div> : null}
+            </>
+          ) : isSubPage ? (
             !mobilePeriodInTitle && mobilePeriodRow ? (
               <div className="-mb-1.5 md:hidden">{mobilePeriodRow}</div>
             ) : null
@@ -628,6 +645,7 @@ export const DesignAppShell = ({
               {mobilePeriodRow}
             </div>
           )}
+          {desktopPeriodRow ? <div className="hidden items-center justify-between gap-3 md:flex">{desktopPeriodRow}</div> : null}
           {children}
         </main>
         <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">

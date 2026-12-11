@@ -17,10 +17,12 @@ type PeriodPickerBaseProps = {
   id?: string;
   size?: 'compact' | 'default';
   variant?: 'ghost' | 'outlined';
+  valueWeight?: 'normal' | 'semibold';
   disabled?: boolean;
   invalid?: boolean;
   minYear?: number;
   maxYear?: number;
+  availableYears?: readonly number[];
   getCellStatus?: (target: { year: number; month?: number }) => PeriodCellStatus | undefined;
   footer?: ReactNode;
   className?: string;
@@ -64,7 +66,21 @@ const PeriodPicker = (
         onNext?: () => void;
       })
 ) => {
-  const { id, size = 'compact', variant, disabled = false, invalid = false, minYear = 1970, maxYear = 2100, getCellStatus, footer, className, sheetTitle, 'aria-label': ariaLabel } = props;
+  const {
+    id,
+    size = 'compact',
+    variant,
+    valueWeight,
+    disabled = false,
+    invalid = false,
+    minYear = 1970,
+    maxYear = 2100,
+    getCellStatus,
+    footer,
+    className,
+    sheetTitle,
+    'aria-label': ariaLabel
+  } = props;
   const resolvedVariant = variant ?? (size === 'default' ? 'outlined' : 'ghost');
 
   const isMobile = useIsMobileView();
@@ -78,6 +94,9 @@ const PeriodPicker = (
   const isControlled = props.value !== undefined;
   const activeMonthValue: PeriodMonthValue = props.mode === 'month' ? (props.value ?? uncontrolledMonth) : getCurrentMonthValue();
   const activeYearValue: number = props.mode === 'year' ? (props.value ?? uncontrolledYear) : activeMonthValue.year;
+  const availableYears = props.mode === 'year' ? props.availableYears : undefined;
+  const previousAvailableYear = availableYears?.filter((year) => year < activeYearValue).at(-1);
+  const nextAvailableYear = availableYears?.find((year) => year > activeYearValue);
 
   const [open, setOpen] = useState(false);
   const [panelView, setPanelView] = useState<'month' | 'year'>(props.mode);
@@ -98,13 +117,14 @@ const PeriodPicker = (
 
   const commitMonth = (next: PeriodMonthValue) => {
     if (props.mode !== 'month' || next.year < minYear || next.year > maxYear) return;
+    if (getCellStatus?.(next)?.disabled) return;
     if (!isControlled) setUncontrolledMonth(next);
     props.onChange?.(next);
     setOpen(false);
   };
 
   const commitYear = (nextYear: number) => {
-    if (nextYear < minYear || nextYear > maxYear) return;
+    if (nextYear < minYear || nextYear > maxYear || (availableYears && !availableYears.includes(nextYear))) return;
     if (props.mode === 'month') {
       setViewYear(nextYear);
       setPanelView('month');
@@ -127,10 +147,17 @@ const PeriodPicker = (
     }
     if (props.mode === 'month') {
       const next = stepMonth(activeMonthValue, delta);
-      if (next.year >= minYear && next.year <= maxYear) {
+      if (next.year >= minYear && next.year <= maxYear && !getCellStatus?.(next)?.disabled) {
         if (!isControlled) setUncontrolledMonth(next);
         props.onChange?.(next);
       }
+      return;
+    }
+    if (availableYears) {
+      const nextYear = delta === -1 ? previousAvailableYear : nextAvailableYear;
+      if (nextYear === undefined) return;
+      if (!isControlled) setUncontrolledYear(nextYear);
+      props.onChange?.(nextYear);
       return;
     }
     const nextYear = activeYearValue + delta;
@@ -140,8 +167,22 @@ const PeriodPicker = (
     }
   };
 
-  const prevDisabled = disabled || (props.mode === 'month' ? stepMonth(activeMonthValue, -1).year < minYear : activeYearValue - 1 < minYear);
-  const nextDisabled = disabled || (props.mode === 'month' ? stepMonth(activeMonthValue, 1).year > maxYear : activeYearValue + 1 > maxYear);
+  const previousMonth = props.mode === 'month' ? stepMonth(activeMonthValue, -1) : undefined;
+  const nextMonth = props.mode === 'month' ? stepMonth(activeMonthValue, 1) : undefined;
+  const prevDisabled =
+    disabled ||
+    (props.mode === 'month'
+      ? !previousMonth || previousMonth.year < minYear || Boolean(getCellStatus?.(previousMonth)?.disabled)
+      : availableYears
+        ? previousAvailableYear === undefined
+        : activeYearValue - 1 < minYear);
+  const nextDisabled =
+    disabled ||
+    (props.mode === 'month'
+      ? !nextMonth || nextMonth.year > maxYear || Boolean(getCellStatus?.(nextMonth)?.disabled)
+      : availableYears
+        ? nextAvailableYear === undefined
+        : activeYearValue + 1 > maxYear);
 
   const centerText = props.mode === 'month' ? formatMonthLabel(activeMonthValue) : `${activeYearValue}년`;
   const effectiveView: 'month' | 'year' = props.mode === 'year' ? 'year' : panelView;
@@ -203,7 +244,7 @@ const PeriodPicker = (
                   label={String(yr)}
                   selected={isSelectedYear}
                   current={currentYear === yr}
-                  disabled={yr < minYear || yr > maxYear || Boolean(status?.disabled)}
+                  disabled={yr < minYear || yr > maxYear || Boolean(availableYears && !availableYears.includes(yr)) || Boolean(status?.disabled)}
                   status={status}
                   onSelect={() => commitYear(yr)}
                 />
@@ -234,9 +275,8 @@ const PeriodPicker = (
       className={cn(
         'inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm tabular-nums transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none',
-        resolvedVariant === 'ghost'
-          ? cn('font-semibold text-foreground hover:bg-accent hover:text-primary', size === 'compact' ? 'h-8 px-1' : 'h-8 flex-1 px-2')
-          : 'flex-1 px-2 font-bold text-foreground hover:text-primary'
+        valueWeight === 'semibold' ? 'font-semibold' : valueWeight === 'normal' || resolvedVariant === 'ghost' ? 'font-normal' : 'font-bold',
+        resolvedVariant === 'ghost' ? cn('text-foreground hover:bg-accent hover:text-primary', size === 'compact' ? 'h-8 px-1' : 'h-8 flex-1 px-2') : 'flex-1 px-2 text-foreground hover:text-primary'
       )}
     >
       <span>{centerText}</span>

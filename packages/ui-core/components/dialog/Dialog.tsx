@@ -35,13 +35,26 @@ const dialogContentVariants = cva(
 
 export interface DialogContentProps extends ComponentProps<typeof DialogPrimitive.Content>, VariantProps<typeof dialogContentVariants> {
   showCloseButton?: boolean;
+  preventOutsideDismiss?: boolean;
 }
 
-const DialogContent = ({ className, size = 'md', children, showCloseButton = true, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
   return (
     <DialogPortal>
       <DialogOverlay />
-      <DialogPrimitive.Content data-size={size ?? 'md'} className={cn(dialogContentVariants({ size }), className)} {...props}>
+      <DialogPrimitive.Content
+        data-size={size ?? 'md'}
+        className={cn(dialogContentVariants({ size }), className)}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          if (preventOutsideDismiss) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (preventOutsideDismiss) event.preventDefault();
+        }}
+        {...props}
+      >
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close
@@ -61,11 +74,11 @@ const DialogHeader = ({ className, ...props }: ComponentProps<'div'>) => {
 };
 
 const DialogTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
-  return <DialogPrimitive.Title className={cn('text-base font-bold leading-snug tracking-tight text-foreground', className)} {...props} />;
+  return <DialogPrimitive.Title className={cn('text-base font-bold leading-snug tracking-tight text-foreground md:text-lg', className)} {...props} />;
 };
 
 const DialogDescription = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Description>) => {
-  return <DialogPrimitive.Description className={cn('text-[13px] leading-relaxed text-muted-foreground break-keep', className)} {...props} />;
+  return <DialogPrimitive.Description className={cn('text-xs font-normal leading-relaxed text-muted-foreground break-keep md:text-[13px]', className)} {...props} />;
 };
 
 const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => {

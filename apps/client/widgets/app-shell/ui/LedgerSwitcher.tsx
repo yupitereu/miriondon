@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { DEFAULT_CREATE_LEDGER_HREF } from '../model/navigation';
 
 import { LedgerIcon, type LedgerSummary } from '@/entities/ledger';
+import { useConfirmUnsavedNavigation } from '@/shared/ui';
 
 type LedgerOptionListProps = {
   ledgers: readonly LedgerSummary[];
@@ -22,6 +23,7 @@ type LedgerOptionListProps = {
 
 export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onAfterAction, createLedgerHref = DEFAULT_CREATE_LEDGER_HREF, canCreateLedger = true }: LedgerOptionListProps) => {
   const router = useRouter();
+  const confirmUnsavedNavigation = useConfirmUnsavedNavigation();
 
   return (
     <div className="flex flex-col gap-1">
@@ -57,17 +59,19 @@ export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onA
       <div className="mt-1 border-t border-border pt-1">
         <Link
           href={createLedgerHref}
+          data-unsaved-changes-ignore
           onClick={(event) => {
             event.preventDefault();
             onAfterAction?.();
             if (!canCreateLedger) {
               void dialog.alert({
-                title: '새 가계부를 만들 수 없어요',
-                description: '무료 또는 무료 체험 중인 가계부를 소유하고 있으면 새 무료 가계부를 만들 수 없어요.\n기존 가계부를 유료 플랜으로 전환하면 1개 더 만들 수 있어요.'
+                title: '무료 가계부는 1개만 만들 수 있어요',
+                description: '새 가계부를 만들려면 기존 가계부를 유료 플랜으로 전환해 주세요.'
               });
               return;
             }
             void (async () => {
+              if (!(await confirmUnsavedNavigation())) return;
               const confirmed = await dialog.confirm({
                 title: '새 가계부를 만들까요?',
                 description: '새 가계부 생성 화면으로 이동해요.',

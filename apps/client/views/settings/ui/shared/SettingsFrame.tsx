@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
 
-import { LEDGER_ICON_OPTIONS, MemberAvatar, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import type { LedgerSettingsResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
@@ -45,15 +45,12 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const activeTab = SETTING_MENU.find(({ value }) => pathname === `/settings/${value}`)?.value ?? 'assets';
   const profile = useQuery({ queryKey: ['profile'], queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data });
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
+  const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const ledgers = profile.data?.ledgers ?? [];
-  const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
-  const settings = useQuery({
-    queryKey: ['ledger-settings', activeLedgerId],
-    enabled: Boolean(activeLedgerId),
-    queryFn: async () => (await apiClient.get<LedgerSettingsResponseDto>(`/ledgers/${activeLedgerId}/settings`)).data
-  });
+  const activeLedgerId = ledgers.find((ledger) => ledger.id === selectedLedgerId)?.id ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
+  const settings = useQuery(ledgerSettingsQueryOptions(activeLedgerId));
+  const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
   const shellLedgers = ledgers.map((ledger) => toLedgerSummary(ledger, settings.data?.ledger));
 
   if (profile.isError) {
@@ -96,13 +93,13 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
     );
   }
 
-  if (settings.isError) {
+  if (settings.isError || memberProfiles.isError) {
     return (
       <AppShell activeNav="settings" title="가계부 설정" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <p className="text-sm text-muted-foreground">가계부 설정을 불러오지 못했어요.</p>
-            <Button variant="outline" onClick={() => void settings.refetch()}>
+            <Button variant="outline" onClick={() => (settings.isError ? void settings.refetch() : void memberProfiles.refetch())}>
               다시 불러오기
             </Button>
           </CardContent>
@@ -111,7 +108,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
     );
   }
 
-  if (settings.isPending || !settings.data) {
+  if (settings.isPending || memberProfiles.isPending || !settings.data || !memberProfiles.data) {
     return (
       <AppShell activeNav="settings" title="가계부 설정" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
         <AppShellSpinner />
@@ -119,7 +116,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
     );
   }
 
-  const owners = new Map((settings.data ? [...settings.data.members, ...settings.data.outsiders.map(({ id, name }) => ({ id, name, pending: false }))] : []).map((owner) => [owner.id, owner]));
+  const owners = new Map(memberProfiles.data.profiles.map((profile) => [profile.id, { id: profile.id, name: profile.name, pending: profile.isNonMember }]));
   const ownerIds = Array.from(owners.keys());
   const activeSelectedOwners = new Set(ownerIds.filter((id) => selectedOwners.has(id)));
   const ownerFilter = (mobile: boolean) =>
@@ -131,7 +128,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
         onChange={setSelectedOwners}
         renderOption={(id) => {
           const owner = owners.get(id);
-          return owner ? <MemberAvatar name={owner.name} size="xs" /> : <span className="truncate">소유자 확인 필요</span>;
+          return owner ? <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" /> : <span className="truncate">소유자 확인 필요</span>;
         }}
         align="end"
         variant={mobile ? 'ghost' : 'outlined'}

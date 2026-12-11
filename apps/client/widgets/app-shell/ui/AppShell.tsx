@@ -75,7 +75,9 @@ export const AppShell = ({
   title,
   back,
   topNotice,
+  beforePeriodRow,
   periodControl,
+  desktopPeriodRow,
   mobilePeriodInTitle = false,
   mobilePeriodRight,
   actions,
@@ -222,8 +224,8 @@ export const AppShell = ({
                     </Button>
                   )
                 ) : null}
-                <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
-                {periodControl}
+                <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl && !desktopPeriodRow ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
+                {!desktopPeriodRow ? periodControl : null}
               </div>
             </div>
             {resolvedDesktopActions ? <div className="flex shrink-0 items-center gap-2">{resolvedDesktopActions}</div> : null}
@@ -232,7 +234,20 @@ export const AppShell = ({
 
         <main className={cn('flex w-full max-w-[1684px] flex-1 flex-col gap-stack-mobile p-page-mobile md:p-page-tablet lg:gap-stack-desktop lg:p-page-desktop', mainClassName)}>
           {topNotice}
-          {isSubPage ? (
+          {beforePeriodRow ? (
+            <>
+              {!isSubPage && !mobilePeriodInTitle ? (
+                <div className="-mb-1.5 md:hidden">
+                  <div className="flex min-h-9 items-center justify-between gap-2">
+                    <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
+                    {resolvedMobileActions ? <div className="flex shrink-0 items-center gap-1.5">{resolvedMobileActions}</div> : null}
+                  </div>
+                </div>
+              ) : null}
+              {beforePeriodRow}
+              {!mobilePeriodInTitle && mobilePeriodRow ? <div className="md:hidden">{mobilePeriodRow}</div> : null}
+            </>
+          ) : isSubPage ? (
             !mobilePeriodInTitle && mobilePeriodRow ? (
               <div className="-mb-1.5 md:hidden">{mobilePeriodRow}</div>
             ) : null
@@ -253,6 +268,7 @@ export const AppShell = ({
               {mobilePeriodRow}
             </div>
           )}
+          {desktopPeriodRow ? <div className="hidden items-center justify-between gap-3 md:flex">{desktopPeriodRow}</div> : null}
           <OpenAssistantContext value={openAssistant}>{children}</OpenAssistantContext>
         </main>
         <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
@@ -305,7 +321,7 @@ export const AppShell = ({
         <PersonalProfileOverlay open={profileOpen} onOpenChange={setProfileOpen} user={session.data} onLogout={() => void confirmAndLogout()} logoutPending={logout.isPending} />
       ) : null}
 
-      {overlays}
+      <OpenAssistantContext value={openAssistant}>{overlays}</OpenAssistantContext>
       <AiChatPanel open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerName={currentLedger?.name} />
     </div>
   );

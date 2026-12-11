@@ -40,7 +40,7 @@ const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error,
           disabled={disabled}
           aria-invalid={isInvalid ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={cn('w-full min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed', className)}
+          className={cn('w-full min-w-0 flex-1 bg-transparent text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed', className)}
           {...props}
         />
         {suffix ? <span className="shrink-0 text-[13px] text-muted-foreground">{suffix}</span> : null}
