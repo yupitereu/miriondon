@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { asc, and, eq, inArray, ne } from 'drizzle-orm';
+import { asc, and, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -12,8 +12,14 @@ import {
   cardProducts,
   cards,
   categories,
+  expenseOccurrences,
+  expenseSplits,
+  installments,
+  ledgerInitialCarryovers,
   ledgerInvitations,
   ledgerMembers,
+  ledgerMonths,
+  monthlyBudgets,
   recurringIncomeItems,
   recurringRules
 } from '../../infra/database/schema';
@@ -32,16 +38,12 @@ export class LedgerSettingsQueryService {
   async get(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string) {
     const { row, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const [memberRows, assetRows, cardRows, categoryRows, ruleRows, billingCycleRows] = await Promise.all([
+      const [memberRows, assetRows, cardRows, categoryRows, ruleRows, billingCycleRows, monthRows] = await Promise.all([
         this.db.orm
           .select({
             id: ledgerMembers.id,
-            nameCipher: ledgerMembers.displayNameCipher,
-            emailCipher: ledgerMembers.emailCipher,
-            avatarCipher: ledgerMembers.avatarCipher,
             role: ledgerMembers.role,
             status: ledgerMembers.status,
-            userId: ledgerMembers.userId,
             taxProfileCipher: ledgerMembers.taxProfileCipher,
             hiddenAt: ledgerMembers.hiddenAt
           })
@@ -50,11 +52,13 @@ export class LedgerSettingsQueryService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'))),
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
           .from(cards)
-          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'))),
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted')))
+          .orderBy(asc(cards.sortOrder), asc(cards.createdAt)),
         this.db.orm.select().from(categories).where(eq(categories.ledgerId, ledgerId)).orderBy(categories.sortOrder),
         this.db.orm
           .select()
@@ -71,9 +75,19 @@ export class LedgerSettingsQueryService {
             isMonthEndAligned: cardIssuerBillingCycles.isMonthEndAligned
           })
           .from(cardIssuerBillingCycles)
-          .orderBy(asc(cardIssuerBillingCycles.issuer), asc(cardIssuerBillingCycles.paymentDay))
+          .orderBy(asc(cardIssuerBillingCycles.issuer), asc(cardIssuerBillingCycles.paymentDay)),
+        this.db.orm.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month))
       ]);
-      const invitationRows = await this.db.orm.select().from(ledgerInvitations).where(eq(ledgerInvitations.ledgerId, ledgerId));
+      const invitationRows = await this.db.orm
+        .select({
+          memberId: ledgerInvitations.memberId,
+          status: ledgerInvitations.status,
+          createdAt: ledgerInvitations.createdAt,
+          expiresAt: ledgerInvitations.expiresAt,
+          invitedRole: ledgerInvitations.invitedRole
+        })
+        .from(ledgerInvitations)
+        .where(eq(ledgerInvitations.ledgerId, ledgerId));
       const decrypt = (cipher: Buffer | null, table: string, id: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`) : null;
       const invitationsByMemberId = new Map<string, (typeof invitationRows)[number]>();
@@ -84,25 +98,15 @@ export class LedgerSettingsQueryService {
       const members = memberRows
         .filter((member) => {
           const invitationStatus = invitationsByMemberId.get(member.id)?.status;
-          return member.status === 'active' || (member.status === 'inactive' && !member.hiddenAt && (invitationStatus === 'pending' || invitationStatus === 'expired'));
+          return member.status === 'joined' || (member.status === 'unjoined' && !member.hiddenAt && (invitationStatus === 'pending' || invitationStatus === 'expired'));
         })
         .map((member) => {
           const invitation = invitationsByMemberId.get(member.id);
-          const pending = member.status === 'inactive';
+          const pending = member.status === 'unjoined';
           const invitationExpired = Boolean(pending && (invitation?.status === 'expired' || (invitation?.expiresAt && invitation.expiresAt <= new Date())));
           const role = pending ? invitation?.invitedRole : member.role;
-          const avatar =
-            !pending && member.avatarCipher ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string; avatarSrc?: string | null }) : null;
           return {
             id: member.id,
-            name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-            email: pending
-              ? !invitationExpired && invitation?.emailCipher
-                ? (decrypt(invitation.emailCipher, 'ledger_invitations', invitation.id, 'email') ?? '')
-                : ''
-              : (decrypt(member.emailCipher, 'ledger_members', member.id, 'email') ?? ''),
-            ...(avatar?.avatarColor ? { avatarColor: avatar.avatarColor } : {}),
-            ...(avatar && 'avatarSrc' in avatar ? { avatarSrc: avatar.avatarSrc ?? null } : {}),
             role: role === 'owner' ? '소유자' : role === 'admin' ? '관리자' : '구성원',
             pending,
             ...(invitationExpired ? { invitationExpired: true } : {}),
@@ -112,17 +116,12 @@ export class LedgerSettingsQueryService {
       const outsiders = memberRows
         .filter((member) => {
           const invitationStatus = invitationsByMemberId.get(member.id)?.status;
-          return member.status === 'inactive' && !member.hiddenAt && invitationStatus !== 'pending' && invitationStatus !== 'expired';
+          return member.status === 'unjoined' && !member.hiddenAt && invitationStatus !== 'pending' && invitationStatus !== 'expired';
         })
-        .map((member) => {
-          const avatar = member.avatarCipher ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string }) : null;
-          return {
-            id: member.id,
-            name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-            ...(avatar?.avatarColor ? { avatarColor: avatar.avatarColor } : {}),
-            ...(member.taxProfileCipher ? { taxProfile: JSON.parse(decrypt(member.taxProfileCipher, 'ledger_members', member.id, 'tax_profile') ?? '{}') } : {})
-          };
-        });
+        .map((member) => ({
+          id: member.id,
+          ...(member.taxProfileCipher ? { taxProfile: JSON.parse(decrypt(member.taxProfileCipher, 'ledger_members', member.id, 'tax_profile') ?? '{}') } : {})
+        }));
       const assetValues = assetRows.map((asset) => ({
         id: asset.id,
         name: decrypt(asset.nameCipher, 'assets', asset.id, 'name') ?? '',
@@ -131,6 +130,7 @@ export class LedgerSettingsQueryService {
         subtype: asset.subtype,
         ownerMemberId: asset.ownerMemberId,
         inactive: asset.status === 'inactive',
+        sortOrder: asset.sortOrder,
         balance: decrypt(asset.balanceCipher, 'assets', asset.id, 'balance'),
         quantity: decrypt(asset.quantityCipher, 'assets', asset.id, 'quantity'),
         quantityUnit: asset.quantityUnit,
@@ -186,17 +186,134 @@ export class LedgerSettingsQueryService {
           benefitDescription: conditionsById.get(card.conditionId)?.benefitDescription ?? null,
           conditionSourceUrl: conditionsById.get(card.conditionId)?.sourceUrl ?? null,
           status: card.status,
+          sortOrder: card.sortOrder,
           version: card.version.toString()
         };
       });
-      const categoryValues = categoryRows.map((category) => ({
-        id: category.id,
-        name: category.name,
-        type: category.categoryType,
-        order: category.sortOrder,
-        status: category.status,
-        defaultBudget: decrypt(category.defaultBudgetCipher, 'categories', category.id, 'default_budget')
-      }));
+      const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      const currentYear = kstNow.getUTCFullYear();
+      const currentMonthIso = `${currentYear}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const currentYearStartIso = `${currentYear}-01-01`;
+      const lastYearStartIso = `${currentYear - 1}-01-01`;
+      const lastYearEndIso = `${currentYear - 1}-12-01`;
+
+      const [currentMonthRow] = await this.db.orm
+        .select({ id: ledgerMonths.id })
+        .from(ledgerMonths)
+        .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, currentMonthIso)))
+        .limit(1);
+
+      const [monthlyBudgetRows, activeInstallmentRows, splitRows, initialCarryoverCategories] = await Promise.all([
+        currentMonthRow
+          ? this.db.orm
+              .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher })
+              .from(monthlyBudgets)
+              .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, currentMonthRow.id)))
+          : Promise.resolve([]),
+        this.db.orm
+          .select({ expenseId: installments.expenseId })
+          .from(installments)
+          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.status, 'active'))),
+        this.db.orm
+          .select({
+            splitId: expenseSplits.id,
+            categoryId: expenseSplits.categoryId,
+            grossCipher: expenseSplits.grossCipher,
+            discountCipher: expenseSplits.discountCipher,
+            feeCipher: expenseSplits.feeCipher,
+            budgetMonth: expenseOccurrences.budgetMonth,
+            expenseId: expenseOccurrences.expenseId
+          })
+          .from(expenseSplits)
+          .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenseSplits.ledgerId), eq(expenseOccurrences.id, expenseSplits.occurrenceId)))
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), isNull(expenseOccurrences.deletedAt))),
+        this.db.orm.selectDistinct({ categoryId: ledgerInitialCarryovers.categoryId }).from(ledgerInitialCarryovers).where(eq(ledgerInitialCarryovers.ledgerId, ledgerId))
+      ]);
+
+      const toSafeInt = (value: string | null | undefined) => {
+        const numeric = Number(value ?? '0');
+        return Number.isFinite(numeric) ? Math.trunc(numeric) : 0;
+      };
+      const activeInstallmentExpenseIds = new Set(activeInstallmentRows.map((item) => item.expenseId));
+      const categoriesWithInitialCarryover = new Set(initialCarryoverCategories.map((item) => item.categoryId));
+      const currentMonthBudgetByCategoryId = new Map<string, number>();
+      for (const row of monthlyBudgetRows) {
+        const decrypted = decrypt(row.budgetCipher, 'monthly_budgets', row.id, 'budget');
+        if (decrypted !== null) currentMonthBudgetByCategoryId.set(row.categoryId, toSafeInt(decrypted));
+      }
+
+      const txStatsByCategoryId = new Map<
+        string,
+        {
+          hasTransactions: boolean;
+          hasFutureTransactions: boolean;
+          hasActiveInstallments: boolean;
+          currentMonthSpent: number;
+          lastYearSpendByMonth: Map<string, number>;
+          completedYearSpendByMonth: Map<string, number>;
+        }
+      >();
+
+      for (const split of splitRows) {
+        let stats = txStatsByCategoryId.get(split.categoryId);
+        if (!stats) {
+          stats = {
+            hasTransactions: false,
+            hasFutureTransactions: false,
+            hasActiveInstallments: false,
+            currentMonthSpent: 0,
+            lastYearSpendByMonth: new Map(),
+            completedYearSpendByMonth: new Map()
+          };
+          txStatsByCategoryId.set(split.categoryId, stats);
+        }
+        stats.hasTransactions = true;
+        if (split.budgetMonth > currentMonthIso) stats.hasFutureTransactions = true;
+        if (activeInstallmentExpenseIds.has(split.expenseId)) stats.hasActiveInstallments = true;
+
+        const gross = toSafeInt(decrypt(split.grossCipher, 'expense_splits', split.splitId, 'gross'));
+        const discount = toSafeInt(decrypt(split.discountCipher, 'expense_splits', split.splitId, 'discount'));
+        const fee = toSafeInt(decrypt(split.feeCipher, 'expense_splits', split.splitId, 'fee'));
+        const netAmount = Math.max(0, gross - discount + fee);
+
+        if (split.budgetMonth === currentMonthIso) {
+          stats.currentMonthSpent += netAmount;
+        } else if (split.budgetMonth >= currentYearStartIso && split.budgetMonth < currentMonthIso) {
+          stats.completedYearSpendByMonth.set(split.budgetMonth, (stats.completedYearSpendByMonth.get(split.budgetMonth) ?? 0) + netAmount);
+        } else if (split.budgetMonth >= lastYearStartIso && split.budgetMonth <= lastYearEndIso) {
+          stats.lastYearSpendByMonth.set(split.budgetMonth, (stats.lastYearSpendByMonth.get(split.budgetMonth) ?? 0) + netAmount);
+        }
+      }
+
+      const categoryValues = categoryRows.map((category) => {
+        const defaultBudgetStr = decrypt(category.defaultBudgetCipher, 'categories', category.id, 'default_budget');
+        const stats = txStatsByCategoryId.get(category.id);
+        const currentMonthBudget = currentMonthBudgetByCategoryId.get(category.id) ?? toSafeInt(defaultBudgetStr);
+        const currentMonthSpent = stats?.currentMonthSpent ?? 0;
+        const lastYearMonthsCount = stats?.lastYearSpendByMonth.size ?? 0;
+        const lastYearTotal = stats ? Array.from(stats.lastYearSpendByMonth.values()).reduce((sum, val) => sum + val, 0) : 0;
+        const completedMonthsCount = stats?.completedYearSpendByMonth.size ?? 0;
+        const completedYearTotal = stats ? Array.from(stats.completedYearSpendByMonth.values()).reduce((sum, val) => sum + val, 0) : 0;
+        return {
+          id: category.id,
+          name: category.name,
+          type: category.categoryType,
+          order: category.sortOrder,
+          status: category.status,
+          color: category.color,
+          iconKey: category.iconKey,
+          defaultBudget: defaultBudgetStr,
+          hasTransactions: stats?.hasTransactions ?? false,
+          hasInitialCarryover: categoriesWithInitialCarryover.has(category.id),
+          hasFutureTransactions: stats?.hasFutureTransactions ?? false,
+          hasActiveInstallments: stats?.hasActiveInstallments ?? false,
+          lastYearMonthlyAverageSpend: lastYearMonthsCount > 0 ? Math.round(lastYearTotal / lastYearMonthsCount) : null,
+          yearlyMonthlyAverageSpend: completedMonthsCount > 0 ? Math.round(completedYearTotal / completedMonthsCount) : null,
+          currentMonthBudget,
+          currentMonthSpent,
+          currentMonthRemaining: currentMonthBudget - currentMonthSpent
+        };
+      });
       const ruleIds = ruleRows.map((rule) => rule.id);
       const incomeItemRows = ruleIds.length
         ? await this.db.orm
@@ -241,12 +358,29 @@ export class LedgerSettingsQueryService {
             expenseDetails = null;
           }
         }
+        const ruleItems = itemsByRuleId.get(rule.id) ?? [];
+        let amount: string | null = null;
+        if (rule.kind === 'income') {
+          if (ruleItems.length > 0) {
+            const net = ruleItems.reduce((sum, item) => {
+              const value = item.amount !== null ? Number(item.amount) : 0;
+              return sum + (item.itemType === 'payment' ? value : -value);
+            }, 0);
+            amount = String(Math.max(0, net));
+          }
+        } else if (rule.expenseAmountCipher) {
+          try {
+            amount = decrypt(rule.expenseAmountCipher, 'recurring_rules', rule.id, 'expense_amount');
+          } catch {
+            amount = decrypt(rule.expenseAmountCipher, 'recurring_rules', rule.id, 'amount');
+          }
+        }
         return {
           id: rule.id,
           kind: rule.kind,
           title: decrypt(rule.titleCipher, 'recurring_rules', rule.id, 'title') ?? '',
           payer: decrypt(rule.payerCipher, 'recurring_rules', rule.id, 'payer'),
-          amount: decrypt(rule.amountCipher, 'recurring_rules', rule.id, 'amount'),
+          amount,
           discountAmount: decrypt(rule.discountAmountCipher, 'recurring_rules', rule.id, 'discount_amount'),
           cardPoints: decrypt(rule.cardPointsCipher, 'recurring_rules', rule.id, 'card_points'),
           performanceIncluded: rule.performanceIncluded ?? null,
@@ -257,7 +391,7 @@ export class LedgerSettingsQueryService {
           categoryId: rule.categoryId,
           startMonth: rule.startMonth.slice(0, 7),
           day: rule.dayOfMonth,
-          monthOffset: rule.monthOffset,
+          monthOffset: rule.incomeMonthOffset ?? 0,
           incomeType: rule.incomeType,
           incomeDetails,
           expenseDetails,
@@ -290,7 +424,8 @@ export class LedgerSettingsQueryService {
           taxEnabled: row.taxEnabled,
           role: row.role,
           version: row.version.toString(),
-          createdAt: row.createdAt.toISOString()
+          createdAt: row.createdAt.toISOString(),
+          firstMonth: monthRows[0]?.month.slice(0, 7) ?? null
         },
         members,
         outsiders,

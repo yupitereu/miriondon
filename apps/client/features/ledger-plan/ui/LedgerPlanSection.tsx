@@ -260,7 +260,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                     {PLAN_OPTION_MAP[data.scheduledChange.targetPlan].name} 플랜 전환 예약 중 ({formatDateDots(data.scheduledChange.effectiveDate)})
                   </p>
                   {data.scheduledChange.targetPlan === 'plus' && nonOwnerParticipants.length > 1 ? (
-                    <p className="mt-0.5">유지할 구성원: {keptMember ? keptMember.name : (data.scheduledChange.retainMemberName ?? '미지정 (소유자만 유지)')}</p>
+                    <p className="mt-0.5">유지할 구성원: {keptMember ? keptMember.name : '미지정 (소유자만 유지)'}</p>
                   ) : null}
                 </div>
                 {isOwner ? (
@@ -377,6 +377,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       <EventCreditsDialog open={eventDetailsOpen} onOpenChange={setEventDetailsOpen} credits={data.credits} />
       <PlanChangeDialog
         open={planModalOpen}
+        ledgerId={ledgerId}
         onOpenChange={setPlanModalOpen}
         data={data}
         selectedPlan={selectedPlan}
@@ -390,6 +391,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       />
       <KeepMemberDialog
         open={keepMemberModalOpen}
+        ledgerId={ledgerId}
         onOpenChange={setKeepMemberModalOpen}
         draftKeepMemberId={draftKeepMemberId}
         onChangeDraft={setDraftKeepMemberId}

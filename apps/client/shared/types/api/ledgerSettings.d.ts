@@ -12,14 +12,11 @@ export interface LedgerSettingsLedgerDto {
   role: 'owner' | 'admin' | 'member';
   version: string;
   createdAt: string;
+  firstMonth: string | null;
 }
 
 export interface LedgerSettingsMemberDto {
   id: string;
-  name: string;
-  email: string;
-  avatarColor?: string;
-  avatarSrc?: string | null;
   role: '소유자' | '관리자' | '구성원';
   pending: boolean;
   invitationExpired?: boolean;
@@ -30,8 +27,6 @@ export interface LedgerSettingsMemberDto {
 
 export interface LedgerSettingsOutsiderDto {
   id: string;
-  name: string;
-  avatarColor?: string;
   taxProfile?: Record<string, unknown>;
 }
 
@@ -43,6 +38,7 @@ export interface LedgerSettingsAssetDto {
   subtype: string;
   ownerMemberId: string;
   inactive: boolean;
+  sortOrder: number;
   balance: string | null;
   quantity: string | null;
   quantityUnit: string | null;
@@ -89,6 +85,7 @@ export interface LedgerSettingsCardDto {
   benefitDescription: string | null;
   conditionSourceUrl: string | null;
   status: string;
+  sortOrder: number;
   version: string;
 }
 
@@ -98,7 +95,19 @@ export interface LedgerSettingsCategoryDto {
   type: string;
   order: number;
   status: string;
+  sortOrder: number;
+  color: number;
+  iconKey: string;
   defaultBudget: string | null;
+  hasTransactions: boolean;
+  hasInitialCarryover: boolean;
+  hasFutureTransactions: boolean;
+  hasActiveInstallments: boolean;
+  lastYearMonthlyAverageSpend: number | null;
+  yearlyMonthlyAverageSpend: number | null;
+  currentMonthBudget: number;
+  currentMonthSpent: number;
+  currentMonthRemaining: number;
 }
 
 export interface LedgerSettingsRecurringIncomeItemDto {
@@ -132,6 +141,7 @@ export interface LedgerSettingsRecurringRuleDto {
   performanceIncluded?: boolean | null;
   expenseDetails?: Record<string, unknown> | null;
   status: string;
+  sortOrder: number;
   version: string;
   items: LedgerSettingsRecurringIncomeItemDto[];
 }
@@ -146,11 +156,18 @@ export interface LedgerSettingsResponseDto {
   recurringRules: LedgerSettingsRecurringRuleDto[];
   cardPaymentDaysByIssuer?: Record<string, number[]>;
   cardDefaultPaymentDayByIssuer?: Record<string, number>;
-  cardBillingPeriodsByIssuer?: Record<string, Record<number, string>>;
+  cardBillingPeriodsByIssuer?: Record<string, Record<string, string>>;
+}
+
+export interface LedgerAdjustedAccountDto {
+  id: string;
+  balance: string;
+  version: string;
 }
 
 export interface LedgerOkDto {
   ok: boolean;
+  adjustedAccount?: LedgerAdjustedAccountDto;
 }
 
 export interface ExchangeRateDto {
@@ -172,6 +189,11 @@ export interface MarketPriceDto {
   fetchedAt: string;
 }
 
+export interface LedgerAssetUpdatedDto {
+  ok: boolean;
+  version: string;
+}
+
 export interface CardProductDto {
   id: string;
   name: string;
@@ -187,11 +209,6 @@ export interface CardProductsDto {
   institutionOnly: boolean;
   hasMore?: boolean;
   searchLogId?: string;
-}
-
-export interface CreatedCardDto {
-  ok: boolean;
-  id: string;
 }
 
 export interface ManualCardAnalysisTierDto {
@@ -214,11 +231,28 @@ export interface ManualCardAnalysisDto {
   benefitDescription: string | null;
 }
 
+export interface CreatedCardDto {
+  ok: boolean;
+  id: string;
+}
+
+export interface LedgerMemberProfileDto {
+  id: string;
+  name: string;
+  email: string;
+  avatarColor: string | null;
+  avatarSrc: string | null;
+  isNonMember: boolean;
+}
+
+export interface LedgerMemberProfilesResponseDto {
+  profiles: LedgerMemberProfileDto[];
+}
+
 export interface LedgerPlanScheduledChangeDto {
-  targetPlan: 'free' | 'basic';
+  targetPlan: 'free' | 'basic' | 'plus';
   effectiveDate: string;
   retainMemberId: string | null;
-  retainMemberName: string | null;
 }
 
 export interface LedgerPlanEventGrantDto {
@@ -242,7 +276,7 @@ export interface LedgerPlanCreditsDto {
 }
 
 export interface LedgerPlanResponseDto {
-  plan: 'free' | 'basic' | 'plus';
+  plan: 'free' | 'basic' | 'plus' | 'family';
   status: 'free' | 'trial' | 'paid';
   monthlyPrice: number;
   seatLimit: number;
@@ -289,10 +323,12 @@ export interface CreateLedgerSettingsAssetRequest {
 /** PATCH /ledgers/{ledgerId}/cards/{cardId} — request body */
 export interface UpdateLedgerSettingsCardRequest {
   name: string;
+  ownerMemberId?: string;
   lastFour: string;
   paymentAssetId: string;
   fundingAssetId: string;
   paymentDay: number | null;
+  inactive?: boolean;
   version: string;
 }
 
@@ -302,11 +338,40 @@ export interface UpdateLedgerSettingsCategoryRequest {
   type: 'consumption' | 'saving_investment';
   order: number;
   status: 'active' | 'inactive';
+  color?: number;
+  iconKey?: string;
   defaultBudget: string;
+}
+
+/** POST /ledgers/{ledgerId}/recurring-rules — request body */
+export interface CreateLedgerSettingsRecurringRuleRequest {
+  kind: 'income' | 'expense';
+  title: string;
+  payer: string | null;
+  amount: string | null;
+  ownerMemberId: string;
+  personId: string | null;
+  cardId: string | null;
+  assetId: string | null;
+  categoryId: string | null;
+  startMonth: string;
+  day: number;
+  monthOffset: number;
+  incomeType: string | null;
+  incomeDetails?: Record<string, unknown> | null;
+  discountAmount?: string | null;
+  cardPoints?: string | null;
+  performanceIncluded?: boolean | null;
+  expenseDetails?: Record<string, unknown> | null;
+  items?: Record<string, unknown>[];
+  applyToExistingMonths?: boolean;
+  reflectAccountBalance?: boolean;
+  balanceAccountVersion?: string;
 }
 
 /** GET /ledgers/{ledgerId}/card-products — query params */
 export interface SearchLedgerCardProductsQuery {
+  offset?: number;
   query: string;
 }
 
@@ -319,6 +384,7 @@ export interface DiscoverLedgerCardProductsRequest {
 /** POST /ledgers/{ledgerId}/cards — request body */
 export interface CreateLedgerCardRequest {
   productId: string;
+  ownerMemberId?: string;
   name: string;
   lastFour: string;
   paymentAssetId: string;
@@ -343,6 +409,7 @@ export interface AddLedgerSettingsOutsiderRequest {
 /** PATCH /ledgers/{ledgerId}/outsiders/{personId} — request body */
 export interface UpdateLedgerSettingsOutsiderRequest {
   name: string;
+  avatarColor?: string;
 }
 
 /** PATCH /ledgers/{ledgerId}/outsiders/{personId}/tax-profile — request body */
@@ -364,7 +431,7 @@ export interface UpdateLedgerSettingsMemberTaxProfileRequest {
 
 /** POST /ledgers/{ledgerId}/plan/change — request body */
 export interface ChangeLedgerPlanRequest {
-  targetPlan: 'free' | 'basic' | 'plus';
+  targetPlan: 'free' | 'basic' | 'plus' | 'family';
   retainMemberId?: string | null;
 }
 

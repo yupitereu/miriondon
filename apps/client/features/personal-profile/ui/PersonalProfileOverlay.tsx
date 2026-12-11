@@ -2,6 +2,7 @@
 
 import {
   ProfileSummary,
+  MemberTaxSettingsPanel,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
   ResponsiveOverlayContent,
@@ -10,15 +11,15 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { Building2, LogOut, Plus } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 import { parseProfileAvatarColor, useProfileEditorSubView } from './useProfileEditorSubView';
 
-import type { LedgerTaxStatus, MemberTaxProfile } from '@/entities/ledger';
+import type { MemberTaxProfile } from '@/entities/ledger';
 import { PROFILE_QUERY_KEY, TAX_PROFILE_QUERY_KEY, useCachedLedgerProfile } from '@/features/auth-session';
 import { useMemberBusinessSubView } from '@/features/ledger-members';
 import { apiClient } from '@/shared/api';
@@ -146,6 +147,7 @@ const ProfileContent = ({
     }
   });
   const updateTax = (next: MemberTaxProfile) => {
+    if (JSON.stringify(next) === JSON.stringify(taxProfile)) return;
     setTaxProfile(next);
     taxSave.mutate({ profile: next, revision: ++taxRevision.current });
   };
@@ -163,7 +165,7 @@ const ProfileContent = ({
   const activeTitle = business.editing ? business.titleContent : profileEditor.editing ? profileEditor.titleContent : '내 정보';
   return (
     <ResponsiveOverlay open onOpenChange={onOpenChange}>
-      <ResponsiveOverlayContent aria-describedby={undefined}>
+      <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss={business.editing || profileEditor.editing}>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{activeTitle}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
@@ -199,7 +201,13 @@ const ProfileContent = ({
                   기본 진입 가계부
                 </label>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">로그인하거나 앱을 열 때 처음 보여줄 가계부를 선택해요.</p>
-                <Select value={settings.defaultLedgerId ?? 'last'} onValueChange={(value) => defaultSave.mutate(value === 'last' ? null : value)}>
+                <Select
+                  value={settings.defaultLedgerId ?? 'last'}
+                  onValueChange={(value) => {
+                    const nextLedgerId = value === 'last' ? null : value;
+                    if (nextLedgerId !== settings.defaultLedgerId) defaultSave.mutate(nextLedgerId);
+                  }}
+                >
                   <SelectTrigger id={selectId}>
                     <SelectValue />
                   </SelectTrigger>
@@ -213,74 +221,16 @@ const ProfileContent = ({
                   </SelectContent>
                 </Select>
               </section>
-              <section className="grid gap-3 border-t border-border pt-3">
-                <h3 className="text-sm font-bold">세무 기록 설정</h3>
-                <div className="grid gap-3.5 rounded-xl border border-border bg-muted/30 p-3.5">
-                  <section className="grid gap-2">
-                    <h4 className="text-xs font-semibold">근로자 · 부양가족 구분</h4>
-                    <div role="radiogroup" aria-label="근로자 · 부양가족 구분" className="grid gap-1.5">
-                      {(['해당 없음', '근로자', '근로자의 부양가족'] as LedgerTaxStatus[])
-                        .filter((item) => item !== '근로자의 부양가족' || !taxProfile.businesses.some((b) => b.active))
-                        .map((item) => (
-                          <button
-                            type="button"
-                            key={item}
-                            role="radio"
-                            aria-checked={taxProfile.taxStatus === item}
-                            onClick={() => {
-                              if (taxProfile.taxStatus !== item) updateTax({ ...taxProfile, taxStatus: item });
-                            }}
-                            className={cn(
-                              'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm',
-                              taxProfile.taxStatus === item ? 'border-primary bg-primary-tint/45' : 'border-border bg-card'
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'inline-flex size-4 items-center justify-center rounded-full border',
-                                taxProfile.taxStatus === item ? 'border-primary bg-primary' : 'border-border-strong bg-background'
-                              )}
-                            >
-                              {taxProfile.taxStatus === item && <span className="size-1.5 rounded-full bg-primary-foreground" />}
-                            </span>
-                            {item}
-                          </button>
-                        ))}
-                    </div>
-                  </section>
-                  <section className="grid gap-2.5 border-t border-border pt-3.5">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-semibold">개인사업자</h4>
-                      <Button type="button" size="sm" variant="outline" onClick={business.openAdd}>
-                        <Plus className="size-4" /> 사업자 정보 추가
-                      </Button>
-                    </div>
-                    {taxProfile.businesses.length ? (
-                      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-                        {taxProfile.businesses.map((item) => (
-                          <li key={item.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
-                            <div className="flex min-w-0 flex-col">
-                              <span className="text-sm font-medium">
-                                {item.name}
-                                {!item.active && ' · 사용 중지'}
-                              </span>
-                              <span className="text-xs text-muted-foreground">{item.vatType ? `${item.vatType}${item.businessNumber ? ` · ${item.businessNumber}` : ''}` : item.businessNumber}</span>
-                            </div>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => business.openEdit(item)}>
-                              수정
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-background/70 px-3 py-3">
-                        <Building2 className="size-4 text-primary" />
-                        <span className="text-xs text-muted-foreground">등록된 사업자가 없어요</span>
-                      </div>
-                    )}
-                  </section>
-                </div>
-              </section>
+              <MemberTaxSettingsPanel
+                taxStatus={taxProfile.taxStatus === '해당 없음' ? 'none' : taxProfile.taxStatus === '근로자' ? 'worker' : taxProfile.taxStatus === '근로자의 부양가족' ? 'dependent' : undefined}
+                businesses={taxProfile.businesses}
+                onTaxStatusChange={(status) => {
+                  const nextStatus = status === 'none' ? '해당 없음' : status === 'worker' ? '근로자' : '근로자의 부양가족';
+                  if (nextStatus !== taxProfile.taxStatus) updateTax({ ...taxProfile, taxStatus: nextStatus });
+                }}
+                onAddBusiness={business.openAdd}
+                onEditBusiness={business.openEdit}
+              />
               <section aria-label="계정 작업" className="border-t border-border pt-4">
                 <Button type="button" variant="outline" size="sm" disabled={logoutPending} onClick={onLogout}>
                   <LogOut className="size-3.5" />

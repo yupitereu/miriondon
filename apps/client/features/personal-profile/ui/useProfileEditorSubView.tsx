@@ -10,6 +10,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
 import { apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
+import { useUnsavedChanges } from '@/shared/ui';
 
 const PROFILE_COLORS = ['wine', 'rose', 'coral', 'amber', 'mint', 'teal', 'sky', 'indigo', 'lavender', 'stone', 'white', 'black'] as const;
 
@@ -31,6 +32,16 @@ export const parseProfileAvatarColor = (value?: string | null): ProfileAvatarCol
 export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileEditorInput) => void }) => {
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState<ProfileEditorInput | null>(null);
+  const [initialEditor, setInitialEditor] = useState<ProfileEditorInput | null>(null);
+  const hasChanges = Boolean(
+    editor &&
+    initialEditor &&
+    (editor.name.trim() !== initialEditor.name.trim() ||
+      editor.email.trim() !== initialEditor.email.trim() ||
+      editor.avatarColor !== initialEditor.avatarColor ||
+      editor.avatarSrc !== initialEditor.avatarSrc)
+  );
+  useUnsavedChanges(hasChanges);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const formId = useId();
   const nameId = useId();
@@ -44,8 +55,9 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
     onSuccess: (_data, profile) => {
       queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, avatarColor: profile.avatarColor, avatarSrc: profile.avatarSrc } : current));
       queryClient.setQueryData<AuthMeResponseDto>(AUTH_ME_QUERY_KEY, (current) => (current ? { ...current, displayName: profile.name.trim(), email: profile.email } : current));
-      void queryClient.invalidateQueries({ queryKey: ['ledger-settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['member-profiles'] });
       setEditor(null);
+      setInitialEditor(null);
       options?.onSaved?.(profile);
     },
     onError: (error: unknown) => {
@@ -98,7 +110,8 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
       className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate(editor);
+        if (!hasChanges) return;
+        save.mutate({ ...editor, name: editor.name.trim(), email: editor.email.trim() });
       }}
     >
       <div className="flex justify-center">
@@ -129,7 +142,10 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
       </div>
       <div className="grid gap-1.5">
         <span className="text-xs font-semibold">프로필 색상</span>
-        <ProfileAvatarColorPicker value={editor.avatarColor} onChange={(avatarColor) => setEditor({ ...editor, avatarColor, avatarSrc: null })} />
+        <ProfileAvatarColorPicker
+          value={editor.avatarColor}
+          onChange={(avatarColor) => setEditor({ ...editor, avatarColor, avatarSrc: avatarColor === editor.avatarColor ? editor.avatarSrc : null })}
+        />
       </div>
       <div className="grid gap-1.5">
         <label htmlFor={nameId} className="text-xs font-semibold">
@@ -152,7 +168,7 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
       <Button type="button" variant="outline" onClick={() => setEditor(null)}>
         취소
       </Button>
-      <Button type="submit" form={formId} disabled={save.isPending}>
+      <Button type="submit" form={formId} disabled={save.isPending || !hasChanges}>
         저장
       </Button>
     </>
@@ -161,8 +177,14 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
   return {
     editing: Boolean(editor),
     saving: save.isPending,
-    openEdit: (initial: ProfileEditorInput) => setEditor(initial),
-    reset: () => setEditor(null),
+    openEdit: (initial: ProfileEditorInput) => {
+      setEditor(initial);
+      setInitialEditor(initial);
+    },
+    reset: () => {
+      setEditor(null);
+      setInitialEditor(null);
+    },
     titleContent,
     bodyContent,
     footerContent

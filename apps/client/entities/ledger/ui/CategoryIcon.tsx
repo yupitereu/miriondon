@@ -4,6 +4,7 @@ import { cn } from '@repo/ui-core';
 import {
   Baby,
   Bus,
+  Car,
   Coffee,
   Gamepad2,
   Gift,
@@ -31,6 +32,7 @@ export type CategoryIconKey =
   | 'home'
   | 'smartphone'
   | 'bus'
+  | 'car'
   | 'shopping'
   | 'health'
   | 'piggy'
@@ -53,6 +55,7 @@ export const CATEGORY_ICON_OPTIONS: ReadonlyArray<{ key: CategoryIconKey; label:
   { key: 'home', label: '주거', icon: Home },
   { key: 'smartphone', label: '통신', icon: Smartphone },
   { key: 'bus', label: '교통', icon: Bus },
+  { key: 'car', label: '차량', icon: Car },
   { key: 'shopping', label: '쇼핑', icon: ShoppingBag },
   { key: 'health', label: '의료', icon: HeartPulse },
   { key: 'piggy', label: '저축', icon: PiggyBank },
@@ -84,6 +87,8 @@ const DEFAULT_ICON_KEY_BY_NAME: Record<string, CategoryIconKey> = {
   주거: 'home',
   통신: 'smartphone',
   교통: 'bus',
+  차량: 'car',
+  자동차: 'car',
   쇼핑: 'shopping',
   의료: 'health',
   저축: 'piggy',
@@ -134,7 +139,7 @@ export const CategoryIcon = ({
 };
 
 export const CategoryIconPicker = ({ value, onChange }: { value: CategoryIconKey; onChange: (key: CategoryIconKey) => void }) => (
-  <div role="radiogroup" aria-label="분류 아이콘 선택" className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+  <div role="radiogroup" aria-label="분류 아이콘 선택" className="grid grid-cols-7 gap-1.5 sm:gap-2">
     {CATEGORY_ICON_OPTIONS.map((option) => {
       const IconComp = option.icon;
       const selected = value === option.key;
@@ -148,7 +153,7 @@ export const CategoryIconPicker = ({ value, onChange }: { value: CategoryIconKey
           title={option.label}
           onClick={() => onChange(option.key)}
           className={cn(
-            'inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+            'inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
             selected ? 'border-primary bg-primary-tint text-primary shadow-xs' : 'border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground'
           )}
         >

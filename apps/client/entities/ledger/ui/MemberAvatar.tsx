@@ -3,6 +3,8 @@
 import { ProfileAvatar, type ProfileAvatarColor } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
 
+import { useLedgerMemberProfile } from '../model/member-profile';
+
 const AVATAR_SIZE_CLASS = {
   xs: 'size-4 text-[9px]',
   sm: 'size-5 text-[10px]',
@@ -10,40 +12,48 @@ const AVATAR_SIZE_CLASS = {
 } as const;
 
 export type MemberAvatarSize = keyof typeof AVATAR_SIZE_CLASS;
-export type MemberAvatarMode = 'icon' | 'icon-label' | 'icon-hover';
+export type MemberAvatarVariant = 'avatar' | 'compact' | 'default' | 'description' | 'form';
 
+const AVATAR_TEXT_CLASS: Record<Exclude<MemberAvatarVariant, 'avatar'>, string> = {
+  compact: 'text-xs font-medium text-muted-foreground',
+  default: 'text-sm font-semibold text-foreground',
+  description: 'text-xs font-normal text-muted-foreground',
+  form: 'text-sm font-normal text-foreground'
+};
+
+/** 가계부 프로필을 공통 캐시에서 읽어 아바타·이름·선택적 이메일을 표시한다. */
 export const MemberAvatar = ({
-  name,
-  isNonMember = false,
+  ledgerId,
+  memberId,
   size = 'sm',
-  mode = 'icon-label',
-  color,
-  src,
+  variant = 'default',
+  showEmail = false,
   className
 }: {
-  name: string;
-  isNonMember?: boolean;
+  ledgerId: string;
+  memberId: string;
   size?: MemberAvatarSize;
-  mode?: MemberAvatarMode;
-  color?: ProfileAvatarColor;
-  src?: string | null;
+  variant?: MemberAvatarVariant;
+  showEmail?: boolean;
   className?: string;
 }) => {
+  const profile = useLedgerMemberProfile(ledgerId, memberId);
+  const name = profile.name ?? '구성원';
   const sizeClass = AVATAR_SIZE_CLASS[size];
-  const variant = isNonMember ? 'non-member' : 'member';
+  const avatarVariant = profile.isNonMember ? 'non-member' : 'member';
+  const avatarColor = profile.avatarColor as ProfileAvatarColor | undefined;
 
-  if (mode === 'icon') {
-    return <ProfileAvatar name={name} src={src} color={color} variant={variant} className={cn(sizeClass, className)} />;
-  }
+  const avatar = <ProfileAvatar name={name} src={profile.avatarSrc} color={avatarColor} variant={avatarVariant} className={cn(sizeClass, className, 'cursor-default')} />;
 
-  if (mode === 'icon-hover') {
-    return <ProfileAvatar name={name} src={src} color={color} variant={variant} showNameOnHover className={cn(sizeClass, className)} />;
-  }
+  if (variant === 'avatar') return avatar;
 
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <ProfileAvatar name={name} src={src} color={color} variant={variant} className={cn(sizeClass, className)} />
-      <span className="truncate">{name}</span>
+      {avatar}
+      <span className="flex min-w-0 flex-col">
+        <span className={cn('truncate', AVATAR_TEXT_CLASS[variant])}>{name}</span>
+        {showEmail && profile.email ? <span className="truncate text-xs text-muted-foreground">{profile.email}</span> : null}
+      </span>
     </span>
   );
 };

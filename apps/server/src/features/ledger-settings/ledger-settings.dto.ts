@@ -20,14 +20,11 @@ export class LedgerSettingsLedgerDto {
   @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: string;
   @ApiProperty() version!: string;
   @ApiProperty() createdAt!: string;
+  @ApiProperty({ type: String, nullable: true }) firstMonth!: string | null;
 }
 
 export class LedgerSettingsMemberDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty() email!: string;
-  @ApiPropertyOptional() avatarColor?: string;
-  @ApiPropertyOptional({ type: 'string', nullable: true }) avatarSrc?: string | null;
   @ApiProperty({ enum: ['소유자', '관리자', '구성원'] }) role!: string;
   @ApiProperty() pending!: boolean;
   @ApiPropertyOptional() invitationExpired?: boolean;
@@ -38,8 +35,6 @@ export class LedgerSettingsMemberDto {
 
 export class LedgerSettingsOutsiderDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty() name!: string;
-  @ApiPropertyOptional() avatarColor?: string;
   @ApiPropertyOptional({ type: 'object', additionalProperties: true }) taxProfile?: Record<string, unknown>;
 }
 
@@ -51,6 +46,7 @@ export class LedgerSettingsAssetDto {
   @ApiProperty() subtype!: string;
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty() inactive!: boolean;
+  @ApiProperty() sortOrder!: number;
   @ApiProperty({ type: String, nullable: true }) balance!: string | null;
   @ApiProperty({ type: String, nullable: true }) quantity!: string | null;
   @ApiProperty({ type: String, nullable: true }) quantityUnit!: string | null;
@@ -97,6 +93,7 @@ export class LedgerSettingsCardDto {
   @ApiProperty({ type: String, nullable: true }) benefitDescription!: string | null;
   @ApiProperty({ type: String, nullable: true }) conditionSourceUrl!: string | null;
   @ApiProperty() status!: string;
+  @ApiProperty() sortOrder!: number;
   @ApiProperty() version!: string;
 }
 
@@ -106,7 +103,19 @@ export class LedgerSettingsCategoryDto {
   @ApiProperty() type!: string;
   @ApiProperty() order!: number;
   @ApiProperty() status!: string;
+  @ApiProperty() sortOrder!: number;
+  @ApiProperty() color!: number;
+  @ApiProperty() iconKey!: string;
   @ApiProperty({ type: String, nullable: true }) defaultBudget!: string | null;
+  @ApiProperty() hasTransactions!: boolean;
+  @ApiProperty() hasInitialCarryover!: boolean;
+  @ApiProperty() hasFutureTransactions!: boolean;
+  @ApiProperty() hasActiveInstallments!: boolean;
+  @ApiProperty({ type: Number, nullable: true }) lastYearMonthlyAverageSpend!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) yearlyMonthlyAverageSpend!: number | null;
+  @ApiProperty() currentMonthBudget!: number;
+  @ApiProperty() currentMonthSpent!: number;
+  @ApiProperty() currentMonthRemaining!: number;
 }
 
 export class LedgerSettingsRecurringIncomeItemDto {
@@ -134,11 +143,13 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty() day!: number;
   @ApiProperty() monthOffset!: number;
   @ApiProperty({ type: String, nullable: true }) incomeType!: string | null;
+  @ApiProperty({ type: Object, nullable: true, required: false }) incomeDetails?: Record<string, unknown> | null;
   @ApiProperty({ type: String, nullable: true, required: false }) discountAmount?: string | null;
   @ApiProperty({ type: String, nullable: true, required: false }) cardPoints?: string | null;
   @ApiProperty({ type: Boolean, nullable: true, required: false }) performanceIncluded?: boolean | null;
   @ApiProperty({ type: Object, nullable: true, required: false }) expenseDetails?: Record<string, unknown> | null;
   @ApiProperty() status!: string;
+  @ApiProperty() sortOrder!: number;
   @ApiProperty() version!: string;
   @ApiProperty({ type: [LedgerSettingsRecurringIncomeItemDto] }) items!: LedgerSettingsRecurringIncomeItemDto[];
 }
@@ -151,10 +162,10 @@ export class LedgerSettingsResponseDto {
   @ApiProperty({ type: [LedgerSettingsCardDto] }) cards!: LedgerSettingsCardDto[];
   @ApiProperty({ type: [LedgerSettingsCategoryDto] }) categories!: LedgerSettingsCategoryDto[];
   @ApiProperty({ type: [LedgerSettingsRecurringRuleDto] }) recurringRules!: LedgerSettingsRecurringRuleDto[];
-  @ApiProperty({ type: Object, required: false })
+  @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'array', items: { type: 'integer' } } })
   cardPaymentDaysByIssuer?: Record<string, number[]>;
-  @ApiProperty({ type: Object, required: false })
+  @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'integer' } })
   cardDefaultPaymentDayByIssuer?: Record<string, number>;
-  @ApiProperty({ type: Object, required: false })
+  @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'object', additionalProperties: { type: 'string' } } })
   cardBillingPeriodsByIssuer?: Record<string, Record<number, string>>;
 }

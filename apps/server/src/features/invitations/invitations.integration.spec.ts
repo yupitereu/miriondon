@@ -87,7 +87,7 @@ integration('invitation lifecycle in PostgreSQL', () => {
     const [target] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.id, outsiderId));
     const [asset] = await db.orm.select().from(assets).where(eq(assets.ledgerId, ledgerId));
     const [invitation] = await db.orm.select().from(ledgerInvitations).where(eq(ledgerInvitations.id, invitationId));
-    expect(target.status).toBe('inactive');
+    expect(target.status).toBe('unjoined');
     expect(asset.ownerMemberId).toBe(outsiderId);
     expect(invitation.status).toBe('revoked');
     expect(invitation.emailCipher).toBeNull();
@@ -105,7 +105,7 @@ integration('invitation lifecycle in PostgreSQL', () => {
     const [target] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.id, outsiderId));
     const [asset] = await db.orm.select().from(assets).where(eq(assets.ledgerId, ledgerId));
     const [invitation] = await db.orm.select().from(ledgerInvitations).where(eq(ledgerInvitations.id, invitationId));
-    expect(target.status).toBe('active');
+    expect(target.status).toBe('joined');
     expect(target.userId).toBe(nextId);
     expect(asset.ownerMemberId).toBe(outsiderId);
     expect(invitation.status).toBe('accepted');

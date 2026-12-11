@@ -17,7 +17,6 @@ export class ExpiredInvitationDto {
   @ApiProperty({ format: 'uuid' }) ledgerId!: string;
   @ApiProperty({ format: 'uuid' }) memberId!: string;
   @ApiProperty() ledgerName!: string;
-  @ApiProperty() memberName!: string;
 }
 
 export class InvitationResendDto {

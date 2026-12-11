@@ -14,7 +14,6 @@ export type LedgerPlanDto = {
     targetPlan: 'free' | 'basic' | 'plus';
     effectiveDate: string;
     retainMemberId: string | null;
-    retainMemberName: string | null;
   } | null;
   credits: {
     totalAvailable: number;

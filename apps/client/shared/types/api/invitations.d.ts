@@ -18,7 +18,6 @@ export interface ExpiredInvitationDto {
   ledgerId: string;
   memberId: string;
   ledgerName: string;
-  memberName: string;
 }
 
 export interface InvitationResendDto {

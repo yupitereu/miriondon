@@ -13,13 +13,14 @@ import {
   dialog,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Badge, Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Badge, Button, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type { LedgerMember, LedgerOutsider, LedgerRole, LedgerTaxStatus, MemberBusinessRecord, MemberTaxProfile } from '@/entities/ledger';
 import { MemberTaxFields, useMemberBusinessSubView } from '@/features/ledger-members';
 import { parseProfileAvatarColor, useProfileEditorSubView } from '@/features/personal-profile';
+import { useUnsavedChanges } from '@/shared/ui';
 
 /**
  * 참여 구성원·초대중 구성원 관리(권한 변경, 초대 재발송/취소, 내보내기, 세무·사업자 설정) 모달.
@@ -94,7 +95,7 @@ export const LedgerMemberEditOverlay = ({
       }}
     >
       {memberEditor ? (
-        <ResponsiveOverlayContent aria-describedby={undefined}>
+        <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>
               {memberTaxSubView.editing ? (
@@ -125,24 +126,23 @@ export const LedgerMemberEditOverlay = ({
             ) : profileEditor.editing ? (
               profileEditor.bodyContent
             ) : resending ? (
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold" htmlFor={resendEmailId}>
-                  초대 이메일
-                </label>
-                <Input
-                  id={resendEmailId}
-                  type="email"
-                  value={memberEmail}
-                  disabled={resendPending}
-                  invalid={memberEmailInvalid}
-                  placeholder="이메일 주소를 입력해 주세요"
-                  onChange={(event) => {
-                    onMemberEmailChange(event.target.value);
-                    onClearMemberEmailInvalid();
-                  }}
-                />
+              <FormField label="초대 이메일" id={resendEmailId}>
+                {(id) => <>
+                  <Input
+                    id={id}
+                    type="email"
+                    value={memberEmail}
+                    disabled={resendPending}
+                    invalid={memberEmailInvalid}
+                    placeholder="이메일 주소를 입력해 주세요"
+                    onChange={(event) => {
+                      onMemberEmailChange(event.target.value);
+                      onClearMemberEmailInvalid();
+                    }}
+                  />
                 <p className="text-xs text-muted-foreground">새 초대 링크는 발송 후 7일 동안 유효해요.</p>
-              </div>
+                </>}
+              </FormField>
             ) : (
               <>
                 <ProfileSummary
@@ -383,6 +383,7 @@ export const LedgerOutsiderEditOverlay = ({
       }),
     onDeleteBusiness: (businessId) => onPersistTaxProfile({ ...outsiderEditorTaxProfile, businesses: outsiderEditorTaxProfile.businesses.filter((item) => item.id !== businessId) })
   });
+  useUnsavedChanges(Boolean(outsiderEditor && editingProfile && (outsiderName.trim() !== outsiderEditor.name || outsiderAvatarColor !== outsiderEditor.avatarColor)));
 
   const handleClose = () => {
     outsiderTaxSubView.reset();
@@ -398,7 +399,7 @@ export const LedgerOutsiderEditOverlay = ({
       }}
     >
       {outsiderEditor ? (
-        <ResponsiveOverlayContent aria-describedby={undefined}>
+        <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss={editingProfile || outsiderTaxSubView.editing}>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>
               {outsiderTaxSubView.editing ? (

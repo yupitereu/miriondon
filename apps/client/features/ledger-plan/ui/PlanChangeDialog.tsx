@@ -1,15 +1,16 @@
 'use client';
 
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
-import { Badge, Button, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Badge, Button, NoticeBox, cn } from '@repo/ui-core';
 import { Check } from 'lucide-react';
 
 import { PLAN_OPTIONS, PLAN_RANK, formatDateDots, type LedgerPlanDto, type PlanCode } from '../model/types';
 
-import type { LedgerMember } from '@/entities/ledger';
+import { MemberSelect, type LedgerMember } from '@/entities/ledger';
 
 export const PlanChangeDialog = ({
   open,
+  ledgerId,
   onOpenChange,
   data,
   selectedPlan,
@@ -22,6 +23,7 @@ export const PlanChangeDialog = ({
   onSubmit
 }: {
   open: boolean;
+  ledgerId: string;
   onOpenChange: (open: boolean) => void;
   data: LedgerPlanDto;
   selectedPlan: PlanCode;
@@ -109,18 +111,15 @@ export const PlanChangeDialog = ({
               <label className="text-xs font-semibold text-foreground" htmlFor="plan-keep-member">
                 유지할 참여 구성원 (1명)
               </label>
-              <Select value={keepMemberId} onValueChange={onSelectKeepMember}>
-                <SelectTrigger id="plan-keep-member">
-                  <SelectValue placeholder="구성원 선택" />
-                </SelectTrigger>
-                <SelectContent>
-                  {nonOwnerParticipants.map((member) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      {member.name} ({member.role})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <MemberSelect
+                ledgerId={ledgerId}
+                label="구성원"
+                id="plan-keep-member"
+                value={keepMemberId}
+                placeholder="구성원 선택"
+                options={nonOwnerParticipants.map((member) => ({ id: member.id, suffix: member.role }))}
+                onChange={onSelectKeepMember}
+              />
             </div>
           ) : null}
 

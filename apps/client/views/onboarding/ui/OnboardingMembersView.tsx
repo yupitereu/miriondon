@@ -1,12 +1,12 @@
 'use client';
 
-import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
+import { ProfileAvatar, ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
 import { Button, NoticeBox } from '@repo/ui-core';
 import { useState } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
-import { MemberAvatar, type LedgerMember, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
+import { type LedgerMember, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberTaxFields, OutsiderAddDialog, useMemberBusinessSubView } from '@/features/ledger-members';
 
 const EMPTY_TAX_PROFILE: MemberTaxProfile = { businesses: [] };
@@ -135,7 +135,7 @@ export const OnboardingMembersView = () => {
         }}
       >
         {editMember || editOutsider ? (
-          <ResponsiveOverlayContent>
+          <ResponsiveOverlayContent preventOutsideDismiss>
             {taxSubView.editing ? (
               <>
                 <ResponsiveOverlayHeader>
@@ -151,7 +151,7 @@ export const OnboardingMembersView = () => {
                 </ResponsiveOverlayHeader>
                 <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
                   <div className="flex items-center gap-3">
-                    <MemberAvatar name={editMember.name} src={editMember.avatarSrc} color={editMember.avatarColor} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                    <ProfileAvatar name={editMember.name} src={editMember.avatarSrc} color={editMember.avatarColor} variant="member" className="size-9 cursor-default text-sm" />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-sm font-bold">{editMember.name}</p>
@@ -181,7 +181,7 @@ export const OnboardingMembersView = () => {
                 </ResponsiveOverlayHeader>
                 <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
                   <div className="flex items-center gap-3">
-                    <MemberAvatar name={currentOutsider.name} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                    <ProfileAvatar name={currentOutsider.name} variant="non-member" className="size-9 cursor-default text-sm" />
                     <p className="text-sm font-bold">{currentOutsider.name}</p>
                   </div>
                   {taxEnabled && manageTaxKey ? (

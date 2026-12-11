@@ -57,7 +57,7 @@ export class LedgerPlanService {
   ) {}
 
   async getPlan(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string) {
-    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    const { key } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const [subscription] = await this.db.orm.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledgerId)).limit(1);
       const currentPlan = (subscription?.plan as PlanCode | undefined) ?? 'free';
@@ -68,18 +68,6 @@ export class LedgerPlanService {
         .from(subscriptionChanges)
         .where(and(eq(subscriptionChanges.ledgerId, ledgerId), eq(subscriptionChanges.status, 'pending')))
         .limit(1);
-
-      let retainMemberName: string | null = null;
-      if (pendingChange?.retainMemberId) {
-        const [member] = await this.db.orm
-          .select({ id: ledgerMembers.id, displayNameCipher: ledgerMembers.displayNameCipher })
-          .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, pendingChange.retainMemberId), eq(ledgerMembers.status, 'active')))
-          .limit(1);
-        if (member) {
-          retainMemberName = this.crypto.decrypt(key, member.displayNameCipher, `ledger:${ledgerId}:ledger_members:${member.id}:display_name:${nameVersion}`);
-        }
-      }
 
       const [ledgerTrial, userTrial] = await Promise.all([
         this.db.orm.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1),
@@ -126,8 +114,7 @@ export class LedgerPlanService {
           ? {
               targetPlan: pendingChange.targetPlan as 'free' | 'basic' | 'plus',
               effectiveDate: pendingChange.effectiveDate,
-              retainMemberId: pendingChange.retainMemberId,
-              retainMemberName
+              retainMemberId: pendingChange.retainMemberId
             }
           : null,
         credits: {
@@ -438,7 +425,7 @@ export class LedgerPlanService {
           const nonOwners = await tx
             .select({ id: ledgerMembers.id })
             .from(ledgerMembers)
-            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'active'), sql`${ledgerMembers.role} <> 'owner'`));
+            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'joined'), sql`${ledgerMembers.role} <> 'owner'`));
 
           if (nonOwners.length > 1) {
             if (!input.retainMemberId || !nonOwners.some((m) => m.id === input.retainMemberId)) {
@@ -487,7 +474,7 @@ export class LedgerPlanService {
       const [member] = await this.db.orm
         .select({ id: ledgerMembers.id })
         .from(ledgerMembers)
-        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, retainMemberId), eq(ledgerMembers.status, 'active'), sql`${ledgerMembers.role} <> 'owner'`))
+        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, retainMemberId), eq(ledgerMembers.status, 'joined'), sql`${ledgerMembers.role} <> 'owner'`))
         .limit(1);
       if (!member) throw new BadRequestException('유지할 수 있는 참여 구성원을 선택해 주세요.');
 

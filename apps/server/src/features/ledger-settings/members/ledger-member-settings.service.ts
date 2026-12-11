@@ -35,7 +35,7 @@ export class LedgerMemberSettingsService {
         const participants = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'active')));
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'joined')));
         const pending = await tx
           .selectDistinct({ memberId: ledgerInvitations.memberId })
           .from(ledgerInvitations)
@@ -45,7 +45,7 @@ export class LedgerMemberSettingsService {
           const [member] = await tx
             .select()
             .from(ledgerMembers)
-            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, input.personId), eq(ledgerMembers.status, 'inactive'), isNull(ledgerMembers.hiddenAt)))
+            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, input.personId), eq(ledgerMembers.status, 'unjoined'), isNull(ledgerMembers.hiddenAt)))
             .for('update');
           if (!member) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');
           const name = this.crypto.decrypt(key, member.displayNameCipher, `ledger:${ledgerId}:ledger_members:${memberId}:display_name:${nameVersion}`);
@@ -63,7 +63,7 @@ export class LedgerMemberSettingsService {
             );
           if (live) throw new ConflictException('이미 초대 중인 구성원입니다.');
         } else {
-          await tx.insert(ledgerMembers).values({ id: memberId, ledgerId, displayNameCipher: enc('ledger_members', memberId, 'display_name', input.name), role: null, status: 'inactive' });
+          await tx.insert(ledgerMembers).values({ id: memberId, ledgerId, displayNameCipher: enc('ledger_members', memberId, 'display_name', input.name), role: null, status: 'unjoined' });
         }
         await tx.insert(ledgerInvitations).values({
           id: invitationId,
@@ -88,7 +88,7 @@ export class LedgerMemberSettingsService {
       if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 미참여 구성원을 관리할 수 있습니다.');
       const id = randomUUID();
       const displayNameCipher = this.crypto.encrypt(key, name, `ledger:${ledgerId}:ledger_members:${id}:display_name:${nameVersion}`, nameVersion);
-      await this.db.orm.insert(ledgerMembers).values({ id, ledgerId, displayNameCipher, status: 'inactive', role: null });
+      await this.db.orm.insert(ledgerMembers).values({ id, ledgerId, displayNameCipher, status: 'unjoined', role: null });
       return { ok: true, id };
     } finally {
       key.fill(0);
@@ -106,7 +106,7 @@ export class LedgerMemberSettingsService {
       const [updated] = await this.db.orm
         .update(ledgerMembers)
         .set({ displayNameCipher, ...(avatarCipher ? { avatarCipher } : {}), updatedAt: new Date() })
-        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'inactive'), isNull(ledgerMembers.hiddenAt)))
+        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'unjoined'), isNull(ledgerMembers.hiddenAt)))
         .returning({ id: ledgerMembers.id });
       if (!updated) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');
       return { ok: true };
@@ -127,7 +127,7 @@ export class LedgerMemberSettingsService {
       const [updated] = await this.db.orm
         .update(ledgerMembers)
         .set({ taxProfileCipher, updatedAt: new Date() })
-        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'inactive'), isNull(ledgerMembers.hiddenAt)))
+        .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'unjoined'), isNull(ledgerMembers.hiddenAt)))
         .returning({ id: ledgerMembers.id });
       if (!updated) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');
       return { ok: true };
@@ -145,7 +145,7 @@ export class LedgerMemberSettingsService {
         const [member] = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'inactive'), isNull(ledgerMembers.hiddenAt)))
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'unjoined'), isNull(ledgerMembers.hiddenAt)))
           .for('update');
         if (!member) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');
         const reasons = new Set<string>();
@@ -217,7 +217,7 @@ export class LedgerMemberSettingsService {
         .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, targetMemberId)))
         .limit(1);
       if (!target) throw new NotFoundException('구성원을 찾을 수 없습니다.');
-      if (target.status === 'inactive') {
+      if (target.status === 'unjoined') {
         if (role === 'owner') throw new ForbiddenException('참여 구성원만 소유자가 될 수 있습니다.');
         const [updated] = await this.db.orm
           .update(ledgerInvitations)
@@ -228,7 +228,7 @@ export class LedgerMemberSettingsService {
         return { ok: true };
       }
       if (target.role === 'owner' && access.role !== 'owner') throw new ForbiddenException('소유자만 현재 소유자의 역할을 변경할 수 있습니다.');
-      if (role === 'owner' && (access.role !== 'owner' || target.status !== 'active')) throw new ForbiddenException('소유권은 소유자가 참여 중인 구성원에게 이전할 수 있습니다.');
+      if (role === 'owner' && (access.role !== 'owner' || target.status !== 'joined')) throw new ForbiddenException('소유권은 소유자가 참여 중인 구성원에게 이전할 수 있습니다.');
       await this.db.orm.transaction(async (tx) => {
         if (role === 'owner') {
           await tx
@@ -260,8 +260,8 @@ export class LedgerMemberSettingsService {
           .for('update');
         if (!target || target.role === 'owner' || target.id === access.memberId) throw new NotFoundException('구성원을 찾을 수 없습니다.');
         if (target.role === 'admin' && access.role !== 'owner') throw new ForbiddenException('소유자만 관리자를 내보낼 수 있습니다.');
-        if (target.status === 'active')
-          await tx.update(ledgerMembers).set({ status: 'inactive', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
+        if (target.status === 'joined')
+          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
         await tx
           .update(ledgerInvitations)
           .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() })

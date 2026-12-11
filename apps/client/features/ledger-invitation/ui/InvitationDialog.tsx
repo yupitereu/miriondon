@@ -183,7 +183,7 @@ export const InvitationDialog = () => {
         }
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[460px] gap-0 overflow-hidden p-0" aria-describedby={undefined}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[460px] gap-0 overflow-hidden p-0" aria-describedby={undefined} preventOutsideDismiss={Boolean(invitation)}>
         <DialogTitle className="sr-only">가계부 초대</DialogTitle>
         <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/35 px-5 py-4 pr-12 sm:px-6 sm:pr-12">
           <div className="flex items-center gap-2">

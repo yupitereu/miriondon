@@ -1,12 +1,12 @@
 'use client';
 
 import { Badge, Button, Input, NoticeBox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { ProfileAvatar } from '@repo/ui-composition';
 import { Landmark, Plus, Trash2 } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
-import { MemberAvatar } from '@/entities/ledger';
 import { formatWon, showValidationAlert } from '@/shared/lib';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
@@ -178,7 +178,7 @@ export const OnboardingAssetsView = () => {
                     <Badge variant="wine">생활비</Badge>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar name={owners.find((member) => member.id === item.ownerMemberId)?.name ?? '?'} size="xs" mode="icon-hover" />
+                    <ProfileAvatar name={owners.find((member) => member.id === item.ownerMemberId)?.name ?? '?'} variant="member" className="size-4 cursor-default text-[9px]" />
                     <span>{owners.find((member) => member.id === item.ownerMemberId)?.name ?? '소유자 확인 필요'}</span>
                     <span aria-hidden="true">·</span>
                     <span>{item.kind}</span>

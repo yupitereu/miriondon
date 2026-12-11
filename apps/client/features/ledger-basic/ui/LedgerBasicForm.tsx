@@ -1,6 +1,6 @@
 'use client';
 
-import { Checkbox, Input, cn } from '@repo/ui-core';
+import { Checkbox, FormField, Input, cn } from '@repo/ui-core';
 import { useId } from 'react';
 
 import { LedgerIconPicker, type LedgerIconKey } from '@/entities/ledger';
@@ -34,15 +34,12 @@ export const LedgerBasicForm = ({
 
   return (
     <section className={cn('space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5', className)}>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={nameId} className="text-sm font-semibold text-foreground">
-          이름
-        </label>
-        <Input id={nameId} maxLength={30} placeholder="예: 우리집 가계부" value={name} invalid={nameInvalid} disabled={disabled} onChange={(event) => onNameChange(event.target.value)} />
-      </div>
+      <FormField label="이름" id={nameId}>
+        {(id) => <Input id={id} maxLength={30} placeholder="예: 우리집 가계부" value={name} invalid={nameInvalid} disabled={disabled} onChange={(event) => onNameChange(event.target.value)} />}
+      </FormField>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold text-foreground">아이콘</span>
+        <span className="text-xs font-semibold text-foreground">아이콘</span>
         <LedgerIconPicker value={iconKey} onChange={onIconKeyChange} disabled={disabled} className="sm:max-w-md" buttonClassName="h-11" />
       </div>
 

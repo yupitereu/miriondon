@@ -5,12 +5,14 @@ import { DatabaseModule } from '../../../infra/database/database.module';
 import { AuthModule } from '../../auth/auth.module';
 import { LedgerAccessModule } from '../access/ledger-access.module';
 
+import { LedgerMemberProfilesController } from './ledger-member-profiles.controller';
+import { LedgerMemberProfilesService } from './ledger-member-profiles.service';
 import { LedgerMemberSettingsController } from './ledger-member-settings.controller';
 import { LedgerMemberSettingsService } from './ledger-member-settings.service';
 
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule],
-  controllers: [LedgerMemberSettingsController],
-  providers: [LedgerMemberSettingsService]
+  controllers: [LedgerMemberSettingsController, LedgerMemberProfilesController],
+  providers: [LedgerMemberSettingsService, LedgerMemberProfilesService]
 })
 export class LedgerMembersModule {}

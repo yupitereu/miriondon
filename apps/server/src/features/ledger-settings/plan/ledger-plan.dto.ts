@@ -18,7 +18,6 @@ class LedgerPlanScheduledChangeDto {
   @ApiProperty({ enum: ['free', 'basic', 'plus'] }) targetPlan!: string;
   @ApiProperty() effectiveDate!: string;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) retainMemberId!: string | null;
-  @ApiProperty({ type: String, nullable: true }) retainMemberName!: string | null;
 }
 
 class LedgerPlanEventGrantDto {

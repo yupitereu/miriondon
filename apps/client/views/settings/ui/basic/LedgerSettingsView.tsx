@@ -4,6 +4,8 @@ import { dialog, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button, Checkbox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
+import { ExternalLink } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
@@ -12,13 +14,13 @@ import { resolveIconKey, useSettingsData } from '../shared/SettingsFrame';
 import { LedgerBasicEditOverlay } from './LedgerBasicEditOverlay';
 import { LedgerMemberEditOverlay, LedgerOutsiderEditOverlay } from './LedgerMemberOverlays';
 
-import { LedgerIcon, MemberAvatar, type LedgerIconKey } from '@/entities/ledger';
+import { ledgerMemberProfilesQueryKey, LedgerIcon, MemberAvatar, useLedgerMemberProfiles, type LedgerIconKey } from '@/entities/ledger';
 import type { LedgerMember, LedgerOutsider, LedgerRole, MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberInviteDialog, OutsiderAddDialog } from '@/features/ledger-members';
 import { LedgerPlanSection } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
-import type { AuthMeResponseDto, LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto, UpdateLedgerBasicSettingsRequest } from '@/shared/types';
+import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto, UpdateLedgerBasicSettingsRequest } from '@/shared/types';
 
 type BasicSettings = Pick<UpdateLedgerBasicSettingsRequest, 'name' | 'taxEnabled'> & { icon: LedgerIconKey };
 type TaxProfileSaveTarget = { kind: 'profile' } | { kind: 'member' | 'outsider'; id: string };
@@ -33,6 +35,7 @@ export const LedgerSettingsView = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const activeLedgerId = settings.ledger.id;
+  const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
   const personalTaxProfile = useQuery({
     queryKey: ['onboarding', 'tax-profile'],
     enabled: settings.ledger.taxEnabled,
@@ -87,6 +90,7 @@ export const LedgerSettingsView = () => {
           : previous
       );
       queryClient.removeQueries({ queryKey: ['ledger-settings', deletedId] });
+      queryClient.removeQueries({ queryKey: ledgerMemberProfilesQueryKey(deletedId) });
       setEditBasicOpen(false);
       setSelectedLedgerId(remaining[0]?.id ?? null);
       await dialog.alert({
@@ -131,7 +135,7 @@ export const LedgerSettingsView = () => {
       return { data: result };
     },
     onSuccess: async ({ data }, payload) => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
       if (data.sent > 0) void dialog.alert({ title: '초대 메일을 보냈어요', description: '초대 링크는 발송 후 7일 동안 유효해요.' });
       else if (data.limited > 0) void dialog.alert({ title: '초대 발송에 실패했어요', description: '발송 한도에 도달했어요. 최대 24시간 후 다시 발송 가능해요.' });
       else void dialog.alert({ title: '초대 발송에 실패했어요', description: '메일 발송을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.' });
@@ -140,7 +144,7 @@ export const LedgerSettingsView = () => {
       if (data.sent > 0 && payload.personId) setOutsiderEditor(null);
     },
     onError: async (error: unknown) => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
       const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '';
       if (message.includes('참여 정원')) {
         void dialog.alert({ title: '참여 정원이 가득 찼어요', description: '플랜을 확인한 뒤 다시 초대해 주세요.' });
@@ -153,7 +157,7 @@ export const LedgerSettingsView = () => {
   const addOutsider = useMutation({
     mutationFn: (name: string) => apiClient.post(`/ledgers/${activeLedgerId}/outsiders`, { name }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
     },
     onError: () => {
       void dialog.alert({ title: '추가하지 못했어요', description: '이름을 확인하고 다시 시도해 주세요.' });
@@ -167,7 +171,7 @@ export const LedgerSettingsView = () => {
         : apiClient.delete(`/ledgers/${activeLedgerId}/members/${memberId}`),
     onSuccess: async () => {
       setMemberEditor(null);
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
     },
     onError: () => {
       void dialog.alert({ title: '구성원을 변경하지 못했어요', description: '권한이나 연결된 자산을 확인해 주세요.' });
@@ -177,7 +181,7 @@ export const LedgerSettingsView = () => {
   const resendInvitation = useMutation({
     mutationFn: (payload: { memberId: string; email: string }) => apiClient.post<InvitationSendResult>('/invitations/resend', { ledgerId: activeLedgerId, ...payload }),
     onSuccess: async ({ data }) => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
       if (data.sent > 0) void dialog.alert({ title: '초대 메일을 다시 보냈어요', description: '새 링크는 7일 동안 유효하고 이전 링크는 사용할 수 없어요.' });
       else if (data.limited > 0) void dialog.alert({ title: '초대를 다시 보내지 못했어요', description: '발송 한도에 도달했어요. 최대 24시간 후 다시 발송 가능해요.' });
       else void dialog.alert({ title: '초대를 다시 보내지 못했어요', description: '이메일 주소를 확인하고 다시 시도해 주세요.' });
@@ -213,7 +217,7 @@ export const LedgerSettingsView = () => {
         : apiClient.patch(`/ledgers/${activeLedgerId}/outsiders/${personId}`, { name, ...(avatarColor ? { avatarColor } : {}) }),
     onSuccess: async (_data, variables) => {
       if (variables.name === undefined) setOutsiderEditor(null);
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
     },
     onError: (error: unknown) => {
       const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : null;
@@ -223,17 +227,16 @@ export const LedgerSettingsView = () => {
 
   const isOwner = current?.role === 'owner';
   const canManageSettings = current?.role === 'owner' || current?.role === 'admin';
-  const cachedProfile = queryClient.getQueryData<ProfileSettingsDto>(['profile']);
-  const cachedAuthMe = queryClient.getQueryData<AuthMeResponseDto>(['auth', 'me']);
+  const profileByMemberId = new Map((memberProfiles.data?.profiles ?? []).map((profile) => [profile.id, profile]));
   const uiMembers: LedgerMember[] =
     settings.members.map((member) => {
-      const isSelf = member.id === current?.memberId;
+      const profile = profileByMemberId.get(member.id);
       return {
         id: member.id,
-        name: member.name,
-        email: member.email || (isSelf ? (cachedAuthMe?.email ?? '') : ''),
-        avatarColor: (member.avatarColor ?? (isSelf ? cachedProfile?.avatarColor : undefined)) as ProfileAvatarColor | undefined,
-        avatarSrc: member.avatarSrc !== undefined ? member.avatarSrc : isSelf ? cachedProfile?.avatarSrc : undefined,
+        name: profile?.name ?? '구성원',
+        email: profile?.email ?? '',
+        avatarColor: profile?.avatarColor as ProfileAvatarColor | undefined,
+        avatarSrc: profile?.avatarSrc ?? null,
         role: member.role as LedgerRole,
         pending: member.pending,
         invitationExpired: member.invitationExpired,
@@ -244,8 +247,8 @@ export const LedgerSettingsView = () => {
   const uiOutsiders: LedgerOutsider[] =
     settings.outsiders?.map((person) => ({
       id: person.id,
-      name: person.name,
-      avatarColor: person.avatarColor as ProfileAvatarColor | undefined
+      name: profileByMemberId.get(person.id)?.name ?? '구성원',
+      avatarColor: profileByMemberId.get(person.id)?.avatarColor as ProfileAvatarColor | undefined
     })) ?? [];
   const outsiderNameKey = outsiderName.trim().toLowerCase();
   const duplicateOutsiderName = Boolean(
@@ -301,7 +304,7 @@ export const LedgerSettingsView = () => {
               <dd className="flex min-w-0 items-center font-semibold">
                 {(() => {
                   const ownerMember = uiMembers.find((member) => member.role === '소유자');
-                  return ownerMember ? <MemberAvatar name={ownerMember.name} src={ownerMember.avatarSrc} color={ownerMember.avatarColor} size="sm" /> : '—';
+                  return ownerMember ? <MemberAvatar ledgerId={activeLedgerId} memberId={ownerMember.id} size="sm" variant="default" /> : '—';
                 })()}
               </dd>
             </div>
@@ -312,6 +315,21 @@ export const LedgerSettingsView = () => {
                   const parsed = new Date(current.createdAt);
                   return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(parsed);
                 })()}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="shrink-0 text-muted-foreground">장부 시작월</dt>
+              <dd className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
+                {current.firstMonth ? (
+                  <Button asChild variant="link" size="sm" className="h-auto px-0 py-1 text-sm tabular-nums">
+                    <Link href={{ pathname: '/settlement/monthly', query: { month: current.firstMonth } }}>
+                      <ExternalLink aria-hidden="true" className="size-3.5" />
+                      {current.firstMonth.slice(0, 4)}년 {Number(current.firstMonth.slice(5))}월
+                    </Link>
+                  </Button>
+                ) : (
+                  <span className="text-muted-foreground">생성된 월 없음</span>
+                )}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-3">
@@ -362,6 +380,7 @@ export const LedgerSettingsView = () => {
         </section>
         <LedgerPlanSection ledgerId={activeLedgerId} members={uiMembers} isOwner={isOwner} />
         <LedgerMembersSection
+          ledgerId={activeLedgerId}
           sectionRef={membersSectionRef}
           members={uiMembers}
           outsiders={uiOutsiders}
@@ -427,6 +446,7 @@ export const LedgerSettingsView = () => {
         initialIconKey={resolveIconKey(current.icon)}
         saving={saveBasic.isPending}
         onSubmit={(values) => {
+          if (values.name.trim() === current.name && values.iconKey === resolveIconKey(current.icon)) return;
           saveBasic.mutate({
             name: values.name,
             icon: values.iconKey,
@@ -468,7 +488,10 @@ export const LedgerSettingsView = () => {
         memberEmailInvalid={memberEmailInvalid}
         onClearMemberEmailInvalid={() => setMemberEmailInvalid(false)}
         onPersistTaxProfile={persistMemberTaxProfile}
-        onMemberAction={(input) => memberAction.mutate(input)}
+        onMemberAction={(input) => {
+          if (input.role && memberEditor?.role === input.role) return;
+          memberAction.mutate(input);
+        }}
         memberActionPending={memberAction.isPending}
         onResendInvitation={(input) => resendInvitation.mutate(input)}
         resendPending={resendInvitation.isPending}

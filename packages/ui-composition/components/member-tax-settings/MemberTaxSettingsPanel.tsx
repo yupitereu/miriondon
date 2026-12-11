@@ -123,17 +123,15 @@ export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>(
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {businesses.map((business) => (
                 <li key={business.id} className="flex min-w-0 items-center justify-between gap-2 px-3 py-2.5">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    {!business.active ? (
-                      <Badge variant="neutral" className="w-fit">
-                        사용 중지
-                      </Badge>
-                    ) : null}
-                    <span className="min-w-0 text-sm font-medium wrap-anywhere">{business.name}</span>
-                    {business.vatType ? <span className="text-xs text-muted-foreground">{business.vatType}</span> : null}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 text-sm font-medium wrap-anywhere">{business.name}</span>
+                      {business.vatType ? <Badge variant="neutral">{business.vatType}</Badge> : null}
+                      {!business.active ? <Badge variant="neutral">사용 중지</Badge> : null}
+                    </div>
                     {business.businessNumber ? <span className="text-xs text-muted-foreground tabular-nums">{business.businessNumber}</span> : null}
                   </div>
-                  <Button type="button" size="sm" variant="ghost" className="shrink-0" aria-label={`${business.name} 수정`} onClick={() => onEditBusiness(business)}>
+                  <Button type="button" size="sm" variant="outline" className="shrink-0" aria-label={`${business.name} 수정`} onClick={() => onEditBusiness(business)}>
                     수정
                   </Button>
                 </li>

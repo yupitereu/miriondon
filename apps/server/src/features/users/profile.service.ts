@@ -77,7 +77,7 @@ export class ProfileService {
       .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon })
       .from(ledgerMembers)
       .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
-      .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)));
+      .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)));
     const items = await Promise.all(
       rows.map(async (row) => {
         const version = this.crypto.keyVersion(row.nameCipher);
@@ -107,7 +107,7 @@ export class ProfileService {
         and(
           eq(ledgerMembers.userId, userId),
           eq(ledgerMembers.role, 'owner'),
-          eq(ledgerMembers.status, 'active'),
+          eq(ledgerMembers.status, 'joined'),
           isNull(ledgers.deletedAt),
           or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
         )
@@ -135,7 +135,7 @@ export class ProfileService {
           .select({ id: ledgerMembers.id, ledgerId: ledgerMembers.ledgerId })
           .from(ledgerMembers)
           .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-          .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)))
+          .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
           .orderBy(ledgerMembers.ledgerId);
         for (const member of memberships) {
           const [ledgerKey] = await tx
@@ -203,7 +203,7 @@ export class ProfileService {
             .select({ id: ledgerMembers.id })
             .from(ledgerMembers)
             .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-            .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.ledgerId, input.defaultLedgerId), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)))
+            .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.ledgerId, input.defaultLedgerId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
             .limit(1);
           if (!member) throw new BadRequestException('참여 중인 가계부를 선택해 주세요.');
         }
@@ -272,7 +272,7 @@ export class ProfileService {
           .select({ id: ledgerMembers.id, ledgerId: ledgerMembers.ledgerId })
           .from(ledgerMembers)
           .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-          .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)))
+          .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
           .orderBy(ledgerMembers.ledgerId);
         for (const member of memberships) {
           const [ledgerKey] = await tx
@@ -303,7 +303,7 @@ export class ProfileService {
             const [updated] = await tx
               .update(ledgerMembers)
               .set({ taxProfileCipher, updatedAt: new Date() })
-              .where(and(eq(ledgerMembers.id, member.id), eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'active')))
+              .where(and(eq(ledgerMembers.id, member.id), eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined')))
               .returning({ id: ledgerMembers.id });
             if (!updated) throw new ConflictException('구성원 상태가 변경되어 다시 시도해 주세요.');
           } finally {

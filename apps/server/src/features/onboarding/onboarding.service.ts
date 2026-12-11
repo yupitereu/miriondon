@@ -25,12 +25,15 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { taxProfile, type OnboardingInput } from './onboarding.dto';
 
 const DEFAULT_ONBOARDING_CATEGORIES = [
-  { name: '식비', categoryType: 'consumption' },
-  { name: '생활', categoryType: 'consumption' },
-  { name: '주거', categoryType: 'consumption' },
-  { name: '교통', categoryType: 'consumption' },
-  { name: '통신', categoryType: 'consumption' },
-  { name: '저축', categoryType: 'saving_investment' }
+  { name: '식비', categoryType: 'consumption', iconKey: 'utensils', color: 2 },
+  { name: '생활', categoryType: 'consumption', iconKey: 'basket', color: 1 },
+  { name: '주거', categoryType: 'consumption', iconKey: 'home', color: 0 },
+  { name: '통신', categoryType: 'consumption', iconKey: 'smartphone', color: 10 },
+  { name: '교통', categoryType: 'consumption', iconKey: 'bus', color: 11 },
+  { name: '쇼핑', categoryType: 'consumption', iconKey: 'shopping', color: 6 },
+  { name: '의료', categoryType: 'consumption', iconKey: 'health', color: 5 },
+  { name: '저축', categoryType: 'saving_investment', iconKey: 'piggy', color: 13 },
+  { name: '기타', categoryType: 'consumption', iconKey: 'tag', color: 19 }
 ] as const;
 
 @Injectable()
@@ -157,7 +160,7 @@ export class OnboardingService {
         .from(operations)
         .innerJoin(ledgerMembers, and(eq(ledgerMembers.id, operations.actorMemberId), eq(ledgerMembers.ledgerId, operations.ledgerId)))
         .innerJoin(ledgers, eq(ledgers.id, operations.ledgerId))
-        .where(and(eq(operations.ledgerId, ledgerId), eq(operations.idempotencyKey, ledgerId), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)))
+        .where(and(eq(operations.ledgerId, ledgerId), eq(operations.idempotencyKey, ledgerId), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
         .limit(1);
       if (existing) {
         const legacyInput = { ...input, outsiders: input.outsiders.map(({ id: _id, ...person }) => person) };
@@ -175,7 +178,7 @@ export class OnboardingService {
           and(
             eq(ledgerMembers.userId, user.id),
             eq(ledgerMembers.role, 'owner'),
-            eq(ledgerMembers.status, 'active'),
+            eq(ledgerMembers.status, 'joined'),
             isNull(ledgers.deletedAt),
             or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
           )
@@ -205,7 +208,7 @@ export class OnboardingService {
         ...(ownerProfile.email !== null ? { emailCipher: enc('ledger_members', memberId, 'email', ownerProfile.email) } : {}),
         ...(ownerProfile.avatar !== null ? { avatarCipher: enc('ledger_members', memberId, 'avatar', ownerProfile.avatar) } : {}),
         role: 'owner',
-        status: 'active',
+        status: 'joined',
         joinedAt: new Date(),
         ...(input.taxEnabled && input.ownerTaxProfile ? { taxProfileCipher: enc('ledger_members', memberId, 'tax_profile', JSON.stringify(input.ownerTaxProfile)) } : {})
       });
@@ -243,7 +246,7 @@ export class OnboardingService {
               id,
               ledgerId,
               displayNameCipher: enc('ledger_members', id, 'display_name', person.name),
-              status: 'inactive',
+              status: 'unjoined',
               role: null,
               taxProfileCipher: person.taxProfile ? enc('ledger_members', id, 'tax_profile', JSON.stringify(person.taxProfile)) : null
             };
@@ -303,6 +306,8 @@ export class OnboardingService {
           categoryType: defaultCat.categoryType,
           sortOrder,
           status: 'active',
+          color: defaultCat.color,
+          iconKey: defaultCat.iconKey,
           defaultBudgetCipher,
           createdAt: categoryNow,
           updatedAt: categoryNow

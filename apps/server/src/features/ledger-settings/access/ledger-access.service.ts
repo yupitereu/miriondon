@@ -39,7 +39,7 @@ export class LedgerAccessService {
       })
       .from(ledgerMembers)
       .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
-      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt)))
+      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
       .limit(1);
     if (!row) throw new NotFoundException('가계부를 찾을 수 없습니다.');
 

@@ -53,7 +53,7 @@ export class InvitationsService {
         and(
           eq(ledgerMembers.ledgerId, ledgerId),
           eq(ledgerMembers.userId, auth.user.id),
-          eq(ledgerMembers.status, 'active'),
+          eq(ledgerMembers.status, 'joined'),
           inArray(ledgerMembers.role, ['owner', 'admin']),
           isNull(ledgers.deletedAt)
         )
@@ -145,10 +145,10 @@ export class InvitationsService {
     const memberships = await this.db.orm
       .select({ ledgerId: ledgerMembers.ledgerId })
       .from(ledgerMembers)
-      .where(and(eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'active'), inArray(ledgerMembers.role, ['owner', 'admin'])));
+      .where(and(eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'joined'), inArray(ledgerMembers.role, ['owner', 'admin'])));
     if (!memberships.length) return [];
     const rows = await this.db.orm
-      .select({ invitation: ledgerInvitations, member: ledgerMembers, ledger: ledgers })
+      .select({ member: { id: ledgerMembers.id }, ledger: { id: ledgers.id, nameCipher: ledgers.nameCipher } })
       .from(ledgerInvitations)
       .innerJoin(ledgerMembers, and(eq(ledgerMembers.id, ledgerInvitations.memberId), eq(ledgerMembers.ledgerId, ledgerInvitations.ledgerId)))
       .innerJoin(ledgers, eq(ledgers.id, ledgerInvitations.ledgerId))
@@ -158,12 +158,12 @@ export class InvitationsService {
             ledgerInvitations.ledgerId,
             memberships.map((item) => item.ledgerId)
           ),
-          eq(ledgerMembers.status, 'inactive'),
+          eq(ledgerMembers.status, 'unjoined'),
           isNull(ledgers.deletedAt),
           or(eq(ledgerInvitations.status, 'expired'), and(eq(ledgerInvitations.status, 'pending'), lte(ledgerInvitations.expiresAt, new Date())))
         )
       );
-    const result: { ledgerId: string; memberId: string; ledgerName: string; memberName: string }[] = [];
+    const result: { ledgerId: string; memberId: string; ledgerName: string }[] = [];
     const seen = new Set<string>();
     for (const row of rows) {
       if (seen.has(row.member.id)) continue;
@@ -185,8 +185,7 @@ export class InvitationsService {
       result.push({
         ledgerId: row.ledger.id,
         memberId: row.member.id,
-        ledgerName: await read(row.ledger.nameCipher, 'ledgers', row.ledger.id, 'name'),
-        memberName: await read(row.member.displayNameCipher, 'ledger_members', row.member.id, 'display_name')
+        ledgerName: await read(row.ledger.nameCipher, 'ledgers', row.ledger.id, 'name')
       });
       seen.add(row.member.id);
     }
@@ -197,7 +196,7 @@ export class InvitationsService {
     const [authorized] = await this.db.orm
       .select({ id: ledgerMembers.id })
       .from(ledgerMembers)
-      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'active'), inArray(ledgerMembers.role, ['owner', 'admin'])))
+      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'joined'), inArray(ledgerMembers.role, ['owner', 'admin'])))
       .limit(1);
     if (!authorized) throw new ForbiddenException();
     const [activeKey] = await this.db.orm
@@ -226,13 +225,13 @@ export class InvitationsService {
         const [actor] = await tx
           .select()
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'active'), inArray(ledgerMembers.role, ['owner', 'admin'])))
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'joined'), inArray(ledgerMembers.role, ['owner', 'admin'])))
           .for('update');
         if (!actor) throw new ForbiddenException();
         const [member] = await tx
           .select()
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, memberId), eq(ledgerMembers.status, 'inactive')))
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, memberId), eq(ledgerMembers.status, 'unjoined')))
           .for('update');
         if (!member) throw new NotFoundException('초대 중인 구성원을 찾을 수 없습니다.');
         const previous = await tx
@@ -317,7 +316,7 @@ export class InvitationsService {
           eq(ledgerInvitations.tokenHash, hash(token)),
           eq(ledgerInvitations.status, 'pending'),
           gt(ledgerInvitations.expiresAt, new Date()),
-          eq(ledgerMembers.status, 'inactive'),
+          eq(ledgerMembers.status, 'unjoined'),
           isNull(ledgers.deletedAt)
         )
       )
@@ -404,7 +403,7 @@ export class InvitationsService {
         const [invitation] = await tx.select().from(ledgerInvitations).where(eq(ledgerInvitations.id, row.invitation.id)).for('update');
         if (
           !member ||
-          member.status !== 'inactive' ||
+          member.status !== 'unjoined' ||
           !invitation ||
           invitation.status !== 'pending' ||
           !invitation.expiresAt ||
@@ -416,7 +415,7 @@ export class InvitationsService {
         const [joined] = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledger.id), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'active')))
+          .where(and(eq(ledgerMembers.ledgerId, ledger.id), eq(ledgerMembers.userId, user.id), eq(ledgerMembers.status, 'joined')))
           .limit(1);
         if (joined) {
           await tx.update(ledgerInvitations).set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() }).where(eq(ledgerInvitations.id, invitation.id));
@@ -427,7 +426,7 @@ export class InvitationsService {
         const activeMembers = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledger.id), eq(ledgerMembers.status, 'active')));
+          .where(and(eq(ledgerMembers.ledgerId, ledger.id), eq(ledgerMembers.status, 'joined')));
         if (activeMembers.length >= capacity) throw new ConflictException('현재 플랜의 참여 정원이 가득 찼습니다.');
         const decryptAccountField = async (cipher: Buffer | null, field: string) => {
           if (!cipher) return null;
@@ -465,7 +464,7 @@ export class InvitationsService {
         }
         await tx
           .update(ledgerMembers)
-          .set({ userId: user.id, role: invitation.invitedRole, status: 'active', joinedAt: new Date(), leftAt: null, displayNameCipher: displayName, emailCipher, avatarCipher, taxProfileCipher })
+          .set({ userId: user.id, role: invitation.invitedRole, status: 'joined', joinedAt: new Date(), leftAt: null, displayNameCipher: displayName, emailCipher, avatarCipher, taxProfileCipher })
           .where(eq(ledgerMembers.id, member.id));
         await tx
           .update(ledgerInvitations)

@@ -1,12 +1,13 @@
 'use client';
 
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Button } from '@repo/ui-core';
 
-import type { LedgerMember } from '@/entities/ledger';
+import { MemberSelect, type LedgerMember } from '@/entities/ledger';
 
 export const KeepMemberDialog = ({
   open,
+  ledgerId,
   onOpenChange,
   draftKeepMemberId,
   onChangeDraft,
@@ -15,6 +16,7 @@ export const KeepMemberDialog = ({
   onSave
 }: {
   open: boolean;
+  ledgerId: string;
   onOpenChange: (open: boolean) => void;
   draftKeepMemberId: string;
   onChangeDraft: (id: string) => void;
@@ -33,18 +35,15 @@ export const KeepMemberDialog = ({
           <label className="text-xs font-semibold text-foreground" htmlFor="plan-keep-member-change">
             유지할 참여 구성원 (1명)
           </label>
-          <Select value={draftKeepMemberId} onValueChange={onChangeDraft}>
-            <SelectTrigger id="plan-keep-member-change">
-              <SelectValue placeholder="구성원 선택" />
-            </SelectTrigger>
-            <SelectContent>
-              {nonOwnerParticipants.map((member) => (
-                <SelectItem key={member.id} value={member.id}>
-                  {member.name} ({member.role})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MemberSelect
+            ledgerId={ledgerId}
+            label="구성원"
+            id="plan-keep-member-change"
+            value={draftKeepMemberId}
+            placeholder="구성원 선택"
+            options={nonOwnerParticipants.map((member) => ({ id: member.id, suffix: member.role }))}
+            onChange={onChangeDraft}
+          />
         </div>
       </ResponsiveOverlayBody>
       <ResponsiveOverlayFooter>

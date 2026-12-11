@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 
 import type { BusinessVatType, LedgerTaxStatus, MemberBusinessRecord, MemberTaxProfile } from '@/entities/ledger';
 import { showValidationAlert } from '@/shared/lib';
+import { useUnsavedChanges } from '@/shared/ui';
 
 const BUSINESS_VAT_TYPES: readonly BusinessVatType[] = ['간이과세자', '일반과세자', '면세사업자'];
 const TAX_STATUS_TO_VALUE: Record<LedgerTaxStatus, MemberTaxStatusValue> = {
@@ -95,8 +96,24 @@ export const useMemberBusinessSubView = ({
     setEditing(null);
   };
 
+  const originalBusiness = editing?.id ? taxProfile.businesses.find((item) => item.id === editing.id) : undefined;
+  const hasChanges = Boolean(
+    editing &&
+    (!editing.id ||
+      !originalBusiness ||
+      editing.name.trim() !== originalBusiness.name ||
+      editing.businessNumber.replace(/\D/g, '') !== (originalBusiness.businessNumber?.replace(/\D/g, '') ?? '') ||
+      editing.vatType !== (originalBusiness.vatType ?? '') ||
+      editing.active !== originalBusiness.active)
+  );
+  useUnsavedChanges(Boolean(editing && (editing.id ? hasChanges : editing.name.trim() || editing.businessNumber.trim() || editing.vatType || editing.active !== true)));
+
   const handleSave = () => {
     if (!editing) return;
+    if (editing.id && !hasChanges) {
+      reset();
+      return;
+    }
     const trimmed = editing.name.trim();
     const number = editing.businessNumber.replace(/\D/g, '');
     if (variant === 'profile') {
@@ -167,7 +184,7 @@ export const useMemberBusinessSubView = ({
         </label>
         <Input
           id={nameId}
-          maxLength={100}
+          maxLength={50}
           placeholder="예: 미리온 스튜디오"
           value={editing.name}
           invalid={nameInvalid}
@@ -248,7 +265,7 @@ export const useMemberBusinessSubView = ({
       <Button type="button" variant="outline" onClick={reset}>
         취소
       </Button>
-      <Button type="button" variant="primary" onClick={handleSave}>
+      <Button type="button" variant="primary" disabled={Boolean(editing.id) && !hasChanges} onClick={handleSave}>
         저장
       </Button>
     </>
