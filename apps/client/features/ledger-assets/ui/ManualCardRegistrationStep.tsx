@@ -1,7 +1,6 @@
 'use client';
 
 import { CARD_NO_PERFORMANCE_PERIOD, CARD_TYPE_OPTIONS } from '@repo/domain';
-import { dialog } from '@repo/ui-composition';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { FileText, Loader2, Trash2, Upload } from 'lucide-react';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
@@ -10,6 +9,7 @@ import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod, type DraftPerformanceRul
 
 import { CardPerformanceRulesEditor } from './CardPerformanceRulesEditor';
 
+import { showValidationAlert } from '@/shared/lib';
 import type { ManualCardAnalysisDto } from '@/shared/types';
 
 export const ISSUER_OPTIONS = ['KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC바로카드', '기타'] as const;
@@ -87,7 +87,7 @@ export const ManualCardRegistrationStep = ({
     if (draft.files.length + valid.length > MAX_UPLOAD_FILES) {
       errors.push(`최대 ${MAX_UPLOAD_FILES}개까지 첨부할 수 있어요.`);
     }
-    if (errors.length > 0) void dialog.alert({ title: '첨부 파일을 확인해 주세요', description: errors.join('\n') });
+    if (errors.length > 0) void showValidationAlert(errors, '첨부 파일을 확인해 주세요');
     if (valid.length > 0) {
       setDraft((prev) => ({ ...prev, files: [...prev.files, ...valid].slice(0, MAX_UPLOAD_FILES) }));
     }
@@ -203,6 +203,7 @@ export const ManualCardRegistrationStep = ({
           </label>
           <Input
             id="manual-card-name"
+            maxLength={50}
             value={draft.name}
             invalid={invalidFields.has('draftName')}
             placeholder="예: 신한카드 Mr.Life"
@@ -264,6 +265,7 @@ export const ManualCardRegistrationStep = ({
             </label>
             <Input
               id="manual-card-custom-issuer"
+              maxLength={30}
               value={draft.customIssuer}
               invalid={invalidFields.has('draftCustomIssuer')}
               placeholder="예: 카카오뱅크, 토스뱅크"

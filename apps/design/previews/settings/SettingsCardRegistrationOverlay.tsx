@@ -392,12 +392,7 @@ export const SettingsCardRegistrationOverlay = ({
         onOpenChange(nextOpen);
       }}
     >
-      <ResponsiveOverlayContent
-        size="lg"
-        onInteractOutside={(event) => {
-          event.preventDefault();
-        }}
-      >
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader className="pr-0">
           <ResponsiveOverlayTitle className="pr-7">카드 등록</ResponsiveOverlayTitle>
           <ResponsiveOverlayDescription className="pr-7">

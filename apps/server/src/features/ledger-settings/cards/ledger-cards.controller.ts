@@ -8,7 +8,17 @@ import { AuthService } from '../../auth/auth.service';
 import { type AuthenticatedRequest } from '../../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../access/ledger-access.service';
 
-import { CardProductDto, CardProductsDto, CreatedCardDto, ManualCardAnalysisDto, cardDiscoverySchema, cardQuerySchema, cardSearchOffsetSchema, createCardSchema, createManualCardProductSchema } from './ledger-cards.dto';
+import {
+  CardProductDto,
+  CardProductsDto,
+  CreatedCardDto,
+  ManualCardAnalysisDto,
+  cardDiscoverySchema,
+  cardQuerySchema,
+  cardSearchOffsetSchema,
+  createCardSchema,
+  createManualCardProductSchema
+} from './ledger-cards.dto';
 import { LedgerCardsService } from './ledger-cards.service';
 
 /**
@@ -29,13 +39,7 @@ export class LedgerCardsController {
   @ApiQuery({ name: 'query', type: String, required: true })
   @ApiQuery({ name: 'offset', type: Number, required: false })
   @ApiOkResponse({ type: CardProductsDto })
-  search(
-    @Req() req: AuthenticatedRequest,
-    @Param('ledgerId') ledgerId: string,
-    @Query('query') query: string,
-    @Query('offset') offset: string | undefined,
-    @Res({ passthrough: true }) res: Response
-  ) {
+  search(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Query('query') query: string, @Query('offset') offset: string | undefined, @Res({ passthrough: true }) res: Response) {
     const parsed = z.tuple([ledgerIdSchema, cardQuerySchema, cardSearchOffsetSchema]).safeParse([ledgerId, query, offset ?? 0]);
     if (!parsed.success) throw new BadRequestException('카드 검색어를 확인해 주세요.');
     return this.cards.search(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res), parsed.data[2]);

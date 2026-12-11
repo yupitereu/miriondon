@@ -4,6 +4,8 @@ import { Button } from '@repo/ui-core';
 
 import type { CardBenefitGuideItem } from '../model/types';
 
+import { CardConditionText } from './CardConditionText';
+
 export const CardBenefitGuide = ({ guide, benefitDescription, officialUrl }: { guide?: CardBenefitGuideItem[]; benefitDescription?: string | null; officialUrl?: string }) => {
   const trimmedDescription = benefitDescription?.trim() || null;
   const hasGuide = Boolean(guide?.length);
@@ -45,7 +47,9 @@ export const CardBenefitGuide = ({ guide, benefitDescription, officialUrl }: { g
               ))}
             </div>
           ) : trimmedDescription ? (
-            <div className="rounded-lg border border-border p-3 text-xs leading-relaxed whitespace-pre-line text-foreground break-keep">{trimmedDescription}</div>
+            <div className="rounded-xl border border-border p-3.5 sm:p-4">
+              <CardConditionText text={trimmedDescription} fallback="혜택 요약을 확인하지 못했어요." />
+            </div>
           ) : (
             <p className="text-xs text-muted-foreground break-keep">혜택 요약을 확인하지 못했어요.</p>
           )}

@@ -37,7 +37,7 @@ export type AssetDetailItem = {
   name: string;
   institution?: string;
   group: AssetGroupKey;
-  typeLabel: string; // 예: 입출금 계좌, 현금, 예·적금, 투자상품, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 대출, 차입금, 임대 보증금, 기타 부채 등
+  typeLabel: string; // 예: 입출금 계좌, 현금, 예·적금, 디지털 자산, 주식·채권·펀드, 외화 계좌, 금 통장, 금 실물, 임차 보증금, 대여금, 대출, 차입금, 임대 보증금, 기타 부채 등
   currency?: string;
   owner: AssetOwnerKey;
   currentBalance: number;
@@ -68,7 +68,7 @@ export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
     key: 'savings-invest',
     label: '저축·투자·외화',
     shortLabel: '저축·투자·외화',
-    description: '입출금 계좌 · 예·적금 · 투자상품 · 연금 · 외화 · 금 · 부동산'
+    description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 외화 · 금 · 부동산'
   },
   {
     key: 'loan-deposit',
@@ -302,7 +302,7 @@ export const INITIAL_DETAILED_ASSETS: AssetDetailItem[] = [
     name: 'S&P500 ETF',
     institution: '미래에셋증권',
     group: 'savings-invest',
-    typeLabel: '투자상품',
+    typeLabel: '주식·채권·펀드',
     owner: '영수',
 
     currentBalance: 19000000,

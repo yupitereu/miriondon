@@ -12,25 +12,49 @@ import { ASSET_GROUPS, ASSET_SUBTYPES } from './AssetCardSettings';
 import { AssetDeactivationBlockDialog } from './AssetDeactivationBlockDialog';
 import { AssetDetailsFields } from './AssetDetailsFields';
 
+import { assetStatesQueryKey, assetsOverviewQueryKey, getAssetBalance, updateAssetState } from '@/entities/asset';
+import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { SettingsEditDialog } from '@/shared/ui';
+import type { AssetStateDto, LedgerAssetUpdatedDto, LedgerSettingsResponseDto } from '@/shared/types';
+import { SettingsEditDialog, useUnsavedChanges } from '@/shared/ui';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
 
-export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
+export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asset: Asset; assetState: AssetStateDto; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
   const ledgerId = settings.ledger.id;
   const queryClient = useQueryClient();
   const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
+  const [initialVersion] = useState(assetState.version);
   const [name, setName] = useState(asset.name);
   const [institution, setInstitution] = useState(asset.institution);
   const [memo, setMemo] = useState(asset.memo);
   const [nameInvalid, setNameInvalid] = useState(false);
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
-  const owners = [...settings.members, ...settings.outsiders].map(({ id, name }) => ({ value: id, label: name }));
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
+  const hasChanges = name.trim() !== asset.name || institution !== asset.institution || memo !== asset.memo || ownerMemberId !== asset.ownerMemberId;
+  useUnsavedChanges(hasChanges);
+  const owners = [...settings.members, ...settings.outsiders].map((owner) => {
+    const profile = profileById.get(owner.id);
+    return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
+  });
+  const refreshAssetDetails = () =>
+    Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) })]);
+
+  const applyAssetSettings = async (version: string) => {
+    await updateAssetState(queryClient, ledgerId, { id: asset.id, version });
+    onClose();
+    await refreshAssetDetails();
+  };
+  const refreshAfterConflict = (error: unknown) => {
+    if (!axios.isAxiosError(error) || error.response?.status !== 409) return;
+    onClose();
+    void Promise.all([refreshAssetDetails(), queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(ledgerId) })]);
+  };
+
   const save = useMutation({
     mutationFn: () =>
-      apiClient.patch(`/ledgers/${ledgerId}/assets/${asset.id}`, {
+      apiClient.patch<LedgerAssetUpdatedDto>(`/ledgers/${ledgerId}/assets/${asset.id}`, {
         name: name.trim(),
         institution,
         kind: asset.kind,
@@ -38,21 +62,21 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
         ownerMemberId,
         subtype: asset.subtype,
         inactive: asset.inactive,
-        version: asset.version
+        version: initialVersion
       }),
-    onSuccess: async () => {
-      onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+    onSuccess: async ({ data }) => {
+      await applyAssetSettings(data.version);
       toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      refreshAfterConflict(error);
       void dialog.alert({ title: '자산 정보를 저장하지 못했어요', description: '입력 내용을 확인한 뒤 다시 시도해 주세요.' });
     }
   });
   const toggleInactive = useMutation({
     mutationFn: (nextInactive: boolean) =>
-      apiClient.patch(`/ledgers/${ledgerId}/assets/${asset.id}`, {
+      apiClient.patch<LedgerAssetUpdatedDto>(`/ledgers/${ledgerId}/assets/${asset.id}`, {
         name: asset.name,
         institution: asset.institution,
         kind: asset.kind,
@@ -60,21 +84,21 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
         ownerMemberId: asset.ownerMemberId,
         subtype: asset.subtype,
         inactive: nextInactive,
-        version: asset.version
+        version: initialVersion
       }),
-    onSuccess: async (_data, nextInactive) => {
-      onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+    onSuccess: async ({ data }, nextInactive) => {
+      await applyAssetSettings(data.version);
       toast({ title: nextInactive ? '자산을 사용 중지했어요' : '자산을 다시 사용해요' });
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      refreshAfterConflict(error);
       const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '상태를 변경하지 못했어요.';
       void dialog.alert({ title: '자산 상태를 변경하지 못했어요', description: message });
     }
   });
   const collectDeactivationBlockers = (): AssetDeactivationBlockInfo | null => {
-    const currentBalance = asset.balance ? Number(asset.balance) : 0;
+    const currentBalance = getAssetBalance(assetState) ?? 0;
     const connectedCards = settings.cards.filter((card) => card.paymentAssetId === asset.id || (card.cardType !== 'debit' && card.fundingAssetId === asset.id)).map((card) => card.name);
     const connectedFixedIncomes = settings.recurringRules.filter((rule) => rule.assetId === asset.id && rule.kind === 'income' && rule.status !== 'deleted').map((rule) => rule.title);
     const connectedFixedExpenses = settings.recurringRules.filter((rule) => rule.assetId === asset.id && rule.kind !== 'income' && rule.status !== 'deleted').map((rule) => rule.title);
@@ -112,8 +136,8 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
   const remove = useMutation({
     mutationFn: () => apiClient.delete(`/ledgers/${ledgerId}/assets/${asset.id}`),
     onSuccess: async () => {
+      await Promise.all([refreshAssetDetails(), queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(ledgerId) })]);
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
       toast({ title: '자산을 삭제했어요' });
     },
     onError: (error) => {
@@ -146,7 +170,9 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
       <SettingsEditDialog
         title="자산 정보 수정"
         description={asset.inactive ? '속성 변경과 재사용을 관리해요.' : '속성 변경과 사용 중지 여부를 관리해요.'}
+        size="lg"
         saving={busy}
+        saveDisabled={!hasChanges}
         secondaryAction={
           asset.inactive ? (
             <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
@@ -160,6 +186,7 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
         }
         onClose={onClose}
         onSave={() => {
+          if (!hasChanges) return;
           if (!name.trim()) {
             setNameInvalid(true);
             void dialog.alert({ title: `${nameLabel}을 입력해 주세요.` });
@@ -180,6 +207,7 @@ export const AssetEditDialog = ({ asset, settings, onClose }: { asset: Asset; se
           </div>
         ) : null}
         <AssetDetailsFields
+          ledgerId={ledgerId}
           value={{ kind: asset.kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
           kindOptions={ASSET_GROUPS}
           subtypeOptions={ASSET_SUBTYPES[asset.kind] ?? []}

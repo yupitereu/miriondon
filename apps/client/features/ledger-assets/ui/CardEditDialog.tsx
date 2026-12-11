@@ -11,9 +11,11 @@ import { type CardDetailsFormValue } from '../model/types';
 import { CardDetailsFields } from './CardDetailsFields';
 import { getCardPaymentDayOptions } from './cardPaymentDayOptions';
 
+import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
+import { showValidationAlert } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { SettingsEditDialog } from '@/shared/ui';
+import { SettingsEditDialog, useUnsavedChanges } from '@/shared/ui';
 
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 
@@ -31,7 +33,22 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
     paymentDay: card.paymentDay === null ? '' : String(card.paymentDay)
   });
   const [invalid, setInvalid] = useState<string[]>([]);
-  const ownerOptions = [...settings.members, ...settings.outsiders].map(({ id, name }) => ({ value: id, label: name }));
+  const nextFundingAssetId = isDebit ? form.paymentAssetId : form.fundingAssetId;
+  const nextPaymentDay = isDebit || form.paymentDay === '' ? null : Number(form.paymentDay);
+  const hasChanges =
+    form.name.trim() !== card.name ||
+    form.ownerMemberId !== card.ownerMemberId ||
+    form.lastFour !== card.lastFour ||
+    form.paymentAssetId !== card.paymentAssetId ||
+    nextFundingAssetId !== card.fundingAssetId ||
+    nextPaymentDay !== card.paymentDay;
+  useUnsavedChanges(hasChanges);
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
+  const ownerOptions = [...settings.members, ...settings.outsiders].map((owner) => {
+    const profile = profileById.get(owner.id);
+    return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
+  });
   const accountOptions = settings.assets
     .filter((asset) => (asset.subtype === 'bank_account' && !asset.inactive) || asset.id === card.paymentAssetId || (!isDebit && asset.id === card.fundingAssetId))
     .map(({ id, name, inactive, ownerMemberId }) => ({ value: id, label: inactive ? `${name} (사용 중지)` : name, ownerMemberId }));
@@ -47,8 +64,8 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
         ownerMemberId: form.ownerMemberId,
         lastFour: form.lastFour,
         paymentAssetId: form.paymentAssetId,
-        fundingAssetId: isDebit ? form.paymentAssetId : form.fundingAssetId,
-        paymentDay: isDebit || form.paymentDay === '' ? null : Number(form.paymentDay),
+        fundingAssetId: nextFundingAssetId,
+        paymentDay: nextPaymentDay,
         version: card.version
       }),
     onSuccess: async () => {
@@ -128,6 +145,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
       description={isInactive ? '카드 정보 수정과 재사용·삭제를 관리해요.' : '수정할 카드 정보를 입력해요.'}
       size="lg"
       saving={busy}
+      saveDisabled={!hasChanges}
       secondaryAction={
         isInactive ? (
           <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
@@ -141,6 +159,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
       }
       onClose={onClose}
       onSave={() => {
+        if (!hasChanges) return;
         const day = Number(form.paymentDay);
         const fields = [
           ...(!form.name.trim() ? ['name'] : []),
@@ -156,10 +175,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
             paymentAssetId: '카드 소유자가 가진 계좌를 선택해 주세요.',
             paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
           };
-          void dialog.alert({
-            title: '입력 내용을 확인해 주세요',
-            description: fields.map((field) => messages[field]).join('\n')
-          });
+          void showValidationAlert(fields.map((field) => messages[field]).filter((message): message is string => Boolean(message)));
           return;
         }
         save.mutate();
@@ -178,6 +194,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
           </div>
         ) : null}
         <CardDetailsFields
+          ledgerId={ledgerId}
           value={form}
           cardType={card.cardType}
           ownerOptions={ownerOptions}

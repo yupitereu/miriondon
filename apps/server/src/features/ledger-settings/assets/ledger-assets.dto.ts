@@ -4,6 +4,11 @@ import { z } from 'zod';
 
 export const assetQuantitySchema = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/);
 
+export class LedgerAssetUpdatedDto {
+  @ApiProperty() ok!: boolean;
+  @ApiProperty() version!: string;
+}
+
 export class MarketPriceDto {
   @ApiProperty() baseUnit!: string;
   @ApiProperty() price!: string;
@@ -75,4 +80,18 @@ export const cardSettingsSchema = z
 
 export type EditableAssetInput = z.infer<typeof assetSettingsSchema>;
 export type NewAssetInput = z.infer<typeof createAssetSchema>;
+export const reorderAssetsSchema = z
+  .object({
+    assetIds: z.array(z.uuid()).min(1)
+  })
+  .strict();
+
+export const reorderCardsSchema = z
+  .object({
+    cardIds: z.array(z.uuid()).min(1)
+  })
+  .strict();
+
+export type ReorderAssetsInput = z.infer<typeof reorderAssetsSchema>;
+export type ReorderCardsInput = z.infer<typeof reorderCardsSchema>;
 export type EditableCardInput = z.infer<typeof cardSettingsSchema>;

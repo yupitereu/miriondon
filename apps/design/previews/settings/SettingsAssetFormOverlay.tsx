@@ -296,7 +296,7 @@ export const SettingsAssetFormOverlay = ({
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
-      <ResponsiveOverlayContent>
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{isEdit ? '자산 정보 수정' : '자산 등록'}</ResponsiveOverlayTitle>

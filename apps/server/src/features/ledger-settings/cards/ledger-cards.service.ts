@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { CARD_RULE_PERIODS } from '@repo/domain';
-import { and, desc, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
@@ -515,6 +515,11 @@ export class LedgerCardsService {
         const conditionId = source.id;
         const cardId = randomUUID();
         const enc = (table: string, id: string, field: string, value: string) => this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`, nameVersion);
+        const existingCardOrders = await tx
+          .select({ sortOrder: cards.sortOrder })
+          .from(cards)
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted')));
+        const nextSortOrder = existingCardOrders.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
         await tx.insert(cards).values({
           id: cardId,
           ledgerId,
@@ -529,6 +534,7 @@ export class LedgerCardsService {
           paymentDay: input.paymentDay,
           cardType: product.cardType,
           status: 'active',
+          sortOrder: nextSortOrder,
           version: BigInt(1),
           createdAt: now,
           updatedAt: now

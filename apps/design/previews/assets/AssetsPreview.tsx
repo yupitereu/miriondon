@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   NoticeBox,
   Popover,
   PopoverContent,
@@ -15,7 +14,6 @@ import {
   Sheet,
   SheetBody,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -25,14 +23,14 @@ import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Pencil, S
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
-import { AssetBalanceEditDialog, AssetReceivablesDialog, ExpectedFlowDetailDialog, LivingBudgetDiffDialog, type AssetBalanceSavePayload } from '@/previews/assets/AssetsDialogs';
+import { AssetBalanceEditDialog, AssetReceivablesDialog, ExpectedFlowDetailDialog, LivingBudgetDiffDialog } from '@/previews/assets/AssetsDialogs';
 import { ASSET_GROUP_VISUALS } from '@/previews/assets/asset-group-visuals';
+import { saveDesignAssetBalance, useDesignAssets } from '@/previews/assets/asset-state';
 import {
   ASSET_GROUP_ORDER,
   ASSET_OWNER_ORDER,
   ASSET_RECEIVABLES_BY_PERSON,
   BUDGET_REMAINING_BASELINE,
-  INITIAL_DETAILED_ASSETS,
   INITIAL_OWNER_PROFILES,
   computeOwnerSummary,
   formatQuantityWithUnit,
@@ -42,7 +40,6 @@ import {
   getCounterpartyRoleLabel,
   getTotalUncollectedReceivables,
   type AssetDetailItem,
-  type AssetGroupKey,
   type AssetOwnerKey
 } from '@/previews/assets/assets-model';
 import { DesignAppShell } from '@/shared/DesignAppShell';
@@ -50,12 +47,19 @@ import { FilterResetButton } from '@/shared/FilterResetButton';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { SearchFilterToolbar } from '@/shared/SearchFilterToolbar';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { useActiveLedgerId } from '@/shared/design-ledger-settings';
 
-const GROUP_LABEL_OPTIONS = ASSET_GROUP_ORDER.map((group) => group.label);
-
-const AssetOwnerAvatar = ({ owner, profile, size = 'sm' }: { owner: AssetOwnerKey; profile: { color: ProfileAvatarColor; src: string | null }; size?: 'sm' | 'md' }) => (
-  <MemberAvatar name={owner} label={owner.replace(/\(나\)$/, '')} mode="icon-label" size={size} colorOverride={profile.color} srcOverride={profile.src} labelClassName="text-current" />
-);
+const AssetOwnerAvatar = ({
+  owner,
+  profile,
+  size = 'sm',
+  mode = 'icon-label'
+}: {
+  owner: AssetOwnerKey;
+  profile: { color: ProfileAvatarColor; src: string | null };
+  size?: 'sm' | 'md';
+  mode?: 'icon-label' | 'icon-hover';
+}) => <MemberAvatar name={owner} label={owner.replace(/\(나\)$/, '')} mode={mode} size={size} colorOverride={profile.color} srcOverride={profile.src} labelClassName="text-current" />;
 
 const AssetOwnerDescription = ({
   assetName,
@@ -75,14 +79,27 @@ const AssetOwnerDescription = ({
   className?: string;
 }) => (
   <div className={cn('flex min-w-0 items-center gap-1.5 text-muted-foreground', className)}>
-    <span className="inline-flex shrink-0">
-      <AssetOwnerAvatar owner={owner} profile={profile} size="sm" />
+    <span className="inline-flex shrink-0 md:hidden">
+      <AssetOwnerAvatar owner={owner} profile={profile} size="sm" mode="icon-hover" />
     </span>
-    {institution ? <span className="min-w-0 truncate">· {institution}</span> : null}
+    <span className="hidden shrink-0 md:inline-flex">
+      <AssetOwnerAvatar owner={owner} profile={profile} size="sm" mode="icon-label" />
+    </span>
+    {institution ? (
+      <span className="min-w-0 truncate">
+        <span className="hidden md:inline">· </span>
+        {institution}
+      </span>
+    ) : null}
     <span className="hidden shrink-0 md:inline-flex" onClick={(event) => event.stopPropagation()}>
       <AssetMemoPopover assetName={assetName} memo={memo} />
     </span>
-    {typeLabel ? <span className="min-w-0 truncate md:hidden">· {typeLabel}</span> : null}
+    {typeLabel ? (
+      <span className="min-w-0 truncate md:hidden">
+        {institution ? '· ' : ''}
+        {typeLabel}
+      </span>
+    ) : null}
     <span className="ml-auto shrink-0 md:hidden" onClick={(event) => event.stopPropagation()}>
       <AssetMemoPopover assetName={assetName} memo={memo} compact />
     </span>
@@ -98,25 +115,18 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
         <button
           type="button"
           aria-label={`${assetName} 메모 보기`}
-          title="메모 보기"
-          onClick={(event) => event.stopPropagation()}
           className={cn(
-            "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-amber-500/80 transition-colors before:absolute before:content-[''] hover:bg-muted/60 dark:text-amber-400/80",
-            compact ? '-ml-1 size-5 before:-inset-3' : '-ml-1 h-6 w-5 before:-inset-2'
+            'inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-muted/45 text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary-tint/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary',
+            compact ? 'size-6 justify-center' : 'px-1.5 py-0.5 text-[11px] font-medium'
           )}
         >
-          <StickyNote
-            aria-hidden="true"
-            strokeWidth={1.4}
-            className={cn(
-              compact ? 'size-3.5' : 'size-4',
-              '[&>path:first-child]:fill-yellow-200/85 [&>path:last-child]:fill-yellow-50 dark:[&>path:first-child]:fill-yellow-300/35 dark:[&>path:last-child]:fill-yellow-200/20'
-            )}
-          />
+          <StickyNote aria-hidden="true" className="size-3 shrink-0" />
+          {!compact ? <span>메모</span> : null}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={8} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-        <p>{memo}</p>
+        <p className="mb-1 text-[11px] font-bold text-muted-foreground">{assetName} 메모</p>
+        <p className="whitespace-pre-wrap">{memo}</p>
       </PopoverContent>
     </Popover>
   );
@@ -125,13 +135,13 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
 export const AssetsPreview = () => {
   const router = useRouter();
 
-  const [assets, setAssets] = useState<AssetDetailItem[]>(INITIAL_DETAILED_ASSETS);
+  const ledgerId = useActiveLedgerId();
+  const assets = useDesignAssets(ledgerId);
   const ownerProfiles = INITIAL_OWNER_PROFILES;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
-  const [selectedGroups, setSelectedGroups] = useState<Set<string>>(() => new Set());
-  const [livingOnly, setLivingOnly] = useState(false);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [selectedKinds, setSelectedKinds] = useState<Set<string>>(() => new Set());
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const [editingAssetState, setEditingAssetState] = useState<{ open: boolean; assetId: string; nonce: number }>({
     open: false,
@@ -157,8 +167,20 @@ export const AssetsPreview = () => {
     router.push(query ? `${path}?${query}` : path);
   };
 
-  const summaryAssets = useMemo(() => assets.filter((item) => selectedOwners.size === 0 || selectedOwners.has(item.owner)), [assets, selectedOwners]);
-  const summaryOwnerLabel = selectedOwners.size === 0 ? '전체' : ASSET_OWNER_ORDER.filter((owner) => selectedOwners.has(owner)).join(' · ');
+  const groupLabelByKey = useMemo(() => new Map(ASSET_GROUP_ORDER.map((group) => [group.key, group.label])), []);
+  const assetTypeOptions = useMemo(() => ASSET_GROUP_ORDER.map((group) => group.label), []);
+  const filteredAssets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return assets.filter((item) => {
+      if (selectedOwners.size > 0 && !selectedOwners.has(item.owner)) return false;
+      if (selectedKinds.size > 0 && !selectedKinds.has(groupLabelByKey.get(item.group) ?? '')) return false;
+      if (!q) return true;
+      const groupLabel = groupLabelByKey.get(item.group) ?? '';
+      return [item.name, item.institution ?? '', item.typeLabel, item.owner, item.counterparty ?? '', groupLabel].some((field) => field.toLowerCase().includes(q));
+    });
+  }, [assets, searchQuery, selectedOwners, selectedKinds, groupLabelByKey]);
+
+  const summaryAssets = filteredAssets;
   const overallSummary = useMemo(() => computeOwnerSummary(summaryAssets), [summaryAssets]);
   const overallExpectedNet = useMemo(
     () =>
@@ -209,99 +231,37 @@ export const AssetsPreview = () => {
     return Array.from(map.values());
   }, [summaryAssets]);
 
-  const groupLabelByKey = useMemo(() => {
-    const map = new Map<AssetGroupKey, string>();
-    for (const group of ASSET_GROUP_ORDER) {
-      map.set(group.key, group.label);
-    }
-    return map;
-  }, []);
-
-  const filteredAssets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return assets.filter((item) => {
-      if (livingOnly && item.group !== 'cash-liquid') {
-        return false;
-      }
-      if (selectedOwners.size > 0 && !selectedOwners.has(item.owner)) {
-        return false;
-      }
-      const groupLabel = groupLabelByKey.get(item.group) ?? '';
-      if (selectedGroups.size > 0 && !selectedGroups.has(groupLabel)) {
-        return false;
-      }
-      if (!q) {
-        return true;
-      }
-      return [item.name, item.institution ?? '', item.typeLabel, item.owner, item.counterparty ?? '', groupLabel].some((field) => field.toLowerCase().includes(q));
-    });
-  }, [assets, livingOnly, searchQuery, selectedOwners, selectedGroups, groupLabelByKey]);
-
   const groupedAssets = useMemo(
     () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: filteredAssets.filter((item) => item.group === meta.key) })).filter(({ items }) => items.length > 0),
     [filteredAssets]
   );
 
-  const detailFilterCount = selectedGroups.size + (livingOnly ? 1 : 0);
-  const hasActiveFilters = searchQuery.trim().length > 0 || detailFilterCount > 0;
-
-  const filterGroups = [{ key: 'group', label: '자산 구분', options: GROUP_LABEL_OPTIONS, selected: selectedGroups, onChange: setSelectedGroups }];
+  const filterCount = selectedOwners.size + selectedKinds.size;
+  const hasActiveFilters = Boolean(searchQuery.trim() || selectedOwners.size || selectedKinds.size);
 
   const editingAsset = useMemo(() => assets.find((item) => item.id === editingAssetState.assetId) ?? null, [assets, editingAssetState.assetId]);
   const flowDetailAsset = useMemo(() => (flowDetailAssetId ? (assets.find((item) => item.id === flowDetailAssetId) ?? null) : null), [assets, flowDetailAssetId]);
 
-  const handleResetDetailFilters = () => {
-    setSelectedGroups(new Set());
-    setLivingOnly(false);
-  };
-
   const handleResetFilters = () => {
     setSearchQuery('');
-    handleResetDetailFilters();
+    setSelectedOwners(new Set());
+    setSelectedKinds(new Set());
   };
 
   const handleOpenEditAsset = (asset: AssetDetailItem) => {
     setEditingAssetState((prev) => ({ open: true, assetId: asset.id, nonce: prev.nonce + 1 }));
   };
 
-  const handleSaveAssetBalance = (payload: AssetBalanceSavePayload) => {
-    setAssets((prev) =>
-      prev.map((item) => {
-        if (item.id !== payload.assetId) {
-          return item;
-        }
-        return {
-          ...item,
-          currentBalance: payload.currentBalance,
-          updatedAt: '방금 수정',
-          marketQuote: item.marketQuote
-            ? {
-                ...item.marketQuote,
-                valuationMode: payload.valuationMode ?? item.marketQuote.valuationMode,
-                quantity: payload.quantity ?? item.marketQuote.quantity,
-                unitLabel: payload.unitLabel ?? item.marketQuote.unitLabel,
-                ratePerUnit: payload.ratePerUnit ?? item.marketQuote.ratePerUnit
-              }
-            : undefined
-        };
-      })
-    );
-  };
-
   const handleOpenAssetSettings = () => navigateWithQuery('/preview/settings/assets');
 
-  const ownerFilter = (mobile: boolean) => (
-    <FilterMultiSelect
-      label="구성원"
-      options={ASSET_OWNER_ORDER}
-      selected={selectedOwners}
-      onChange={setSelectedOwners}
-      renderOption={(option) => <MemberAvatar name={option} size="xs" />}
-      align="end"
-      variant={mobile ? 'ghost' : 'outlined'}
-      className={mobile ? 'min-h-11' : undefined}
-    />
-  );
+  const memberFilter = {
+    label: '구성원',
+    options: ASSET_OWNER_ORDER,
+    selected: selectedOwners,
+    onChange: setSelectedOwners,
+    renderOption: (option: string) => <MemberAvatar name={option} size="xs" />
+  };
+  const typeFilter = { label: '자산 유형', options: assetTypeOptions, selected: selectedKinds, onChange: setSelectedKinds };
 
   const topNotice =
     livingBudgetDiff !== 0 ? (
@@ -332,28 +292,30 @@ export const AssetsPreview = () => {
       title="자산 현황"
       topNotice={topNotice}
       mobileActions={
-        <>
-          {ownerFilter(true)}
-          <Button variant="ghost" size="icon" className="-mr-2 text-muted-foreground hover:text-foreground" aria-label="자산·카드 설정" onClick={handleOpenAssetSettings}>
-            <Settings className="size-4" />
-          </Button>
-        </>
+        <Button variant="outline" size="sm" className="shrink-0 gap-1.5" aria-label="자산·카드 설정" onClick={handleOpenAssetSettings}>
+          <Settings className="size-4" />
+          <span>자산·카드 설정</span>
+        </Button>
       }
       desktopActions={
-        <>
-          {ownerFilter(false)}
-          <Button variant="outline" size="md" onClick={handleOpenAssetSettings} className="gap-1.5">
-            <Settings className="size-4" />
-            <span>자산·카드 설정</span>
-          </Button>
-        </>
+        <Button variant="outline" size="md" onClick={handleOpenAssetSettings} className="gap-1.5">
+          <Settings className="size-4" />
+          <span>자산·카드 설정</span>
+        </Button>
       }
     >
-      <section aria-label={`${summaryOwnerLabel} 자산 요약`} className="md:hidden">
+      <section aria-label="자산 요약" className="md:hidden">
         <SummaryHeroCard
           variant="hero"
-          title={`${summaryOwnerLabel} 순자산`}
+          title="순자산"
           titleAs="span"
+          action={
+            hasActiveFilters ? (
+              <Badge size="sm" variant="neutral">
+                검색 결과
+              </Badge>
+            ) : null
+          }
           helpLabel="순자산 계산 기준 안내"
           helpText="순자산은 총자산에서 총부채를 뺀 금액이며, 현재 보유금과 평가액을 기준으로 해요."
           value={formatWon(overallSummary.netWorth)}
@@ -406,11 +368,11 @@ export const AssetsPreview = () => {
       </section>
 
       {/* Top 3-Card Net Worth KPI (전체 구성원 기준 · ASSET-03) */}
-      <section aria-label={`${summaryOwnerLabel} 자산 요약`} className="hidden gap-3 md:grid md:grid-cols-3">
+      <section aria-label="자산 요약" className="hidden gap-3 md:grid md:grid-cols-3">
         <Card className="flex flex-col gap-3 border-primary/25 bg-primary-tint/50 p-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">{summaryOwnerLabel} 총자산</span>
+              <span className="text-xs font-semibold text-muted-foreground">총자산</span>
               <Popover>
                 <PopoverTrigger asChild>
                   <button
@@ -425,6 +387,11 @@ export const AssetsPreview = () => {
                   부채를 제외한 수동 보유금과 평가액(외화·금 참고 환산 포함) 합계예요.
                 </PopoverContent>
               </Popover>
+              {hasActiveFilters ? (
+                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
+                  검색 결과
+                </Badge>
+              ) : null}
             </div>
             <span className="text-xl font-extrabold tracking-tight text-primary tabular-nums lg:text-2xl">{formatWon(overallSummary.totalAssets)}</span>
           </div>
@@ -442,7 +409,7 @@ export const AssetsPreview = () => {
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">{summaryOwnerLabel} 총부채</span>
+              <span className="text-xs font-semibold text-muted-foreground">총부채</span>
               <Popover>
                 <PopoverTrigger asChild>
                   <button
@@ -457,6 +424,11 @@ export const AssetsPreview = () => {
                   대출 남은 원금과 차입금·임대 보증금 등 부채 항목 합계예요.
                 </PopoverContent>
               </Popover>
+              {hasActiveFilters ? (
+                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
+                  검색 결과
+                </Badge>
+              ) : null}
             </div>
             <span className="text-xl font-extrabold tracking-tight text-destructive tabular-nums lg:text-2xl">{formatWon(overallSummary.totalDebt)}</span>
           </div>
@@ -478,7 +450,7 @@ export const AssetsPreview = () => {
         <Card variant="hero" className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-hero-foreground/80">{summaryOwnerLabel} 순자산</span>
+              <span className="text-xs font-semibold text-hero-foreground/80">순자산</span>
               <Popover>
                 <PopoverTrigger asChild>
                   <button
@@ -493,6 +465,11 @@ export const AssetsPreview = () => {
                   <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금 참고 환산 포함)만 합산해요.
                 </PopoverContent>
               </Popover>
+              {hasActiveFilters ? (
+                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
+                  검색 결과
+                </Badge>
+              ) : null}
             </div>
             <span className="text-xl font-extrabold tracking-tight text-hero-foreground tabular-nums lg:text-2xl">{formatWon(overallSummary.netWorth)}</span>
           </div>
@@ -539,29 +516,28 @@ export const AssetsPreview = () => {
         mobileAction={
           <button
             type="button"
-            aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
-            onClick={() => setMobileFilterOpen(true)}
+            aria-label={filterCount > 0 ? `상세 검색 ${filterCount}개 선택됨` : '상세 검색'}
+            onClick={() => setFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
-              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
             <span className="hidden min-[360px]:inline">상세 검색</span>
-            {detailFilterCount > 0 ? (
-              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">{detailFilterCount}</span>
+            {filterCount > 0 ? (
+              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">{filterCount}</span>
             ) : null}
           </button>
         }
         filters={
           <>
-            {filterGroups.map((group) => (
-              <FilterMultiSelect key={group.key} label={group.label} options={group.options} selected={group.selected} onChange={group.onChange} />
-            ))}
-            <Checkbox checked={livingOnly} onCheckedChange={(checked) => setLivingOnly(checked === true)} label="생활비만 보기" wrapperClassName="min-h-control-md px-1 whitespace-nowrap" />
+            <FilterMultiSelect {...typeFilter} />
+            <FilterMultiSelect {...memberFilter} />
             {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
           </>
         }
+        filtersClassName="md:gap-2"
       />
 
       {/* 자산 유형별 내역 */}
@@ -570,7 +546,7 @@ export const AssetsPreview = () => {
           <CardContent className="p-0">
             <EmptyState
               title="조건에 맞는 자산·부채 항목이 없어요"
-              description="검색어나 자산 구분 필터를 초기화해 전체 현황을 확인해 보세요."
+              description="검색어와 필터를 초기화해 전체 현황을 확인해 보세요."
               actions={
                 hasActiveFilters ? (
                   <Button type="button" variant="outline" size="sm" onClick={handleResetFilters}>
@@ -889,30 +865,6 @@ export const AssetsPreview = () => {
         </div>
       )}
 
-      {/* Mobile Detail Filter Sheet */}
-      <Sheet open={mobileFilterOpen} onOpenChange={setMobileFilterOpen}>
-        <SheetContent side="bottom">
-          <SheetHeader>
-            <SheetTitle>상세 검색</SheetTitle>
-            <SheetDescription>자산 구분과 생활비 포함 여부로 자산·부채 목록을 좁혀 볼 수 있어요.</SheetDescription>
-          </SheetHeader>
-          <SheetBody className="flex flex-col gap-5 py-4">
-            {filterGroups.map((group) => (
-              <FilterChipGroup key={group.key} label={group.label} mode="multi" options={group.options} selected={group.selected} onChange={group.onChange} />
-            ))}
-            <Checkbox checked={livingOnly} onCheckedChange={(checked) => setLivingOnly(checked === true)} label="생활비만 보기" />
-          </SheetBody>
-          <SheetFooter className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" size="lg" onClick={handleResetDetailFilters}>
-              초기화
-            </Button>
-            <Button type="button" variant="primary" size="lg" onClick={() => setMobileFilterOpen(false)}>
-              적용
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-
       {/* Dialogs */}
       {editingAsset ? (
         <AssetBalanceEditDialog
@@ -920,7 +872,7 @@ export const AssetsPreview = () => {
           open={editingAssetState.open}
           onOpenChange={(open) => setEditingAssetState((prev) => ({ ...prev, open }))}
           asset={editingAsset}
-          onSave={handleSaveAssetBalance}
+          onSave={(payload) => saveDesignAssetBalance(ledgerId, payload)}
           onOpenSettings={() => {
             setEditingAssetState((prev) => ({ ...prev, open: false }));
             navigateWithQuery('/preview/settings/assets');
@@ -944,6 +896,26 @@ export const AssetsPreview = () => {
           onNavigate={navigateWithQuery}
         />
       ) : null}
+
+      <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
+        <SheetContent side="bottom" aria-describedby={undefined}>
+          <SheetHeader>
+            <SheetTitle>상세 검색</SheetTitle>
+          </SheetHeader>
+          <SheetBody className="gap-4">
+            <FilterChipGroup {...typeFilter} />
+            <FilterChipGroup {...memberFilter} />
+          </SheetBody>
+          <SheetFooter className="grid grid-cols-3 gap-2">
+            <Button variant="outline" disabled={!hasActiveFilters} onClick={handleResetFilters}>
+              초기화
+            </Button>
+            <Button className="col-span-2 tabular-nums" onClick={() => setFilterOpen(false)}>
+              {filteredAssets.length}건 보기
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </DesignAppShell>
   );
 };

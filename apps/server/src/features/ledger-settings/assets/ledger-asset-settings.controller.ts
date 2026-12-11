@@ -9,7 +9,7 @@ import { type AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerOkDto, ensureRequestKeySecret, ledgerIdSchema } from '../access/ledger-access.service';
 
 import { LedgerAssetSettingsService } from './ledger-asset-settings.service';
-import { ExchangeRateDto, MarketPriceDto, assetSettingsSchema, cardSettingsSchema, createAssetSchema } from './ledger-assets.dto';
+import { ExchangeRateDto, LedgerAssetUpdatedDto, MarketPriceDto, assetSettingsSchema, cardSettingsSchema, createAssetSchema, reorderAssetsSchema, reorderCardsSchema } from './ledger-assets.dto';
 
 /**
  * 가계부 자산·카드 설정 조회(환율·금 시세) 및 생성·수정·삭제 엔드포인트를 제공합니다.
@@ -51,6 +51,16 @@ export class LedgerAssetSettingsController {
     return this.assets.getGoldPrice(req.authenticated, parsed.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
+  /** 가계부 자산의 표시 순서를 일괄 변경합니다. */
+  @Patch('assets/reorder')
+  @ApiOperation({ operationId: 'reorderLedgerSettingsAssets', summary: '가계부 자산 순서 변경' })
+  @ApiOkResponse({ type: LedgerOkDto })
+  reorderAssets(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, reorderAssetsSchema]).safeParse([ledgerId, body]);
+    if (!parsed.success) throw new BadRequestException('자산 순서 정보를 확인해 주세요.');
+    return this.assets.reorderAssets(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+  }
+
   /** 가계부 자산의 이름·기관·구분·메모 및 사용 중지 여부(inactive)를 수정합니다. */
   @Patch('assets/:assetId')
   @ApiOperation({ operationId: 'updateLedgerSettingsAsset', summary: '가계부 자산 설정 수정' })
@@ -70,7 +80,7 @@ export class LedgerAssetSettingsController {
       }
     }
   })
-  @ApiOkResponse({ type: LedgerOkDto })
+  @ApiOkResponse({ type: LedgerAssetUpdatedDto })
   updateAsset(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('assetId') assetId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const parsed = z.tuple([ledgerIdSchema, z.uuid(), assetSettingsSchema]).safeParse([ledgerId, assetId, body]);
     if (!parsed.success) throw new BadRequestException('자산 정보를 확인해 주세요.');
@@ -103,6 +113,16 @@ export class LedgerAssetSettingsController {
     const parsed = z.tuple([ledgerIdSchema, createAssetSchema]).safeParse([ledgerId, body]);
     if (!parsed.success) throw new BadRequestException('자산 정보를 확인해 주세요.');
     return this.assets.createAsset(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 가계부 카드의 표시 순서를 일괄 변경합니다. */
+  @Patch('cards/reorder')
+  @ApiOperation({ operationId: 'reorderLedgerCards', summary: '가계부 카드 순서 변경' })
+  @ApiOkResponse({ type: LedgerOkDto })
+  reorderCards(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, reorderCardsSchema]).safeParse([ledgerId, body]);
+    if (!parsed.success) throw new BadRequestException('카드 순서 정보를 확인해 주세요.');
+    return this.assets.reorderCards(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
   }
 
   /** 가계부에 등록된 카드의 표시명·끝 4자리·결제/송금 계좌·결제일 및 사용 중지 여부(inactive)를 수정합니다. */

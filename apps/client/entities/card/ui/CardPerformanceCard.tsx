@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 import type { CardPerformanceItem, CardPerformanceRuleProgress, CardTierItem } from '../model/types';
 
 import { CardBenefitGuide } from './CardBenefitGuide';
+import { CardConditionText } from './CardConditionText';
 import { MiniCardPlate } from './MiniCardPlate';
 
 import { formatWon } from '@/shared/lib';
@@ -35,6 +36,11 @@ const getCardStatusSummary = (totalAmount: number, tiers: CardTierItem[], rollin
   }
   const latest = achieved[achieved.length - 1];
   return nextTier && latest ? { text: `${latest.step}단계 달성 · 다음 ${formatRemaining(nextTier.threshold - totalAmount)}`, tone: 'positive' } : { text: '일부 단계 달성', tone: 'positive' };
+};
+
+const getAppliedTier = (rule: CardPerformanceRuleProgress, needsReview: boolean): CardTierItem | undefined => {
+  const amount = rule.applied?.amount ?? null;
+  return amount === null || needsReview ? undefined : rule.tiers.findLast((tier) => amount >= tier.threshold);
 };
 
 type CardPerformanceCardProps = {
@@ -71,6 +77,20 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
   const appliedRules = resolvedRules.filter((rule) => !rule.isNoCondition && Boolean(rule.applied));
   const isAllNoCondition = resolvedRules.length > 0 && resolvedRules.every((rule) => rule.isNoCondition);
   const formatRuleKindLabel = (title: string) => title.replace(/^\d+월\s+/, '');
+  const currentMonthAppliedBenefits = appliedRules.map((rule) => {
+    const appliedAmount = rule.applied?.amount ?? null;
+    const tier = getAppliedTier(rule, Boolean(card.needsReview));
+    const description = tier?.benefits.map(({ name, limit }) => `- ${name}${limit ? ` · ${limit}` : ''}`).join('\n');
+    const fallback = card.needsReview
+      ? '카드 조건을 확인한 뒤 적용 혜택을 안내할 수 있어요.'
+      : appliedAmount === null
+        ? '적용 기준 실적을 확인하지 못해 혜택을 계산할 수 없어요.'
+        : tier
+          ? '해당 실적 단계의 혜택 설명이 등록되지 않았어요.'
+          : '인정 실적이 첫 단계 기준에 미달해요.';
+
+    return { rule, appliedAmount, tier, description, fallback };
+  });
   const performanceSectionTitle = period ? `${period.month}월 실적 현황` : '실적 현황';
 
   return (
@@ -90,6 +110,25 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
               </ResponsiveOverlayHeader>
               <ResponsiveOverlayBody sheetClassName="max-h-[65dvh] gap-3 pb-1" dialogClassName="gap-3">
                 {card.needsReview ? <p className="text-xs font-medium text-warning">카드 조건을 확인해 주세요.</p> : null}
+                {currentMonthAppliedBenefits.length ? (
+                  <section className="flex flex-col gap-2">
+                    <h3 className="text-sm font-bold text-foreground">이번 달 적용 혜택</h3>
+                    <div className="flex flex-col gap-2">
+                      {currentMonthAppliedBenefits.map(({ rule, appliedAmount, tier, description, fallback }) => (
+                        <div key={rule.id} className="rounded-xl border border-border p-3.5 sm:p-4">
+                          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                            <p className="text-sm font-semibold text-foreground">{formatRuleKindLabel(rule.title)}</p>
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              {rule.applied?.basisLabel ?? '인정 실적'} · {appliedAmount === null ? '확인 필요' : formatWon(appliedAmount)}
+                              {tier ? ` · ${tier.step}단계` : ''}
+                            </p>
+                          </div>
+                          <CardConditionText text={description} fallback={fallback} />
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
                 <CardBenefitGuide guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
               </ResponsiveOverlayBody>
             </ResponsiveOverlayContent>
@@ -130,7 +169,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, stateLabel, period }
             <div className="flex flex-col gap-1.5">
               {appliedRules.map((rule) => {
                 const appliedAmount = rule.applied?.amount ?? null;
-                const appliedTier = appliedAmount === null || card.needsReview ? undefined : rule.tiers.findLast((tier) => appliedAmount >= tier.threshold);
+                const appliedTier = getAppliedTier(rule, Boolean(card.needsReview));
                 return (
                   <div key={rule.id} className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-muted-foreground">{formatRuleKindLabel(rule.title)} 기준</span>

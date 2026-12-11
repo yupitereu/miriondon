@@ -20,10 +20,12 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { ASSET_GROUPS, ASSET_SUBTYPES } from './AssetCardSettings';
 import { AssetDetailsFields } from './AssetDetailsFields';
 
-import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
+import { assetStatesQueryKey, assetsOverviewQueryKey } from '@/entities/asset';
+import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
+import { showValidationAlert } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, MarketPriceDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, SettingsSelectField } from '@/shared/ui';
+import { AiChatEntryBanner, type AiChatEntrySource, SettingsSelectField, useUnsavedChanges } from '@/shared/ui';
 const fieldClass = 'flex flex-col gap-1.5';
 const labelClass = 'text-xs font-semibold text-foreground';
 
@@ -39,13 +41,18 @@ export const AssetRegistrationDialog = ({
   const balanceId = useId();
   const quantityId = useId();
   const { id: ledgerId, memberId, role } = settings.ledger;
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
   const [form, setForm] = useState({ kind: 'cash_account', subtype: 'bank_account', ownerMemberId: memberId, name: '', balance: 0 as number | null, institution: '', memo: '', unit: 'KRW' });
   const [quantity, setQuantity] = useState('0');
   const [invalid, setInvalid] = useState<string[]>([]);
   const queryClient = useQueryClient();
-  const plan = useQuery({ queryKey: ledgerPlanQueryKey(ledgerId), queryFn: () => fetchLedgerPlan(ledgerId) });
-  const hasCredits = (plan.data?.credits.totalAvailable ?? 0) > 0;
-  const ownerOptions = [...settings.members, ...settings.outsiders].filter((owner) => role !== 'member' || owner.id === memberId).map(({ id, name }) => ({ value: id, label: name }));
+  const ownerOptions = [...settings.members, ...settings.outsiders]
+    .filter((owner) => role !== 'member' || owner.id === memberId)
+    .map((owner) => {
+      const profile = profileById.get(owner.id);
+      return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
+    });
   const isCash = form.subtype === 'cash';
   const isDebt = form.kind === 'liability';
   const needsCounterparty = isDebt || form.kind === 'receivable_deposit';
@@ -99,8 +106,12 @@ export const AssetRegistrationDialog = ({
         ...(isGold ? { quantityUnit: form.unit } : {})
       }),
     onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }),
+        queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(ledgerId) }),
+        queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) })
+      ]);
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
       toast({ title: isDebt ? '부채를 등록했어요' : '자산을 등록했어요' });
     },
     onError: (error: unknown) => {
@@ -136,7 +147,7 @@ export const AssetRegistrationDialog = ({
     }
     setInvalid(fields);
     if (messages.length) {
-      void dialog.alert({ title: '입력 내용을 확인해 주세요', description: messages.join('\n') });
+      void showValidationAlert(messages);
       return;
     }
     save.mutate();
@@ -153,6 +164,7 @@ export const AssetRegistrationDialog = ({
       form.ownerMemberId !== memberId ||
       form.unit !== 'KRW'
     );
+  useUnsavedChanges(isAssetDirty());
 
   return (
     <ResponsiveOverlay
@@ -161,7 +173,7 @@ export const AssetRegistrationDialog = ({
         if (!open && !save.isPending) onClose();
       }}
     >
-      <ResponsiveOverlayContent>
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>자산 등록</ResponsiveOverlayTitle>
@@ -169,16 +181,10 @@ export const AssetRegistrationDialog = ({
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="gap-3.5 max-h-[min(36rem,calc(100dvh-10rem))]">
             {openAssistant ? (
-              <AiChatEntryBanner
-                source="asset"
-                prompt="잔액 캡처·글로 여러 자산을 빠르게 등록할까요?"
-                hasCredits={hasCredits}
-                isDirty={isAssetDirty}
-                onBeforeNavigate={onClose}
-                onOpenAssistant={openAssistant}
-              />
+              <AiChatEntryBanner source="asset" prompt="잔액 캡처·글로 여러 자산을 빠르게 등록할까요?" isDirty={isAssetDirty} onBeforeNavigate={onClose} onOpenAssistant={openAssistant} />
             ) : null}
             <AssetDetailsFields
+              ledgerId={settings.ledger.id}
               value={form}
               kindOptions={ASSET_GROUPS}
               subtypeOptions={ASSET_SUBTYPES[form.kind] ?? []}

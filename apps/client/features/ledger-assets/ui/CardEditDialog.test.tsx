@@ -32,19 +32,8 @@ vi.mock('@repo/ui-composition', () => ({
   ResponsiveOverlayTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>
 }));
 vi.mock('@/shared/ui', () => ({
-  SettingsEditDialog: ({
-    title,
-    secondaryAction,
-    children,
-    onClose,
-    onSave
-  }: {
-    title: string;
-    secondaryAction?: ReactNode;
-    children: ReactNode;
-    onClose: () => void;
-    onSave: () => void;
-  }) => (
+  useUnsavedChanges: vi.fn(),
+  SettingsEditDialog: ({ title, secondaryAction, children, onClose, onSave }: { title: string; secondaryAction?: ReactNode; children: ReactNode; onClose: () => void; onSave: () => void }) => (
     <div>
       <h2>{title}</h2>
       {children}
@@ -223,9 +212,11 @@ describe('ledger-assets settings', () => {
   it('blocks asset deactivation when cards are linked and allows deactivation when unlinked', async () => {
     const settings = createSettings();
     const onClose = vi.fn();
-    patch.mockResolvedValue({ data: { ok: true } });
+    patch.mockResolvedValue({ data: { ok: true, version: '3' } });
 
-    const { unmount } = renderWithQuery(<AssetEditDialog asset={settings.assets[0]!} settings={settings} onClose={onClose} />);
+    const bank = settings.assets[0]!;
+    const cash = settings.assets[1]!;
+    const { unmount } = renderWithQuery(<AssetEditDialog asset={bank} assetState={bank} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '사용 중지' }));
 
     expect(await screen.findByText('사용 중지할 수 없어요')).toBeTruthy();
@@ -235,7 +226,7 @@ describe('ledger-assets settings', () => {
 
     unmount();
 
-    renderWithQuery(<AssetEditDialog asset={settings.assets[1]!} settings={settings} onClose={onClose} />);
+    renderWithQuery(<AssetEditDialog asset={cash} assetState={{ ...cash, version: '2' }} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '사용 중지' }));
 
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
@@ -248,7 +239,7 @@ describe('ledger-assets settings', () => {
         ownerMemberId: 'member-1',
         subtype: 'cash',
         inactive: true,
-        version: '1'
+        version: '2'
       })
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -257,7 +248,7 @@ describe('ledger-assets settings', () => {
 
   it('groups credit and debit cards and filters both assets and cards by selectedOwners', () => {
     const settings = createSettings();
-    render(<AssetCardSettings settings={settings} selectedOwners={new Set(['member-1'])} onAddAsset={vi.fn()} onEditAsset={vi.fn()} onEditCard={vi.fn()} />);
+    renderWithQuery(<AssetCardSettings settings={settings} selectedOwners={new Set(['member-1'])} onAddAsset={vi.fn()} onEditAsset={vi.fn()} onEditCard={vi.fn()} />);
 
     expect(screen.getByText('신용카드')).toBeTruthy();
     expect(screen.queryByText('체크카드')).toBeNull();
@@ -303,7 +294,7 @@ describe('ledger-assets settings', () => {
     unmountInactiveCard();
 
     const inactiveAsset = { ...settings.assets[1]!, inactive: true };
-    renderWithQuery(<AssetEditDialog asset={inactiveAsset} settings={settings} onClose={onClose} />);
+    renderWithQuery(<AssetEditDialog asset={inactiveAsset} assetState={inactiveAsset} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
 
     await waitFor(() => expect(del).toHaveBeenCalledWith('/ledgers/ledger-1/assets/cash-1'));

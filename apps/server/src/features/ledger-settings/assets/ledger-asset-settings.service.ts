@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
@@ -9,7 +9,7 @@ import { assetEvents, assets, auditEvents, cards, ledgerMembers, marketPrices, r
 import type { AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerAccessService } from '../access/ledger-access.service';
 
-import type { EditableAssetInput, EditableCardInput, NewAssetInput } from './ledger-assets.dto';
+import type { EditableAssetInput, EditableCardInput, NewAssetInput, ReorderAssetsInput, ReorderCardsInput } from './ledger-assets.dto';
 
 @Injectable()
 export class LedgerAssetSettingsService {
@@ -90,6 +90,7 @@ export class LedgerAssetSettingsService {
       const institutionCipher = input.institution ? this.crypto.encrypt(key, input.institution, `ledger:${ledgerId}:assets:${assetId}:institution:${nameVersion}`, nameVersion) : null;
       const noteCipher = input.memo ? this.crypto.encrypt(key, input.memo, `ledger:${ledgerId}:assets:${assetId}:note:${nameVersion}`, nameVersion) : null;
       const now = new Date();
+      const nextVersion = asset.version + BigInt(1);
       const auditId = randomUUID();
       const auditAad = (field: string) => `ledger:${ledgerId}:audit_events:${auditId}:${field}:${nameVersion}`;
       const before = {
@@ -111,7 +112,7 @@ export class LedgerAssetSettingsService {
             kind: input.kind,
             status: input.inactive ? 'inactive' : 'active',
             updatedAt: now,
-            version: asset.version + BigInt(1)
+            version: nextVersion
           })
           .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), eq(assets.version, asset.version)))
           .returning({ id: assets.id });
@@ -129,7 +130,7 @@ export class LedgerAssetSettingsService {
           actorKind: 'member'
         });
       });
-      return { ok: true };
+      return { ok: true, version: nextVersion.toString() };
     } finally {
       key.fill(0);
     }
@@ -150,6 +151,11 @@ export class LedgerAssetSettingsService {
       const initialBalance = input.balance ?? '0';
       const enc = (field: string, value: string) => this.crypto.encrypt(key, value, `ledger:${ledgerId}:assets:${id}:${field}:${nameVersion}`, nameVersion);
       await this.db.orm.transaction(async (tx) => {
+        const existingOrders = await tx
+          .select({ sortOrder: assets.sortOrder })
+          .from(assets)
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')));
+        const nextSortOrder = existingOrders.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
         const quantity = input.quantity;
         await tx.insert(assets).values({
           id,
@@ -167,6 +173,7 @@ export class LedgerAssetSettingsService {
           valuationMode: quantity === undefined ? 'manual' : 'market',
           currency: input.currency,
           status: 'active',
+          sortOrder: nextSortOrder,
           version: BigInt(1),
           createdAt: now,
           updatedAt: now
@@ -374,6 +381,68 @@ export class LedgerAssetSettingsService {
           occurredAt: now,
           actorKind: 'member'
         });
+      });
+      return { ok: true };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  /** 가계부 자산의 표시 순서를 일괄 변경합니다. */
+  async reorderAssets(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: ReorderAssetsInput, secret: string) {
+    const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 자산 순서를 변경할 수 있습니다.');
+      const now = new Date();
+      await this.db.orm.transaction(async (tx) => {
+        const allAssets = await tx
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .orderBy(asc(assets.sortOrder), asc(assets.createdAt));
+        const existingIds = new Set(allAssets.map((item) => item.id));
+        const orderedIds = input.assetIds.filter((id) => existingIds.has(id));
+        const seen = new Set(orderedIds);
+        for (const item of allAssets) {
+          if (!seen.has(item.id)) orderedIds.push(item.id);
+        }
+        for (let index = 0; index < orderedIds.length; index += 1) {
+          await tx
+            .update(assets)
+            .set({ sortOrder: index, updatedAt: now })
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, orderedIds[index]!)));
+        }
+      });
+      return { ok: true };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  /** 가계부 카드의 표시 순서를 일괄 변경합니다. */
+  async reorderCards(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: ReorderCardsInput, secret: string) {
+    const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 카드 순서를 변경할 수 있습니다.');
+      const now = new Date();
+      await this.db.orm.transaction(async (tx) => {
+        const allCards = await tx
+          .select({ id: cards.id })
+          .from(cards)
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted')))
+          .orderBy(asc(cards.sortOrder), asc(cards.createdAt));
+        const existingIds = new Set(allCards.map((item) => item.id));
+        const orderedIds = input.cardIds.filter((id) => existingIds.has(id));
+        const seen = new Set(orderedIds);
+        for (const item of allCards) {
+          if (!seen.has(item.id)) orderedIds.push(item.id);
+        }
+        for (let index = 0; index < orderedIds.length; index += 1) {
+          await tx
+            .update(cards)
+            .set({ sortOrder: index, updatedAt: now })
+            .where(and(eq(cards.ledgerId, ledgerId), eq(cards.id, orderedIds[index]!)));
+        }
       });
       return { ok: true };
     } finally {

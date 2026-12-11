@@ -25,8 +25,11 @@ import { validateDraftPerformanceRules } from './CardPerformanceRulesEditor';
 import { INITIAL_MANUAL_DRAFT, ManualCardRegistrationStep, applyAnalysisToDraft } from './ManualCardRegistrationStep';
 import { getCardPaymentDayOptions, getDefaultCardPaymentDay } from './cardPaymentDayOptions';
 
+import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
+import { showValidationAlert } from '@/shared/lib';
 import type { CardProductDto, CardProductsDto, LedgerSettingsResponseDto, ManualCardAnalysisDto } from '@/shared/types';
+import { useUnsavedChanges } from '@/shared/ui';
 
 const readAiSearchedQueries = (storageKey: string): Set<string> => {
   try {
@@ -49,9 +52,16 @@ const writeAiSearchedQueries = (storageKey: string, queries: Set<string>) => {
 
 export const CardRegistrationDialog = ({ settings, onClose }: { settings: LedgerSettingsResponseDto; onClose: () => void }) => {
   const { id: ledgerId, memberId, role } = settings.ledger;
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
   const aiSearchStorageKey = `card-ai-searched:${ledgerId}`;
   const queryClient = useQueryClient();
-  const ownerOptions = [...settings.members, ...settings.outsiders].filter((owner) => role !== 'member' || owner.id === memberId).map(({ id, name }) => ({ value: id, label: name }));
+  const ownerOptions = [...settings.members, ...settings.outsiders]
+    .filter((owner) => role !== 'member' || owner.id === memberId)
+    .map((owner) => {
+      const profile = profileById.get(owner.id);
+      return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
+    });
   const [requestId, setRequestId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchedQuery, setSearchedQuery] = useState('');
@@ -70,13 +80,15 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
   const [manualDraft, setManualDraft] = useState<ManualDraftState>(INITIAL_MANUAL_DRAFT);
   const [manualInvalid, setManualInvalid] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<CardProductDto | null>(null);
-  const [ownerMemberId, setOwnerMemberId] = useState(() => (ownerOptions.some((owner) => owner.value === memberId) ? memberId : (ownerOptions[0]?.value ?? '')));
+  const initialOwnerMemberId = ownerOptions.some((owner) => owner.value === memberId) ? memberId : (ownerOptions[0]?.value ?? '');
+  const [ownerMemberId, setOwnerMemberId] = useState(initialOwnerMemberId);
   const [name, setName] = useState('');
   const [lastFour, setLastFour] = useState('');
   const [paymentAssetId, setPaymentAssetId] = useState('');
   const [fundingAssetId, setFundingAssetId] = useState('');
   const [paymentDay, setPaymentDay] = useState('');
   const [invalid, setInvalid] = useState<string[]>([]);
+  useUnsavedChanges(Boolean(selected || manual || name.trim() || lastFour || paymentAssetId || fundingAssetId || paymentDay || ownerMemberId !== initialOwnerMemberId));
   const accounts = settings.assets.filter((asset) => !asset.inactive && asset.subtype === 'bank_account');
   const busy = searching || discovering || manualBusy;
   const errorMessage = (reason: unknown) => (axios.isAxiosError(reason) && typeof reason.response?.data?.message === 'string' ? reason.response.data.message : '잠시 후 다시 시도해 주세요.');
@@ -241,7 +253,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
     }
     if (errors.length > 0) {
       setManualInvalid(nextInvalid);
-      void dialog.alert({ title: '카드 정보를 확인해 주세요', description: errors.join('\n') });
+      void showValidationAlert(errors, '카드 정보를 확인해 주세요');
       return;
     }
     setManualBusy(true);
@@ -293,7 +305,15 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
     ];
     if (fields.length) {
       setInvalid(fields);
-      void dialog.alert({ title: '입력 내용을 확인해 주세요', description: '카드 표시명, 마지막 4자리와 연결 계좌·결제일을 확인해 주세요.' });
+      const messages: Record<string, string> = {
+        ownerMemberId: '구성원을 선택해 주세요.',
+        name: '카드 표시명을 입력해 주세요.',
+        lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+        paymentAssetId: '결제 계좌를 선택해 주세요.',
+        fundingAssetId: '결제 대금 출금 계좌를 선택해 주세요.',
+        paymentDay: '결제일을 확인해 주세요.'
+      };
+      void showValidationAlert(fields.map((field) => messages[field]).filter((message): message is string => Boolean(message)));
       return;
     }
     save.mutate();
@@ -318,12 +338,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
         if (!open && !save.isPending && !busy) onClose();
       }}
     >
-      <ResponsiveOverlayContent
-        size="lg"
-        onInteractOutside={(event) => {
-          event.preventDefault();
-        }}
-      >
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <div className="flex items-center gap-1.5">
             {selected || manual ? (
@@ -487,11 +502,12 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
             </>
           ) : (
             <CardDetailsFields
+              ledgerId={ledgerId}
               value={{ name, ownerMemberId, lastFour, paymentAssetId, fundingAssetId, paymentDay }}
               cardType={selected.cardType}
               ownerOptions={ownerOptions}
               ownerDisabled={role === 'member' || ownerOptions.length <= 1}
-              accountOptions={accounts.map(({ id, name: accountName, ownerMemberId }) => ({ value: id, label: accountName, ownerMemberId }))}
+              accountOptions={accounts.map(({ id, name: accountName, ownerMemberId: accountOwnerId }) => ({ value: id, label: accountName, ownerMemberId: accountOwnerId }))}
               paymentDayOptions={getCardPaymentDayOptions(selected.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer)}
               invalid={invalid}
               showSelectPlaceholders

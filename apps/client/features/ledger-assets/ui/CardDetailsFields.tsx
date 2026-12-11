@@ -1,7 +1,10 @@
 'use client';
 
+import { FormField } from '@repo/ui-core';
+
 import type { CardDetailsFormValue } from '../model/types';
 
+import { MemberSelect } from '@/entities/ledger';
 import { SettingsSelectField, SettingsTextField } from '@/shared/ui';
 
 type CardOption = {
@@ -15,6 +18,7 @@ type AccountOption = CardOption & {
 };
 
 export const CardDetailsFields = ({
+  ledgerId,
   value,
   cardType,
   ownerOptions,
@@ -25,6 +29,7 @@ export const CardDetailsFields = ({
   showSelectPlaceholders = false,
   onChange
 }: {
+  ledgerId: string;
   value: CardDetailsFormValue;
   cardType: string;
   ownerOptions: ReadonlyArray<CardOption>;
@@ -42,18 +47,24 @@ export const CardDetailsFields = ({
   return (
     <div className="flex flex-col gap-3">
       <SettingsTextField label="카드 표시명" maxLength={80} value={value.name} invalid={invalid.includes('name')} onChange={(event) => onChange('name', event.target.value)} />
-      <SettingsSelectField
-        label="소유자"
-        value={value.ownerMemberId}
-        options={ownerOptions}
-        placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
-        invalid={invalid.includes('ownerMemberId')}
-        disabled={ownerDisabled}
-        onChange={(nextValue) => {
-          onChange('ownerMemberId', nextValue);
-          if (!accountOptions.some((account) => account.value === value.paymentAssetId && account.ownerMemberId === nextValue)) onChange('paymentAssetId', '');
-        }}
-      />
+      <FormField label="소유자">
+        {(id) => (
+          <MemberSelect
+            id={id}
+            ledgerId={ledgerId}
+            label="소유자"
+            value={value.ownerMemberId}
+            options={ownerOptions.map(({ value: id }) => ({ id }))}
+            placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
+            invalid={invalid.includes('ownerMemberId')}
+            disabled={ownerDisabled}
+            onChange={(nextValue) => {
+              onChange('ownerMemberId', nextValue);
+              if (!accountOptions.some((account) => account.value === value.paymentAssetId && account.ownerMemberId === nextValue)) onChange('paymentAssetId', '');
+            }}
+          />
+        )}
+      </FormField>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsTextField
           label="마지막 4자리"

@@ -101,27 +101,8 @@ export const AssetConnections = ({ asset, settings }: { asset: Asset; settings: 
   );
 };
 
-/**
- * 자산·카드 소유자 아바타를 표시하며, 모바일(`iconOnly`)에서는 탭 시 전체 이름을 팝오버로 노출하는 컴포넌트.
- */
-export const OwnerName = ({ owner, iconOnly = false }: { owner?: AssetCardOwner; iconOnly?: boolean }) => {
+/** 자산·카드 소유자의 공통 프로필 아바타와 이름을 표시한다. */
+export const OwnerName = ({ ledgerId, owner }: { ledgerId: string; owner?: AssetCardOwner }) => {
   if (!owner) return <span className="truncate">소유자 확인 필요</span>;
-  if (!iconOnly) return <MemberAvatar name={owner.name} size="xs" />;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`소유자: ${owner.name}`}
-          onClick={(event) => event.stopPropagation()}
-          className="relative z-20 inline-flex cursor-pointer items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-        >
-          <MemberAvatar name={owner.name} size="xs" mode="icon-hover" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-auto px-2.5 py-1.5 text-xs font-semibold">
-        {owner.name}
-      </PopoverContent>
-    </Popover>
-  );
+  return <MemberAvatar ledgerId={ledgerId} memberId={owner.id} size="xs" variant="compact" />;
 };

@@ -1,0 +1,95 @@
+/**
+ * This file was auto-generated from OpenAPI spec.
+ * Do not make direct changes to the file.
+ */
+
+export interface AssetMarketQuoteDto {
+  assetKind: "fx" | "gold";
+  unitLabel: string;
+  quantity: number;
+  ratePerUnit: number | null;
+  rateSource: string | null;
+  rateUpdatedAt: string | null;
+}
+
+export interface AssetExpectedFlowDto {
+  id: string;
+  direction: "inflow" | "outflow";
+  kind: "planned-income" | "receivable" | "fund-reserve";
+  label: string;
+  subLabel: string;
+  amount: number;
+}
+
+export interface AssetOverviewItemDto {
+  id: string;
+  name: string;
+  institution: string | null;
+  kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability";
+  subtype: "cash" | "bank_account" | "savings" | "digital_asset" | "stock_bond_fund" | "pension" | "foreign_currency_account" | "foreign_cash" | "gold_account" | "physical_gold" | "real_estate" | "loan_receivable" | "rental_deposit_asset" | "loan_payable" | "borrowed_money" | "rental_deposit_liability" | "other_liability";
+  currency: string | null;
+  ownerMemberId: string;
+  canEdit: boolean;
+  currentValuation: number | null;
+  memo: string | null;
+  counterparty: string | null;
+  counterpartyMemberId: string | null;
+  marketQuote: AssetMarketQuoteDto | null;
+  expectedFlows: AssetExpectedFlowDto[];
+  sortOrder: number;
+  version: string;
+  updatedAt: string;
+}
+
+export interface AssetReceivablePersonSummaryDto {
+  key: string;
+  personName: string | null;
+  personMemberId: string | null;
+  amount: number;
+  count: number;
+}
+
+export interface GoldReferenceRateDto {
+  ratePerGram: number;
+  ratePerDon: number;
+  provider: string;
+  quotedAt: string;
+}
+
+export interface AssetsOverviewResponseDto {
+  ledgerId: string;
+  ledgerName: string;
+  role: "owner" | "admin" | "member";
+  myMemberId: string;
+  assets: AssetOverviewItemDto[];
+  livingBudgetBaseline: number;
+  receivablesByPerson: AssetReceivablePersonSummaryDto[];
+  totalUncollected: number;
+  goldReferenceRate: GoldReferenceRateDto | null;
+}
+
+export interface AssetStateDto {
+  id: string;
+  balance: string | null;
+  quantity: string | null;
+  quantityUnit: string | null;
+  version: string;
+}
+
+export interface UpdateAssetBalanceResponseDto {
+  id: string;
+  balance: string | null;
+  quantity: string | null;
+  quantityUnit: string | null;
+  version: string;
+  ok: boolean;
+  updatedAt: string;
+}
+
+/** PATCH /ledgers/{ledgerId}/assets/{assetId}/balance — request body */
+export interface UpdateAssetBalanceRequest {
+  balance?: string;
+  quantity?: string;
+  quantityUnit?: "g" | "돈";
+  version: string;
+}

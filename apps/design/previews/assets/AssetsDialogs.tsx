@@ -21,6 +21,7 @@ import {
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 
+import type { AssetBalanceSavePayload } from '@/previews/assets/asset-state';
 import {
   ASSET_RECEIVABLES_BY_PERSON,
   BUDGET_REMAINING_BASELINE,
@@ -29,22 +30,12 @@ import {
   getAssetExpectedTotals,
   getCounterpartyRoleLabel,
   getTotalUncollectedReceivables,
-  type AssetDetailItem,
-  type AssetValuationMode
+  type AssetDetailItem
 } from '@/previews/assets/assets-model';
 import { GOLD_UNIT_OPTIONS, getReferenceRateForUnit } from '@/previews/settings/settings-model';
 import { MarketQuoteValuationFields, calculateQuoteValuation } from '@/shared/MarketQuoteValuationFields';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
-
-export type AssetBalanceSavePayload = {
-  assetId: string;
-  currentBalance: number;
-  valuationMode?: AssetValuationMode;
-  quantity?: number;
-  unitLabel?: string;
-  ratePerUnit?: number;
-};
 
 export const AssetBalanceEditDialog = ({
   open,
@@ -105,7 +96,7 @@ export const AssetBalanceEditDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0">
+      <DialogContent className="gap-0" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="break-keep">{asset.name}</DialogTitle>
