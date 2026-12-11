@@ -10,7 +10,7 @@ const AVATAR_SIZE_CLASS = {
 } as const;
 
 export type MemberAvatarSize = keyof typeof AVATAR_SIZE_CLASS;
-export type MemberAvatarMode = 'icon-label' | 'icon-hover';
+export type MemberAvatarMode = 'icon' | 'icon-label' | 'icon-hover';
 
 export const MemberAvatar = ({
   name,
@@ -31,6 +31,10 @@ export const MemberAvatar = ({
 }) => {
   const sizeClass = AVATAR_SIZE_CLASS[size];
   const variant = isNonMember ? 'non-member' : 'member';
+
+  if (mode === 'icon') {
+    return <ProfileAvatar name={name} src={src} color={color} variant={variant} className={cn(sizeClass, className)} />;
+  }
 
   if (mode === 'icon-hover') {
     return <ProfileAvatar name={name} src={src} color={color} variant={variant} showNameOnHover className={cn(sizeClass, className)} />;

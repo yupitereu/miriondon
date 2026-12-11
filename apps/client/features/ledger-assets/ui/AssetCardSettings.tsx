@@ -11,13 +11,14 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, CreditCard, Handshake, Landmark, Link2, PiggyBank, Plus, Wallet, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CircleHelp, CreditCard, Handshake, Landmark, PiggyBank, Plus, Wallet, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { CardPlate, OwnerName } from './AssetCardListParts';
+import { AssetListSection } from './AssetListSection';
 import { CardRegistrationDialog } from './CardRegistrationDialog';
 import { getCardBillingPeriod } from './cardPaymentDayOptions';
 
-import { MemberAvatar } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
@@ -156,113 +157,9 @@ const FormattedConditionText = ({ text, fallback }: { text: string | null | unde
   );
 };
 
-const issuerStyles = [
-  [/국민|KB/i, 'KB', 'from-[#6D5A47] to-[#4A3C2E]'],
-  [/신한/, 'SH', 'from-[#1D4E89] to-[#102E56]'],
-  [/현대/, 'HD', 'from-[#2A2D34] to-[#121418]'],
-  [/삼성/, 'SS', 'from-[#1E40AF] to-[#172554]'],
-  [/롯데/, 'LT', 'from-[#881337] to-[#4C0519]'],
-  [/하나/, 'HN', 'from-[#0F766E] to-[#134E4A]'],
-  [/우리/, 'WR', 'from-[#0284C7] to-[#075985]'],
-  [/농협|NH/i, 'NH', 'from-[#15803D] to-[#14532D]'],
-  [/비씨|BC/i, 'BC', 'from-[#B91C1C] to-[#7F1D1D]'],
-  [/카카오/, 'KK', 'from-[#3C3522] to-[#262011]']
-] as const;
-
-const CardPlate = ({ card }: { card: LedgerCard }) => {
-  const [, mark, tone] = issuerStyles.find(([pattern]) => pattern.test(card.issuer)) ?? [null, 'CD', 'from-[#475569] to-[#1E293B]'];
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex h-11 w-7.5 shrink-0 flex-col justify-between bg-linear-to-br p-1 text-white shadow-xs ring-1 ring-white/15 ring-inset',
-        tone,
-        card.status === 'inactive' && 'opacity-55 grayscale'
-      )}
-    >
-      <span className="text-[7px] leading-none font-bold">
-        {mark}
-        <span className="mt-1 block h-2.5 w-2 rounded-[1px] bg-amber-200/85" />
-      </span>
-      <span className="self-end text-right text-[7px] leading-none font-bold tabular-nums">
-        {card.cardType === 'debit' ? <span className="block text-[6px] text-white/65">CHK</span> : null}
-        {card.lastFour}
-      </span>
-    </span>
-  );
-};
-
-const AssetConnections = ({ asset, settings }: { asset: Asset; settings: LedgerSettingsResponseDto }) => {
-  const linkedCards = settings.cards.filter((card) => card.paymentAssetId === asset.id || (card.cardType !== 'debit' && card.fundingAssetId === asset.id));
-  const rules = settings.recurringRules.filter((rule) => rule.assetId === asset.id && !rule.cardId);
-  if (!linkedCards.length && !rules.length) return <span className="text-xs text-muted-foreground">—</span>;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${asset.name} 연결 항목 상세 보기`}
-          className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-border bg-muted/35 px-1.5 py-1 text-xs font-medium transition-colors hover:bg-muted/65 focus-visible:ring-2 focus-visible:ring-ring/30"
-        >
-          <Link2 aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-          <span className="truncate tabular-nums">{[linkedCards.length ? `카드 ${linkedCards.length}` : '', rules.length ? `고정 ${rules.length}` : ''].filter(Boolean).join(' · ')}</span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-3 text-xs">
-        <p className="font-bold">{asset.name} 연결 항목</p>
-        <div className="mt-2 space-y-2.5">
-          {[
-            {
-              label: '연결된 카드',
-              items: linkedCards.map((card) => ({ id: card.id, name: card.name, role: card.paymentAssetId === asset.id ? (card.cardType === 'debit' ? '출금' : '결제') : '송금' }))
-            },
-            { label: '고정 수입', items: rules.filter((rule) => rule.kind === 'income').map(({ id, title }) => ({ id, name: title, role: '' })) },
-            { label: '고정 지출', items: rules.filter((rule) => rule.kind === 'expense').map(({ id, title }) => ({ id, name: title, role: '' })) }
-          ]
-            .filter(({ items }) => items.length)
-            .map(({ label, items }) => (
-              <section key={label}>
-                <h4 className="text-[11px] font-semibold text-muted-foreground">
-                  {label} ({items.length})
-                </h4>
-                <ul className="mt-1 space-y-0.5">
-                  {items.map(({ id, name, role }) => (
-                    <li key={id} className="flex justify-between gap-2">
-                      <span className="truncate">{name}</span>
-                      {role ? <span className="shrink-0 text-muted-foreground">{role}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-};
-
-const OwnerName = ({ owner, iconOnly = false }: { owner?: Owner; iconOnly?: boolean }) => {
-  if (!owner) return <span className="truncate">소유자 확인 필요</span>;
-  if (!iconOnly) return <MemberAvatar name={owner.name} size="xs" />;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`소유자: ${owner.name}`}
-          onClick={(event) => event.stopPropagation()}
-          className="relative z-20 inline-flex cursor-pointer items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-        >
-          <MemberAvatar name={owner.name} size="xs" mode="icon-hover" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-auto px-2.5 py-1.5 text-xs font-semibold">
-        {owner.name}
-      </PopoverContent>
-    </Popover>
-  );
-};
-
+/**
+ * 가계부의 자산 및 카드 목록을 소유자 필터에 따라 표시하고 등록·수정·상세 모달을 연결하는 설정 컴포넌트.
+ */
 export const AssetCardSettings = ({
   settings,
   selectedOwners,
@@ -291,142 +188,17 @@ export const AssetCardSettings = ({
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label="자산 목록 관리" className="md:rounded-xl md:border md:border-border md:bg-card md:p-5">
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
-          <div className="flex items-center gap-1.5">
-            <Landmark aria-hidden="true" className="size-4 text-primary" />
-            <h2 className="text-base font-bold">자산</h2>
-            <Badge variant="count" className="tabular-nums">
-              {visibleAssets.length}
-            </Badge>
-          </div>
-          <Button type="button" variant="primary" size="sm" onClick={onAddAsset}>
-            <Plus /> 자산 등록
-          </Button>
-        </header>
-        <div className="flex flex-col gap-3 md:gap-4">
-          {!visibleAssets.length ? (
-            <p className="rounded-xl border border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground md:bg-muted/20 md:py-8">
-              {selected.size ? '선택한 구성원의 자산이 없어요.' : '등록된 자산이 없어요.'}
-            </p>
-          ) : null}
-          {ASSET_GROUPS.map(({ value, label, icon: Icon, tint, iconColor, column }) => {
-            const assets = visibleAssets.filter((asset) => asset.kind === value).sort((left, right) => Number(left.inactive) - Number(right.inactive));
-            if (!assets.length) return null;
-            return (
-              <div key={value} className="overflow-hidden rounded-xl border border-border-strong/75 bg-card">
-                <header className={cn('flex items-center justify-between gap-2 border-b border-border px-3 py-2', tint)}>
-                  <div className="flex items-center gap-2">
-                    <span className={cn('inline-flex size-7 items-center justify-center rounded-lg', iconColor)}>
-                      <Icon aria-hidden="true" className="size-4" />
-                    </span>
-                    <h3 className="text-xs font-bold">{label}</h3>
-                  </div>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">{assets.length}건</span>
-                </header>
-                <ul className="divide-y divide-border/80 md:hidden">
-                  {assets.map((asset) => (
-                    <li
-                      key={asset.id}
-                      className={cn(
-                        'relative flex min-h-11 items-center justify-between gap-2.5 px-3.5 py-2.5',
-                        canEdit(asset.ownerMemberId) && 'hover:bg-muted/35',
-                        asset.inactive && 'bg-muted/25 opacity-75'
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <strong className={cn('block truncate text-[13px] font-bold min-[360px]:text-sm', asset.inactive && 'text-muted-foreground line-through')}>{asset.name}</strong>
-                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-                          {selected.size !== 1 ? <OwnerName owner={owners.get(asset.ownerMemberId)} iconOnly /> : null}
-                          <span className="truncate">
-                            {subtypeName(asset)}
-                            {(value === 'receivable_deposit' || value === 'liability') && asset.institution ? ` · ${asset.institution}` : ''}
-                          </span>
-                        </div>
-                      </div>
-                      {asset.inactive ? <Badge variant="neutral">사용 중지</Badge> : null}
-                      {canEdit(asset.ownerMemberId) ? (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={`${asset.name} 관리`}
-                            onClick={() => onEditAsset(asset)}
-                            className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                          />
-                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                        </>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                <table className="hidden w-full table-fixed border-collapse text-sm md:table">
-                  <thead className="border-b border-border bg-background text-xs text-muted-foreground">
-                    <tr>
-                      <th scope="col" className="py-2 pl-4 pr-2 text-left font-medium">
-                        {value === 'liability' ? '부채' : '자산'}
-                      </th>
-                      <th scope="col" className="w-[88px] px-2 py-2 text-left font-medium lg:w-28">
-                        소유자
-                      </th>
-                      <th scope="col" className="w-28 px-2 py-2 text-left font-medium lg:w-36">
-                        {value === 'cash_account' ? '유형 · 기관' : '유형'}
-                      </th>
-                      <th scope="col" className="w-[126px] px-2 py-2 text-left font-medium lg:w-40">
-                        {column}
-                      </th>
-                      <th scope="col" className="w-16 py-2 pl-2 pr-4 text-right font-medium lg:w-[74px]">
-                        관리
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/80">
-                    {assets.map((asset) => (
-                      <tr key={asset.id} className={cn('hover:bg-muted/25', asset.inactive && 'bg-muted/25 opacity-75')}>
-                        <td className="py-2.5 pl-4 pr-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
-                              {asset.name}
-                            </span>
-                            {asset.inactive ? (
-                              <Badge variant="neutral" className="shrink-0">
-                                사용 중지
-                              </Badge>
-                            ) : null}
-                          </div>
-                          {asset.memo ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{asset.memo}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5 text-xs font-medium">
-                          <OwnerName owner={owners.get(asset.ownerMemberId)} />
-                        </td>
-                        <td className="px-2 py-2.5">
-                          <p className="truncate text-xs font-medium">{subtypeName(asset)}</p>
-                          {value === 'cash_account' && asset.institution ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{asset.institution}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5">
-                          {value === 'cash_account' ? (
-                            <AssetConnections asset={asset} settings={settings} />
-                          ) : (
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {value === 'savings_investment' || value === 'receivable_deposit' || value === 'liability' ? asset.institution || '—' : '—'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 pl-2 pr-4 text-right">
-                          {canEdit(asset.ownerMemberId) ? (
-                            <Button type="button" size="sm" variant="outline" aria-label={`${asset.name} 수정`} onClick={() => onEditAsset(asset)}>
-                              수정
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <AssetListSection
+        settings={settings}
+        visibleAssets={visibleAssets}
+        groups={ASSET_GROUPS}
+        selectedCount={selected.size}
+        owners={owners}
+        canEdit={canEdit}
+        getSubtypeName={subtypeName}
+        onAddAsset={onAddAsset}
+        onEditAsset={onEditAsset}
+      />
       <section aria-label="카드 목록 관리" className="md:rounded-xl md:border md:border-border md:bg-card md:p-5">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
           <div className="flex items-center gap-1.5">

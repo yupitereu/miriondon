@@ -37,6 +37,8 @@ export class LedgerSettingsQueryService {
           .select({
             id: ledgerMembers.id,
             nameCipher: ledgerMembers.displayNameCipher,
+            emailCipher: ledgerMembers.emailCipher,
+            avatarCipher: ledgerMembers.avatarCipher,
             role: ledgerMembers.role,
             status: ledgerMembers.status,
             userId: ledgerMembers.userId,
@@ -89,10 +91,18 @@ export class LedgerSettingsQueryService {
           const pending = member.status === 'inactive';
           const invitationExpired = Boolean(pending && (invitation?.status === 'expired' || (invitation?.expiresAt && invitation.expiresAt <= new Date())));
           const role = pending ? invitation?.invitedRole : member.role;
+          const avatar =
+            !pending && member.avatarCipher ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string; avatarSrc?: string | null }) : null;
           return {
             id: member.id,
             name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-            email: pending && !invitationExpired && invitation?.emailCipher ? (decrypt(invitation.emailCipher, 'ledger_invitations', invitation.id, 'email') ?? '') : '',
+            email: pending
+              ? !invitationExpired && invitation?.emailCipher
+                ? (decrypt(invitation.emailCipher, 'ledger_invitations', invitation.id, 'email') ?? '')
+                : ''
+              : (decrypt(member.emailCipher, 'ledger_members', member.id, 'email') ?? ''),
+            ...(avatar?.avatarColor ? { avatarColor: avatar.avatarColor } : {}),
+            ...(avatar && 'avatarSrc' in avatar ? { avatarSrc: avatar.avatarSrc ?? null } : {}),
             role: role === 'owner' ? '소유자' : role === 'admin' ? '관리자' : '구성원',
             pending,
             ...(invitationExpired ? { invitationExpired: true } : {}),
@@ -104,11 +114,15 @@ export class LedgerSettingsQueryService {
           const invitationStatus = invitationsByMemberId.get(member.id)?.status;
           return member.status === 'inactive' && !member.hiddenAt && invitationStatus !== 'pending' && invitationStatus !== 'expired';
         })
-        .map((member) => ({
-          id: member.id,
-          name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-          ...(member.taxProfileCipher ? { taxProfile: JSON.parse(decrypt(member.taxProfileCipher, 'ledger_members', member.id, 'tax_profile') ?? '{}') } : {})
-        }));
+        .map((member) => {
+          const avatar = member.avatarCipher ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string }) : null;
+          return {
+            id: member.id,
+            name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
+            ...(avatar?.avatarColor ? { avatarColor: avatar.avatarColor } : {}),
+            ...(member.taxProfileCipher ? { taxProfile: JSON.parse(decrypt(member.taxProfileCipher, 'ledger_members', member.id, 'tax_profile') ?? '{}') } : {})
+          };
+        });
       const assetValues = assetRows.map((asset) => ({
         id: asset.id,
         name: decrypt(asset.nameCipher, 'assets', asset.id, 'name') ?? '',
@@ -133,7 +147,9 @@ export class LedgerSettingsQueryService {
       ]);
       const conditionsById = new Map(conditionRows.map((condition) => [condition.id, condition]));
       const productIds = Array.from(new Set(conditionRows.flatMap((condition) => (condition.productId ? [condition.productId] : []))));
-      const productRows = productIds.length ? await this.db.orm.select({ id: cardProducts.id, productName: cardProducts.productName }).from(cardProducts).where(inArray(cardProducts.id, productIds)) : [];
+      const productRows = productIds.length
+        ? await this.db.orm.select({ id: cardProducts.id, productName: cardProducts.productName }).from(cardProducts).where(inArray(cardProducts.id, productIds))
+        : [];
       const productNameById = new Map(productRows.map((product) => [product.id, product.productName]));
       const cardValues = cardRows.map((card) => {
         const condition = conditionsById.get(card.conditionId);
@@ -142,33 +158,33 @@ export class LedgerSettingsQueryService {
           name: decrypt(card.displayNameCipher, 'cards', card.id, 'display_name') ?? '',
           productName: condition?.productId ? (productNameById.get(condition.productId) ?? null) : null,
           issuer: decrypt(card.issuerCipher, 'cards', card.id, 'issuer') ?? '',
-        lastFour: decrypt(card.lastFourCipher, 'cards', card.id, 'last_four') ?? '',
-        ownerMemberId: card.ownerMemberId,
-        paymentAssetId: card.paymentAssetId,
-        fundingAssetId: card.fundingAssetId,
-        paymentDay: card.paymentDay,
-        cardType: card.cardType,
-        conditionId: card.conditionId,
-        exclusionText: conditionsById.get(card.conditionId)?.exclusionText ?? null,
-        performanceDescription: conditionsById.get(card.conditionId)?.performanceDescription ?? null,
-        performanceRules: performanceRuleRows
-          .filter((rule) => rule.conditionId === card.conditionId)
-          .map((rule) => ({
-            id: rule.id,
-            name: rule.name,
-            periodType: rule.periodType,
-            periodUnit: rule.periodUnit,
-            periodLength: rule.periodLength,
-            anchorType: rule.anchorType,
-            anchorMonth: rule.anchorMonth,
-            periodOffset: rule.periodOffset,
-            aggregationType: rule.aggregationType,
-            tiers: performanceTierRows
-              .filter((tier) => tier.performanceRuleId === rule.id)
-              .map((tier) => ({ rank: tier.rank, threshold: tier.threshold?.toString() ?? null, benefitText: tier.benefitText }))
-          })),
-        benefitDescription: conditionsById.get(card.conditionId)?.benefitDescription ?? null,
-        conditionSourceUrl: conditionsById.get(card.conditionId)?.sourceUrl ?? null,
+          lastFour: decrypt(card.lastFourCipher, 'cards', card.id, 'last_four') ?? '',
+          ownerMemberId: card.ownerMemberId,
+          paymentAssetId: card.paymentAssetId,
+          fundingAssetId: card.fundingAssetId,
+          paymentDay: card.paymentDay,
+          cardType: card.cardType,
+          conditionId: card.conditionId,
+          exclusionText: conditionsById.get(card.conditionId)?.exclusionText ?? null,
+          performanceDescription: conditionsById.get(card.conditionId)?.performanceDescription ?? null,
+          performanceRules: performanceRuleRows
+            .filter((rule) => rule.conditionId === card.conditionId)
+            .map((rule) => ({
+              id: rule.id,
+              name: rule.name,
+              periodType: rule.periodType,
+              periodUnit: rule.periodUnit,
+              periodLength: rule.periodLength,
+              anchorType: rule.anchorType,
+              anchorMonth: rule.anchorMonth,
+              periodOffset: rule.periodOffset,
+              aggregationType: rule.aggregationType,
+              tiers: performanceTierRows
+                .filter((tier) => tier.performanceRuleId === rule.id)
+                .map((tier) => ({ rank: tier.rank, threshold: tier.threshold?.toString() ?? null, benefitText: tier.benefitText }))
+            })),
+          benefitDescription: conditionsById.get(card.conditionId)?.benefitDescription ?? null,
+          conditionSourceUrl: conditionsById.get(card.conditionId)?.sourceUrl ?? null,
           status: card.status,
           version: card.version.toString()
         };
@@ -273,7 +289,8 @@ export class LedgerSettingsQueryService {
           icon: row.icon,
           taxEnabled: row.taxEnabled,
           role: row.role,
-          version: row.version.toString()
+          version: row.version.toString(),
+          createdAt: row.createdAt.toISOString()
         },
         members,
         outsiders,

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-export type DesignPlan = '무료' | '베이직' | '플러스';
+export type DesignPlan = '무료' | '베이직' | '플러스' | '패밀리';
 export type DesignEventCredit = { id: string; title: string; issued: number; remaining: number; expiresAt: string };
 export type DesignPaymentMethod = { label: string; last4: string };
 
@@ -19,8 +19,8 @@ type PlanState = {
   keepMemberId: string | null;
 };
 
-export const PLAN_MONTHLY_CREDITS: Record<DesignPlan, number> = { 무료: 0, 베이직: 1500, 플러스: 3000 };
-export const PLAN_LIMITS: Record<DesignPlan, number> = { 무료: 1, 베이직: 2, 플러스: 5 };
+export const PLAN_MONTHLY_CREDITS: Record<DesignPlan, number> = { 무료: 0, 베이직: 600, 플러스: 1500, 패밀리: 3500 };
+export const PLAN_LIMITS: Record<DesignPlan, number> = { 무료: 1, 베이직: 1, 플러스: 2, 패밀리: 5 };
 
 const formatKstDateAfterDays = (days: number) => {
   const kstDate = new Date(Date.now() + (days * 24 + 9) * 60 * 60 * 1000);
@@ -96,9 +96,9 @@ export const startDesignTrial = (ledgerId: string) => {
   trialUsed = true;
   trialLedgers.add(ledgerId);
   updateDesignPlan(ledgerId, {
-    plan: '베이직',
+    plan: '플러스',
     trial: true,
-    monthlyCredits: PLAN_MONTHLY_CREDITS.베이직,
+    monthlyCredits: PLAN_MONTHLY_CREDITS.플러스,
     nextBillingDate: formatNextMonthBillingDate(),
     scheduledPlan: null,
     keepMemberId: null
@@ -106,14 +106,14 @@ export const startDesignTrial = (ledgerId: string) => {
   return true;
 };
 
-const PLAN_RANK: Record<DesignPlan, number> = { 무료: 0, 베이직: 1, 플러스: 2 };
+const PLAN_RANK: Record<DesignPlan, number> = { 무료: 0, 베이직: 1, 플러스: 2, 패밀리: 3 };
 export const isPlanUpgrade = (from: DesignPlan, to: DesignPlan) => PLAN_RANK[to] > PLAN_RANK[from];
 
 export const applyDesignPlanChange = (ledgerId: string, targetPlan: DesignPlan, options?: { paymentMethod?: DesignPaymentMethod | null; keepMemberId?: string | null }) => {
   const current = plans[ledgerId] ?? FREE;
-  if (targetPlan === current.plan) return;
+  if (targetPlan === current.plan && !current.trial) return;
 
-  if (isPlanUpgrade(current.plan, targetPlan)) {
+  if (isPlanUpgrade(current.plan, targetPlan) || (current.trial && targetPlan === '플러스')) {
     updateDesignPlan(ledgerId, {
       plan: targetPlan,
       trial: false,
@@ -128,7 +128,7 @@ export const applyDesignPlanChange = (ledgerId: string, targetPlan: DesignPlan, 
 
   updateDesignPlan(ledgerId, {
     scheduledPlan: targetPlan,
-    keepMemberId: targetPlan === '베이직' ? (options?.keepMemberId ?? null) : null
+    keepMemberId: targetPlan === '플러스' ? (options?.keepMemberId ?? null) : null
   });
 };
 

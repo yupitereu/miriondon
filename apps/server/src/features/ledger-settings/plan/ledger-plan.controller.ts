@@ -30,9 +30,9 @@ export class LedgerPlanController {
     return this.plan.getPlan(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
-  /** 베이직 1개월 무료 체험을 시작한다. */
+  /** 플러스 1개월 무료 체험을 시작한다. */
   @Post('trial')
-  @ApiOperation({ operationId: 'startLedgerPlanTrial', summary: '베이직 1개월 무료 체험 시작' })
+  @ApiOperation({ operationId: 'startLedgerPlanTrial', summary: '플러스 1개월 무료 체험 시작' })
   @ApiOkResponse({ type: LedgerOkDto })
   startTrial(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
     const parsedId = ledgerIdSchema.safeParse(ledgerId);
@@ -48,7 +48,7 @@ export class LedgerPlanController {
     schema: {
       type: 'object',
       required: ['targetPlan'],
-      properties: { targetPlan: { type: 'string', enum: ['free', 'basic', 'plus'] }, retainMemberId: { type: 'string', format: 'uuid', nullable: true } }
+      properties: { targetPlan: { type: 'string', enum: ['free', 'basic', 'plus', 'family'] }, retainMemberId: { type: 'string', format: 'uuid', nullable: true } }
     }
   })
   @ApiOkResponse({ type: LedgerOkDto })
@@ -61,7 +61,7 @@ export class LedgerPlanController {
 
   /** 예약된 다운그레이드 시 유지할 구성원을 변경한다. */
   @Patch('scheduled')
-  @ApiOperation({ operationId: 'updateScheduledPlanKeepMember', summary: '예약된 베이직 전환 시 유지할 구성원 변경' })
+  @ApiOperation({ operationId: 'updateScheduledPlanKeepMember', summary: '예약된 플러스 전환 시 유지할 구성원 변경' })
   @ApiBody({ schema: { type: 'object', required: ['retainMemberId'], properties: { retainMemberId: { type: 'string', format: 'uuid' } } } })
   @ApiOkResponse({ type: LedgerOkDto })
   updateScheduledKeepMember(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {

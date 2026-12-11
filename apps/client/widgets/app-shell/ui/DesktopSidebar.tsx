@@ -22,6 +22,7 @@ type DesktopSidebarProps = {
   currentLedger: LedgerSummary | null;
   onSelectLedger?: (ledgerId: string) => void;
   createLedgerHref: string;
+  canCreateLedger?: boolean;
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
   confirmationCount: number;
@@ -37,6 +38,7 @@ export const DesktopSidebar = ({
   currentLedger,
   onSelectLedger,
   createLedgerHref,
+  canCreateLedger = true,
   profile,
   onOpenProfile,
   confirmationCount,
@@ -80,7 +82,7 @@ export const DesktopSidebar = ({
 
           {currentLedger ? (
             <div className="w-full px-2">
-              <LedgerSwitcher mode="rail" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} />
+              <LedgerSwitcher mode="rail" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} canCreateLedger={canCreateLedger} />
             </div>
           ) : null}
 
@@ -165,7 +167,7 @@ export const DesktopSidebar = ({
             {assistantOpen ? <X aria-hidden="true" className="ml-auto size-4 shrink-0" /> : null}
           </button>
 
-          <LedgerSwitcher mode="full" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} />
+          <LedgerSwitcher mode="full" ledgers={ledgers} currentLedger={currentLedger} onSelectLedger={onSelectLedger} createLedgerHref={createLedgerHref} canCreateLedger={canCreateLedger} />
 
           <nav aria-label="주 메뉴" className="flex flex-col gap-1 pt-2">
             {APP_NAV_ITEMS.map((item) => {

@@ -1,0 +1,90 @@
+'use client';
+
+import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
+import { Button, Input } from '@repo/ui-core';
+import { useId, useState } from 'react';
+
+import { LedgerIconPicker, type LedgerIconKey } from '@/entities/ledger';
+
+const LedgerBasicEditInner = ({
+  initialName,
+  initialIconKey,
+  saving,
+  onCancel,
+  onSubmit
+}: {
+  initialName: string;
+  initialIconKey: LedgerIconKey;
+  saving: boolean;
+  onCancel: () => void;
+  onSubmit: (values: { name: string; iconKey: LedgerIconKey }) => void;
+}) => {
+  const formId = useId();
+  const inputId = useId();
+  const [name, setName] = useState(initialName);
+  const [iconKey, setIconKey] = useState<LedgerIconKey>(initialIconKey);
+
+  const handleSubmit = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onSubmit({ name: trimmed, iconKey });
+  };
+
+  return (
+    <ResponsiveOverlayContent aria-describedby={undefined}>
+      <ResponsiveOverlayHeader>
+        <ResponsiveOverlayTitle>가계부 수정</ResponsiveOverlayTitle>
+      </ResponsiveOverlayHeader>
+      <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+        <form
+          id={formId}
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSubmit();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={inputId} className="text-sm font-semibold text-foreground">
+              이름
+            </label>
+            <Input id={inputId} maxLength={30} placeholder="예: 우리집 가계부" value={name} disabled={saving} onChange={(event) => setName(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-foreground">아이콘</span>
+            <LedgerIconPicker value={iconKey} onChange={setIconKey} disabled={saving} />
+          </div>
+        </form>
+      </ResponsiveOverlayBody>
+      <ResponsiveOverlayFooter>
+        <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+          취소
+        </Button>
+        <Button type="submit" form={formId} variant="primary" disabled={saving || !name.trim()}>
+          {saving ? '저장 중…' : '저장'}
+        </Button>
+      </ResponsiveOverlayFooter>
+    </ResponsiveOverlayContent>
+  );
+};
+
+/** 가계부 이름 및 아이콘 수정 모달. */
+export const LedgerBasicEditOverlay = ({
+  open,
+  onOpenChange,
+  initialName,
+  initialIconKey,
+  saving,
+  onSubmit
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialName: string;
+  initialIconKey: LedgerIconKey;
+  saving: boolean;
+  onSubmit: (values: { name: string; iconKey: LedgerIconKey }) => void;
+}) => (
+  <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
+    {open ? <LedgerBasicEditInner initialName={initialName} initialIconKey={initialIconKey} saving={saving} onCancel={() => onOpenChange(false)} onSubmit={onSubmit} /> : null}
+  </ResponsiveOverlay>
+);

@@ -1,7 +1,22 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
-import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@repo/ui-core';
 import { useId, useState } from 'react';
 
 import type { SettingsRole } from '@/previews/settings/settings-store';
@@ -33,9 +48,10 @@ const MemberInviteDialogInner = ({
   const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   return (
-    <DialogContent aria-describedby={undefined}>
+    <DialogContent>
       <DialogHeader>
         <DialogTitle>구성원 초대</DialogTitle>
+        <DialogDescription>초대 링크는 발송 후 7일 동안 유효해요.</DialogDescription>
       </DialogHeader>
       <DialogBody className="flex flex-col gap-4">
         <div>
@@ -72,12 +88,20 @@ const MemberInviteDialogInner = ({
           type="button"
           variant="primary"
           disabled={!isValid}
-          onClick={() => {
+          onClick={async () => {
             if (isDuplicate) {
               void dialog.alert({ title: '이미 사용 중인 이름이에요', description: '기존 미참여 구성원을 선택해 초대해 주세요.' });
               return;
             }
-            onInvite({ name: name.trim(), email: email.trim(), role });
+            const trimmedName = name.trim();
+            const trimmedEmail = email.trim();
+            const confirmed = await dialog.confirm({
+              title: `${trimmedName}님을 초대할까요?`,
+              description: `${trimmedEmail} 주소로 초대 메일을 보내고, ${role} 권한으로 초대해요.`,
+              confirmText: '초대'
+            });
+            if (!confirmed) return;
+            onInvite({ name: trimmedName, email: trimmedEmail, role });
             onClose();
           }}
         >

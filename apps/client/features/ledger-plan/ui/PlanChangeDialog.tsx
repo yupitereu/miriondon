@@ -33,12 +33,12 @@ export const PlanChangeDialog = ({
   isPending: boolean;
   onSubmit: () => void;
 }) => {
-  const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'basic');
+  const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'plus');
   const isSelectedCurrentPaid = selectedPlan === data.plan && data.status !== 'trial';
   const isSelectedDowngrade = !isSelectedCurrentPaid && !isSelectedUpgrade;
-  const needsKeepMember = selectedPlan === 'basic' && data.plan === 'plus' && nonOwnerParticipants.length > 0;
-  const pendingKeepClear = isSelectedDowngrade && nonOwnerParticipants.length + pendingMembersCount > 0;
   const selectedOption = PLAN_OPTIONS.find((item) => item.code === selectedPlan);
+  const needsKeepMember = selectedPlan === 'plus' && data.plan === 'family' && nonOwnerParticipants.length > 1;
+  const pendingKeepClear = isSelectedDowngrade && nonOwnerParticipants.length + pendingMembersCount > (selectedOption?.seats ?? 1) - 1;
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
@@ -96,11 +96,11 @@ export const PlanChangeDialog = ({
 
           {!isSelectedCurrentPaid && isSelectedUpgrade ? (
             <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground break-keep">
-              {data.plan === 'free' || (data.status === 'trial' && selectedPlan === 'basic')
+              {data.plan === 'free' || (data.status === 'trial' && selectedPlan === 'plus')
                 ? `결제하기를 누르면 즉시 ${selectedOption?.name} 플랜 정원(${selectedOption?.seats}명)과 월간 ${selectedOption?.credits.toLocaleString()}C가 적용돼요.`
                 : data.status === 'trial'
-                  ? '남은 체험 기간의 플러스 일할 요금과 크레딧이 즉시 적용되고 다음 결제일부터 월 8,900원이 청구돼요.'
-                  : '기존 결제 기준일을 유지하며 남은 기간 차액을 일할 계산해 플러스 정원과 일할 크레딧이 즉시 적용돼요.'}
+                  ? `남은 체험 기간의 ${selectedOption?.name} 일할 요금과 크레딧이 즉시 적용되고 다음 결제일부터 월 ${selectedOption?.price}이 청구돼요.`
+                  : `기존 결제 기준일을 유지하며 남은 기간 차액을 일할 계산해 ${selectedOption?.name} 정원과 일할 크레딧이 즉시 적용돼요.`}
             </div>
           ) : null}
 

@@ -34,7 +34,8 @@ export class LedgerAccessService {
         taxEnabled: ledgers.taxRecordingEnabled,
         role: ledgerMembers.role,
         memberId: ledgerMembers.id,
-        version: ledgers.version
+        version: ledgers.version,
+        createdAt: ledgers.createdAt
       })
       .from(ledgerMembers)
       .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))

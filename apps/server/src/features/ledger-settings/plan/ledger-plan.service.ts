@@ -1,7 +1,8 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { PLAN_SEAT_LIMITS } from '@repo/domain';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
@@ -13,10 +14,10 @@ import type { CreditPackCode, PlanCode } from './ledger-plan.dto';
 
 export type { CreditPackCode, PlanCode } from './ledger-plan.dto';
 
-const PLAN_RANK: Record<PlanCode, number> = { free: 0, basic: 1, plus: 2 };
-const PLAN_LIMITS: Record<PlanCode, number> = { free: 1, basic: 2, plus: 5 };
-const PLAN_PRICES: Record<PlanCode, number> = { free: 0, basic: 5900, plus: 8900 };
-const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 1500, plus: 3000 };
+const PLAN_RANK: Record<PlanCode, number> = { free: 0, basic: 1, plus: 2, family: 3 };
+const PLAN_LIMITS = PLAN_SEAT_LIMITS;
+const PLAN_PRICES: Record<PlanCode, number> = { free: 0, basic: 2900, plus: 5900, family: 9900 };
+const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 600, plus: 1500, family: 3500 };
 const CREDIT_PACKS: Record<CreditPackCode, { credits: number; price: number }> = {
   '500': { credits: 500, price: 2500 },
   '1500': { credits: 1500, price: 6900 }
@@ -123,7 +124,7 @@ export class LedgerPlanService {
         trialEligible: currentPlan === 'free' && ledgerTrial.length === 0 && userTrial.length === 0,
         scheduledChange: pendingChange
           ? {
-              targetPlan: pendingChange.targetPlan as 'free' | 'basic',
+              targetPlan: pendingChange.targetPlan as 'free' | 'basic' | 'plus',
               effectiveDate: pendingChange.effectiveDate,
               retainMemberId: pendingChange.retainMemberId,
               retainMemberName
@@ -156,7 +157,7 @@ export class LedgerPlanService {
       await this.db.orm.transaction(async (tx) => {
         const [subscription] = await tx.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledgerId)).for('update');
         if (subscription && subscription.plan !== 'free') {
-          throw new ConflictException('무료 플랜 가계부에서만 베이직 무료 체험을 시작할 수 있습니다.');
+          throw new ConflictException('무료 플랜 가계부에서만 플러스 무료 체험을 시작할 수 있습니다.');
         }
         const [ledgerTrial, userTrial] = await Promise.all([
           tx.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1),
@@ -186,7 +187,7 @@ export class LedgerPlanService {
           await tx
             .update(ledgerSubscriptions)
             .set({
-              plan: 'basic',
+              plan: 'plus',
               status: 'trial',
               anchorDay: kstToday.day,
               periodStart: now,
@@ -198,7 +199,7 @@ export class LedgerPlanService {
         } else {
           await tx.insert(ledgerSubscriptions).values({
             ledgerId,
-            plan: 'basic',
+            plan: 'plus',
             status: 'trial',
             anchorDay: kstToday.day,
             periodStart: now,
@@ -211,8 +212,8 @@ export class LedgerPlanService {
           id: randomUUID(),
           ledgerId,
           kind: 'monthly',
-          granted: BigInt(PLAN_MONTHLY_CREDITS.basic),
-          remaining: BigInt(PLAN_MONTHLY_CREDITS.basic),
+          granted: BigInt(PLAN_MONTHLY_CREDITS.plus),
+          remaining: BigInt(PLAN_MONTHLY_CREDITS.plus),
           subscriptionPeriodStart: now,
           sourceKind: 'trial',
           issuanceKey: randomUUID(),
@@ -243,7 +244,7 @@ export class LedgerPlanService {
           throw new BadRequestException('현재 이용 중인 플랜과 동일한 플랜입니다.');
         }
 
-        const isUpgrade = PLAN_RANK[input.targetPlan] > PLAN_RANK[currentPlan] || (currentStatus === 'trial' && input.targetPlan === 'basic');
+        const isUpgrade = PLAN_RANK[input.targetPlan] > PLAN_RANK[currentPlan] || (currentStatus === 'trial' && input.targetPlan === 'plus');
 
         if (isUpgrade) {
           // 기존 예약 취소
@@ -252,7 +253,7 @@ export class LedgerPlanService {
             .set({ status: 'canceled' })
             .where(and(eq(subscriptionChanges.ledgerId, ledgerId), eq(subscriptionChanges.status, 'pending')));
 
-          const isFromPaidOrTrialToPlus = currentPlan === 'basic' && input.targetPlan === 'plus' && subscription?.periodStart && subscription.nextBillingDate;
+          const isMidCycleUpgrade = currentPlan !== 'free' && PLAN_RANK[input.targetPlan] > PLAN_RANK[currentPlan] && Boolean(subscription?.periodStart && subscription?.nextBillingDate);
           let chargeAmount = PLAN_PRICES[input.targetPlan];
           let nextMonthlyCredits = PLAN_MONTHLY_CREDITS[input.targetPlan];
           let periodStart = now;
@@ -263,15 +264,15 @@ export class LedgerPlanService {
           let previousPaymentId: string | null = null;
           let supersedesGrantId: string | null = null;
 
-          if (isFromPaidOrTrialToPlus && subscription.periodStart && subscription.nextBillingDate) {
+          if (isMidCycleUpgrade && subscription?.periodStart && subscription.nextBillingDate) {
             const periodStartIso = toKstDateParts(subscription.periodStart).iso;
             const totalDays = Math.max(1, diffDaysKst(periodStartIso, subscription.nextBillingDate));
             const elapsedDays = Math.min(totalDays, diffDaysKst(periodStartIso, kstToday.iso));
             const remainingDays = Math.max(0, totalDays - elapsedDays);
 
-            const plusRemainingPrice = (PLAN_PRICES.plus * remainingDays) / totalDays;
-            const basicRemainingPrice = currentStatus === 'trial' ? 0 : (PLAN_PRICES.basic * remainingDays) / totalDays;
-            chargeAmount = Math.max(0, Math.round(plusRemainingPrice - basicRemainingPrice));
+            const targetRemainingPrice = (PLAN_PRICES[input.targetPlan] * remainingDays) / totalDays;
+            const currentRemainingPrice = currentStatus === 'trial' ? 0 : (PLAN_PRICES[currentPlan] * remainingDays) / totalDays;
+            chargeAmount = Math.max(0, Math.round(targetRemainingPrice - currentRemainingPrice));
 
             const [existingMonthly] = await tx
               .select()
@@ -279,11 +280,11 @@ export class LedgerPlanService {
               .where(and(eq(creditGrants.ledgerId, ledgerId), eq(creditGrants.kind, 'monthly'), eq(creditGrants.subscriptionPeriodStart, subscription.periodStart)))
               .limit(1);
 
-            const usedBasic = existingMonthly ? Math.max(0, Number(existingMonthly.granted) - Number(existingMonthly.remaining)) : 0;
-            const elapsedBasicQuota = (PLAN_MONTHLY_CREDITS.basic * elapsedDays) / totalDays;
-            const excessUsed = Math.max(0, usedBasic - elapsedBasicQuota);
-            const plusRemainingQuota = (PLAN_MONTHLY_CREDITS.plus * remainingDays) / totalDays;
-            nextMonthlyCredits = Math.max(0, Math.round(plusRemainingQuota - excessUsed));
+            const usedCurrent = existingMonthly ? Math.max(0, Number(existingMonthly.granted) - Number(existingMonthly.remaining)) : 0;
+            const elapsedCurrentQuota = (PLAN_MONTHLY_CREDITS[currentPlan] * elapsedDays) / totalDays;
+            const excessUsed = Math.max(0, usedCurrent - elapsedCurrentQuota);
+            const targetRemainingQuota = (PLAN_MONTHLY_CREDITS[input.targetPlan] * remainingDays) / totalDays;
+            nextMonthlyCredits = Math.max(0, Math.round(targetRemainingQuota - excessUsed));
 
             if (existingMonthly) {
               supersedesGrantId = existingMonthly.id;
@@ -326,7 +327,7 @@ export class LedgerPlanService {
                     eq(payments.ledgerId, ledgerId),
                     eq(payments.billingPeriodId, billingPeriodId),
                     eq(payments.kind, 'subscription'),
-                    eq(payments.targetPlan, 'basic'),
+                    inArray(payments.targetPlan, ['basic', 'plus']),
                     eq(payments.status, 'succeeded')
                   )
                 )
@@ -425,25 +426,27 @@ export class LedgerPlanService {
           return { ok: true, mode: 'immediate' as const, chargedAmount: chargeAmount, monthlyCredits: nextMonthlyCredits };
         }
 
-        // 다운그레이드 예약 (basic -> free, plus -> basic/free)
-        if (input.targetPlan === 'plus') {
-          throw new BadRequestException('플러스 플랜은 하향 전환 대상이 아닙니다.');
+        // 다운그레이드 예약 (basic -> free, plus -> basic/free, family -> plus/basic/free)
+        if (input.targetPlan === 'family') {
+          throw new BadRequestException('패밀리 플랜은 하향 전환 대상이 아닙니다.');
         }
 
         const effectiveDate = subscription?.nextBillingDate ?? addMonthsClamped(kstToday.year, kstToday.month, kstToday.day);
         let retainMemberId: string | null = null;
 
-        if (input.targetPlan === 'basic' && currentPlan === 'plus') {
+        if (input.targetPlan === 'plus' && currentPlan === 'family') {
           const nonOwners = await tx
             .select({ id: ledgerMembers.id })
             .from(ledgerMembers)
             .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'active'), sql`${ledgerMembers.role} <> 'owner'`));
 
-          if (nonOwners.length > 0) {
+          if (nonOwners.length > 1) {
             if (!input.retainMemberId || !nonOwners.some((m) => m.id === input.retainMemberId)) {
-              throw new BadRequestException('베이직 플랜으로 전환 시 유지할 참여 구성원 1명을 선택해 주세요.');
+              throw new BadRequestException('플러스 플랜으로 전환 시 유지할 참여 구성원 1명을 선택해 주세요.');
             }
             retainMemberId = input.retainMemberId;
+          } else if (nonOwners.length === 1) {
+            retainMemberId = nonOwners[0]!.id;
           }
         }
 
@@ -478,8 +481,8 @@ export class LedgerPlanService {
         .from(subscriptionChanges)
         .where(and(eq(subscriptionChanges.ledgerId, ledgerId), eq(subscriptionChanges.status, 'pending')))
         .limit(1);
-      if (!pending || pending.targetPlan !== 'basic') {
-        throw new NotFoundException('예약된 베이직 플랜 전환 내역이 없습니다.');
+      if (!pending || pending.targetPlan !== 'plus') {
+        throw new NotFoundException('예약된 플러스 플랜 전환 내역이 없습니다.');
       }
       const [member] = await this.db.orm
         .select({ id: ledgerMembers.id })

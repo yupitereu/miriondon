@@ -46,7 +46,7 @@ export type LedgerMember = {
   avatarColor?: ProfileAvatarColor;
 };
 
-export type LedgerOutsider = { id: string; name: string };
+export type LedgerOutsider = { id: string; name: string; avatarColor?: ProfileAvatarColor };
 
 export type LedgerTaxStatus = '해당 없음' | '근로자' | '근로자의 부양가족';
 

@@ -17,6 +17,7 @@ class ProfileSettingsDto {
   @ApiProperty() avatarColor!: string;
   @ApiProperty({ type: String, nullable: true }) avatarSrc!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) defaultLedgerId!: string | null;
+  @ApiProperty() canCreateLedger!: boolean;
   @ApiProperty({ type: [ProfileLedgerDto] }) ledgers!: ProfileLedgerDto[];
 }
 class ProfileUpdateDto {

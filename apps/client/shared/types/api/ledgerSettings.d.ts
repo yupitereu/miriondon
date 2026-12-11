@@ -11,12 +11,15 @@ export interface LedgerSettingsLedgerDto {
   taxEnabled: boolean;
   role: 'owner' | 'admin' | 'member';
   version: string;
+  createdAt: string;
 }
 
 export interface LedgerSettingsMemberDto {
   id: string;
   name: string;
   email: string;
+  avatarColor?: string;
+  avatarSrc?: string | null;
   role: '소유자' | '관리자' | '구성원';
   pending: boolean;
   invitationExpired?: boolean;
@@ -28,6 +31,7 @@ export interface LedgerSettingsMemberDto {
 export interface LedgerSettingsOutsiderDto {
   id: string;
   name: string;
+  avatarColor?: string;
   taxProfile?: Record<string, unknown>;
 }
 

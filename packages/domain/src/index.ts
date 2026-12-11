@@ -27,4 +27,4 @@ export {
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type IncomeKind, type IncomeTypeCode } from './income';
 
-export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, type CreditPackCode, type PlanCode } from './plan';
+export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';

@@ -30,7 +30,7 @@ export const MemberTaxBadges = ({ ownerName, enabled = true }: { ownerName: stri
     <>
       {taxStatus === 'worker' ? <Badge variant="positive">근로자</Badge> : null}
       {taxStatus === 'dependent' ? <Badge variant="income">부양가족</Badge> : null}
-      {activeBusinessCount > 0 ? <Badge variant="wine">{activeBusinessCount > 1 ? `사업자 ${activeBusinessCount}` : '사업자'}</Badge> : null}
+      {activeBusinessCount > 0 ? <Badge variant="warning">{activeBusinessCount > 1 ? `사업자 ${activeBusinessCount}` : '사업자'}</Badge> : null}
     </>
   );
 };

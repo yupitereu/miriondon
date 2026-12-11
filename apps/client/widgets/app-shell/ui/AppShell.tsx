@@ -140,6 +140,7 @@ export const AppShell = ({
 
   const activeNav = controlledActiveNav ?? resolveActiveNav(pathname);
   const currentLedger = (ledgerId ? ledgers.find((item) => item.id === ledgerId) : undefined) ?? ledgers[0] ?? null;
+  const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
 
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;
@@ -177,6 +178,7 @@ export const AppShell = ({
         currentLedger={currentLedger}
         onSelectLedger={onLedgerChange}
         createLedgerHref={createLedgerHref}
+        canCreateLedger={canCreateLedger}
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
         confirmationCount={confirmationCount}
@@ -294,6 +296,7 @@ export const AppShell = ({
         currentLedger={currentLedger}
         onSelectLedger={onLedgerChange}
         createLedgerHref={createLedgerHref}
+        canCreateLedger={canCreateLedger}
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
       />

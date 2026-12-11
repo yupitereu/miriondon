@@ -10,8 +10,9 @@ import { AppShell } from './AppShell';
 import type { LedgerSummary } from '@/entities/ledger';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
 
-const { mockPathname, mockReplace, get, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
+const { mockPathname, mockPush, mockReplace, get, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
   mockPathname: vi.fn<() => string | null>(() => '/settlement'),
+  mockPush: vi.fn(),
   mockReplace: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
@@ -23,7 +24,7 @@ const { mockPathname, mockReplace, get, post, patch, toast, confirm, alert } = v
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname(),
-  useRouter: () => ({ replace: mockReplace })
+  useRouter: () => ({ push: mockPush, replace: mockReplace })
 }));
 vi.mock('@/shared/api', () => ({ apiClient: { get, post, patch } }));
 vi.mock('@repo/ui-composition', async (importOriginal) => ({
@@ -121,6 +122,24 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByRole('button', { name: /제주 여행/ }));
     expect(onLedgerChange).toHaveBeenCalledWith('ledger-trip');
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it('asks confirmation before navigating to create a new ledger when allowed', async () => {
+    confirm.mockResolvedValueOnce(true);
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" profile={null}>
+        <div>본문</div>
+      </AppShell>
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: '가계부 변경 (우리집 가계부)' })[0]!);
+    fireEvent.click(screen.getByRole('link', { name: '가계부 추가하기' }));
+
+    await waitFor(() => {
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '새 가계부를 만들까요?' }));
+      expect(mockPush).toHaveBeenCalledWith(DEFAULT_CREATE_LEDGER_HREF);
+    });
   });
 
   it('toggles the mobile radial add menu, triggers expense/income callbacks, and closes on Escape', () => {

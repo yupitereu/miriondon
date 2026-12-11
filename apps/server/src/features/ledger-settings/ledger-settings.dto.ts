@@ -19,12 +19,15 @@ export class LedgerSettingsLedgerDto {
   @ApiProperty() taxEnabled!: boolean;
   @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: string;
   @ApiProperty() version!: string;
+  @ApiProperty() createdAt!: string;
 }
 
 export class LedgerSettingsMemberDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() email!: string;
+  @ApiPropertyOptional() avatarColor?: string;
+  @ApiPropertyOptional({ type: 'string', nullable: true }) avatarSrc?: string | null;
   @ApiProperty({ enum: ['소유자', '관리자', '구성원'] }) role!: string;
   @ApiProperty() pending!: boolean;
   @ApiPropertyOptional() invitationExpired?: boolean;
@@ -36,6 +39,7 @@ export class LedgerSettingsMemberDto {
 export class LedgerSettingsOutsiderDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
+  @ApiPropertyOptional() avatarColor?: string;
   @ApiPropertyOptional({ type: 'object', additionalProperties: true }) taxProfile?: Record<string, unknown>;
 }
 

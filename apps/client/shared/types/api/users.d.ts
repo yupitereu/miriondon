@@ -13,6 +13,7 @@ export interface ProfileSettingsDto {
   avatarColor: string;
   avatarSrc: string | null;
   defaultLedgerId: string | null;
+  canCreateLedger: boolean;
   ledgers: ProfileLedgerDto[];
 }
 
@@ -33,12 +34,12 @@ export interface DefaultLedgerDto {
 
 /** PATCH /profile/tax — request body */
 export interface UpdateProfileTaxRequest {
-  taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
-  businesses: ({
+  taxStatus?: '해당 없음' | '근로자' | '근로자의 부양가족';
+  businesses: {
     id: string;
     name: string;
     businessNumber?: string;
-    vatType?: "간이과세자" | "일반과세자" | "면세사업자";
+    vatType?: '간이과세자' | '일반과세자' | '면세사업자';
     active: boolean;
-  })[];
+  }[];
 }

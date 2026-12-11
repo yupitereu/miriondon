@@ -140,6 +140,7 @@ type MobileBottomNavProps = {
   currentLedger: LedgerSummary | null;
   onSelectLedger?: (ledgerId: string) => void;
   createLedgerHref: string;
+  canCreateLedger?: boolean;
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
 };
@@ -153,6 +154,7 @@ export const MobileBottomNav = ({
   currentLedger,
   onSelectLedger,
   createLedgerHref,
+  canCreateLedger = true,
   profile,
   onOpenProfile
 }: MobileBottomNavProps) => {
@@ -388,6 +390,7 @@ export const MobileBottomNav = ({
                       onSelectLedger={onSelectLedger}
                       onAfterAction={() => setSheetLedgerMenuOpen(false)}
                       createLedgerHref={createLedgerHref}
+                      canCreateLedger={canCreateLedger}
                     />
                   </div>
                 ) : null}

@@ -46,9 +46,10 @@ import {
 } from '@/shared/design-plan';
 
 const PLAN_OPTIONS = [
-  { name: '무료', price: '0원', numericPrice: 0, credits: PLAN_MONTHLY_CREDITS.무료, seats: PLAN_LIMITS.무료, summary: '혼자 쓰는 기본 가계부' },
-  { name: '베이직', price: '5,900원', numericPrice: 5900, credits: PLAN_MONTHLY_CREDITS.베이직, seats: PLAN_LIMITS.베이직, summary: '2인 함께 쓰기 · 월 1,500C' },
-  { name: '플러스', price: '8,900원', numericPrice: 8900, credits: PLAN_MONTHLY_CREDITS.플러스, seats: PLAN_LIMITS.플러스, summary: '최대 5인 · 월 3,000C' }
+  { name: '무료', price: '0원', numericPrice: 0, credits: PLAN_MONTHLY_CREDITS.무료, seats: PLAN_LIMITS.무료, summary: '혼자 쓰는 기본 가계부 · 크레딧 미제공' },
+  { name: '베이직', price: '2,900원', numericPrice: 2900, credits: PLAN_MONTHLY_CREDITS.베이직, seats: PLAN_LIMITS.베이직, summary: '1인 전용 · 월 600C · 크레딧 충전 가능' },
+  { name: '플러스', price: '5,900원', numericPrice: 5900, credits: PLAN_MONTHLY_CREDITS.플러스, seats: PLAN_LIMITS.플러스, summary: '2인 함께 쓰기 · 월 1,500C' },
+  { name: '패밀리', price: '9,900원', numericPrice: 9900, credits: PLAN_MONTHLY_CREDITS.패밀리, seats: PLAN_LIMITS.패밀리, summary: '최대 5인 · 월 3,500C' }
 ] as const satisfies readonly { name: DesignPlan; price: string; numericPrice: number; credits: number; seats: number; summary: string }[];
 
 const PRESET_PAYMENT_METHODS: readonly DesignPaymentMethod[] = [
@@ -135,7 +136,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
   const aiStatusBadge = hasAiAccess ? { variant: 'positive' as const, label: '이용 가능' } : { variant: 'neutral' as const, label: '크레딧 없음' };
 
   const openPlanModal = (defaultTarget?: DesignPlan) => {
-    const initialTarget = defaultTarget ?? (state.plan === '무료' ? '베이직' : state.plan === '베이직' ? '플러스' : '플러스');
+    const initialTarget = defaultTarget ?? (state.plan === '무료' ? '베이직' : state.plan);
     setSelectedPlan(initialTarget);
     setKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
     setPlanModalOpen(true);
@@ -148,7 +149,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
 
   const saveKeepMember = () => {
     if (!draftKeepMemberId) {
-      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '베이직 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
+      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '플러스 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
       return;
     }
     updateDesignPlan(ledgerId, { keepMemberId: draftKeepMemberId });
@@ -185,13 +186,14 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
   };
 
   const selectedPlanOption = PLAN_OPTIONS.find((option) => option.name === selectedPlan) ?? PLAN_OPTIONS[0];
-  const isSelectedUpgrade = isPlanUpgrade(state.plan, selectedPlan);
-  const isSelectedDowngrade = selectedPlan !== state.plan && !isSelectedUpgrade;
-  const needsKeepMember = selectedPlan === '베이직' && state.plan === '플러스' && nonOwnerParticipants.length > 0;
-  const pendingKeepClear = isSelectedDowngrade && nonOwnerParticipants.length + pendingMembers.length > 0;
+  const isSelectedUpgrade = isPlanUpgrade(state.plan, selectedPlan) || (state.trial && selectedPlan === '플러스');
+  const isSelectedCurrentPaid = selectedPlan === state.plan && !state.trial;
+  const isSelectedDowngrade = !isSelectedCurrentPaid && !isSelectedUpgrade;
+  const needsKeepMember = selectedPlan === '플러스' && state.plan === '패밀리' && nonOwnerParticipants.length > 1;
+  const pendingKeepClear = isSelectedDowngrade && nonOwnerParticipants.length + pendingMembers.length > selectedPlanOption.seats - 1;
 
   const confirmPlanChange = () => {
-    if (selectedPlan === state.plan) {
+    if (isSelectedCurrentPaid) {
       setPlanModalOpen(false);
       return;
     }
@@ -202,7 +204,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
       return;
     }
     if (needsKeepMember && !keepMemberId) {
-      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '베이직 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
+      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '플러스 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
       return;
     }
     applyDesignPlanChange(ledgerId, selectedPlan, { keepMemberId: needsKeepMember ? keepMemberId : null });
@@ -343,11 +345,11 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold">{state.scheduledPlan} 플랜 전환 예약 중</p>
-                  {state.scheduledPlan === '베이직' && nonOwnerParticipants.length > 0 ? <p className="mt-0.5">유지할 구성원: {keptMember ? keptMember.name : '미지정 (소유자만 유지)'}</p> : null}
+                  {state.scheduledPlan === '플러스' && nonOwnerParticipants.length > 1 ? <p className="mt-0.5">유지할 구성원: {keptMember ? keptMember.name : '미지정 (소유자만 유지)'}</p> : null}
                 </div>
                 {isOwner ? (
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {state.scheduledPlan === '베이직' && nonOwnerParticipants.length > 0 ? (
+                    {state.scheduledPlan === '플러스' && nonOwnerParticipants.length > 1 ? (
                       <Button type="button" size="sm" variant="outline" onClick={openKeepMemberModal}>
                         구성원 변경
                       </Button>
@@ -373,7 +375,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                       onClick={async () => {
                         if (
                           await dialog.confirm({
-                            title: '베이직을 1개월 체험할까요?',
+                            title: '플러스를 1개월 체험할까요?',
                             description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
                             confirmText: '체험 시작'
                           })
@@ -382,14 +384,14 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                       }}
                     >
                       <Sparkles aria-hidden="true" />
-                      베이직 1개월 무료 체험
+                      플러스 1개월 무료 체험
                     </Button>
-                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('플러스')}>
+                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('베이직')}>
                       플랜 업그레이드
                     </Button>
                   </>
                 ) : state.plan === '무료' ? (
-                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('플러스')}>
+                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('베이직')}>
                     플랜 업그레이드
                   </Button>
                 ) : (
@@ -456,7 +458,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
             </div>
           ) : (
             <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-muted-foreground break-keep">
-              사용 가능한 크레딧이 없어요. 베이직 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.
+              사용 가능한 크레딧이 없어요. 플러스 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.
             </p>
           )}
         </div>
@@ -597,10 +599,10 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                   )}
                 </div>
                 <p className="leading-relaxed text-muted-foreground break-keep">
-                  {state.plan === '무료'
+                  {state.plan === '무료' || (state.trial && selectedPlan === '플러스')
                     ? `결제 즉시 ${selectedPlan} 플랜 정원(${selectedPlanOption.seats}명)과 월간 ${selectedPlanOption.credits.toLocaleString()}C가 적용돼요.`
                     : state.trial
-                      ? '남은 체험 기간의 플러스 일할 요금이 결제되고 다음 결제일부터 월 8,900원이 청구돼요.'
+                      ? `남은 체험 기간의 ${selectedPlan} 일할 요금이 결제되고 다음 결제일부터 월 ${selectedPlanOption.price}이 청구돼요.`
                       : '남은 기간 차액을 일할 결제하고 월간 크레딧도 남은 기간 기준으로 즉시 교체돼요.'}
                 </p>
               </div>
@@ -638,7 +640,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
             <Button type="button" variant="outline" onClick={() => setPlanModalOpen(false)}>
               닫기
             </Button>
-            <Button type="button" disabled={selectedPlan === state.plan} onClick={confirmPlanChange}>
+            <Button type="button" disabled={isSelectedCurrentPaid} onClick={confirmPlanChange}>
               {isSelectedUpgrade ? '업그레이드' : isSelectedDowngrade ? '전환 예약' : '적용'}
             </Button>
           </ResponsiveOverlayFooter>
@@ -652,7 +654,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
             <ResponsiveOverlayTitle>유지할 구성원 변경</ResponsiveOverlayTitle>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="flex max-h-[calc(100dvh-11rem)] flex-col gap-3.5">
-            <p className="text-xs leading-relaxed text-muted-foreground break-keep">베이직 플랜은 소유자 포함 최대 2명까지 참여할 수 있어요. 전환 시 유지할 구성원 1명을 선택해 주세요.</p>
+            <p className="text-xs leading-relaxed text-muted-foreground break-keep">플러스 플랜은 소유자 포함 최대 2명까지 참여할 수 있어요. 전환 시 유지할 구성원 1명을 선택해 주세요.</p>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground" htmlFor="plan-keep-member-change">
                 유지할 참여 구성원 (1명)

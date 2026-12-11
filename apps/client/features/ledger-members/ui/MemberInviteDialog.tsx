@@ -1,6 +1,23 @@
 'use client';
 
-import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { dialog } from '@repo/ui-composition';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@repo/ui-core';
+import { Loader2 } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type { LedgerOutsider, LedgerRole } from '@/entities/ledger';
@@ -16,12 +33,14 @@ const MemberInviteDialogInner = ({
   namePlaceholder,
   existingPerson,
   existingNames,
+  pending,
   onClose,
   onInvite
 }: {
   namePlaceholder: string;
   existingPerson?: LedgerOutsider | null;
   existingNames: readonly string[];
+  pending: boolean;
   onClose: () => void;
   onInvite: (payload: InviteFormPayload) => void;
 }) => {
@@ -35,9 +54,10 @@ const MemberInviteDialogInner = ({
   const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && !duplicateName;
 
   return (
-    <DialogContent aria-describedby={undefined}>
+    <DialogContent>
       <DialogHeader>
         <DialogTitle>구성원 초대</DialogTitle>
+        <DialogDescription>초대 링크는 발송 후 7일 동안 유효해요.</DialogDescription>
       </DialogHeader>
       <DialogBody className="flex flex-col gap-4">
         <div>
@@ -49,27 +69,25 @@ const MemberInviteDialogInner = ({
             wrapperClassName="mt-2"
             placeholder={namePlaceholder}
             value={name}
-            disabled={Boolean(existingPerson)}
+            disabled={Boolean(existingPerson) || pending}
             invalid={duplicateName}
             onChange={(event) => setName(event.target.value)}
           />
-          <p className="mt-1.5 text-xs text-muted-foreground break-keep">
-            {existingPerson
-              ? '초대를 수락하면 기존 기록과 연결돼요.'
-              : duplicateName
-                ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.'
-                : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
-          </p>
+          {existingPerson ? null : (
+            <p className="mt-1.5 text-xs text-muted-foreground break-keep">
+              {duplicateName ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.' : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
+            </p>
+          )}
         </div>
         <div>
           <label className="text-sm font-semibold text-foreground" htmlFor={emailId}>
             이메일
           </label>
-          <Input id={emailId} wrapperClassName="mt-2" type="email" placeholder="이메일 주소" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Input id={emailId} wrapperClassName="mt-2" type="email" placeholder="이메일 주소" value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} />
         </div>
         <div>
           <span className="text-sm font-semibold text-foreground">역할</span>
-          <Select value={role} onValueChange={(next) => setRole(next as LedgerRole)}>
+          <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as LedgerRole)}>
             <SelectTrigger className="mt-2">
               <SelectValue />
             </SelectTrigger>
@@ -81,19 +99,35 @@ const MemberInviteDialogInner = ({
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
           취소
         </Button>
         <Button
           type="button"
           variant="primary"
-          disabled={!isValid}
-          onClick={() => {
-            onInvite({ name: name.trim(), email: email.trim(), role, ...(existingPerson ? { personId: existingPerson.id } : {}) });
-            onClose();
+          disabled={!isValid || pending}
+          onClick={async () => {
+            const trimmedName = name.trim();
+            const trimmedEmail = email.trim();
+            const confirmed = await dialog.confirm({
+              title: `${trimmedName}님을 초대할까요?`,
+              description: existingPerson
+                ? `${trimmedEmail} 주소로 초대 메일을 보내고, 수락하면 기존 자산과 거래를 이어받아요.`
+                : `${trimmedEmail} 주소로 초대 메일을 보내고, ${role} 권한으로 초대해요.`,
+              confirmText: '초대'
+            });
+            if (!confirmed) return;
+            onInvite({ name: trimmedName, email: trimmedEmail, role, ...(existingPerson ? { personId: existingPerson.id } : {}) });
           }}
         >
-          초대
+          {pending ? (
+            <>
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              발송 중…
+            </>
+          ) : (
+            '초대'
+          )}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -106,6 +140,7 @@ export const MemberInviteDialog = ({
   onInvite,
   existingPerson,
   existingNames = [],
+  pending = false,
   namePlaceholder = '예: 영숙'
 }: {
   open: boolean;
@@ -113,9 +148,25 @@ export const MemberInviteDialog = ({
   onInvite: (payload: InviteFormPayload) => void;
   existingPerson?: LedgerOutsider | null;
   existingNames?: readonly string[];
+  pending?: boolean;
   namePlaceholder?: string;
 }) => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    {open ? <MemberInviteDialogInner namePlaceholder={namePlaceholder} existingPerson={existingPerson} existingNames={existingNames} onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null}
+  <Dialog
+    open={open}
+    onOpenChange={(nextOpen) => {
+      if (!nextOpen && pending) return;
+      onOpenChange(nextOpen);
+    }}
+  >
+    {open ? (
+      <MemberInviteDialogInner
+        namePlaceholder={namePlaceholder}
+        existingPerson={existingPerson}
+        existingNames={existingNames}
+        pending={pending}
+        onClose={() => onOpenChange(false)}
+        onInvite={onInvite}
+      />
+    ) : null}
   </Dialog>
 );

@@ -756,8 +756,13 @@ export const DesignSystemShowcase = () => {
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <ProfileAvatar name="광수" color="indigo" variant="non-member" className="size-8 text-sm" />
-                  <span className="text-[11px] font-medium text-muted-foreground">미참여 · 외부인</span>
+                  <span className="text-[11px] font-medium text-muted-foreground">미참여</span>
                   <span className="text-[10px] text-muted-foreground/80">점선 테두리</span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <ProfileAvatar name="김대리" variant="external" className="size-8 text-sm" />
+                  <span className="text-[11px] font-medium text-muted-foreground">1/N 외부인</span>
+                  <span className="text-[10px] text-muted-foreground/80">중립 무채색</span>
                 </div>
                 {PROFILE_AVATAR_COLORS.map((preset) => {
                   const resolved = resolveProfileAvatarPreset(preset.id);

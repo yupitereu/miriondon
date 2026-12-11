@@ -8,7 +8,7 @@ import { type AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerOkDto, ensureRequestKeySecret, ledgerIdSchema } from '../access/ledger-access.service';
 
 import { LedgerMemberSettingsService } from './ledger-member-settings.service';
-import { memberInviteSchema, memberRoleSchema, memberTaxProfileSchema, outsiderSchema } from './ledger-members.dto';
+import { memberInviteSchema, memberRoleSchema, memberTaxProfileSchema, outsiderSchema, outsiderUpdateSchema } from './ledger-members.dto';
 
 @ApiTags('Ledger members & outsiders')
 @ApiCookieAuth('session')
@@ -49,16 +49,16 @@ export class LedgerMemberSettingsController {
     return this.members.addOutsider(req.authenticated, parsed.data[0], parsed.data[1].name, ensureRequestKeySecret(this.auth, req, res));
   }
 
-  /** 미참여 인물의 이름을 수정한다. */
+  /** 미참여 인물의 이름과 프로필 색상을 수정한다. */
   @Patch('outsiders/:personId')
-  @ApiOperation({ operationId: 'updateLedgerSettingsOutsider', summary: '미참여 인물 이름 수정' })
-  @ApiBody({ schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } } })
+  @ApiOperation({ operationId: 'updateLedgerSettingsOutsider', summary: '미참여 인물 정보 수정' })
+  @ApiBody({ schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, avatarColor: { type: 'string' } } } })
   @ApiOkResponse({ type: LedgerOkDto })
   updateOutsider(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('personId') personId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const parsed = z.tuple([ledgerIdSchema, z.uuid(), outsiderSchema]).safeParse([ledgerId, personId, body]);
-    if (!parsed.success) throw new BadRequestException('미참여 인물 이름을 확인해 주세요.');
+    const parsed = z.tuple([ledgerIdSchema, z.uuid(), outsiderUpdateSchema]).safeParse([ledgerId, personId, body]);
+    if (!parsed.success) throw new BadRequestException('미참여 인물 정보를 확인해 주세요.');
 
-    return this.members.updateOutsider(req.authenticated, parsed.data[0], parsed.data[1], parsed.data[2].name, ensureRequestKeySecret(this.auth, req, res));
+    return this.members.updateOutsider(req.authenticated, parsed.data[0], parsed.data[1], parsed.data[2].name, parsed.data[2].avatarColor, ensureRequestKeySecret(this.auth, req, res));
   }
 
   /** 미참여 인물의 세무 상태 및 사업자 정보를 수정한다. */

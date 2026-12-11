@@ -1,6 +1,6 @@
 'use client';
 
-import type { ProfileAvatarColor } from '@repo/ui-composition';
+import type { ProfileAvatarColor, ProfileAvatarVariant } from '@repo/ui-composition';
 import { useSyncExternalStore } from 'react';
 
 export const DESIGN_PROFILE_NAME = '영수';
@@ -75,9 +75,10 @@ const hashProfileColor = (name: string): ProfileAvatarColor => {
 export const resolveMemberAvatarSpec = (
   rawName: string,
   currentProfile: Pick<PersonalProfile, 'name' | 'avatarColor' | 'avatarSrc'>
-): { displayName: string; avatarName: string; color: ProfileAvatarColor; src: string | null; isNonMember: boolean } => {
+): { displayName: string; avatarName: string; color: ProfileAvatarColor; src: string | null; isNonMember: boolean; variant: ProfileAvatarVariant } => {
   const trimmed = rawName.trim();
-  const isNonMember = /\((미참여|외부인|비구성원)\)$/.test(trimmed);
+  const isExternal = /\(외부인\)$/.test(trimmed);
+  const isNonMember = /\((미참여|비구성원)\)$/.test(trimmed);
   if (isCurrentUserName(trimmed, currentProfile.name)) {
     const displayName = trimmed === 'me' || trimmed === DESIGN_PROFILE_NAME ? currentProfile.name : rawName;
     return {
@@ -85,17 +86,19 @@ export const resolveMemberAvatarSpec = (
       avatarName: currentProfile.name,
       color: currentProfile.avatarColor,
       src: currentProfile.avatarSrc,
-      isNonMember: false
+      isNonMember: false,
+      variant: 'member'
     };
   }
   const baseName = normalizeMemberBaseName(trimmed);
-  if (baseName === '영숙' && !isNonMember) {
+  if (baseName === '영숙' && !isNonMember && !isExternal) {
     return {
       displayName: trimmed === 'family' ? '영숙' : rawName,
       avatarName: '영숙',
       color: 'teal',
       src: null,
-      isNonMember: false
+      isNonMember: false,
+      variant: 'member'
     };
   }
   const fallback = trimmed || '미지정';
@@ -104,7 +107,8 @@ export const resolveMemberAvatarSpec = (
     avatarName: baseName || fallback,
     color: hashProfileColor(baseName || fallback),
     src: null,
-    isNonMember
+    isNonMember,
+    variant: isExternal ? 'external' : isNonMember ? 'non-member' : 'member'
   };
 };
 

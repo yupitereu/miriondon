@@ -3,6 +3,7 @@
 import {
   ProfileAvatar,
   ProfileAvatarColorPicker,
+  ProfileSummary,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
   ResponsiveOverlayContent,
@@ -248,20 +249,18 @@ export const PersonalProfileOverlay = ({ onClose }: { onClose: () => void }) => 
   const content = (
     <div className="flex min-w-0 flex-col gap-4">
       <section aria-labelledby={profileSectionId} className="flex min-w-0 flex-col gap-2.5">
-        <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-            <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-10 shrink-0 text-sm" />
-            <div className="min-w-0 flex-1">
-              <h3 id={profileSectionId} className="truncate text-sm font-bold text-foreground">
-                {profile.name}
-              </h3>
-              <p className="truncate text-xs text-muted-foreground">{profile.email}</p>
-            </div>
-          </div>
-          <Button type="button" size="sm" variant="outline" className="shrink-0 whitespace-nowrap" aria-label="프로필 수정" onClick={openProfileEdit}>
-            수정
-          </Button>
-        </div>
+        <ProfileSummary
+          titleId={profileSectionId}
+          name={profile.name}
+          subtitle={profile.email}
+          avatarSrc={profile.avatarSrc}
+          avatarColor={profile.avatarColor}
+          action={
+            <Button type="button" size="sm" variant="outline" className="shrink-0 whitespace-nowrap" aria-label="프로필 수정" onClick={openProfileEdit}>
+              수정
+            </Button>
+          }
+        />
       </section>
 
       <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">

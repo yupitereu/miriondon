@@ -17,6 +17,9 @@ coverage
 # Vercel
 .vercel
 
+# Supabase CLI cache
+/supabase/.temp/
+
 # IDE
 .idea/
 

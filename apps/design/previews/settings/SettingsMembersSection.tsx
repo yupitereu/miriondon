@@ -22,6 +22,12 @@ type SettingsMembersSectionProps = {
   emptyOutsiderText?: string;
 };
 
+const ROLE_BADGE_VARIANT = {
+  소유자: 'wine',
+  관리자: 'income',
+  구성원: 'neutral'
+} as const;
+
 export const SettingsMembersSection = ({
   members,
   outsiders,
@@ -135,7 +141,7 @@ export const SettingsMembersSection = ({
               renderManageRow({
                 rowKey: member.id,
                 label: member.name,
-                canManage: taxEnabled || member.pending || (member.id !== 'me' && member.role !== '소유자'),
+                canManage: member.id === 'me' || taxEnabled || member.pending || member.role !== '소유자',
                 onManage: () => onManageMember(member),
                 className: cn(
                   'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
@@ -144,7 +150,7 @@ export const SettingsMembersSection = ({
                 children: (action) => (
                   <>
                     <span className="flex min-w-0 items-center gap-3">
-                      <MemberAvatar name={member.name} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                      <MemberAvatar name={member.name} size="md" mode="icon" className="!size-9 !text-sm" />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <strong className="truncate text-sm">{member.name}</strong>
@@ -157,7 +163,7 @@ export const SettingsMembersSection = ({
                     <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 md:contents">
                       <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">권한</span>
                       <span className="flex items-center md:justify-center">
-                        <Badge variant="neutral">{member.role}</Badge>
+                        <Badge variant={ROLE_BADGE_VARIANT[member.role] ?? 'neutral'}>{member.role}</Badge>
                       </span>
                       {taxEnabled ? (
                         <>
@@ -230,7 +236,7 @@ export const SettingsMembersSection = ({
                     children: (action) => (
                       <>
                         <span className="flex min-w-0 items-center gap-3">
-                          <MemberAvatar name={`${person} (미참여)`} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                          <MemberAvatar name={`${person} (미참여)`} size="md" mode="icon" className="!size-9 !text-sm" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold">{person}</span>
                             {member ? (

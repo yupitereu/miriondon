@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { getPlanSeatLimit } from '@repo/domain';
 import { and, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
@@ -30,7 +31,7 @@ export class LedgerMemberSettingsService {
       await this.db.orm.transaction(async (tx) => {
         await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('update');
         const [subscription] = await tx.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledgerId));
-        const limit = subscription?.plan === 'plus' ? 5 : subscription?.plan === 'basic' ? 2 : 1;
+        const limit = getPlanSeatLimit(subscription?.plan);
         const participants = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
@@ -94,14 +95,17 @@ export class LedgerMemberSettingsService {
     }
   }
 
-  async updateOutsider(auth: AuthenticatedRequest['authenticated'], ledgerId: string, personId: string, name: string, secret: string) {
+  async updateOutsider(auth: AuthenticatedRequest['authenticated'], ledgerId: string, personId: string, name: string, avatarColor: string | undefined, secret: string) {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 미참여 구성원을 관리할 수 있습니다.');
       const displayNameCipher = this.crypto.encrypt(key, name, `ledger:${ledgerId}:ledger_members:${personId}:display_name:${nameVersion}`, nameVersion);
+      const avatarCipher = avatarColor
+        ? this.crypto.encrypt(key, JSON.stringify({ avatarColor, avatarSrc: null }), `ledger:${ledgerId}:ledger_members:${personId}:avatar:${nameVersion}`, nameVersion)
+        : undefined;
       const [updated] = await this.db.orm
         .update(ledgerMembers)
-        .set({ displayNameCipher, updatedAt: new Date() })
+        .set({ displayNameCipher, ...(avatarCipher ? { avatarCipher } : {}), updatedAt: new Date() })
         .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'inactive'), isNull(ledgerMembers.hiddenAt)))
         .returning({ id: ledgerMembers.id });
       if (!updated) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');

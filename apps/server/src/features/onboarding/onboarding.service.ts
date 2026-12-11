@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { ConflictException, Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
@@ -72,24 +72,32 @@ export class OnboardingService {
     let accountKey: Buffer | undefined;
     try {
       const recovery = this.crypto.wrapRecoveryKey(ledgerKey.key, scope, 1);
-      let ownerName = '나';
-      if (auth.user.displayNameCipher || (input.taxEnabled && input.ownerTaxProfile)) {
-        if (auth.user.displayNameCipher) {
-          const nameVersion = this.crypto.keyVersion(auth.user.displayNameCipher);
-          const [nameRecord] = await this.db.orm
-            .select()
-            .from(userKeys)
-            .where(and(eq(userKeys.userId, auth.user.id), eq(userKeys.keyVersion, nameVersion)))
-            .limit(1);
-          if (!nameRecord) throw new Error('Account key is unavailable');
-          const nameKey = await this.crypto.unwrap(nameRecord.kmsKeyRef, nameRecord.wrappedKey, { kind: 'account', id: auth.user.id });
-          try {
-            ownerName = this.crypto.decrypt(nameKey, auth.user.displayNameCipher, `account:${auth.user.id}:users:${auth.user.id}:display_name:${nameVersion}`);
-          } finally {
-            nameKey.fill(0);
-          }
+      const decryptUserField = async (cipher: Buffer | null, field: string) => {
+        if (!cipher) return null;
+        const version = this.crypto.keyVersion(cipher);
+        const [fieldRecord] = await this.db.orm
+          .select()
+          .from(userKeys)
+          .where(and(eq(userKeys.userId, auth.user.id), eq(userKeys.keyVersion, version)))
+          .limit(1);
+        if (!fieldRecord) throw new Error('Account key is unavailable');
+        const fieldKey = await this.crypto.unwrap(fieldRecord.kmsKeyRef, fieldRecord.wrappedKey, { kind: 'account', id: auth.user.id });
+        try {
+          return this.crypto.decrypt(fieldKey, cipher, `account:${auth.user.id}:users:${auth.user.id}:${field}:${version}`);
+        } finally {
+          fieldKey.fill(0);
         }
-      }
+      };
+      const ownerName = (await decryptUserField(auth.user.displayNameCipher, 'display_name')) ?? '나';
+      const ownerEmail = await decryptUserField(auth.user.emailCipher, 'email');
+      const rawProfileSettings = await decryptUserField(auth.user.profileSettingsCipher, 'profile_settings');
+      const ownerAvatar = rawProfileSettings
+        ? (() => {
+            const parsed = JSON.parse(rawProfileSettings) as { avatarColor?: string; avatarSrc?: string | null };
+            return JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarSrc: parsed.avatarSrc ?? null });
+          })()
+        : null;
+      const ownerProfile = { name: ownerName, email: ownerEmail, avatar: ownerAvatar };
       if (input.taxEnabled && input.ownerTaxProfile) {
         const [record] = await this.db.orm
           .select()
@@ -117,9 +125,9 @@ export class OnboardingService {
           detailsCipher: accountEnc('user_businesses', business.id, 'details', JSON.stringify({ businessNumber: business.businessNumber ?? null, vatType: business.vatType ?? null })),
           status: business.active ? 'active' : 'inactive'
         }));
-        return await this.save(auth, input, requestHash, ledgerKey, recovery, ownerName, { taxCipher, businessRows });
+        return await this.save(auth, input, requestHash, ledgerKey, recovery, ownerProfile, { taxCipher, businessRows });
       }
-      return await this.save(auth, input, requestHash, ledgerKey, recovery, ownerName);
+      return await this.save(auth, input, requestHash, ledgerKey, recovery, ownerProfile);
     } finally {
       ledgerKey.key.fill(0);
       accountKey?.fill(0);
@@ -132,7 +140,7 @@ export class OnboardingService {
     requestHash: Buffer,
     key: { key: Buffer; wrapped: Buffer; name: string },
     recovery: { wrapped: Buffer; fingerprint: string },
-    ownerName: string,
+    ownerProfile: { name: string; email: string | null; avatar: string | null },
     tax?: { taxCipher: Buffer; businessRows: (typeof userBusinesses.$inferInsert)[] }
   ) {
     const ledgerId = input.ledgerId;
@@ -163,9 +171,17 @@ export class OnboardingService {
         .from(ledgerMembers)
         .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
         .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
-        .where(and(eq(ledgerMembers.userId, user.id), eq(ledgerMembers.role, 'owner'), eq(ledgerMembers.status, 'active'), isNull(ledgers.deletedAt), eq(ledgerSubscriptions.plan, 'free')))
+        .where(
+          and(
+            eq(ledgerMembers.userId, user.id),
+            eq(ledgerMembers.role, 'owner'),
+            eq(ledgerMembers.status, 'active'),
+            isNull(ledgers.deletedAt),
+            or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
+          )
+        )
         .limit(1);
-      if (existingFree) throw new ConflictException('무료 가계부를 소유하고 있어 새 무료 가계부를 만들 수 없습니다.');
+      if (existingFree) throw new ConflictException('무료 또는 무료 체험 중인 가계부를 소유하고 있어 새 무료 가계부를 만들 수 없습니다.');
       const [collision] = await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1);
       if (collision) throw new ConflictException('가계부 생성 요청이 중복되었습니다.');
       const memberId = randomUUID();
@@ -185,7 +201,9 @@ export class OnboardingService {
         id: memberId,
         ledgerId,
         userId: user.id,
-        displayNameCipher: enc('ledger_members', memberId, 'display_name', ownerName),
+        displayNameCipher: enc('ledger_members', memberId, 'display_name', ownerProfile.name),
+        ...(ownerProfile.email !== null ? { emailCipher: enc('ledger_members', memberId, 'email', ownerProfile.email) } : {}),
+        ...(ownerProfile.avatar !== null ? { avatarCipher: enc('ledger_members', memberId, 'avatar', ownerProfile.avatar) } : {}),
         role: 'owner',
         status: 'active',
         joinedAt: new Date(),

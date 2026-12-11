@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { Check, ImagePlus, Trash2 } from 'lucide-react';
+import { Check, ImagePlus, Trash2, UserRound } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 export const PROFILE_AVATAR_COLORS = [
@@ -82,6 +82,8 @@ export const ProfileAvatarColorPicker = ({ value, onChange, className }: { value
   );
 };
 
+export type ProfileAvatarVariant = 'member' | 'non-member' | 'external';
+
 export const ProfileAvatar = ({
   name,
   src,
@@ -96,7 +98,7 @@ export const ProfileAvatar = ({
   name: string;
   src?: string | null;
   color?: ProfileAvatarColor;
-  variant?: 'member' | 'non-member';
+  variant?: ProfileAvatarVariant;
   showNameOnInteraction?: boolean;
   showNameOnHover?: boolean;
   onColorChange?: (color: ProfileAvatarColor) => void;
@@ -108,9 +110,11 @@ export const ProfileAvatar = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const image = src && src !== failedSrc ? src : null;
   const preset = resolveProfileAvatarPreset(color);
-  const initial = Array.from(name.trim())[0] || '?';
+  const trimmedName = name.trim();
+  const initial = Array.from(trimmedName)[0];
   const hasSettings = Boolean(onColorChange || onImageChange);
   const isNonMember = variant === 'non-member';
+  const isExternal = variant === 'external';
   const nonMemberInkColor = preset.textColor === '#FFFFFF' ? preset.backgroundColor : `color-mix(in srgb, ${preset.backgroundColor} 58%, #1C1618)`;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -133,7 +137,7 @@ export const ProfileAvatar = ({
     <span
       className={cn(
         'inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold',
-        isNonMember ? 'border-[1.5px] border-dashed' : 'ring-1 ring-inset ring-foreground/15',
+        isNonMember ? 'border-[1.5px] border-dashed' : isExternal ? 'border border-border-strong bg-muted text-muted-foreground' : 'ring-1 ring-inset ring-foreground/15',
         circleClassName
       )}
       style={
@@ -143,11 +147,21 @@ export const ProfileAvatar = ({
               borderColor: nonMemberInkColor,
               color: nonMemberInkColor
             }
-          : { backgroundColor: preset.backgroundColor, color: preset.textColor }
+          : isExternal
+            ? undefined
+            : { backgroundColor: preset.backgroundColor, color: preset.textColor }
       }
       aria-hidden="true"
     >
-      {image ? <img src={image} alt="" className="size-full object-cover" onError={() => setFailedSrc(image)} /> : initial}
+      {isExternal ? (
+        <UserRound className="size-[56%]" />
+      ) : image ? (
+        <img src={image} alt="" className="size-full object-cover" onError={() => setFailedSrc(image)} />
+      ) : initial ? (
+        initial
+      ) : (
+        <UserRound className="size-[56%]" />
+      )}
     </span>
   );
 

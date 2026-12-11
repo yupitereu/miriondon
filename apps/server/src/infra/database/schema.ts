@@ -180,6 +180,10 @@ export const ledgerMembers = app.table(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 암호화된 가계부 내 표시명 */
     displayNameCipher: bytea('display_name_cipher').notNull(),
+    /** 암호화된 가계부 내 참여 구성원 이메일 사본 */
+    emailCipher: bytea('email_cipher'),
+    /** 암호화된 가계부 내 구성원 프로필 아바타 설정({ avatarColor, avatarSrc }) */
+    avatarCipher: bytea('avatar_cipher'),
     /** 권한 역할 (owner: 소유자, admin: 관리자, member: 일반 구성원) */
     role: text('role'),
     /** 참여 상태 (active: 참여, inactive: 미참여) */
@@ -2334,7 +2338,7 @@ export const ledgerSubscriptions = app.table(
     check(
       'ledger_subscriptions_state_check',
       sql`(${t.plan} = 'free' AND ${t.status} = 'free' AND ${t.anchorDay} IS NULL AND ${t.periodStart} IS NULL AND ${t.nextBillingDate} IS NULL)
-      OR (((${t.plan} = 'basic' AND ${t.status} = 'trial') OR (${t.plan} IN ('basic', 'plus') AND ${t.status} = 'paid'))
+      OR (((${t.plan} = 'plus' AND ${t.status} = 'trial') OR (${t.plan} IN ('basic', 'plus', 'family') AND ${t.status} = 'paid'))
         AND ${t.anchorDay} IS NOT NULL AND ${t.anchorDay} BETWEEN 1 AND 31 AND ${t.periodStart} IS NOT NULL
         AND ${t.nextBillingDate} IS NOT NULL AND ${t.nextBillingDate} > (${t.periodStart} AT TIME ZONE 'Asia/Seoul')::date)`
     ),
@@ -2371,12 +2375,12 @@ export const subscriptionChanges = app.table(
     uniqueIndex('subscription_changes_one_pending')
       .on(t.ledgerId)
       .where(sql`${t.status} = 'pending'`),
-    check('subscription_changes_plan_check', sql`${t.targetPlan} IN ('basic', 'free')`),
+    check('subscription_changes_plan_check', sql`${t.targetPlan} IN ('free', 'basic', 'plus')`),
     check('subscription_changes_status_check', sql`${t.status} IN ('pending', 'applied', 'canceled')`)
   ]
 );
 
-/** 베이직 무료 체험 사용 이력 */
+/** 플러스 무료 체험 사용 이력 */
 export const trialUses = app.table(
   'trial_uses',
   {
@@ -2487,10 +2491,10 @@ export const payments = app.table(
     idempotencyKey: uuid('idempotency_key').notNull(),
     /** 연결 정보 또는 선택 값 */
     billingPeriodId: uuid('billing_period_id'),
-    /** 차액 청구의 근거가 된 같은 주기의 성공한 베이직 기본 결제 */
+    /** 차액 청구의 근거가 된 같은 주기의 성공한 기본 플랜 결제 */
     previousPaymentId: uuid('previous_payment_id'),
-    /** 차액 청구의 외래키가 참조할 수 있는 성공한 베이직 기본 결제 ID */
-    confirmedBasicPaymentId: uuid('confirmed_basic_payment_id').generatedAlwaysAs(sql`CASE WHEN kind = 'subscription' AND target_plan = 'basic' AND status = 'succeeded' THEN id END`),
+    /** 차액 청구의 외래키가 참조할 수 있는 성공한 기본 플랜 결제 ID */
+    confirmedBasicPaymentId: uuid('confirmed_basic_payment_id').generatedAlwaysAs(sql`CASE WHEN kind = 'subscription' AND target_plan IN ('basic', 'plus') AND status = 'succeeded' THEN id END`),
     /** 정규화 요청 HMAC */
     requestHash: bytea('request_hash').notNull(),
     /** 상태 또는 구분 */
@@ -2526,8 +2530,8 @@ export const payments = app.table(
     check(
       'payments_charge_check',
       sql`(${t.kind} = 'credit_purchase' AND ${t.billingPeriodId} IS NULL AND ${t.targetPlan} IS NULL AND ${t.previousPaymentId} IS NULL)
-      OR (${t.kind} = 'subscription' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} IN ('basic', 'plus') AND ${t.previousPaymentId} IS NULL)
-      OR (${t.kind} = 'upgrade' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} = 'plus')`
+      OR (${t.kind} = 'subscription' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} IN ('basic', 'plus', 'family') AND ${t.previousPaymentId} IS NULL)
+      OR (${t.kind} = 'upgrade' AND ${t.billingPeriodId} IS NOT NULL AND ${t.targetPlan} IS NOT NULL AND ${t.targetPlan} IN ('plus', 'family'))`
     ),
     check('payments_status_check', sql`${t.status} IN ('pending', 'succeeded', 'failed', 'canceled')`),
     check('payments_success_time_check', sql`(${t.status} = 'succeeded') = (${t.succeededAt} IS NOT NULL)`)

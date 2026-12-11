@@ -36,11 +36,21 @@ export const MemberTaxBadges = ({ profile, enabled, emptyLabel = '미설정' }: 
   const labels = profile ? getMemberTaxSummaryBadges(profile) : [emptyLabel];
   return (
     <>
-      {labels.map((label) => (
-        <Badge key={label} variant={label === '미설정' ? 'warning' : 'neutral'}>
-          {label}
-        </Badge>
-      ))}
+      {labels.map((label) => {
+        if (label === '미설정' || label === emptyLabel) {
+          return (
+            <Badge key={label} variant="neutral" className="border border-dashed border-border-strong bg-transparent text-muted-foreground">
+              {label}
+            </Badge>
+          );
+        }
+        const variant = label === '근로자' ? 'positive' : label === '근로자의 부양가족' ? 'income' : label.startsWith('사업자') ? 'warning' : 'neutral';
+        return (
+          <Badge key={label} variant={variant}>
+            {label}
+          </Badge>
+        );
+      })}
     </>
   );
 };

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { ledgerKeys, ledgerMembers, ledgers, userBusinesses, userKeys, users } from '../../infra/database/schema';
+import { ledgerKeys, ledgerMembers, ledgerSubscriptions, ledgers, userBusinesses, userKeys, users } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { taxProfile } from '../onboarding/onboarding.dto';
 
@@ -98,10 +98,26 @@ export class ProfileService {
         }
       })
     );
+    const [existingFreeOrTrial] = await this.db.orm
+      .select({ id: ledgers.id })
+      .from(ledgerMembers)
+      .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
+      .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
+      .where(
+        and(
+          eq(ledgerMembers.userId, userId),
+          eq(ledgerMembers.role, 'owner'),
+          eq(ledgerMembers.status, 'active'),
+          isNull(ledgers.deletedAt),
+          or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
+        )
+      )
+      .limit(1);
     return {
       avatarColor: settings.avatarColor ?? 'wine',
       avatarSrc: settings.avatarSrc ?? null,
       defaultLedgerId: items.some((item) => item.id === settings.defaultLedgerId) ? settings.defaultLedgerId : null,
+      canCreateLedger: !existingFreeOrTrial,
       ledgers: items
     };
   }
@@ -145,6 +161,13 @@ export class ProfileService {
               .update(ledgerMembers)
               .set({
                 displayNameCipher: this.crypto.encrypt(key, input.name, `ledger:${member.ledgerId}:ledger_members:${member.id}:display_name:${ledgerKey.keyVersion}`, ledgerKey.keyVersion),
+                emailCipher: this.crypto.encrypt(key, input.email, `ledger:${member.ledgerId}:ledger_members:${member.id}:email:${ledgerKey.keyVersion}`, ledgerKey.keyVersion),
+                avatarCipher: this.crypto.encrypt(
+                  key,
+                  JSON.stringify({ avatarColor: input.avatarColor, avatarSrc: input.avatarSrc }),
+                  `ledger:${member.ledgerId}:ledger_members:${member.id}:avatar:${ledgerKey.keyVersion}`,
+                  ledgerKey.keyVersion
+                ),
                 updatedAt: new Date()
               })
               .where(eq(ledgerMembers.id, member.id));

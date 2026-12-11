@@ -28,7 +28,7 @@ export const KeepMemberDialog = ({
         <ResponsiveOverlayTitle>유지할 구성원 변경</ResponsiveOverlayTitle>
       </ResponsiveOverlayHeader>
       <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="flex max-h-[calc(100dvh-11rem)] flex-col gap-3.5">
-        <p className="text-xs leading-relaxed text-muted-foreground break-keep">베이직 플랜은 소유자 포함 최대 2명까지 참여할 수 있어요. 전환 시 유지할 구성원 1명을 선택해 주세요.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground break-keep">플러스 플랜은 소유자 포함 최대 2명까지 참여할 수 있어요. 전환 시 유지할 구성원 1명을 선택해 주세요.</p>
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-foreground" htmlFor="plan-keep-member-change">
             유지할 참여 구성원 (1명)

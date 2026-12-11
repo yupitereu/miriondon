@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { getPlanSeatLimit } from '@repo/domain';
 import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -422,38 +423,49 @@ export class InvitationsService {
           return { ledgerId: ledger.id, alreadyMember: true };
         }
         const [subscription] = await tx.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledger.id));
-        const capacity = subscription?.plan === 'plus' ? 5 : subscription?.plan === 'basic' ? 2 : 1;
+        const capacity = getPlanSeatLimit(subscription?.plan);
         const activeMembers = await tx
           .select({ id: ledgerMembers.id })
           .from(ledgerMembers)
           .where(and(eq(ledgerMembers.ledgerId, ledger.id), eq(ledgerMembers.status, 'active')));
         if (activeMembers.length >= capacity) throw new ConflictException('현재 플랜의 참여 정원이 가득 찼습니다.');
-        let displayName = member.displayNameCipher;
-        if (user.displayNameCipher) {
-          const version = this.crypto.keyVersion(user.displayNameCipher);
-          const nameKey = version === activeKey.keyVersion ? accountKey : await this.getKey('account', user.id, version);
+        const decryptAccountField = async (cipher: Buffer | null, field: string) => {
+          if (!cipher) return null;
+          const version = this.crypto.keyVersion(cipher);
+          const fieldKey = version === activeKey.keyVersion ? accountKey : await this.getKey('account', user.id, version);
           try {
-            const name = this.crypto.decrypt(nameKey, user.displayNameCipher, `account:${user.id}:users:${user.id}:display_name:${version}`);
-            displayName = this.crypto.encrypt(ledgerKey, name, `ledger:${ledger.id}:ledger_members:${member.id}:display_name:${ledgerVersion}`, ledgerVersion);
+            return this.crypto.decrypt(fieldKey, cipher, `account:${user.id}:users:${user.id}:${field}:${version}`);
           } finally {
-            if (nameKey !== accountKey) nameKey.fill(0);
+            if (fieldKey !== accountKey) fieldKey.fill(0);
           }
+        };
+        let displayName = member.displayNameCipher;
+        const accountName = await decryptAccountField(user.displayNameCipher, 'display_name');
+        if (accountName !== null) {
+          displayName = this.crypto.encrypt(ledgerKey, accountName, `ledger:${ledger.id}:ledger_members:${member.id}:display_name:${ledgerVersion}`, ledgerVersion);
+        }
+        const accountEmail = await decryptAccountField(user.emailCipher, 'email');
+        const emailCipher = accountEmail !== null ? this.crypto.encrypt(ledgerKey, accountEmail, `ledger:${ledger.id}:ledger_members:${member.id}:email:${ledgerVersion}`, ledgerVersion) : null;
+        let avatarCipher: Buffer | null = null;
+        const accountProfileSettings = await decryptAccountField(user.profileSettingsCipher, 'profile_settings');
+        if (accountProfileSettings !== null) {
+          const parsed = JSON.parse(accountProfileSettings) as { avatarColor?: string; avatarSrc?: string | null };
+          avatarCipher = this.crypto.encrypt(
+            ledgerKey,
+            JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarSrc: parsed.avatarSrc ?? null }),
+            `ledger:${ledger.id}:ledger_members:${member.id}:avatar:${ledgerVersion}`,
+            ledgerVersion
+          );
         }
         let taxProfileCipher: Buffer | null = null;
-        if (user.taxProfileCipher) {
-          const version = this.crypto.keyVersion(user.taxProfileCipher);
-          const taxKey = version === activeKey.keyVersion ? accountKey : await this.getKey('account', user.id, version);
-          try {
-            const profile = this.crypto.decrypt(taxKey, user.taxProfileCipher, `account:${user.id}:users:${user.id}:tax_profile:${version}`);
-            taxProfile.parse(JSON.parse(profile));
-            taxProfileCipher = this.crypto.encrypt(ledgerKey, profile, `ledger:${ledger.id}:ledger_members:${member.id}:tax_profile:${ledgerVersion}`, ledgerVersion);
-          } finally {
-            if (taxKey !== accountKey) taxKey.fill(0);
-          }
+        const accountTaxProfile = await decryptAccountField(user.taxProfileCipher, 'tax_profile');
+        if (accountTaxProfile !== null) {
+          taxProfile.parse(JSON.parse(accountTaxProfile));
+          taxProfileCipher = this.crypto.encrypt(ledgerKey, accountTaxProfile, `ledger:${ledger.id}:ledger_members:${member.id}:tax_profile:${ledgerVersion}`, ledgerVersion);
         }
         await tx
           .update(ledgerMembers)
-          .set({ userId: user.id, role: invitation.invitedRole, status: 'active', joinedAt: new Date(), leftAt: null, displayNameCipher: displayName, taxProfileCipher })
+          .set({ userId: user.id, role: invitation.invitedRole, status: 'active', joinedAt: new Date(), leftAt: null, displayNameCipher: displayName, emailCipher, avatarCipher, taxProfileCipher })
           .where(eq(ledgerMembers.id, member.id));
         await tx
           .update(ledgerInvitations)

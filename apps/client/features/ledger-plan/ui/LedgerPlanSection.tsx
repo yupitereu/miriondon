@@ -17,6 +17,7 @@ import { KeepMemberDialog } from './KeepMemberDialog';
 import { PlanChangeDialog } from './PlanChangeDialog';
 
 import type { LedgerMember } from '@/entities/ledger';
+import { PROFILE_QUERY_KEY } from '@/features/auth-session';
 import { apiClient } from '@/shared/api';
 
 export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: string; members: readonly LedgerMember[]; isOwner: boolean }) => {
@@ -37,7 +38,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   const [selectedPack, setSelectedPack] = useState<CreditPackCode>('500');
 
   const invalidatePlan = async () => {
-    await queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(ledgerId) });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(ledgerId) }), queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY })]);
   };
 
   const handleMutationError = (error: unknown, fallbackTitle: string) => {
@@ -50,7 +51,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
     mutationFn: async () => (await apiClient.post(`/ledgers/${ledgerId}/plan/trial`)).data,
     onSuccess: async () => {
       await invalidatePlan();
-      void dialog.alert({ title: '베이직 무료 체험을 시작했어요', description: '참여 구성원 2명과 월간 1,500C가 바로 적용됐어요.' });
+      void dialog.alert({ title: '플러스 무료 체험을 시작했어요', description: '참여 구성원 2명과 월간 1,500C가 바로 적용됐어요.' });
     },
     onError: (error) => handleMutationError(error, '무료 체험을 시작하지 못했어요')
   });
@@ -151,8 +152,8 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   };
 
   const isSelectedCurrentPaid = selectedPlan === data.plan && data.status !== 'trial';
-  const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'basic');
-  const needsKeepMember = selectedPlan === 'basic' && data.plan === 'plus' && nonOwnerParticipants.length > 0;
+  const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'plus');
+  const needsKeepMember = selectedPlan === 'plus' && data.plan === 'family' && nonOwnerParticipants.length > 1;
 
   const submitPlanChange = () => {
     if (isSelectedCurrentPaid) {
@@ -160,7 +161,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       return;
     }
     if (needsKeepMember && !keepMemberId) {
-      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '베이직 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
+      void dialog.alert({ title: '유지할 구성원을 선택해 주세요', description: '플러스 플랜은 소유자 외 1명까지만 참여할 수 있어요.' });
       return;
     }
     if (isSelectedUpgrade || !isSelectedCurrentPaid) {
@@ -256,15 +257,15 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    {data.scheduledChange.targetPlan === 'basic' ? '베이직' : '무료'} 플랜 전환 예약 중 ({formatDateDots(data.scheduledChange.effectiveDate)})
+                    {PLAN_OPTION_MAP[data.scheduledChange.targetPlan].name} 플랜 전환 예약 중 ({formatDateDots(data.scheduledChange.effectiveDate)})
                   </p>
-                  {data.scheduledChange.targetPlan === 'basic' && nonOwnerParticipants.length > 0 ? (
+                  {data.scheduledChange.targetPlan === 'plus' && nonOwnerParticipants.length > 1 ? (
                     <p className="mt-0.5">유지할 구성원: {keptMember ? keptMember.name : (data.scheduledChange.retainMemberName ?? '미지정 (소유자만 유지)')}</p>
                   ) : null}
                 </div>
                 {isOwner ? (
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {data.scheduledChange.targetPlan === 'basic' && nonOwnerParticipants.length > 0 ? (
+                    {data.scheduledChange.targetPlan === 'plus' && nonOwnerParticipants.length > 1 ? (
                       <Button type="button" size="sm" variant="outline" disabled={cancelScheduled.isPending} onClick={openKeepMemberModal}>
                         구성원 변경
                       </Button>
@@ -291,7 +292,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                       onClick={async () => {
                         if (
                           await dialog.confirm({
-                            title: '베이직을 1개월 체험할까요?',
+                            title: '플러스를 1개월 체험할까요?',
                             description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
                             confirmText: '체험 시작'
                           })
@@ -301,14 +302,14 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                       }}
                     >
                       <Sparkles aria-hidden="true" />
-                      베이직 1개월 무료 체험
+                      플러스 1개월 무료 체험
                     </Button>
-                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('plus')}>
+                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('basic')}>
                       플랜 업그레이드
                     </Button>
                   </>
                 ) : data.plan === 'free' ? (
-                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('plus')}>
+                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('basic')}>
                     플랜 업그레이드
                   </Button>
                 ) : (
@@ -367,7 +368,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
             </div>
           ) : (
             <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-muted-foreground break-keep">
-              사용 가능한 크레딧이 없어요. 베이직 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.
+              사용 가능한 크레딧이 없어요. 플러스 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.
             </p>
           )}
         </div>

@@ -12,7 +12,7 @@ const AVATAR_SIZE_CLASS = {
 } as const;
 
 export type MemberAvatarSize = keyof typeof AVATAR_SIZE_CLASS;
-export type MemberAvatarMode = 'icon-label' | 'icon-hover' | 'icon-interactive';
+export type MemberAvatarMode = 'icon' | 'icon-label' | 'icon-hover' | 'icon-interactive';
 
 export const MemberAvatar = ({
   name,
@@ -43,7 +43,11 @@ export const MemberAvatar = ({
   const color = colorOverride ?? spec.color;
   const src = srcOverride !== undefined ? srcOverride : spec.src;
   const sizeClass = AVATAR_SIZE_CLASS[size];
-  const variant = spec.isNonMember ? 'non-member' : 'member';
+  const variant = spec.variant;
+
+  if (mode === 'icon') {
+    return <ProfileAvatar name={displayLabel} src={src} color={color} variant={variant} className={cn(sizeClass, className)} />;
+  }
 
   if (mode === 'icon-hover') {
     return <ProfileAvatar name={displayLabel} src={src} color={color} variant={variant} showNameOnHover className={cn(sizeClass, className)} />;

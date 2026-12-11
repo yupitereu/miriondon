@@ -189,15 +189,25 @@ export const DesignAppShell = ({
     });
   };
 
-  const handleOpenCreateLedger = () => {
+  const handleOpenCreateLedger = async () => {
     setRailLedgerMenuOpen(false);
     setSidebarLedgerMenuOpen(false);
     setSheetLedgerMenuOpen(false);
     setMobileMoreOpen(false);
-    if (ledgers.some((ledger) => ledger.role.startsWith('소유자') && getDesignPlan(ledger.id).plan === '무료')) {
-      void dialog.alert({ title: '무료 가계부가 이미 있어요', description: '무료 가계부를 보유 중이면 새 무료 가계부를 만들 수 없어요.' });
+    if (ledgers.some((ledger) => ledger.role.startsWith('소유자') && (getDesignPlan(ledger.id).plan === '무료' || getDesignPlan(ledger.id).trial))) {
+      void dialog.alert({
+        title: '새 가계부를 만들 수 없어요',
+        description: '무료 또는 무료 체험 중인 가계부를 소유하고 있으면 새 무료 가계부를 만들 수 없어요.\n기존 가계부를 유료 플랜으로 전환하면 1개 더 만들 수 있어요.'
+      });
       return;
     }
+    const confirmed = await dialog.confirm({
+      title: '새 가계부를 만들까요?',
+      description: '새 가계부 생성 화면으로 이동해요.',
+      confirmText: '만들기',
+      cancelText: '취소'
+    });
+    if (!confirmed) return;
     const params = new URLSearchParams(window.location.search);
     params.set('entry', 'add');
     router.push(`/preview/onboarding?${params.toString()}`);

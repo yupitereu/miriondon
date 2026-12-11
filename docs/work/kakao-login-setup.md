@@ -45,9 +45,9 @@ HMAC 키는 각각 서로 다른 32바이트의 base64 문자열이다. 변경·
 
 ## 데이터베이스 마이그레이션
 
-- `apps/server/drizzle/0000_auth_baseline.sql`은 기존 계정 테이블의 Drizzle 기준점이다. 이미 기존 Supabase SQL을 적용한 개발 DB에 다시 실행하지 않는다. 기존 DB를 Drizzle 마이그레이션 대상으로 전환하려면 스키마·권한 일치 여부를 확인한 뒤 기준점 등록 절차를 별도로 마련한다.
+- `apps/server/drizzle/0000_auth_baseline.sql`은 계정 테이블의 Drizzle 기준점이며 개발 DB의 Drizzle 마이그레이션 이력에 등록되어 있다. 적용된 마이그레이션은 다시 실행하지 않는다.
 - 신규 환경에서는 기준점 SQL의 `anon`, `authenticated` 역할과 스키마 접근 권한을 확인한 뒤 적용한다. Drizzle 스키마 변경 시 `pnpm --filter miriondon-server db:generate`로 생성 결과를 검토한다.
-- `apps/server/drizzle/0001_account_recovery.sql`은 계정 키의 복구 사본과 공개키 지문 컬럼을 추가한다. 기존 개발 DB와 Drizzle 마이그레이션 이력을 대조한 뒤 적용 여부와 기준점을 확인한다.
+- `apps/server/drizzle/0001_account_recovery.sql`은 계정 키의 복구 사본과 공개키 지문 컬럼을 추가하며 개발 DB의 Drizzle 마이그레이션 이력에 등록되어 있다.
 
 ## 세션과 클라이언트 처리
 

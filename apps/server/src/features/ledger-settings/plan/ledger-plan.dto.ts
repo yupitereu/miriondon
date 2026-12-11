@@ -15,7 +15,7 @@ export const keepMemberSchema = z.object({ retainMemberId: z.uuid() }).strict();
 export const chargeCreditsSchema = z.object({ pack: z.enum(CREDIT_PACK_CODE_VALUES) }).strict();
 
 class LedgerPlanScheduledChangeDto {
-  @ApiProperty({ enum: ['free', 'basic'] }) targetPlan!: string;
+  @ApiProperty({ enum: ['free', 'basic', 'plus'] }) targetPlan!: string;
   @ApiProperty() effectiveDate!: string;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) retainMemberId!: string | null;
   @ApiProperty({ type: String, nullable: true }) retainMemberName!: string | null;
@@ -42,7 +42,7 @@ class LedgerPlanCreditsDto {
 }
 
 export class LedgerPlanResponseDto {
-  @ApiProperty({ enum: ['free', 'basic', 'plus'] }) plan!: string;
+  @ApiProperty({ enum: ['free', 'basic', 'plus', 'family'] }) plan!: string;
   @ApiProperty({ enum: ['free', 'trial', 'paid'] }) status!: string;
   @ApiProperty() monthlyPrice!: number;
   @ApiProperty() seatLimit!: number;

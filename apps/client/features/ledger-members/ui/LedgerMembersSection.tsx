@@ -25,6 +25,12 @@ type LedgerMembersSectionProps = {
   pendingLabel?: string;
 };
 
+const ROLE_BADGE_VARIANT = {
+  소유자: 'wine',
+  관리자: 'income',
+  구성원: 'neutral'
+} as const;
+
 export const LedgerMembersSection = ({
   members,
   outsiders,
@@ -143,7 +149,7 @@ export const LedgerMembersSection = ({
               renderManageRow({
                 rowKey: member.id,
                 label: member.name,
-                canManage: member.pending ? canManageSettings : member.id === currentUserId ? taxEnabled : canManageSettings && member.role !== '소유자',
+                canManage: member.pending ? canManageSettings : member.id === currentUserId || (canManageSettings && member.role !== '소유자'),
                 onManage: () => onManageMember(member),
                 className: cn(
                   'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
@@ -152,7 +158,7 @@ export const LedgerMembersSection = ({
                 children: (action) => (
                   <>
                     <span className="flex min-w-0 items-center gap-3">
-                      <MemberAvatar name={member.name} src={member.avatarSrc} color={member.avatarColor} size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                      <MemberAvatar name={member.name} src={member.avatarSrc} color={member.avatarColor} size="md" mode="icon" className="!size-9 !text-sm" />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <strong className="truncate text-sm">
@@ -168,7 +174,7 @@ export const LedgerMembersSection = ({
                     <span className="col-span-full grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 md:contents">
                       <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">권한</span>
                       <span className="flex items-center md:justify-center">
-                        <Badge variant="neutral">{member.role}</Badge>
+                        <Badge variant={ROLE_BADGE_VARIANT[member.role] ?? 'neutral'}>{member.role}</Badge>
                       </span>
                       {taxEnabled ? (
                         <>
@@ -233,7 +239,10 @@ export const LedgerMembersSection = ({
             <div className="divide-y divide-border">
               {[
                 ...outsiders.map((person) => ({ person, member: undefined as LedgerMember | undefined })),
-                ...pending.map((member) => ({ person: { id: member.linkedPersonId ?? member.id, name: member.linkedPersonName ?? member.name }, member }))
+                ...pending.map((member) => ({
+                  person: { id: member.linkedPersonId ?? member.id, name: member.linkedPersonName ?? member.name, avatarColor: member.avatarColor },
+                  member
+                }))
               ].map(({ person, member }) => {
                 return renderManageRow({
                   rowKey: member?.id ?? person.id,
@@ -247,7 +256,7 @@ export const LedgerMembersSection = ({
                   children: (action) => (
                     <>
                       <span className="flex min-w-0 items-center gap-3">
-                        <MemberAvatar name={person.name} isNonMember size="md" mode="icon-hover" className="!size-9 !text-sm" />
+                        <MemberAvatar name={person.name} color={person.avatarColor} isNonMember size="md" mode="icon" className="!size-9 !text-sm" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{person.name}</span>
                           {member ? (

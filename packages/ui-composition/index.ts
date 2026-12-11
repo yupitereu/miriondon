@@ -25,8 +25,10 @@ export {
   ProfileAvatarColorPicker,
   getProfileAvatarContrastColor,
   resolveProfileAvatarPreset,
-  type ProfileAvatarColor
+  type ProfileAvatarColor,
+  type ProfileAvatarVariant
 } from './components/profile-avatar/ProfileAvatar';
+export { ProfileSummary, type ProfileSummaryProps } from './components/profile-avatar/ProfileSummary';
 export {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
