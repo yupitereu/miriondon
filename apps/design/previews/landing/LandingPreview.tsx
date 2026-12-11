@@ -38,8 +38,8 @@ const START_STEPS = [
   },
   {
     step: '02',
-    title: '혼자 또는 함께 쓰기',
-    description: '혼자 시작하고, 함께 관리할 때 플랜을 확인해 가족을 초대해요.'
+    title: '가족 정보 등록 · 혼자 시작',
+    description: '가계부를 시작한 뒤 가족을 초대해 함께 관리할 수 있어요.'
   },
   {
     step: '03',
@@ -73,11 +73,11 @@ const FAQ_ITEMS = [
   },
   {
     q: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
-    a: '혼자 쓰셔도 완전히 편하게 설계되어 있어요. 혼자 시작하고, 함께 쓸 때 플랜을 확인한 뒤 가족·배우자를 초대할 수 있어요.'
+    a: '혼자서도 사용할 수 있어요. 함께 쓰고 싶다면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족이나 배우자를 초대하면 돼요.'
   },
   {
     q: '월 중간에 시작하면 기존 잔액 맞추기가 복잡하지 않나요?',
-    a: '복잡하지 않아요. 현재 생활비 계좌 잔액을 입력하면 예정된 카드값과 고정지출을 고려해 첫 달 시작 이월금을 자동으로 역산해 맞춰드려요.'
+    a: '월 중간에도 시작할 수 있어요. 생활비 계좌나 현금의 현재 잔액을 등록해 가계부를 시작한 뒤, 최초 월의 시작 이월금은 결산에서 직접 입력할 수 있어요. 카드와 고정지출은 시작 후 등록하면 돼요.'
   },
   {
     q: '신용카드가 여러 장이고 실적 기준도 제각각인데 관리되나요?',
@@ -221,7 +221,7 @@ export const LandingPreview = () => {
                     </div>
                     <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">480,000원</p>
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-background">
-                      <div className="h-full w-[92%] rounded-full bg-primary" />
+                      <div className="h-full w-[96%] rounded-full bg-primary" />
                     </div>
                     <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">1단계까지 20,000원 남음</p>
                   </div>
@@ -519,7 +519,7 @@ export const LandingPreview = () => {
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">혼자 써도, 가족과 함께 써도 딱 맞게</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 함께 관리할 때 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요.
+                    개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다가 함께 관리하려면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요.
                   </p>
                 </div>
 

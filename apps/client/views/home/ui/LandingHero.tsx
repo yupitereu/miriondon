@@ -70,7 +70,7 @@ export const LandingHero = () => (
               </div>
               <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">480,000원</p>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-background">
-                <div className="h-full w-[92%] rounded-full bg-primary" />
+                <div className="h-full w-[96%] rounded-full bg-primary" />
               </div>
               <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">1단계까지 20,000원 남음</p>
             </div>

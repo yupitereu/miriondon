@@ -227,7 +227,7 @@ export const LandingFeatures = () => (
         <FeatureCard
           icon={Users}
           title="혼자 써도, 가족과 함께 써도 딱 맞게"
-          description="개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다 함께 관리할 때 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요."
+          description="개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다가 함께 관리하려면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요."
           tone="text-brand-secondary ring-brand-secondary/15"
           className="bg-linear-to-br from-brand-secondary/10 via-muted/35 to-card ring-brand-secondary/15 md:col-span-5"
         >
