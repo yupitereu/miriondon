@@ -1,6 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CARD_RULE_PERIOD_OPTIONS, CARD_TYPE_VALUES } from '@repo/domain';
+import { CanvasFactory } from 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
 import { z } from 'zod';
 
@@ -546,7 +547,7 @@ export class CardDiscoveryService {
     for (const file of input.files) {
       if (file.mimetype === 'application/pdf') {
         try {
-          const pdf = new PDFParse({ data: file.buffer });
+          const pdf = new PDFParse({ data: file.buffer, CanvasFactory });
           try {
             const parsed = await pdf.getText();
             const pdfText = (parsed.text ?? '')

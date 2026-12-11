@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import * as cheerio from 'cheerio';
+import { CanvasFactory } from 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
 import robotsParser from 'robots-parser';
 import { z } from 'zod';
@@ -162,7 +163,7 @@ export const createCardSourceCollector = (redis: RedisService, trace?: CardSourc
 
   const pdfText = async (bytes: Buffer) => {
     if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid PDF signature');
-    const parser = new PDFParse({ data: new Uint8Array(bytes) });
+    const parser = new PDFParse({ data: new Uint8Array(bytes), CanvasFactory });
     try {
       return (await parser.getText({ first: 20 })).text.trim();
     } finally {
