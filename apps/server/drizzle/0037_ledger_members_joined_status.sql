@@ -1,0 +1,9 @@
+ALTER TABLE "app"."ledger_members" DROP CONSTRAINT "ledger_members_status_check";--> statement-breakpoint
+ALTER TABLE "app"."ledger_members" DROP CONSTRAINT "ledger_members_participation_check";--> statement-breakpoint
+DROP INDEX "app"."ledger_members_one_active_user_per_ledger";--> statement-breakpoint
+DROP INDEX "app"."ledger_members_one_active_owner_per_ledger";--> statement-breakpoint
+UPDATE "app"."ledger_members" SET "status" = CASE "status" WHEN 'active' THEN 'joined' WHEN 'inactive' THEN 'unjoined' ELSE "status" END WHERE "status" IN ('active', 'inactive');--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_members_one_active_user_per_ledger" ON "app"."ledger_members" USING btree ("ledger_id","user_id") WHERE "app"."ledger_members"."status" = 'joined' AND "app"."ledger_members"."user_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_members_one_active_owner_per_ledger" ON "app"."ledger_members" USING btree ("ledger_id") WHERE "app"."ledger_members"."role" = 'owner' AND "app"."ledger_members"."status" = 'joined';--> statement-breakpoint
+ALTER TABLE "app"."ledger_members" ADD CONSTRAINT "ledger_members_status_check" CHECK ("app"."ledger_members"."status" IN ('joined', 'unjoined'));--> statement-breakpoint
+ALTER TABLE "app"."ledger_members" ADD CONSTRAINT "ledger_members_participation_check" CHECK (("app"."ledger_members"."status" = 'joined' AND "app"."ledger_members"."user_id" IS NOT NULL AND "app"."ledger_members"."role" IS NOT NULL AND "app"."ledger_members"."hidden_at" IS NULL) OR ("app"."ledger_members"."status" = 'unjoined' AND "app"."ledger_members"."user_id" IS NULL AND "app"."ledger_members"."role" IS NULL));

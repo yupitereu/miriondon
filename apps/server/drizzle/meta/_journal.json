@@ -232,6 +232,83 @@
       "when": 1796948742530,
       "tag": "0032_plan_four_tiers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796949179039,
+      "tag": "0033_category_color_icon",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796950389258,
+      "tag": "0034_asset_card_sort_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796956119977,
+      "tag": "0035_small_ben_urich",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796959945278,
+      "tag": "0036_soft_mikhail_rasputin",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796962369789,
+      "tag": "0037_ledger_members_joined_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796962753378,
+      "tag": "0038_ledger_members_joined_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796963811461,
+      "tag": "0039_recurring_rules_expense_amount",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796963907105,
+      "tag": "0040_income_details_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796964277932,
+      "tag": "0041_recurring_rules_income_month_offset",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796980479295,
+      "tag": "0042_preserve_ledger_initial_carryovers",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797012037421,
+      "tag": "0043_split_asset_investment_subtypes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,2 @@
+ALTER TABLE "app"."recurring_rules" RENAME COLUMN "amount_cipher" TO "expense_amount_cipher";--> statement-breakpoint
+UPDATE "app"."recurring_rules" SET "expense_amount_cipher" = NULL WHERE "kind" = 'income';

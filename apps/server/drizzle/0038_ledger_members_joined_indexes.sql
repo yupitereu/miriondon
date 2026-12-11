@@ -1,0 +1,4 @@
+DROP INDEX "app"."ledger_members_one_active_user_per_ledger";--> statement-breakpoint
+DROP INDEX "app"."ledger_members_one_active_owner_per_ledger";--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_members_one_joined_user_per_ledger" ON "app"."ledger_members" USING btree ("ledger_id","user_id") WHERE "app"."ledger_members"."status" = 'joined' AND "app"."ledger_members"."user_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_members_one_joined_owner_per_ledger" ON "app"."ledger_members" USING btree ("ledger_id") WHERE "app"."ledger_members"."role" = 'owner' AND "app"."ledger_members"."status" = 'joined';

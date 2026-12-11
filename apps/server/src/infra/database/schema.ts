@@ -99,7 +99,7 @@ export const ledgers = app.table(
       .array()
       .notNull()
       .default(sql`ARRAY['members']::text[]`),
-    /** 시작 가이드 배너를 닫은 시각 */
+    /** 시작 가이드 네 단계 완료 시각 */
     onboardingDismissedAt: timestamp('onboarding_dismissed_at', { withTimezone: true }),
     /** 가계부 삭제 유예 시작 시각(NULL이면 활성) */
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -186,7 +186,7 @@ export const ledgerMembers = app.table(
     avatarCipher: bytea('avatar_cipher'),
     /** 권한 역할 (owner: 소유자, admin: 관리자, member: 일반 구성원) */
     role: text('role'),
-    /** 참여 상태 (active: 참여, inactive: 미참여) */
+    /** 참여 상태 (joined: 참여, unjoined: 미참여) */
     status: text('status').notNull(),
     /** 암호화된 가계부 내 공유 세무 정보 사본 */
     taxProfileCipher: bytea('tax_profile_cipher'),
@@ -203,18 +203,18 @@ export const ledgerMembers = app.table(
   },
   (t) => [
     unique('ledger_members_ledger_id_id_unique').on(t.ledgerId, t.id),
-    uniqueIndex('ledger_members_one_active_user_per_ledger')
+    uniqueIndex('ledger_members_one_joined_user_per_ledger')
       .on(t.ledgerId, t.userId)
-      .where(sql`${t.status} = 'active' AND ${t.userId} IS NOT NULL`),
-    uniqueIndex('ledger_members_one_active_owner_per_ledger')
+      .where(sql`${t.status} = 'joined' AND ${t.userId} IS NOT NULL`),
+    uniqueIndex('ledger_members_one_joined_owner_per_ledger')
       .on(t.ledgerId)
-      .where(sql`${t.role} = 'owner' AND ${t.status} = 'active'`),
+      .where(sql`${t.role} = 'owner' AND ${t.status} = 'joined'`),
     index('ledger_members_user_id_idx').on(t.userId),
     check('ledger_members_role_check', sql`${t.role} IN ('owner', 'admin', 'member')`),
-    check('ledger_members_status_check', sql`${t.status} IN ('active', 'inactive')`),
+    check('ledger_members_status_check', sql`${t.status} IN ('joined', 'unjoined')`),
     check(
       'ledger_members_participation_check',
-      sql`(${t.status} = 'active' AND ${t.userId} IS NOT NULL AND ${t.role} IS NOT NULL AND ${t.hiddenAt} IS NULL) OR (${t.status} = 'inactive' AND ${t.userId} IS NULL AND ${t.role} IS NULL)`
+      sql`(${t.status} = 'joined' AND ${t.userId} IS NOT NULL AND ${t.role} IS NOT NULL AND ${t.hiddenAt} IS NULL) OR (${t.status} = 'unjoined' AND ${t.userId} IS NULL AND ${t.role} IS NULL)`
     )
   ]
 );
@@ -321,7 +321,7 @@ export const assets = app.table(
     createdBy: uuid('created_by').notNull(),
     /** 자산 대분류 (cash_account: 생활 자금, savings_investment: 저축·투자·외화, receivable_deposit: 채권·보증금, liability: 부채) */
     kind: text('kind').notNull(),
-    /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, investment, pension, loan_payable 등) */
+    /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension 등) */
     subtype: text('subtype').notNull(),
     /** 암호화된 자산·계좌명 */
     nameCipher: bytea('name_cipher').notNull(),
@@ -331,6 +331,8 @@ export const assets = app.table(
     currency: char('currency', { length: 3 }),
     /** 자산 상태 (active: 사용 중, inactive: 비활성, deleted: 삭제) */
     status: text('status').notNull().default('active'),
+    /** 같은 유형 내 표시 순서 */
+    sortOrder: integer('sort_order').notNull().default(0),
     /** 대여금·차입금·보증금 거래 상대 구성원 ID */
     counterpartyMemberId: uuid('counterparty_member_id'),
     /** 암호화된 거래 상대방 직접 입력명 */
@@ -386,7 +388,7 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'investment', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'))
+        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'))
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
@@ -583,6 +585,10 @@ export const categories = app.table(
     sortOrder: integer('sort_order').notNull(),
     /** active: 활성 inactive: 비활성 */
     status: text('status').notNull(),
+    /** 분류 색상 인덱스 */
+    color: smallint('color').notNull().default(0),
+    /** 분류 아이콘 키 */
+    iconKey: text('icon_key').notNull().default('tag'),
     /** 분류의 기본 예산 금액 암호문 */
     defaultBudgetCipher: bytea('default_budget_cipher').notNull(),
     /** 서버가 기록한 생성 시각 */
@@ -651,7 +657,7 @@ export const monthlyBudgets = app.table(
     categoryId: uuid('category_id').notNull(),
     /** 해당 월 분류 예산 암호문 */
     budgetCipher: bytea('budget_cipher').notNull(),
-    /** 최초 월의 분류별 시작 이월금 암호문 */
+    /** 기존 월별 예산에 저장된 시작 이월금 암호문. 결산은 ledger_initial_carryovers를 조회한다. */
     initialCarryCipher: bytea('initial_carry_cipher'),
     /** 낙관적 동시 수정 검사용 버전 번호 */
     version: bigint('version', { mode: 'bigint' }).notNull(),
@@ -670,6 +676,33 @@ export const monthlyBudgets = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('monthly_budgets_ledger_category_id_idx').on(t.ledgerId, t.categoryId)
+  ]
+);
+
+/** 가계부의 기준월과 분류별로 보존하는 시작 이월금 */
+export const ledgerInitialCarryovers = app.table(
+  'ledger_initial_carryovers',
+  {
+    /** 이월금 식별자. 이전 데이터는 암호문 인증에 사용된 예산 ID를 유지한다. */
+    id: uuid('id').primaryKey(),
+    /** 소속 가계부 식별자 */
+    ledgerId: uuid('ledger_id').notNull(),
+    /** 이월금을 입력한 기준월 식별자 */
+    monthId: uuid('month_id').notNull(),
+    /** 이월금을 배정한 분류 식별자 */
+    categoryId: uuid('category_id').notNull(),
+    /** 해당 기준월 분류의 시작 이월금 암호문 */
+    amountCipher: bytea('amount_cipher').notNull()
+  },
+  (t) => [
+    unique('ledger_initial_carryovers_ledger_month_category_unique').on(t.ledgerId, t.monthId, t.categoryId),
+    foreignKey({ name: 'ledger_initial_carryovers_month_fk', columns: [t.ledgerId, t.monthId], foreignColumns: [ledgerMonths.ledgerId, ledgerMonths.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    foreignKey({ name: 'ledger_initial_carryovers_category_fk', columns: [t.ledgerId, t.categoryId], foreignColumns: [categories.ledgerId, categories.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    index('ledger_initial_carryovers_ledger_category_idx').on(t.ledgerId, t.categoryId)
   ]
 );
 
@@ -694,7 +727,9 @@ export const monthlyCategoryTotals = app.table(
     /** 서버가 기록한 마지막 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
     /** 해당 월 분류의 예산 단월 합계 암호문 */
-    budgetCipher: bytea('budget_cipher').notNull()
+    budgetCipher: bytea('budget_cipher').notNull(),
+    /** 구성원별 지출 단월 합계 JSON 암호문 */
+    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull()
   },
   (t) => [
     unique('monthly_category_totals_ledger_id_id_unique').on(t.ledgerId, t.id),
@@ -706,6 +741,73 @@ export const monthlyCategoryTotals = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('monthly_category_totals_ledger_category_id_idx').on(t.ledgerId, t.categoryId)
+  ]
+);
+
+/** 월별 구성원별 수입 합계 캐시 */
+export const monthlyIncomeTotals = app.table(
+  'monthly_income_totals',
+  {
+    /** 집계 레코드의 전역 고유 식별자 */
+    id: uuid('id').primaryKey(),
+    /** 소속 가계부 식별자 */
+    ledgerId: uuid('ledger_id')
+      .notNull()
+      .references(() => ledgers.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    /** 수입이 예산에 반영되는 기준 월 */
+    budgetMonth: date('budget_month').notNull(),
+    /** 구성원별 지급·공제·순수입 합계 JSON 암호문 */
+    totalsCipher: bytea('totals_cipher'),
+    /** 원본 수입 또는 지급·공제 항목이 변경될 때 증가하는 세대 */
+    sourceVersion: bigint('source_version', { mode: 'bigint' }).notNull().default(sql`0`),
+    /** 집계 암호문에 반영된 원본 세대 */
+    calculatedVersion: bigint('calculated_version', { mode: 'bigint' }).notNull().default(sql`0`),
+    /** 서버가 기록한 마지막 집계 갱신 시각 */
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
+  },
+  (t) => [
+    unique('monthly_income_totals_ledger_id_id_unique').on(t.ledgerId, t.id),
+    unique('monthly_income_totals_ledger_id_budget_month_unique').on(t.ledgerId, t.budgetMonth),
+    check('monthly_income_totals_month_check', sql`extract(day from ${t.budgetMonth}) = 1`),
+    check('monthly_income_totals_source_version_check', sql`${t.sourceVersion} >= 0`),
+    check('monthly_income_totals_calculated_version_check', sql`${t.calculatedVersion} >= 0 AND ${t.calculatedVersion} <= ${t.sourceVersion}`)
+  ]
+);
+
+/** 연도·분류별 예산과 지출 합계 */
+export const annualCategoryTotals = app.table(
+  'annual_category_totals',
+  {
+    /** 이 테이블 레코드의 전역 고유 식별자 */
+    id: uuid('id').primaryKey(),
+    /** 소속 가계부 식별자 */
+    ledgerId: uuid('ledger_id')
+      .notNull()
+      .references(() => ledgers.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    /** 기준 연도 */
+    year: integer('year').notNull(),
+    /** categories 테이블의 대상 레코드 식별자 */
+    categoryId: uuid('category_id').notNull(),
+    /** 해당 연도 분류 예산 합계 암호문 */
+    budgetCipher: bytea('budget_cipher').notNull(),
+    /** 해당 연도 분류 지출 합계 암호문 */
+    expenseCipher: bytea('expense_cipher').notNull(),
+    /** 구성원별 지출 연간 합계 JSON 암호문 */
+    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull(),
+    /** 연간 집계가 반영한 월별 원본 세대의 합 */
+    sourceVersion: bigint('source_version', { mode: 'bigint' }).notNull(),
+    /** 서버가 기록한 마지막 수정 시각 */
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
+  },
+  (t) => [
+    unique('annual_category_totals_ledger_id_id_unique').on(t.ledgerId, t.id),
+    unique('annual_category_totals_ledger_id_year_category_id_unique').on(t.ledgerId, t.year, t.categoryId),
+    foreignKey({ name: 'annual_category_totals_ledger_category_id_fk', columns: [t.ledgerId, t.categoryId], foreignColumns: [categories.ledgerId, categories.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    check('annual_category_totals_year_check', sql`${t.year} BETWEEN 2000 AND 2100`),
+    check('annual_category_totals_source_version_check', sql`${t.sourceVersion} >= 0`),
+    index('annual_category_totals_ledger_year_idx').on(t.ledgerId, t.year)
   ]
 );
 
@@ -938,6 +1040,8 @@ export const cards = app.table(
     issuedOn: date('issued_on'),
     /** active: 활성 inactive: 사용 중지 deleted: 논리 삭제 */
     status: text('status').notNull(),
+    /** 같은 유형 내 표시 순서 */
+    sortOrder: integer('sort_order').notNull().default(0),
     /** 낙관적 동시 수정 검사용 버전 번호 */
     version: bigint('version', { mode: 'bigint' }).notNull(),
     /** 서버가 기록한 생성 시각 */
@@ -1033,14 +1137,14 @@ export const recurringRules = app.table(
     startMonth: date('start_month').notNull(),
     /** 매월 예정일의 일 숫자 */
     dayOfMonth: smallint('day_of_month').notNull(),
-    /** 고정수입 입금월 대비 예산 반영월 차이 */
-    monthOffset: smallint('month_offset').notNull(),
+    /** 고정수입 입금월 대비 예산 반영월 차이 (expense는 NULL) */
+    incomeMonthOffset: smallint('income_month_offset'),
     /** 수입 또는 반복 거래 내용 암호문 */
     titleCipher: bytea('title_cipher').notNull(),
-    /** 수입 지급처 암호문 */
+    /** 수입 지급처 또는 지출 사용처 암호문 */
     payerCipher: bytea('payer_cipher'),
-    /** 해당 레코드의 금액 암호문 */
-    amountCipher: bytea('amount_cipher'),
+    /** 고정 지출의 예정 금액 암호문 (income은 NULL) */
+    expenseAmountCipher: bytea('expense_amount_cipher'),
     /** active: 활성 paused: 일시중지 deleted: 논리 삭제 */
     status: text('status').notNull(),
     /** 낙관적 동시 수정 검사용 버전 번호 */
@@ -1263,7 +1367,7 @@ export const incomes = app.table(
     incomeType: text('income_type').notNull(),
     /** 수입 또는 반복 거래 내용 암호문 */
     titleCipher: bytea('title_cipher').notNull(),
-    /** 수입 지급처 암호문 */
+    /** 수입 지급처 또는 지출 사용처 암호문 */
     payerCipher: bytea('payer_cipher'),
     /** 입금일 또는 입금 예정일 */
     paymentDate: date('payment_date'),
@@ -1362,14 +1466,10 @@ export const incomeDetails = app.table(
     relatedAssetId: uuid('related_asset_id'),
     /** 근로소득 상용·일용 구분 암호문 */
     employmentTypeCipher: bytea('employment_type_cipher'),
-    /** 연금소득 공적·사적 구분 암호문 */
-    pensionTypeCipher: bytea('pension_type_cipher'),
     /** 수입 유형별 선택 입력 사실의 버전된 암호문 */
     attributedFactsCipher: bytea('attributed_facts_cipher').notNull(),
     /** 암호화된 종류별 상세 데이터의 구조 버전 */
-    detailsVersion: integer('details_version').notNull(),
-    /** 선택한 사업자의 표시명·필요한 세무 사실을 저장한 가계부 키 암호문 사본. 계정 원본 변경·삭제와 독립 */
-    businessSnapshotCipher: bytea('business_snapshot_cipher')
+    detailsVersion: integer('details_version').notNull()
   },
   (t) => [
     unique('income_details_ledger_id_id_unique').on(t.ledgerId, t.id),
