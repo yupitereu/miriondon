@@ -40,13 +40,15 @@ export type IncomeDetailKey =
   | 'acquisitionCost'
   | 'disposalExpenses';
 
-export type IncomeDetails = Partial<Record<IncomeDetailKey, string>>;
+export type IncomeDetails = Partial<Record<IncomeDetailKey, string>> & {
+  relatedAssetId?: string;
+};
 export type IncomeDetailField = { key: IncomeDetailKey; label: string } & ({ type: 'choice'; options: readonly string[] } | { type: 'text' | 'amount' | 'date' });
 
 const financialIncomeFields: readonly IncomeDetailField[] = [
   { key: 'financialSource', label: '소득 발생지', type: 'choice', options: ['국내', '국외'] },
-  { key: 'domesticWithholding', label: '국내 원천징수 여부', type: 'choice', options: ['원천징수함', '원천징수 없음'] },
-  { key: 'financialProduct', label: '관련 자산 · 금융상품', type: 'text' }
+  { key: 'financialProduct', label: '관련 자산 · 금융상품', type: 'text' },
+  { key: 'domesticWithholding', label: '국내 원천징수 여부', type: 'choice', options: ['원천징수함', '원천징수 없음'] }
 ];
 
 export const INCOME_DETAIL_FIELDS: Record<IncomeKind, readonly IncomeDetailField[]> = {
@@ -81,6 +83,16 @@ export type IncomeTaxStatus = (typeof TAX_OPTIONS)[number];
 export type IncomeLineItem = { id: string; label: string; taxStatus?: IncomeTaxStatus; aliases?: readonly string[] };
 type IncomeOwner = (typeof INCOME_OWNERS)[number];
 const DEPOSIT_ACCOUNT_TYPES = new Set(['입출금 계좌', '외화 계좌']);
+
+const INTEREST_ASSET_TYPE_LABELS = new Set(['입출금 계좌', '예·적금', '디지털 자산(코인)', '주식·채권·펀드', '연금', '외화 계좌', '대여금']);
+const DIVIDEND_ASSET_TYPE_LABELS = new Set(['디지털 자산(코인)', '주식·채권·펀드', '연금', '외화 계좌', '입출금 계좌', '예·적금']);
+const DISPOSAL_ASSET_TYPE_LABELS = new Set(['디지털 자산(코인)', '주식·채권·펀드', '연금', '외화 계좌', '금 통장', '금 실물', '부동산', '예·적금']);
+
+export const getEligibleDesignRelatedAssets = (kind: IncomeKind) => {
+  const allowed = kind === '이자소득' ? INTEREST_ASSET_TYPE_LABELS : kind === '배당소득' ? DIVIDEND_ASSET_TYPE_LABELS : kind === '자산 처분' ? DISPOSAL_ASSET_TYPE_LABELS : null;
+  if (!allowed) return [];
+  return INITIAL_DETAILED_ASSETS.filter((asset) => allowed.has(asset.typeLabel));
+};
 
 export const getIncomeDepositAccounts = (owner: IncomeOwner) => INITIAL_DETAILED_ASSETS.filter((asset) => asset.owner === owner && DEPOSIT_ACCOUNT_TYPES.has(asset.typeLabel));
 export const getIncomeDepositAccountName = (accountId: string): string | null => INITIAL_DETAILED_ASSETS.find((asset) => asset.id === accountId)?.name ?? null;
@@ -166,7 +178,7 @@ export const INCOME_LINE_ITEMS: Record<IncomeKind, { payments: IncomeLineItem[];
     deductions: [{ id: 'sale-fee', label: '수수료' }]
   },
   '기타 입금': {
-    payments: [{ id: 'other-deposit', label: '입금액', aliases: ['입금액'] }],
+    payments: [{ id: 'other-deposit', label: '입금액', aliases: ['입금액'], taxStatus: '비과세' }],
     deductions: []
   }
 };
@@ -183,7 +195,7 @@ const mapExistingIncomeLines = (kind: IncomeKind, section: 'payments' | 'deducti
       if (line) line.amount = String(row.amount);
       return;
     }
-    lines.push({ id: `legacy-${section}-${index}`, label: row.name, amount: String(row.amount), ...(section === 'payments' ? { taxStatus: '과세' as const } : {}) });
+    lines.push({ id: `legacy-${section}-${index}`, label: row.name, amount: String(row.amount), ...(section === 'payments' ? { taxStatus: kind === '기타 입금' ? '비과세' : '과세' } : {}) });
   });
   return lines;
 };
@@ -204,6 +216,7 @@ export type IncomeRecord = {
   businessId?: string;
   details?: IncomeDetails;
   recurring?: boolean;
+  sourceRuleId?: string;
   payments: IncomeLine[];
   deductions: IncomeLine[];
 };
@@ -211,9 +224,9 @@ export type IncomeRecord = {
 export const sumIncomeLines = (rows: IncomeLine[]) => rows.reduce((sum, row) => sum + Number(row.amount), 0);
 export const netIncome = (record: IncomeRecord) => sumIncomeLines(record.payments) - sumIncomeLines(record.deductions);
 
-export const createIncome = (month: string, id: string): IncomeRecord => ({
+export const createIncome = (month: string, id: string, kind: IncomeKind = '근로소득'): IncomeRecord => ({
   id,
-  kind: '근로소득',
+  kind,
   title: '',
   payer: '',
   owner: INCOME_OWNERS[0],
@@ -222,9 +235,9 @@ export const createIncome = (month: string, id: string): IncomeRecord => ({
   month,
   status: '입금 예정',
   attributionMonth: month,
-  details: { employment: EMPLOYMENT_OPTIONS[0] },
-  payments: createIncomeLines('근로소득', 'payments'),
-  deductions: createIncomeLines('근로소득', 'deductions')
+  details: kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : undefined,
+  payments: createIncomeLines(kind, 'payments'),
+  deductions: createIncomeLines(kind, 'deductions')
 });
 
 export const INITIAL_INCOMES = getAnnualExample(2026).incomes.map((record, index): IncomeRecord => {
@@ -235,7 +248,7 @@ export const INITIAL_INCOMES = getAnnualExample(2026).incomes.map((record, index
   return {
     ...createIncome(month, `income-${index}`),
     kind,
-    title: salary ? `${record.month}월 급여` : '투자상품 매도',
+    title: salary ? `${record.month}월 급여` : '주식·채권·펀드 매도',
     payer: salary ? (mine ? '(주)미리온테크' : '디자인스튜디오') : '미래에셋증권',
     owner: mine ? INCOME_OWNERS[0] : INCOME_OWNERS[1],
     accountId: mine ? 'asset-minji-living' : 'asset-jieun-shinhan-card',

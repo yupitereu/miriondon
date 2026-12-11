@@ -1,4 +1,4 @@
-import { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, type IncomeKind } from '@repo/domain';
+import { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type IncomeKind } from '@repo/domain';
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, type IncomeKind };
 export const EMPLOYMENT_OPTIONS = ['상용근로', '일용근로'] as const;
@@ -24,6 +24,7 @@ export type IncomeDetailKey =
 
 export type IncomeDetails = Partial<Record<IncomeDetailKey, string>> & {
   businessId?: string;
+  relatedAssetId?: string | null;
   attributionMonthRule?: 'current' | 'previous';
 };
 
@@ -31,8 +32,8 @@ export type IncomeDetailField = { key: IncomeDetailKey; label: string } & ({ typ
 
 const financialIncomeFields: readonly IncomeDetailField[] = [
   { key: 'financialSource', label: '소득 발생지', type: 'choice', options: ['국내', '국외'] },
-  { key: 'domesticWithholding', label: '국내 원천징수 여부', type: 'choice', options: ['원천징수함', '원천징수 없음'] },
-  { key: 'financialProduct', label: '관련 자산 · 금융상품', type: 'text' }
+  { key: 'financialProduct', label: '관련 자산 · 금융상품', type: 'text' },
+  { key: 'domesticWithholding', label: '국내 원천징수 여부', type: 'choice', options: ['원천징수함', '원천징수 없음'] }
 ];
 
 export const INCOME_DETAIL_FIELDS: Record<IncomeKind, readonly IncomeDetailField[]> = {
@@ -155,13 +156,17 @@ const INCOME_TEMPLATES: Record<IncomeKind, { payments: TemplateItem[]; deduction
     deductions: []
   },
   '기타 입금': {
-    payments: [{ code: 'misc-deposit', label: '입금액' }],
+    payments: [{ code: 'misc-deposit', label: '입금액', taxClass: 'non_taxable' }],
     deductions: []
   }
 };
 
 export const resolveIncomeKind = (value: string | null | undefined): IncomeKind => {
-  if (value === '그 밖의 입금') return '기타 입금';
+  if (value === '그 밖의 입금') return INCOME_TYPE_LABELS.other_receipt;
+
+  const code = INCOME_TYPE_CODES.find((item) => item === value);
+  if (code) return INCOME_TYPE_LABELS[code];
+
   return INCOME_KINDS.find((item) => item === value) ?? '근로소득';
 };
 

@@ -33,10 +33,10 @@ const parseMonth = (value: string): PeriodMonthValue | null => {
 const formatMonth = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
 const validTaxAmount = (amount: string) => /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount));
 
-const TaxField = ({ label, help, children }: { label: string; help?: ReactNode; children: (id: string) => ReactNode }) => {
+const TaxField = ({ label, help, className, children }: { label: string; help?: ReactNode; className?: string; children: (id: string) => ReactNode }) => {
   const id = useId();
   return (
-    <div className="grid min-w-0 gap-1.5">
+    <div className={cn('grid min-w-0 gap-1.5', className)}>
       <div className="flex min-h-5 items-center gap-1">
         <label htmlFor={id} className="text-xs font-semibold text-foreground">
           {label}
@@ -128,6 +128,8 @@ export type IncomeTaxSectionProps = {
   retainedRecordBusinessId?: string;
   details?: IncomeDetails;
   onBusinessIdChange: (next: string | undefined) => void;
+  relatedAssets?: readonly { id: string; name: string }[];
+  onRelatedAssetIdChange?: (next: string | undefined) => void;
   onDetailChange: (key: IncomeDetailKey, value: string) => void;
   open: boolean;
   onOpenChange: (next: boolean) => void;
@@ -157,6 +159,8 @@ export const IncomeTaxSection = ({
   retainedRecordBusinessId,
   details: rawDetails,
   onBusinessIdChange,
+  relatedAssets,
+  onRelatedAssetIdChange,
   onDetailChange,
   open,
   onOpenChange,
@@ -178,7 +182,7 @@ export const IncomeTaxSection = ({
     memberTaxStatuses
   );
 
-  if (!taxRecordingEnabled) {
+  if (!taxRecordingEnabled || kind === '기타 입금') {
     return null;
   }
 
@@ -293,8 +297,15 @@ export const IncomeTaxSection = ({
 
           {activeDetailFields.map((field) => {
             const value = details[field.key] ?? '';
+            const isHybridAssetField = (field.key === 'financialProduct' || field.key === 'disposedAsset') && Boolean(relatedAssets && onRelatedAssetIdChange);
+            const selectedAsset =
+              isHybridAssetField && details.relatedAssetId && relatedAssets?.some((asset) => asset.id === details.relatedAssetId)
+                ? details.relatedAssetId
+                : null;
+            const spanFullRow = isHybridAssetField && !selectedAsset;
+
             return (
-              <TaxField key={field.key} label={field.label}>
+              <TaxField key={field.key} label={field.label} className={spanFullRow ? 'min-[360px]:col-span-2' : undefined}>
                 {(id) => {
                   if (field.type === 'choice') {
                     return (
@@ -337,7 +348,45 @@ export const IncomeTaxSection = ({
                       />
                     );
                   }
-                  return <Input id={id} value={value} onChange={(event) => onDetailChange(field.key, event.target.value)} />;
+                  if (isHybridAssetField && relatedAssets && onRelatedAssetIdChange) {
+                    return (
+                      <div className={cn('grid gap-2', !selectedAsset && 'min-[360px]:grid-cols-2 min-[360px]:gap-3')}>
+                        <Select
+                          value={selectedAsset ? `asset:${selectedAsset}` : 'manual'}
+                          onValueChange={(next) => {
+                            if (next === 'manual') {
+                              onRelatedAssetIdChange(undefined);
+                              return;
+                            }
+                            onRelatedAssetIdChange(next.slice('asset:'.length));
+                            onDetailChange(field.key, '');
+                          }}
+                        >
+                          <SelectTrigger id={id} className="w-full min-w-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {relatedAssets.map((asset) => (
+                              <SelectItem key={asset.id} value={`asset:${asset.id}`}>
+                                {asset.name}
+                              </SelectItem>
+                            ))}
+                            <SelectItem value="manual">직접 입력</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {!selectedAsset ? (
+                          <Input
+                            aria-label={`${field.label} 직접 입력`}
+                            maxLength={50}
+                            placeholder="직접 입력"
+                            value={value}
+                            onChange={(event) => onDetailChange(field.key, event.target.value)}
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  }
+                  return <Input id={id} maxLength={50} value={value} onChange={(event) => onDetailChange(field.key, event.target.value)} />;
                 }}
               </TaxField>
             );

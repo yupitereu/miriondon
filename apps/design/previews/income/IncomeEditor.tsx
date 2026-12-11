@@ -11,7 +11,7 @@ import {
   ResponsiveOverlayTitle,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import { Button, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
+import { Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -23,6 +23,7 @@ import {
   INCOME_KIND_DESCRIPTIONS,
   INCOME_OWNERS,
   INCOME_STATUSES,
+  getEligibleDesignRelatedAssets,
   getIncomeDepositAccounts,
   netIncome,
   sumIncomeLines,
@@ -30,7 +31,9 @@ import {
   type IncomeLine,
   type IncomeRecord
 } from '@/previews/income/income-model';
+import type { FixedIncomeRuleRecord, LedgerAssetRecord } from '@/previews/settings/settings-model';
 import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
+import { BalanceReflectionDialog, type BalanceReflectionItem } from '@/shared/BalanceReflectionDialog';
 import { IncomeLineItemsEditor } from '@/shared/IncomeLineItemsEditor';
 import { IncomeTaxSection, resolveIncomeTaxMeta } from '@/shared/IncomeTaxSection';
 import { MemberAvatar } from '@/shared/MemberAvatar';
@@ -146,22 +149,32 @@ export const IncomeEditor = ({
   onClose,
   onSave,
   onDelete,
+  onApplyFixedIncomes,
+  onReflectIncomeBalance,
   onViewAssets,
   initialFieldErrors = false,
   requireKindReview = false,
   reviewContent,
-  duplicateReview
+  duplicateReview,
+  fixedIncomeRules = [],
+  appliedFixedIncomeRuleIds = [],
+  fixedIncomeAssets = []
 }: {
   record: IncomeRecord;
   existing: boolean;
   onClose: () => void;
   onSave: (record: IncomeRecord) => void;
   onDelete?: (record: IncomeRecord) => void;
+  onApplyFixedIncomes?: (rules: readonly FixedIncomeRuleRecord[], reflectedRuleIds: readonly string[]) => void;
+  onReflectIncomeBalance?: (accountId: string, delta: number) => void;
   onViewAssets: () => void;
   initialFieldErrors?: boolean;
   requireKindReview?: boolean;
   reviewContent?: ReactNode;
   duplicateReview?: { decision: '' | 'exclude' | 'include'; onExclude: () => void };
+  fixedIncomeRules?: readonly FixedIncomeRuleRecord[];
+  appliedFixedIncomeRuleIds?: readonly string[];
+  fixedIncomeAssets?: readonly Pick<LedgerAssetRecord, 'id' | 'name' | 'typeLabel' | 'currentBalance' | 'inactive'>[];
 }) => {
   const isMobile = useIsMobileView();
   const [open, setOpen] = useState(true);
@@ -181,6 +194,11 @@ export const IncomeEditor = ({
     closeTimerRef.current = setTimeout(done, 220);
   };
   const [draft, setDraft] = useState(() => ({ ...record, attributionMonth: record.attributionMonth || record.month }));
+  const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
+  const [selectedFixedIncomeIds, setSelectedFixedIncomeIds] = useState<Set<string>>(() => new Set());
+  const [fixedIncomeBalanceItems, setFixedIncomeBalanceItems] = useState<BalanceReflectionItem[] | null>(null);
+  const [incomeBalanceItems, setIncomeBalanceItems] = useState<BalanceReflectionItem[] | null>(null);
+  const [pendingIncomeSave, setPendingIncomeSave] = useState<IncomeRecord | null>(null);
   const [initialSnapshot] = useState(() => JSON.stringify({ ...record, attributionMonth: record.attributionMonth || record.month }));
   const statusManuallyChanged = useRef(false);
   const monthManuallyChanged = useRef(Boolean(existing && record.month && record.date && record.month !== record.date.slice(0, 7)));
@@ -188,7 +206,7 @@ export const IncomeEditor = ({
   const [showFieldErrors, setShowFieldErrors] = useState(initialFieldErrors);
   const [kindConfirmed, setKindConfirmed] = useState(!requireKindReview);
   const isDirty = JSON.stringify(draft) !== initialSnapshot;
-  const taxRecordingEnabled = useTaxRecordingEnabled();
+  const taxRecordingEnabled = useTaxRecordingEnabled() && draft.kind !== '기타 입금';
   const profile = usePersonalProfile();
   const allBusinesses = usePersonalBusinesses();
   const memberTaxStatuses = useAllMemberTaxStatuses();
@@ -229,6 +247,47 @@ export const IncomeEditor = ({
       if (key === 'vatStatus' && value !== '포함' && value !== '별도') delete next.vatAmount;
       return { ...current, details: next };
     });
+  };
+
+  const eligibleFixedIncomeRules = fixedIncomeRules.filter((rule) => rule.startMonth <= draft.month);
+  const availableFixedIncomeRules = eligibleFixedIncomeRules.filter((rule) => !appliedFixedIncomeRuleIds.includes(rule.id));
+  const selectedFixedIncomes = availableFixedIncomeRules.filter((rule) => selectedFixedIncomeIds.has(rule.id));
+  const requestFixedIncomeSave = () => {
+    const budgetPeriod = parseMonth(draft.month);
+    const balanceItems = budgetPeriod
+      ? selectedFixedIncomes.flatMap((rule): BalanceReflectionItem[] => {
+          const paymentDate = new Date(budgetPeriod.year, budgetPeriod.month - 1 - (rule.budgetRule === 'next' ? 1 : 0), 1);
+          const paymentDay = Math.min(rule.day, new Date(paymentDate.getFullYear(), paymentDate.getMonth() + 1, 0).getDate());
+          paymentDate.setDate(paymentDay);
+          if (!isPastTransactionDate(paymentDate)) return [];
+
+          const account = fixedIncomeAssets.find((asset) => asset.id === rule.accountId);
+          const canReflect = Boolean(account && account.typeLabel === '입출금 계좌' && !account.inactive);
+          const amount = sumIncomeLines(rule.payments) - sumIncomeLines(rule.deductions);
+          return [
+            {
+              id: rule.id,
+              kind: 'registration',
+              title: rule.title || rule.payer || '고정 수입',
+              memberName: rule.owner,
+              defaultChecked: canReflect,
+              amount,
+              amountLabel: '잔액 반영 금액',
+              ...(canReflect && account
+                ? { preview: { accountId: account.id, accountName: account.name, before: account.currentBalance, delta: amount } }
+                : { unavailableReason: '입출금 계좌가 아니거나 사용 중지된 계좌는 잔액에 반영할 수 없어요.' })
+            }
+          ];
+        })
+      : [];
+
+    if (balanceItems.length) {
+      setFixedIncomeBalanceItems(balanceItems);
+      return;
+    }
+
+    onApplyFixedIncomes?.(selectedFixedIncomes, []);
+    finishWithExit(onClose);
   };
 
   const paymentsOverflow = !Number.isSafeInteger(sumIncomeLines(draft.payments));
@@ -314,7 +373,40 @@ export const IncomeEditor = ({
       return;
     }
     setShowFieldErrors(false);
-    finishWithExit(() => onSave({ ...draft, businessId: draft.kind === '사업소득' ? selectedBusinessId : undefined, status: confirmDeposit ? '입금 완료' : draft.status }));
+    const nextRecord: IncomeRecord = {
+      ...draft,
+      ...(draft.kind === '기타 입금' ? { attributionMonth: draft.month, details: undefined } : {}),
+      businessId: draft.kind === '사업소득' ? selectedBusinessId : undefined,
+      status: confirmDeposit ? '입금 완료' : draft.status
+    };
+    const statusRevertsReceived = existing && record.status === '입금 완료' && nextRecord.status === '입금 예정';
+    const shouldConfirmBalance = (!existing && nextRecord.status === '입금 완료') || (existing && nextRecord.status !== record.status);
+    if (shouldConfirmBalance) {
+      const targetRecord = statusRevertsReceived ? record : nextRecord;
+      const targetAsset = fixedIncomeAssets.find((asset) => asset.id === targetRecord.accountId);
+      const amount = sumIncomeLines(statusRevertsReceived ? record.payments : nextRecord.payments) - sumIncomeLines(statusRevertsReceived ? record.deductions : nextRecord.deductions);
+      const delta = statusRevertsReceived ? -amount : amount;
+      const canReflect = Boolean(targetAsset && targetAsset.typeLabel === '입출금 계좌' && !targetAsset.inactive);
+      const itemId = `income:${nextRecord.id}`;
+      setPendingIncomeSave(nextRecord);
+      setIncomeBalanceItems([
+        {
+          id: itemId,
+          kind: existing ? 'status' : 'registration',
+          title: targetRecord.title || targetRecord.payer || '수입',
+          memberName: targetRecord.owner,
+          defaultChecked: canReflect,
+          amount: statusRevertsReceived ? delta : amount,
+          amountLabel: '잔액 반영 금액',
+          ...(canReflect && targetAsset
+            ? { preview: { accountId: targetAsset.id, accountName: targetAsset.name, before: targetAsset.currentBalance, delta } }
+            : { unavailableReason: '입출금 계좌가 아니거나 사용 중지된 계좌는 잔액에 반영할 수 없어요.' })
+        }
+      ]);
+      return;
+    }
+
+    finishWithExit(() => onSave(nextRecord));
   };
 
   const fields = (
@@ -348,10 +440,12 @@ export const IncomeEditor = ({
                   setKindConfirmed(true);
                   if (kind === draft.kind) return;
                   setDraftsByKind((current) => ({ ...current, [draft.kind]: { payments: draft.payments, deductions: draft.deductions, details: draft.details } }));
+                  const eligible = getEligibleDesignRelatedAssets(kind);
+                  const defaultRelatedAssetId = kind === '이자소득' || kind === '배당소득' || kind === '자산 처분' ? eligible[0]?.id : undefined;
                   const next = draftsByKind[kind] ?? {
                     payments: createIncomeLines(kind, 'payments'),
                     deductions: createIncomeLines(kind, 'deductions'),
-                    details: kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : undefined
+                    details: kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : defaultRelatedAssetId ? { relatedAssetId: defaultRelatedAssetId } : undefined
                   };
                   setDraft({ ...draft, kind, ...next });
                   setPaymentsOpen(true);
@@ -372,8 +466,8 @@ export const IncomeEditor = ({
               />
             )}
           </Field>
-          <Field label="지급처">{(id) => <Input id={id} invalid={Boolean(invalidFields?.payer)} value={draft.payer} onChange={(e) => update('payer', e.target.value)} />}</Field>
-          <Field label="상세내역 (선택)">{(id) => <Input id={id} value={draft.title} onChange={(e) => update('title', e.target.value)} />}</Field>
+          <Field label="지급처">{(id) => <Input id={id} maxLength={50} invalid={Boolean(invalidFields?.payer)} value={draft.payer} onChange={(e) => update('payer', e.target.value)} />}</Field>
+          <Field label="상세내역 (선택)">{(id) => <Input id={id} maxLength={80} value={draft.title} onChange={(e) => update('title', e.target.value)} />}</Field>
           <Field label="입금 계좌">
             {(id) => (
               <Select value={draft.accountId} disabled={!depositAccounts.length} onValueChange={(value) => update('accountId', value)}>
@@ -491,6 +585,13 @@ export const IncomeEditor = ({
         retainedRecordBusinessId={record.businessId}
         details={draft.details}
         onBusinessIdChange={(next) => update('businessId', next)}
+        relatedAssets={getEligibleDesignRelatedAssets(draft.kind)}
+        onRelatedAssetIdChange={(next) =>
+          setDraft((current) => ({
+            ...current,
+            details: { ...current.details, relatedAssetId: next }
+          }))
+        }
         onDetailChange={updateDetail}
         open={taxOpen}
         onOpenChange={setTaxOpen}
@@ -515,7 +616,7 @@ export const IncomeEditor = ({
 
   const footer = (
     <div className="flex w-full flex-wrap items-center justify-end gap-2">
-      {showDeleteButton ? (
+      {showDeleteButton && entryMode !== 'fixed' ? (
         <Button type="button" variant="ghost" size="md" className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive" onClick={() => onDelete?.(record)}>
           삭제
         </Button>
@@ -523,9 +624,23 @@ export const IncomeEditor = ({
       <Button type="button" variant="outline" size="md" onClick={() => finishWithExit(onClose)}>
         취소
       </Button>
-      <Button type="button" size="md" onClick={() => void save(existing && record.status === '입금 예정' && draft.status === '입금 완료')}>
-        {existing && record.status === '입금 예정' && draft.status === '입금 완료' ? '입금 완료' : '저장'}
-      </Button>
+      {entryMode === 'fixed' && !existing ? (
+        <Button
+          type="button"
+          variant="income"
+          size="md"
+          disabled={!selectedFixedIncomes.length}
+          onClick={() => {
+            requestFixedIncomeSave();
+          }}
+        >
+          선택한 고정 수입 저장
+        </Button>
+      ) : (
+        <Button type="button" variant="income" size="md" onClick={() => void save(existing && record.status === '입금 예정' && draft.status === '입금 완료')}>
+          {existing && record.status === '입금 예정' && draft.status === '입금 완료' ? '입금 완료' : '저장'}
+        </Button>
+      )}
     </div>
   );
 
@@ -536,16 +651,127 @@ export const IncomeEditor = ({
         if (!nextOpen) finishWithExit(onClose);
       }}
     >
-      <ResponsiveOverlayContent size="lg" aria-describedby={undefined}>
+      <ResponsiveOverlayContent size="lg" aria-describedby={undefined} preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
-        <ResponsiveOverlayBody>
-          {!existing ? <AiChatEntryPrompt source="income" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} className="mb-3.5" /> : null}
+        <ResponsiveOverlayBody className="gap-3.5">
+          {!existing ? <AiChatEntryPrompt source="income" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} className="mt-1" /> : null}
           {reviewContent}
-          {fields}
+          {!existing && !requireKindReview ? (
+            <div role="tablist" aria-label="수입 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
+              {(
+                [
+                  { key: 'manual', label: '직접 입력' },
+                  { key: 'fixed', label: '고정 수입 적용' }
+                ] as const
+              ).map(({ key, label }) => {
+                const active = entryMode === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setEntryMode(key)}
+                    className={cn(
+                      'flex min-h-9 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold transition-colors min-[360px]:text-sm',
+                      active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {entryMode === 'fixed' && !existing ? (
+            <section aria-label="고정 수입 적용" className="flex w-full min-w-0 max-w-full flex-col gap-2.5 overflow-x-hidden">
+              <p className="text-xs leading-relaxed text-muted-foreground">고정 수입을 선택해서 현재 선택한 월의 수입 내역에 간단히 추가하세요.</p>
+              {availableFixedIncomeRules.length ? (
+                <div className="grid max-h-72 w-full min-w-0 max-w-full gap-2 overflow-y-auto overscroll-contain">
+                  {availableFixedIncomeRules.map((rule) => {
+                    const amount = sumIncomeLines(rule.payments) - sumIncomeLines(rule.deductions);
+                    return (
+                      <label
+                        key={rule.id}
+                        aria-label={`${rule.payer || rule.title || '고정 수입'}, ${rule.title || '상세내역 없음'}, ${rule.owner}, ${formatWon(amount)}`}
+                        className={cn(
+                          'flex min-h-16 w-full min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-xl border bg-card px-3 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary-tint/20 min-[360px]:gap-3 min-[360px]:px-3.5',
+                          selectedFixedIncomeIds.has(rule.id) ? 'border-primary/60 bg-primary-tint/20' : 'border-border'
+                        )}
+                      >
+                        <Checkbox
+                          checked={selectedFixedIncomeIds.has(rule.id)}
+                          aria-label={`${rule.title || rule.payer || '고정 수입'} 선택`}
+                          onCheckedChange={(checked) =>
+                            setSelectedFixedIncomeIds((current) => {
+                              const next = new Set(current);
+                              if (checked === true) next.add(rule.id);
+                              else next.delete(rule.id);
+                              return next;
+                            })
+                          }
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="truncate text-sm font-semibold text-foreground">{rule.title || rule.payer || '고정 수입'}</span>
+                          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                            <MemberAvatar name={rule.owner} size="xs" mode="icon-label" className="min-w-0 shrink-0" labelClassName="text-xs font-normal text-muted-foreground" />
+                            {rule.payer && rule.payer !== rule.title ? <span className="min-w-0 truncate">· {rule.payer}</span> : null}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="whitespace-nowrap text-sm font-bold text-income tabular-nums">{formatWon(amount)}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center">
+                  <p className="text-sm font-semibold text-foreground">{eligibleFixedIncomeRules.length ? '모든 고정 수입 항목이 등록되었습니다.' : '적용할 고정 수입이 없어요.'}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {eligibleFixedIncomeRules.length ? '선택한 월에 추가로 등록할 항목이 없습니다.' : '선택한 월에 적용할 수 있는 고정 수입을 등록해 주세요.'}
+                  </p>
+                </div>
+              )}
+            </section>
+          ) : entryMode === 'manual' || existing ? (
+            fields
+          ) : null}
         </ResponsiveOverlayBody>
         <ResponsiveOverlayFooter>{footer}</ResponsiveOverlayFooter>
+        {incomeBalanceItems && pendingIncomeSave ? (
+          <BalanceReflectionDialog
+            items={incomeBalanceItems}
+            confirmVariant="income"
+            onClose={() => {
+              setIncomeBalanceItems(null);
+              setPendingIncomeSave(null);
+            }}
+            onConfirm={(reflectedIncomeIds) => {
+              const reflectedIncome = incomeBalanceItems.find((item) => reflectedIncomeIds.includes(item.id) && item.preview);
+              const preview = reflectedIncome?.preview;
+              if (preview) onReflectIncomeBalance?.(preview.accountId, preview.delta);
+              setIncomeBalanceItems(null);
+              const incomeToSave = pendingIncomeSave;
+              if (incomeToSave) finishWithExit(() => onSave(incomeToSave));
+              setPendingIncomeSave(null);
+            }}
+          />
+        ) : null}
+        {fixedIncomeBalanceItems ? (
+          <BalanceReflectionDialog
+            items={fixedIncomeBalanceItems}
+            confirmVariant="income"
+            onClose={() => setFixedIncomeBalanceItems(null)}
+            onConfirm={(reflectedRuleIds) => {
+              onApplyFixedIncomes?.(selectedFixedIncomes, reflectedRuleIds);
+              setFixedIncomeBalanceItems(null);
+              finishWithExit(onClose);
+            }}
+          />
+        ) : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );

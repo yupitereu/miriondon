@@ -29,3 +29,12 @@ export const INCOME_KIND_DESCRIPTIONS: Record<IncomeKind, string> = {
   '자산 처분': '주식·부동산·금 등을 판 대금.',
   '기타 입금': '실업급여·정부 지원금·세금 환급금·증여·상속 등.'
 };
+
+type IncomeItemTaxFields = { itemType: 'payment' | 'deduction'; taxClass?: 'taxable' | 'non_taxable' | null };
+
+/** 기타 입금은 지급액을 비과세로 분류하고 공제에는 과세 구분을 저장하지 않는다. */
+export const normalizeIncomeItemTaxClasses = <T extends IncomeItemTaxFields>(incomeType: string | null, items: T[]): Array<Omit<T, 'taxClass'> & Pick<IncomeItemTaxFields, 'taxClass'>> => {
+  if (incomeType !== 'other_receipt' && incomeType !== INCOME_TYPE_LABELS.other_receipt && incomeType !== '그 밖의 입금') return items;
+
+  return items.map((item) => ({ ...item, taxClass: item.itemType === 'payment' ? 'non_taxable' : null }));
+};

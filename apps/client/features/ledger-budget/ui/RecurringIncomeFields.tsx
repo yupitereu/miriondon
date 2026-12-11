@@ -1,30 +1,36 @@
 'use client';
 
 import { PeriodPicker } from '@repo/ui-composition';
-import { Input, NumberInput, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Card, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { CircleHelp } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { EMPLOYMENT_OPTIONS, INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, createDefaultIncomeLines, resolveIncomeKind, type IncomeDetailKey } from '../model/income-templates';
-import { RECURRING_STATUS_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
+import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
 
 import { IncomeLineItemsEditor } from './IncomeLineItemsEditor';
-import { IncomeTaxSection } from './IncomeTaxSection';
+import { IncomeTaxSection, getEligibleRelatedAssets } from './IncomeTaxSection';
 
-import type { MemberTaxProfile } from '@/entities/ledger';
+import { MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
-type OwnerOption = { id: string; name: string };
+type OwnerOption = { id: string };
 type AssetOption = LedgerSettingsResponseDto['assets'][number];
+export type RecurringIncomeLineErrors = {
+  payments?: { name?: ReadonlySet<string>; amount?: ReadonlySet<string>; taxStatus?: ReadonlySet<string> };
+  deductions?: { name?: ReadonlySet<string>; amount?: ReadonlySet<string> };
+};
 
 /** 고정 수입 추가/수정 모달의 기본 정보·지급/공제 항목·세무 입력 섹션. */
 export const RecurringIncomeFields = ({
-  isEdit,
+  ledgerId,
   form,
+  createdMonthKeys,
   setForm,
   owners,
   activeAccounts,
+  relatedAssets,
   taxEnabled,
   ownerTaxProfile,
   retainedRecordBusinessId,
@@ -32,13 +38,16 @@ export const RecurringIncomeFields = ({
   onIncomeTaxOpenChange,
   incomeNetTotal,
   invalid,
+  lineErrors,
   clearInvalid
 }: {
-  isEdit: boolean;
+  ledgerId: string;
   form: RecurringRuleFormState;
+  createdMonthKeys: readonly string[];
   setForm: Dispatch<SetStateAction<RecurringRuleFormState>>;
   owners: OwnerOption[];
   activeAccounts: AssetOption[];
+  relatedAssets: AssetOption[];
   taxEnabled: boolean;
   ownerTaxProfile: MemberTaxProfile | undefined;
   retainedRecordBusinessId: string | undefined;
@@ -46,11 +55,13 @@ export const RecurringIncomeFields = ({
   onIncomeTaxOpenChange: (open: boolean) => void;
   incomeNetTotal: number;
   invalid: string[];
+  lineErrors?: RecurringIncomeLineErrors;
   clearInvalid: (field: string) => void;
 }) => (
   <>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {!isEdit ? (
+    <Card radius="xl" padding="none" className="min-w-0 gap-3 p-3.5 md:p-4">
+      <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1">
             <label className="text-xs font-semibold text-foreground">분류</label>
@@ -86,12 +97,15 @@ export const RecurringIncomeFields = ({
             onValueChange={(value) => {
               const nextKind = resolveIncomeKind(value);
               const nextLines = createDefaultIncomeLines(nextKind);
+              const eligible = getEligibleRelatedAssets(nextKind, relatedAssets);
+              const defaultRelatedAssetId = nextKind === '이자소득' || nextKind === '배당소득' || nextKind === '자산 처분' ? eligible[0]?.id : undefined;
               setForm((prev) => ({
                 ...prev,
                 incomeType: nextKind,
                 incomeDetails: {
                   ...(prev.incomeDetails.attributionMonthRule ? { attributionMonthRule: prev.incomeDetails.attributionMonthRule } : {}),
-                  ...(nextKind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : {})
+                  ...(nextKind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : {}),
+                  ...(defaultRelatedAssetId ? { relatedAssetId: defaultRelatedAssetId } : {})
                 },
                 payments: nextLines.payments,
                 deductions: nextLines.deductions
@@ -110,129 +124,97 @@ export const RecurringIncomeFields = ({
             </SelectContent>
           </Select>
         </div>
-      ) : null}
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">구성원</label>
-        <Select value={form.ownerMemberId} onValueChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {owners.map((owner) => (
-              <SelectItem key={owner.id} value={owner.id}>
-                {owner.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
-          지급처
-        </label>
-        <Input
-          id="recurring-payer"
-          value={form.payer}
-          placeholder="예: (주)미리온돈"
-          aria-invalid={invalid.includes('payer')}
-          onChange={(event) => {
-            setForm((prev) => ({ ...prev, payer: event.target.value }));
-            clearInvalid('payer');
-          }}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-          상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
-        </label>
-        <Input
-          id="recurring-title"
-          value={form.title}
-          placeholder="예: 정규 월 급여"
-          onChange={(event) => {
-            setForm((prev) => ({ ...prev, title: event.target.value }));
-          }}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">입금 계좌</label>
-        <Select value={form.paymentMethod} onValueChange={(value) => setForm((prev) => ({ ...prev, paymentMethod: value }))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">선택 안 함</SelectItem>
-            {activeAccounts.length > 0 ? (
-              <SelectGroup>
-                <SelectLabel>입금 계좌</SelectLabel>
-                {activeAccounts.map((asset) => (
-                  <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                    {asset.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ) : null}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
-          입금 예정일
-        </label>
-        <NumberInput
-          id="recurring-day"
-          value={form.day}
-          placeholder="1~31"
-          suffix="일"
-          allowNegative={false}
-          aria-invalid={invalid.includes('day')}
-          onValueChange={(value) => {
-            setForm((prev) => ({ ...prev, day: value }));
-            clearInvalid('day');
-          }}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">예산 반영 방식</label>
-        <Select value={String(form.monthOffset)} onValueChange={(value) => setForm((prev) => ({ ...prev, monthOffset: Number(value) }))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="0">입금 당월 예산에 반영</SelectItem>
-            <SelectItem value="1">익월(다음 달) 예산에 배정</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">적용 시작월</label>
-        <PeriodPicker
-          mode="month"
-          variant="outlined"
-          size="default"
-          value={form.startMonth}
-          onChange={(value) => setForm((prev) => ({ ...prev, startMonth: value }))}
-          aria-label="적용 시작월 선택"
-          className="px-2"
-        />
-      </div>
-
-      {isEdit ? (
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">상태</label>
-          <Select value={form.status} onValueChange={(value) => setForm((prev) => ({ ...prev, status: value }))}>
-            <SelectTrigger>
-              <SelectValue />
+          <label className="text-xs font-semibold text-foreground">구성원</label>
+          <MemberSelect
+            ledgerId={ledgerId}
+            label="구성원"
+            value={form.ownerMemberId}
+            options={owners}
+            onChange={(value) => {
+              setForm((prev) => (prev.ownerMemberId === value ? prev : { ...prev, ownerMemberId: value, paymentMethod: 'none' }));
+              clearInvalid('account');
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
+            지급처
+          </label>
+          <Input
+            id="recurring-payer"
+            maxLength={50}
+            value={form.payer}
+            placeholder="예: (주)미리온돈"
+            invalid={invalid.includes('payer')}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, payer: event.target.value }));
+              clearInvalid('payer');
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
+            상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+          </label>
+          <Input
+            id="recurring-title"
+            maxLength={80}
+            value={form.title}
+            placeholder="예: 정규 월 급여"
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, title: event.target.value }));
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">입금 계좌</label>
+          <Select
+            value={form.paymentMethod === 'none' ? '' : form.paymentMethod}
+            disabled={!activeAccounts.length}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, paymentMethod: value }));
+              clearInvalid('account');
+            }}
+          >
+            <SelectTrigger invalid={invalid.includes('account')} className="min-w-0">
+              <SelectValue placeholder={activeAccounts.length ? '계좌 선택' : '등록된 계좌 없음'} />
             </SelectTrigger>
             <SelectContent>
-              {RECURRING_STATUS_OPTIONS.map((option) => (
+              {activeAccounts.length > 0 ? (
+                <SelectGroup>
+                  <SelectLabel>입금 계좌</SelectLabel>
+                  {activeAccounts.map((asset) => (
+                    <SelectItem key={asset.id} value={`asset:${asset.id}`}>
+                      {asset.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ) : null}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
+            입금 예정일
+          </label>
+          <Select
+            value={form.day !== null ? String(form.day) : ''}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, day: Number(value) }));
+              clearInvalid('day');
+            }}
+          >
+            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full">
+              <SelectValue placeholder="예정일 선택" />
+            </SelectTrigger>
+            <SelectContent>
+              {DAY_OF_MONTH_OPTIONS.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>
@@ -240,16 +222,47 @@ export const RecurringIncomeFields = ({
             </SelectContent>
           </Select>
         </div>
-      ) : null}
-    </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">예산 반영 방식</label>
+          <Select value={String(form.monthOffset)} onValueChange={(value) => setForm((prev) => ({ ...prev, monthOffset: Number(value) }))}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">입금 당월 예산에 반영</SelectItem>
+              <SelectItem value="1">익월(다음 달) 예산에 배정</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">적용 시작월</label>
+          <PeriodPicker
+            mode="month"
+            variant="outlined"
+            size="default"
+            value={form.startMonth}
+            getCellStatus={({ year, month }) => (month && createdMonthKeys.includes(`${year}-${String(month).padStart(2, '0')}`) ? undefined : { disabled: true })}
+            disabled={createdMonthKeys.length === 0}
+            onChange={(value) => setForm((prev) => ({ ...prev, startMonth: value }))}
+            aria-label="적용 시작월 선택"
+            className="px-2"
+          />
+        </div>
+      </div>
+    </Card>
 
     <IncomeLineItemsEditor
+      kind={form.incomeType}
       payments={form.payments}
       deductions={form.deductions}
       taxEnabled={taxEnabled}
+      errors={lineErrors}
       onChange={(section, rows) => {
         setForm((prev) => ({ ...prev, [section]: rows }));
         clearInvalid('payments');
+        clearInvalid('deductions');
       }}
     />
 
@@ -262,6 +275,8 @@ export const RecurringIncomeFields = ({
       open={incomeTaxOpen}
       onOpenChange={onIncomeTaxOpenChange}
       onBusinessIdChange={(next) => setForm((prev) => ({ ...prev, incomeDetails: { ...prev.incomeDetails, businessId: next } }))}
+      relatedAssets={relatedAssets}
+      onRelatedAssetIdChange={(next) => setForm((prev) => ({ ...prev, incomeDetails: { ...prev.incomeDetails, relatedAssetId: next } }))}
       onAttributionRuleChange={(next) => setForm((prev) => ({ ...prev, incomeDetails: { ...prev.incomeDetails, attributionMonthRule: next } }))}
       onDetailChange={(key: IncomeDetailKey, value: string) => {
         setForm((prev) => {

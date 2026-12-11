@@ -5,8 +5,6 @@ import { cn } from '@repo/ui-core';
 import { ChevronRight, Sparkles } from 'lucide-react';
 
 import { type AiChatEntrySource, openAiChat } from '@/shared/AiChatPanel';
-import { useActiveLedgerId } from '@/shared/design-ledger-settings';
-import { availableDesignTotalCredits, useDesignPlan } from '@/shared/design-plan';
 
 const PROMPT_TEXT_BY_SOURCE: Record<AiChatEntrySource, string> = {
   expense: '영수증·캡처·글로 빠르게 입력할까요?',
@@ -19,8 +17,6 @@ const PROMPT_TEXT_BY_SOURCE: Record<AiChatEntrySource, string> = {
 export type AiChatEntryPromptProps = {
   source: AiChatEntrySource;
   isDirty: boolean;
-  /** 사용 가능한 AI 크레딧 보유 여부 (미보유 시 저강도 텍스트 링크로 노출) */
-  hasAiAccess?: boolean;
   onBeforeNavigate: () => void;
   className?: string;
 };
@@ -29,10 +25,7 @@ export type AiChatEntryPromptProps = {
  * `(고정)지출`·`(고정)수입`·`자산` 신규 추가 모달 최상단에서 AI 채팅으로 전환을 유도하는 단일 배너.
  * 수정 모달에서는 노출하지 않으며, dirty 상태에서는 입력 내용 소실 확인 후 전환한다.
  */
-export const AiChatEntryPrompt = ({ source, isDirty, hasAiAccess, onBeforeNavigate, className }: AiChatEntryPromptProps) => {
-  const ledgerId = useActiveLedgerId();
-  const plan = useDesignPlan(ledgerId);
-  const available = hasAiAccess ?? availableDesignTotalCredits(plan) > 0;
+export const AiChatEntryPrompt = ({ source, isDirty, onBeforeNavigate, className }: AiChatEntryPromptProps) => {
   const handleClick = async () => {
     if (isDirty) {
       const confirmed = await dialog.confirm({
@@ -47,21 +40,6 @@ export const AiChatEntryPrompt = ({ source, isDirty, hasAiAccess, onBeforeNaviga
     onBeforeNavigate();
     openAiChat(source);
   };
-
-  if (!available) {
-    return (
-      <div className={cn('flex justify-end', className)}>
-        <button
-          type="button"
-          onClick={() => void handleClick()}
-          className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <Sparkles aria-hidden="true" className="size-3" />
-          <span>AI 비서로 간편 입력</span>
-        </button>
-      </div>
-    );
-  }
 
   return (
     <button

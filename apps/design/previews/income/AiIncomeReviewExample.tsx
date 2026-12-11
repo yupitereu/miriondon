@@ -93,7 +93,7 @@ export const AiIncomeReviewExample = ({ open, onOpenChange }: { open: boolean; o
                 }
               }}
               date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{record.date ? record.date.slice(5).replace('-', '.') : '날짜 미확인'}</span>}
-              category={issues.includes('kind') ? <Badge variant="destructive">{issueLabels.kind}</Badge> : <Badge variant="neutral">{record.kind}</Badge>}
+              category={issues.includes('kind') ? <Badge variant="destructive">{issueLabels.kind}</Badge> : <span className="truncate text-xs font-medium text-muted-foreground">{record.kind}</span>}
               content={
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex flex-wrap items-center gap-1.5">

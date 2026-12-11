@@ -4,10 +4,12 @@ import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHe
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { Plus, Repeat, Settings, SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { IncomeEditor } from '@/previews/income/IncomeEditor';
 import { INCOME_KINDS, INCOME_OWNERS, INCOME_STATUSES, INITIAL_INCOMES, createIncome, getIncomeDepositAccountName, netIncome, sumIncomeLines, type IncomeRecord } from '@/previews/income/income-model';
+import type { FixedIncomeRuleRecord } from '@/previews/settings/settings-model';
+import { updateSettingsStore, useSettingsStore } from '@/previews/settings/settings-store';
 import { BudgetEditOverlay, type BudgetEditCategoryItem, type BudgetEditPeriodTab } from '@/previews/settlement/BudgetEditOverlay';
 import { ANNUAL_CATEGORIES, getAnnualExample, type AnnualCategory } from '@/previews/settlement/annual-settlement-data';
 import { DesignAppShell } from '@/shared/DesignAppShell';
@@ -15,7 +17,10 @@ import { FilterResetButton } from '@/shared/FilterResetButton';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { SearchFilterToolbar } from '@/shared/SearchFilterToolbar';
 import { TransactionListHeader, TransactionMobileRow } from '@/shared/TransactionListLayout';
+import { isPastTransactionDate } from '@/shared/design-date';
 import { formatWon } from '@/shared/design-format';
+import { useActiveLedgerId, useTaxRecordingEnabled } from '@/shared/design-ledger-settings';
+import { canCreateDesignMonth, getDesignCreatedMonthsThrough, getDesignMonthCellStatus, isDesignMonthCreated } from '@/shared/design-month-selector';
 
 const formatMonth = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
 const formatDate = (date: string) => date.slice(5).replace('-', '.');
@@ -33,9 +38,13 @@ const recurringIcon = (record: IncomeRecord) =>
     </Tooltip>
   ) : null;
 
-export const IncomePreview = () => {
+export const IncomePreview = ({ initialPeriod = { year: 2026, month: 11 } }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
-  const [month, setMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
+  const activeLedgerId = useActiveLedgerId();
+  const taxRecordingEnabled = useTaxRecordingEnabled();
+  const { assets, fixedIncomes } = useSettingsStore(activeLedgerId);
+  const [month, setMonth] = useState<PeriodMonthValue>(initialPeriod);
+  const [createdMonthKeys, setCreatedMonthKeys] = useState(() => getDesignCreatedMonthsThrough({ year: 2026, month: 11 }));
   const [incomes, setIncomes] = useState(INITIAL_INCOMES);
   const [editing, setEditing] = useState<IncomeRecord | null>(null);
   const [search, setSearch] = useState('');
@@ -52,8 +61,19 @@ export const IncomePreview = () => {
   const monthKey = formatMonth(month);
   const renderOwnerOption = (option: string): ReactNode => <MemberAvatar name={option} size="xs" />;
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const value = new URLSearchParams(window.location.search).get('month');
+      const match = value ? /^(202[56])-(0[1-9]|1[0-2])$/.exec(value) : null;
+      setMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : { year: 2026, month: 11 });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const filters = [
-    { label: '소득 분류', options: INCOME_KINDS, selected: kinds, onChange: setKinds },
+    { label: '분류', options: INCOME_KINDS, selected: kinds, onChange: setKinds },
     { label: '구성원', options: INCOME_OWNERS, selected: owners, onChange: setOwners, renderOption: renderOwnerOption },
     { label: '입금 상태', options: INCOME_STATUSES, selected: statuses, onChange: setStatuses }
   ];
@@ -151,6 +171,35 @@ export const IncomePreview = () => {
     setActiveBudgetKey(initialKey);
   };
 
+  const promptBudgetAdjustment = async (periods: PeriodMonthValue[], nextIncomes: IncomeRecord[], preferredMonthKey: string) => {
+    const mismatchedPeriods = periods
+      .map((period) => {
+        const monthKey = formatMonth(period);
+        const incomeTotal = nextIncomes.filter((record) => record.month === monthKey).reduce((total, record) => total + netIncome(record), 0);
+        const budgetTotal = getCategoryBudgetsForPeriod(period).reduce((total, category) => total + category.budget, 0);
+        return { period, monthKey, incomeTotal, budgetTotal, difference: incomeTotal - budgetTotal };
+      })
+      .filter((item) => item.difference !== 0);
+
+    if (mismatchedPeriods.length === 0) return;
+
+    const descriptionLines = mismatchedPeriods.map(({ period, difference }) => {
+      const message = difference > 0 ? `예산이 수입보다 ${formatWon(difference)} 적어요.` : `예산이 수입보다 ${formatWon(-difference)} 많아요.`;
+      return mismatchedPeriods.length > 1 ? `${period.year}년 ${period.month}월 ${message}` : message;
+    });
+    const confirmed = await dialog.confirm({
+      title: '예산을 변경해 주세요',
+      description: `${descriptionLines.join('\n')}\n바뀐 수입에 맞춰 예산을 조정할까요?`,
+      confirmText: '예산 관리',
+      cancelText: '나중에'
+    });
+    if (!confirmed) return;
+
+    const targetPeriods = mismatchedPeriods.map(({ period }) => period);
+    const targetKeys = new Set(targetPeriods.map(formatMonth));
+    openBudgetModal(targetPeriods, targetKeys.has(preferredMonthKey) ? preferredMonthKey : formatMonth(targetPeriods[0]!));
+  };
+
   const handleSaveBudget = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!budgetTargets.length) return;
@@ -212,7 +261,57 @@ export const IncomePreview = () => {
     setActiveBudgetKey('');
   };
 
-  const addIncome = () => setEditing(createIncome(monthKey, crypto.randomUUID()));
+  const addIncome = () => setEditing(createIncome(monthKey, crypto.randomUUID(), taxRecordingEnabled ? '근로소득' : '기타 입금'));
+  const applyFixedIncomes = (rules: readonly FixedIncomeRuleRecord[], reflectedRuleIds: readonly string[]) => {
+    const reflectedRules = rules.filter((rule) => reflectedRuleIds.includes(rule.id));
+    if (reflectedRules.length) {
+      updateSettingsStore(activeLedgerId, (current) => ({
+        ...current,
+        assets: current.assets.map((asset) => {
+          const amount = reflectedRules.filter((rule) => rule.accountId === asset.id).reduce((total, rule) => total + sumIncomeLines(rule.payments) - sumIncomeLines(rule.deductions), 0);
+          return amount ? { ...asset, currentBalance: asset.currentBalance + amount, updatedAt: '방금' } : asset;
+        })
+      }));
+    }
+
+    const additions = rules.map((rule): IncomeRecord => {
+      const budgetPeriod = parseMonthKey(monthKey);
+      const paymentDate = new Date(budgetPeriod.year, budgetPeriod.month - 1 - (rule.budgetRule === 'next' ? 1 : 0), 1);
+      const paymentDay = Math.min(rule.day, new Date(paymentDate.getFullYear(), paymentDate.getMonth() + 1, 0).getDate());
+      paymentDate.setDate(paymentDay);
+      const attributionDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth() - (rule.attributionMonthRule === 'previous' ? 1 : 0), 1);
+      const paymentMonth = formatMonth({ year: paymentDate.getFullYear(), month: paymentDate.getMonth() + 1 });
+
+      return {
+        ...createIncome(monthKey, crypto.randomUUID()),
+        kind: rule.kind,
+        title: rule.title,
+        payer: rule.payer,
+        owner: (INCOME_OWNERS.find((owner) => owner === rule.owner) ?? INCOME_OWNERS[0]) as IncomeRecord['owner'],
+        accountId: rule.accountId,
+        date: `${paymentMonth}-${String(paymentDay).padStart(2, '0')}`,
+        month: monthKey,
+        status: isPastTransactionDate(paymentDate) ? '입금 완료' : '입금 예정',
+        attributionMonth: formatMonth({ year: attributionDate.getFullYear(), month: attributionDate.getMonth() + 1 }),
+        businessId: rule.businessId,
+        details: rule.details ? { ...rule.details } : undefined,
+        recurring: true,
+        sourceRuleId: rule.id,
+        payments: rule.payments.map((item) => ({ ...item, id: crypto.randomUUID() })),
+        deductions: rule.deductions.map((item) => ({ ...item, id: crypto.randomUUID() }))
+      };
+    });
+    setIncomes((current) => {
+      const alreadyApplied = new Set(
+        current
+          .filter((item) => item.month === monthKey)
+          .map((item) => item.sourceRuleId)
+          .filter(Boolean)
+      );
+      return [...current, ...additions.filter((item) => !alreadyApplied.has(item.sourceRuleId))];
+    });
+    setEditing(null);
+  };
   const saveIncome = (record: IncomeRecord) => {
     const nextPeriod = parseMonthKey(record.month);
     const existingRecord = incomes.find((item) => item.id === record.id);
@@ -225,35 +324,8 @@ export const IncomePreview = () => {
     setEditing(null);
 
     if (shouldPromptBudget) {
-      if (monthChanged && existingRecord) {
-        const previousPeriod = parseMonthKey(existingRecord.month);
-        const [first, second]: [PeriodMonthValue, PeriodMonthValue] = existingRecord.month < record.month ? [previousPeriod, nextPeriod] : [nextPeriod, previousPeriod];
-        const affectedPeriods = [first, second];
-        void (async () => {
-          const confirmed = await dialog.confirm({
-            title: '예산을 변경해 주세요',
-            description: `${first.year}년 ${first.month}월과 ${second.year}년 ${second.month}월의 수입이 모두 변경되었어요. 두 월의 예산을 함께 조정할까요?`,
-            confirmText: '예산 관리',
-            cancelText: '나중에'
-          });
-          if (confirmed) {
-            openBudgetModal(affectedPeriods, record.month);
-          }
-        })();
-      } else {
-        const nextMonthIncomeTotal = nextIncomes.filter((item) => item.month === record.month).reduce((sum, item) => sum + netIncome(item), 0);
-        void (async () => {
-          const confirmed = await dialog.confirm({
-            title: '예산을 변경해 주세요',
-            description: `${nextPeriod.year}년 ${nextPeriod.month}월 수입이 ${formatWon(nextMonthIncomeTotal)}으로 변경되었어요. 바뀐 수입에 맞춰 월 예산을 조정할까요?`,
-            confirmText: '예산 관리',
-            cancelText: '나중에'
-          });
-          if (confirmed) {
-            openBudgetModal([nextPeriod], record.month);
-          }
-        })();
-      }
+      const affectedPeriods = monthChanged && existingRecord ? [parseMonthKey(existingRecord.month), nextPeriod] : [nextPeriod];
+      void promptBudgetAdjustment(affectedPeriods, nextIncomes, record.month);
     }
   };
   const deleteIncome = async (record: IncomeRecord) => {
@@ -275,34 +347,42 @@ export const IncomePreview = () => {
     setIncomes(nextIncomes);
     setEditing(null);
 
-    if (netIncome(record) > 0) {
+    if (netIncome(record) !== 0) {
       const targetPeriod = parseMonthKey(record.month);
-      const nextMonthIncomeTotal = nextIncomes.filter((item) => item.month === record.month).reduce((sum, item) => sum + netIncome(item), 0);
-      const adjustBudget = await dialog.confirm({
-        title: '예산을 변경해 주세요',
-        description: `${targetPeriod.year}년 ${targetPeriod.month}월 수입이 ${formatWon(nextMonthIncomeTotal)}으로 변경되었어요. 바뀐 수입에 맞춰 월 예산을 조정할까요?`,
-        confirmText: '예산 관리',
-        cancelText: '나중에'
-      });
-      if (adjustBudget) {
-        openBudgetModal([targetPeriod], record.month);
-      }
+      void promptBudgetAdjustment([targetPeriod], nextIncomes, record.month);
     }
   };
   const openFixedSettings = () => router.push(`/preview/settings/fixed${window.location.search}#fixed-income`);
+  const handlePeriodChange = async (next: PeriodMonthValue) => {
+    if (isDesignMonthCreated(next, createdMonthKeys)) {
+      setMonth(next);
+      const params = new URLSearchParams(window.location.search);
+      params.set('month', formatMonth(next));
+      params.delete('year');
+      router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+      return;
+    }
+    if (!canCreateDesignMonth(next, createdMonthKeys)) return;
+    const ok = await dialog.confirm({
+      title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
+      description: '이전월은 바로 다음월의 분류와 예산을 복사하고, 미래월은 현재 활성 분류와 기본 예산을 적용해요.',
+      confirmText: '만들기'
+    });
+    if (!ok) return;
+    setCreatedMonthKeys((current) => new Set(current).add(`${next.year}-${String(next.month).padStart(2, '0')}`));
+    setMonth(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set('month', formatMonth(next));
+    params.delete('year');
+    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  };
 
   return (
     <DesignAppShell
       activeNav="income"
       title="수입 내역"
-      periodControl={<PeriodPicker mode="month" value={month} onChange={setMonth} />}
+      periodControl={<PeriodPicker mode="month" value={month} onChange={(next) => void handlePeriodChange(next)} getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)} />}
       mobilePeriodInTitle
-      mobilePrimaryAction={{ label: '수입 추가', tone: 'income', onClick: addIncome }}
-      desktopActions={
-        <Button variant="income" size="md" className="shrink-0 whitespace-nowrap" onClick={addIncome}>
-          <Plus className="size-4" /> 수입 추가
-        </Button>
-      }
     >
       {monthIncomes.length > 0 ? (
         <SummaryHeroCard
@@ -364,9 +444,16 @@ export const IncomePreview = () => {
           title="수입 목록"
           count={visibleIncomes.length}
           trailing={
-            <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={openFixedSettings}>
-              <Settings /> 고정 수입
-            </Button>
+            <>
+              <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={openFixedSettings}>
+                <Settings />
+                <span className="md:hidden">고정</span>
+                <span className="hidden md:inline">고정 수입</span>
+              </Button>
+              <Button variant="income" size="sm" onClick={addIncome}>
+                <Plus className="size-4" /> 추가
+              </Button>
+            </>
           }
         />
         {visibleIncomes.length ? (
@@ -380,11 +467,7 @@ export const IncomePreview = () => {
                     <TransactionMobileRow
                       onClick={() => setEditing(record)}
                       date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{formatDate(record.date)}</span>}
-                      category={
-                        <Badge variant="neutral" className="max-w-full truncate">
-                          {record.kind}
-                        </Badge>
-                      }
+                      category={<span className="truncate text-xs font-medium text-muted-foreground">{record.kind}</span>}
                       content={
                         <div className="min-w-0 flex flex-col gap-0.5">
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -415,7 +498,7 @@ export const IncomePreview = () => {
                       입금일
                     </th>
                     <th scope="col" className="w-24 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap">
-                      소득 분류
+                      분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium text-muted-foreground">
                       내용
@@ -438,11 +521,7 @@ export const IncomePreview = () => {
                     return (
                       <tr key={record.id} onClick={() => setEditing(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
                         <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(record.date)}</td>
-                        <td className="px-2 py-3.5 text-center align-middle whitespace-nowrap">
-                          <Badge variant="neutral" className="max-w-full truncate">
-                            {record.kind}
-                          </Badge>
-                        </td>
+                        <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">{record.kind}</td>
                         <td className="min-w-0 px-3 py-3.5">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <div className="flex min-w-0 items-center gap-1.5">
@@ -480,11 +559,7 @@ export const IncomePreview = () => {
                 <Button variant="outline" size="sm" onClick={resetSearch}>
                   필터 초기화
                 </Button>
-              ) : (
-                <Button variant="income" size="sm" onClick={addIncome}>
-                  <Plus className="size-4" /> 수입 추가
-                </Button>
-              )
+              ) : undefined
             }
           />
         )}
@@ -518,8 +593,18 @@ export const IncomePreview = () => {
           existing={incomes.some((item) => item.id === editing.id)}
           onClose={() => setEditing(null)}
           onSave={saveIncome}
+          onReflectIncomeBalance={(accountId, delta) =>
+            updateSettingsStore(activeLedgerId, (current) => ({
+              ...current,
+              assets: current.assets.map((asset) => (asset.id === accountId ? { ...asset, currentBalance: asset.currentBalance + delta, updatedAt: '방금' } : asset))
+            }))
+          }
+          onApplyFixedIncomes={applyFixedIncomes}
           onDelete={(target) => void deleteIncome(target)}
           onViewAssets={() => router.push(`/preview/assets${window.location.search}`)}
+          fixedIncomeRules={fixedIncomes}
+          fixedIncomeAssets={assets}
+          appliedFixedIncomeRuleIds={incomes.filter((item) => item.month === monthKey && item.sourceRuleId).map((item) => item.sourceRuleId!)}
         />
       ) : null}
 

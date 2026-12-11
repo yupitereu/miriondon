@@ -77,98 +77,90 @@ export const IncomeLineItemsEditor = ({
                   const itemLabel = item?.label ?? row.label ?? '';
                   const isCustom = !row.itemId;
                   const fieldErrors = errors?.[key];
-                  const rowClassName = isCustom
-                    ? hasTaxColumn
-                      ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 min-[480px]:grid-cols-[minmax(0,34%)_minmax(0,1fr)_4.25rem_1.75rem]'
-                      : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 min-[480px]:grid-cols-[minmax(0,34%)_minmax(0,1fr)_1.75rem]'
-                    : hasTaxColumn
-                      ? 'grid grid-cols-[minmax(0,1fr)_minmax(6rem,8rem)_2.75rem] items-center gap-1.5 min-[480px]:grid-cols-[minmax(0,34%)_minmax(0,1fr)_2.75rem]'
-                      : 'grid grid-cols-[minmax(0,1fr)_minmax(6rem,8rem)] items-center gap-1.5 min-[480px]:grid-cols-[minmax(0,38%)_minmax(0,1fr)]';
+                  const rowClassName = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3';
 
                   return (
-                    <div key={row.id} className={rowClassName}>
-                      <div className={cn('min-w-0', isCustom && 'col-start-1 row-start-1')}>
+                    <div key={row.id} className={cn('grid min-w-0 items-center', rowClassName)}>
+                      <div className={cn('min-w-0', isCustom && 'flex items-center gap-1.5')}>
                         {isCustom ? (
                           <Input
                             aria-label={`${label} ${itemLabel || '새 항목'} 이름`}
                             placeholder="항목명"
+                            maxLength={30}
                             className="min-w-0"
+                            wrapperClassName="min-w-0 flex-1"
                             invalid={Boolean(fieldErrors?.name?.has(row.id))}
                             value={row.label ?? ''}
                             onChange={(event) => patchLine(row.id, { label: event.target.value })}
                           />
                         ) : (
-                          <span className="block text-xs leading-tight font-medium text-foreground break-words">{itemLabel}</span>
+                          <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight font-medium text-foreground">
+                            <span className="min-w-0 break-words">{itemLabel}</span>
+                            {hasTaxColumn && item?.taxStatus ? (
+                              <span
+                                className={cn(
+                                  'inline-flex h-6 w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold whitespace-nowrap',
+                                  item.taxStatus === '비과세' ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'
+                                )}
+                              >
+                                {item.taxStatus}
+                              </span>
+                            ) : null}
+                          </span>
                         )}
+                        {hasTaxColumn && isCustom ? (
+                          <Select value={row.taxStatus ?? '과세'} onValueChange={(value) => patchLine(row.id, { taxStatus: TAX_OPTIONS.find((option) => option === value) })}>
+                            <SelectTrigger
+                              size="compact"
+                              aria-label={`${itemLabel || '추가 항목'} 과세 구분`}
+                              invalid={Boolean(fieldErrors?.taxStatus?.has(row.id))}
+                              wrapperClassName="w-13.5 shrink-0"
+                              className="w-13.5"
+                            >
+                              <span className="min-w-0 flex-1 text-center">
+                                <SelectValue />
+                              </span>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {TAX_OPTIONS.map((option) => (
+                                <SelectItem key={option} value={option}>
+                                  {option}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : null}
                       </div>
 
-                      <div
-                        className={cn(
-                          'min-w-0',
-                          isCustom &&
-                            (hasTaxColumn
-                              ? 'col-start-1 row-start-2 min-[480px]:col-start-2 min-[480px]:row-start-1'
-                              : 'col-span-2 row-start-2 min-[480px]:col-span-1 min-[480px]:col-start-2 min-[480px]:row-start-1')
-                        )}
-                      >
+                      <div className={cn('min-w-0', isCustom && 'flex items-center gap-1.5')}>
                         <NumberInput
                           aria-label={`${itemLabel || label} 금액`}
                           placeholder="금액 (원)"
                           className="w-full min-w-0 text-right tabular-nums"
+                          wrapperClassName={isCustom ? 'min-w-0 flex-1' : undefined}
                           invalid={Boolean(fieldErrors?.amount?.has(row.id))}
                           value={row.amount === '' ? null : Number(row.amount)}
                           onValueChange={(value) => patchLine(row.id, { amount: value === null ? '' : String(value) })}
                         />
+                        {isCustom ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xxs"
+                            className="shrink-0"
+                            aria-label={`${itemLabel || '추가 항목'} 삭제`}
+                            disabled={isPayment && rows.length <= minPaymentRows}
+                            onClick={() =>
+                              onLinesChange(
+                                key,
+                                rows.filter((candidate) => candidate.id !== row.id)
+                              )
+                            }
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        ) : null}
                       </div>
-
-                      {hasTaxColumn ? (
-                        <div className={cn('flex min-w-0 justify-end', isCustom && 'col-start-2 row-start-2 min-[480px]:col-start-3 min-[480px]:row-start-1')}>
-                          {isCustom ? (
-                            <Select value={row.taxStatus ?? '과세'} onValueChange={(value) => patchLine(row.id, { taxStatus: TAX_OPTIONS.find((option) => option === value) })}>
-                              <SelectTrigger aria-label={`${itemLabel || '추가 항목'} 과세 구분`} invalid={Boolean(fieldErrors?.taxStatus?.has(row.id))} className="w-[4.25rem] gap-0.5 px-1.5 text-xs">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {TAX_OPTIONS.map((option) => (
-                                  <SelectItem key={option} value={option}>
-                                    {option}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          ) : item?.taxStatus ? (
-                            <span
-                              className={cn(
-                                'inline-flex h-6 w-11 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold whitespace-nowrap',
-                                item.taxStatus === '비과세' ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'
-                              )}
-                            >
-                              {item.taxStatus}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {isCustom ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          className={cn(
-                            hasTaxColumn ? 'col-start-2 row-start-1 min-[480px]:col-start-4 min-[480px]:row-start-1' : 'col-start-2 row-start-1 min-[480px]:col-start-3 min-[480px]:row-start-1'
-                          )}
-                          aria-label={`${itemLabel || '추가 항목'} 삭제`}
-                          disabled={isPayment && rows.length <= minPaymentRows}
-                          onClick={() =>
-                            onLinesChange(
-                              key,
-                              rows.filter((candidate) => candidate.id !== row.id)
-                            )
-                          }
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      ) : null}
                     </div>
                   );
                 })}
@@ -177,7 +169,7 @@ export const IncomeLineItemsEditor = ({
                   variant="outline"
                   size="sm"
                   className="mt-1 w-full justify-center gap-1"
-                  onClick={() => onLinesChange(key, [...rows, { id: crypto.randomUUID(), label: '', amount: '0', ...(isPayment ? { taxStatus: '과세' as const } : {}) }])}
+                  onClick={() => onLinesChange(key, [...rows, { id: crypto.randomUUID(), label: '', amount: '0', ...(isPayment ? { taxStatus: kind === '기타 입금' ? '비과세' : '과세' } : {}) }])}
                 >
                   <Plus className="size-3.5" /> {label} 추가
                 </Button>

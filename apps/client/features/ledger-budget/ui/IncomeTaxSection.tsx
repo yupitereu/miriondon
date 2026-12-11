@@ -1,13 +1,34 @@
 'use client';
 
-import { DatePicker } from '@repo/ui-composition';
-import { Input, NumberInput, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { DatePicker, PeriodPicker, type PeriodMonthValue } from '@repo/ui-composition';
+import { FormField, Input, NumberInput, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { ChevronDown, CircleHelp } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { EMPLOYMENT_OPTIONS, INCOME_DETAIL_FIELDS, type IncomeDetailKey, type IncomeDetails, type IncomeKind } from '../model/income-templates';
 
 import type { MemberTaxProfile } from '@/entities/ledger';
+
+const INTEREST_ASSET_SUBTYPES = new Set(['bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'loan_receivable']);
+const DIVIDEND_ASSET_SUBTYPES = new Set(['digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'bank_account', 'savings']);
+const DISPOSAL_ASSET_SUBTYPES = new Set(['digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'gold_account', 'physical_gold', 'real_estate', 'savings']);
+
+export const getEligibleRelatedAssets = <T extends { id: string; subtype?: string }>(
+  kind: IncomeKind,
+  assets: readonly T[],
+  retainedAssetId?: string | null
+): T[] => {
+  const allowed =
+    kind === '이자소득'
+      ? INTEREST_ASSET_SUBTYPES
+      : kind === '배당소득'
+        ? DIVIDEND_ASSET_SUBTYPES
+        : kind === '자산 처분'
+          ? DISPOSAL_ASSET_SUBTYPES
+          : null;
+  if (!allowed) return [...assets];
+  return assets.filter((asset) => asset.id === retainedAssetId || !asset.subtype || allowed.has(asset.subtype));
+};
 
 const parseDate = (value: string): Date | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -18,17 +39,21 @@ const parseDate = (value: string): Date | null => {
 const formatDate = (value: Date | null) =>
   value ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` : '';
 
+const parseMonth = (value: string): PeriodMonthValue | null => {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  return match ? { year: Number(match[1]), month: Number(match[2]) } : null;
+};
+
+const formatMonth = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
+
 const validTaxAmount = (amount: string) => /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount));
 
-const TaxField = ({ label, help, children }: { label: string; help?: ReactNode; children: (id: string) => ReactNode }) => {
-  const id = useId();
+const TaxField = ({ label, help, className, children }: { label: string; help?: ReactNode; className?: string; children: (id: string) => ReactNode }) => {
   return (
-    <div className="grid min-w-0 gap-1.5">
-      <div className="flex min-h-5 items-center gap-1">
-        <label htmlFor={id} className="text-xs font-semibold text-foreground">
-          {label}
-        </label>
-        {help ? (
+    <FormField
+      label={label}
+      className={cn('gap-1.5', className)}
+      help={help ? (
           <Popover>
             <PopoverTrigger asChild>
               <button
@@ -49,9 +74,9 @@ const TaxField = ({ label, help, children }: { label: string; help?: ReactNode; 
             </PopoverContent>
           </Popover>
         ) : null}
-      </div>
-      {children(id)}
-    </div>
+    >
+      {children}
+    </FormField>
   );
 };
 
@@ -107,7 +132,10 @@ export const IncomeTaxSection = ({
   open,
   onOpenChange,
   onBusinessIdChange,
+  relatedAssets,
+  onRelatedAssetIdChange,
   onAttributionRuleChange,
+  attributionMonthProps,
   onDetailChange,
   invalidFields,
   className
@@ -120,7 +148,15 @@ export const IncomeTaxSection = ({
   open: boolean;
   onOpenChange: (next: boolean) => void;
   onBusinessIdChange: (next: string | undefined) => void;
-  onAttributionRuleChange: (next: 'current' | 'previous') => void;
+  relatedAssets?: readonly { id: string; name: string; subtype?: string }[];
+  onRelatedAssetIdChange?: (next: string | undefined) => void;
+  onAttributionRuleChange?: (next: 'current' | 'previous') => void;
+  attributionMonthProps?: {
+    value: string;
+    fallbackMonth: string;
+    onChange: (ym: string) => void;
+    invalid?: boolean;
+  };
   onDetailChange: (key: IncomeDetailKey, value: string) => void;
   invalidFields?: {
     employment?: boolean;
@@ -156,19 +192,38 @@ export const IncomeTaxSection = ({
 
       {open ? (
         <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 min-[360px]:grid-cols-2">
-          <TaxField label="귀속월" help={'수입이 발생한 기간 기준 귀속월 반영 규칙을 선택해 주세요.\n전달에 일한 급여라면 입금 전월로 설정할 수 있어요.'}>
-            {(id) => (
-              <Select value={details.attributionMonthRule ?? 'current'} onValueChange={(next) => onAttributionRuleChange(next as 'current' | 'previous')}>
-                <SelectTrigger id={id} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="current">입금 당월 반영</SelectItem>
-                  <SelectItem value="previous">입금 전월 반영</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </TaxField>
+          {attributionMonthProps ? (
+            <TaxField label="귀속월" help={'수입이 발생한 기간의 귀속월을 선택해 주세요.\n전달에 일한 급여라면 입금월과 다르게 설정할 수 있어요.'}>
+              {(id) => {
+                const parsed = parseMonth(attributionMonthProps.value) ?? parseMonth(attributionMonthProps.fallbackMonth);
+                return parsed ? (
+                  <PeriodPicker
+                    id={id}
+                    mode="month"
+                    size="default"
+                    value={parsed}
+                    invalid={attributionMonthProps.invalid}
+                    onChange={(next) => attributionMonthProps.onChange(formatMonth(next))}
+                    className="min-w-0"
+                  />
+                ) : null;
+              }}
+            </TaxField>
+          ) : (
+            <TaxField label="귀속월" help={'수입이 발생한 기간 기준 귀속월 반영 규칙을 선택해 주세요.\n전달에 일한 급여라면 입금 전월로 설정할 수 있어요.'}>
+              {(id) => (
+                <Select value={details.attributionMonthRule ?? 'current'} onValueChange={(next) => onAttributionRuleChange?.(next as 'current' | 'previous')}>
+                  <SelectTrigger id={id} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="current">입금 당월 반영</SelectItem>
+                    <SelectItem value="previous">입금 전월 반영</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </TaxField>
+          )}
 
           {showEmploymentField ? (
             <TaxField label="근로 구분">
@@ -224,8 +279,16 @@ export const IncomeTaxSection = ({
 
           {activeDetailFields.map((field) => {
             const value = details[field.key] ?? '';
+            const eligibleAssets = relatedAssets ? getEligibleRelatedAssets(kind, relatedAssets, details.relatedAssetId) : undefined;
+            const isHybridAssetField = (field.key === 'financialProduct' || field.key === 'disposedAsset') && Boolean(eligibleAssets && onRelatedAssetIdChange);
+            const selectedAsset =
+              isHybridAssetField && details.relatedAssetId && eligibleAssets?.some((asset) => asset.id === details.relatedAssetId)
+                ? details.relatedAssetId
+                : null;
+            const spanFullRow = isHybridAssetField && !selectedAsset;
+
             return (
-              <TaxField key={field.key} label={field.label}>
+              <TaxField key={field.key} label={field.label} className={spanFullRow ? 'min-[360px]:col-span-2' : undefined}>
                 {(id) => {
                   if (field.type === 'choice') {
                     return (
@@ -268,7 +331,45 @@ export const IncomeTaxSection = ({
                       />
                     );
                   }
-                  return <Input id={id} value={value} onChange={(event) => onDetailChange(field.key, event.target.value)} />;
+                  if (isHybridAssetField && eligibleAssets && onRelatedAssetIdChange) {
+                    return (
+                      <div className={cn('grid gap-2', !selectedAsset && 'min-[360px]:grid-cols-2 min-[360px]:gap-3')}>
+                        <Select
+                          value={selectedAsset ? `asset:${selectedAsset}` : 'manual'}
+                          onValueChange={(next) => {
+                            if (next === 'manual') {
+                              onRelatedAssetIdChange(undefined);
+                              return;
+                            }
+                            onRelatedAssetIdChange(next.slice('asset:'.length));
+                            onDetailChange(field.key, '');
+                          }}
+                        >
+                          <SelectTrigger id={id} className="w-full min-w-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {eligibleAssets.map((asset) => (
+                              <SelectItem key={asset.id} value={`asset:${asset.id}`}>
+                                {asset.name}
+                              </SelectItem>
+                            ))}
+                            <SelectItem value="manual">직접 입력</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {!selectedAsset ? (
+                          <Input
+                            aria-label={`${field.label} 직접 입력`}
+                            maxLength={50}
+                            placeholder="직접 입력"
+                            value={value}
+                            onChange={(event) => onDetailChange(field.key, event.target.value)}
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  }
+                  return <Input id={id} maxLength={50} value={value} onChange={(event) => onDetailChange(field.key, event.target.value)} />;
                 }}
               </TaxField>
             );
