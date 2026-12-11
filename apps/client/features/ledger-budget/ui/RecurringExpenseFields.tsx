@@ -1,26 +1,29 @@
 'use client';
 
 import { PeriodPicker } from '@repo/ui-composition';
-import { Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
+import { getCategoryColorValue } from '../model/category-budget';
 import type { ExpenseMethodKind, resolveExpenseTaxMeta } from '../model/expense-tax';
-import type { RecurringRuleFormState } from '../model/recurring-rule';
+import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
 
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
-import type { MemberTaxProfile } from '@/entities/ledger';
+import { CategoryIcon, MemberSelect, type CategoryIconKey, type MemberTaxProfile } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
-type OwnerOption = { id: string; name: string };
+type OwnerOption = { id: string };
 type CategoryOption = LedgerSettingsResponseDto['categories'][number];
 type AssetOption = LedgerSettingsResponseDto['assets'][number];
 type CardOption = LedgerSettingsResponseDto['cards'][number];
 
 /** 고정 지출 추가/수정 모달의 기본 정보·결제 수단·할인/포인트·세무 입력 섹션. */
 export const RecurringExpenseFields = ({
+  ledgerId,
   form,
+  createdMonthKeys,
   setForm,
   owners,
   ownerNameMap,
@@ -44,7 +47,9 @@ export const RecurringExpenseFields = ({
   invalid,
   clearInvalid
 }: {
+  ledgerId: string;
   form: RecurringRuleFormState;
+  createdMonthKeys: readonly string[];
   setForm: Dispatch<SetStateAction<RecurringRuleFormState>>;
   owners: OwnerOption[];
   ownerNameMap: Map<string, string>;
@@ -69,101 +74,118 @@ export const RecurringExpenseFields = ({
   clearInvalid: (field: string) => void;
 }) => (
   <>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
-          사용처
-        </label>
-        <Input
-          id="recurring-payer"
-          value={form.payer}
-          placeholder="예: KT, 관리사무소"
-          aria-invalid={invalid.includes('payer')}
-          onChange={(event) => {
-            setForm((prev) => ({ ...prev, payer: event.target.value }));
-            clearInvalid('payer');
-          }}
-        />
-      </div>
+    <Card radius="xl" padding="none" className="min-w-0 gap-3 p-3.5 md:p-4">
+      <h3 className="text-sm font-bold text-foreground">지출 정보</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
+            사용처
+          </label>
+          <Input
+            id="recurring-payer"
+            maxLength={50}
+            value={form.payer}
+            placeholder="예: KT, 관리사무소"
+            invalid={invalid.includes('payer')}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, payer: event.target.value }));
+              clearInvalid('payer');
+            }}
+          />
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-          상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
-        </label>
-        <Input
-          id="recurring-title"
-          value={form.title}
-          placeholder="예: 월세 · 관리비, 통신비"
-          onChange={(event) => {
-            setForm((prev) => ({ ...prev, title: event.target.value }));
-          }}
-        />
-      </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
+            상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+          </label>
+          <Input
+            id="recurring-title"
+            maxLength={80}
+            value={form.title}
+            placeholder="예: 월세 · 관리비, 통신비"
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, title: event.target.value }));
+            }}
+          />
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">분류</label>
-        <Select value={form.categoryId} onValueChange={(value) => setForm((prev) => ({ ...prev, categoryId: value }))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">선택 안 함</SelectItem>
-            {activeCategories.map((category) => (
-              <SelectItem key={category.id} value={category.id}>
-                {category.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">분류</label>
+          <Select
+            value={form.categoryId}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, categoryId: value }));
+              clearInvalid('categoryId');
+            }}
+          >
+            <SelectTrigger invalid={invalid.includes('categoryId')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">선택 안 함</SelectItem>
+              {activeCategories.map((category) => (
+                <SelectItem key={category.id} value={category.id}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white"
+                      style={{ backgroundColor: getCategoryColorValue(category.color) }}
+                    >
+                      <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />
+                    </span>
+                    <span>{category.name}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">실사용자</label>
-        <Select value={form.ownerMemberId} onValueChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {owners.map((owner) => (
-              <SelectItem key={owner.id} value={owner.id}>
-                {owner.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">실사용자</label>
+          <MemberSelect ledgerId={ledgerId} label="실사용자" value={form.ownerMemberId} options={owners} onChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))} />
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-foreground">적용 시작월</label>
-        <PeriodPicker
-          mode="month"
-          variant="outlined"
-          size="default"
-          value={form.startMonth}
-          onChange={(value) => setForm((prev) => ({ ...prev, startMonth: value }))}
-          aria-label="적용 시작월 선택"
-          className="px-2"
-        />
-      </div>
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-foreground">적용 시작월</label>
+          <PeriodPicker
+            mode="month"
+            variant="outlined"
+            size="default"
+            value={form.startMonth}
+            getCellStatus={({ year, month }) => (month && createdMonthKeys.includes(`${year}-${String(month).padStart(2, '0')}`) ? undefined : { disabled: true })}
+            disabled={createdMonthKeys.length === 0}
+            onChange={(value) => setForm((prev) => ({ ...prev, startMonth: value }))}
+            aria-label="적용 시작월 선택"
+            className="px-2"
+          />
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
-          매월 예정일
-        </label>
-        <NumberInput
-          id="recurring-day"
-          value={form.day}
-          placeholder="1~31"
-          suffix="일"
-          allowNegative={false}
-          aria-invalid={invalid.includes('day')}
-          onValueChange={(value) => {
-            setForm((prev) => ({ ...prev, day: value }));
-            clearInvalid('day');
-          }}
-        />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
+            매월 예정일
+          </label>
+          <Select
+            value={form.day !== null ? String(form.day) : ''}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, day: Number(value) }));
+              clearInvalid('day');
+            }}
+          >
+            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full">
+              <SelectValue placeholder="예정일 선택" />
+            </SelectTrigger>
+            <SelectContent>
+              {DAY_OF_MONTH_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
-    </div>
+    </Card>
 
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
       <div className="flex items-center justify-between gap-2">
@@ -171,7 +193,9 @@ export const RecurringExpenseFields = ({
       </div>
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">결제 수단</label>
+          <label htmlFor="recurring-payment-method" className="text-xs font-semibold text-foreground">
+            결제 수단
+          </label>
           <Select
             value={form.paymentMethod}
             onValueChange={(value) => {
@@ -188,9 +212,10 @@ export const RecurringExpenseFields = ({
                 performanceIncluded: value.startsWith('card:'),
                 expenseDetails: value.startsWith('card:') && prev.expenseDetails?.cashReceiptType ? { ...prev.expenseDetails, cashReceiptType: undefined } : prev.expenseDetails
               }));
+              clearInvalid('paymentMethod');
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger id="recurring-payment-method" invalid={invalid.includes('paymentMethod')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -273,7 +298,7 @@ export const RecurringExpenseFields = ({
             placeholder="금액 입력 (선택)"
             suffix="원"
             allowNegative={false}
-            aria-invalid={invalid.includes('amount')}
+            invalid={invalid.includes('amount')}
             onValueChange={(value) => {
               setForm((prev) => ({ ...prev, amount: value }));
               clearInvalid('amount');
@@ -304,7 +329,7 @@ export const RecurringExpenseFields = ({
                   placeholder="0"
                   suffix="원"
                   allowNegative={false}
-                  aria-invalid={invalid.includes('discountAmount')}
+                  invalid={invalid.includes('discountAmount')}
                   onValueChange={(value) => {
                     setForm((prev) => ({ ...prev, discountAmount: value }));
                     clearInvalid('discountAmount');
@@ -334,7 +359,7 @@ export const RecurringExpenseFields = ({
                   placeholder="0"
                   suffix="P"
                   allowNegative={false}
-                  aria-invalid={invalid.includes('cardPoints')}
+                  invalid={invalid.includes('cardPoints')}
                   onValueChange={(value) => {
                     setForm((prev) => ({ ...prev, cardPoints: value }));
                     clearInvalid('cardPoints');

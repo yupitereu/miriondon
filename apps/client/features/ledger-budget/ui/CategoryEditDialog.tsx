@@ -1,13 +1,14 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
+import { NumberInput } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useState } from 'react';
 
 import { apiClient } from '@/shared/api';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { SettingsEditDialog, SettingsSelectField, SettingsTextField } from '@/shared/ui';
+import { SettingsEditDialog, SettingsSelectField, SettingsTextField, useUnsavedChanges } from '@/shared/ui';
 
 type Category = LedgerSettingsResponseDto['categories'][number];
 const categoryTypes = [
@@ -19,6 +20,11 @@ export const CategoryEditDialog = ({ ledgerId, category, onClose }: { ledgerId: 
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: category?.name ?? '', type: category?.type ?? 'consumption', order: String(category?.order ?? 0), defaultBudget: category?.defaultBudget ?? '0' });
   const [invalid, setInvalid] = useState<string[]>([]);
+  useUnsavedChanges(
+    category
+      ? form.name.trim() !== category.name || form.type !== category.type || form.order !== String(category.order) || form.defaultBudget !== (category.defaultBudget ?? '0')
+      : Boolean(form.name.trim() || form.type !== 'consumption' || form.defaultBudget !== '0')
+  );
   const change = (key: keyof typeof form, value: string) => {
     setForm((previous) => ({ ...previous, [key]: value }));
     setInvalid((previous) => previous.filter((field) => field !== key));
@@ -66,12 +72,35 @@ export const CategoryEditDialog = ({ ledgerId, category, onClose }: { ledgerId: 
 
   return (
     <SettingsEditDialog title={category ? '분류 관리' : '분류 추가'} saving={save.isPending} onClose={onClose} onSave={() => void submit()}>
-      <SettingsTextField label="분류명" value={form.name} invalid={invalid.includes('name')} onChange={(event) => change('name', event.target.value)} />
+      <SettingsTextField label="분류명" maxLength={24} value={form.name} invalid={invalid.includes('name')} onChange={(event) => change('name', event.target.value)} />
       <SettingsSelectField label="분류 유형" value={form.type} options={categoryTypes} onChange={(value) => change('type', value)} />
       {category ? (
         <>
-          <SettingsTextField label="표시 순서" type="number" value={form.order} invalid={invalid.includes('order')} onChange={(event) => change('order', event.target.value)} />
-          <SettingsTextField label="기본 예산" type="number" value={form.defaultBudget} invalid={invalid.includes('defaultBudget')} onChange={(event) => change('defaultBudget', event.target.value)} />
+          <div className="grid gap-1.5">
+            <label htmlFor="category-order" className="text-xs font-semibold text-foreground">
+              표시 순서
+            </label>
+            <NumberInput
+              id="category-order"
+              allowNegative={false}
+              formatThousands={false}
+              value={form.order === '' ? null : Number(form.order)}
+              invalid={invalid.includes('order')}
+              onValueChange={(value) => change('order', value === null ? '' : String(value))}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="category-default-budget" className="text-xs font-semibold text-foreground">
+              기본 예산
+            </label>
+            <NumberInput
+              id="category-default-budget"
+              allowNegative={false}
+              value={form.defaultBudget === '' ? null : Number(form.defaultBudget)}
+              invalid={invalid.includes('defaultBudget')}
+              onValueChange={(value) => change('defaultBudget', value === null ? '' : String(value))}
+            />
+          </div>
         </>
       ) : null}
     </SettingsEditDialog>

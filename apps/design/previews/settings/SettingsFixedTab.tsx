@@ -41,6 +41,7 @@ import {
   INCOME_KINDS,
   INCOME_KIND_DESCRIPTIONS,
   createIncomeLines,
+  getEligibleDesignRelatedAssets,
   sumIncomeLines,
   type IncomeDetailKey,
   type IncomeDetails,
@@ -73,6 +74,11 @@ const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 const formatYearMonth = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
 const parseYearMonth = (ym: string): PeriodMonthValue => ({ year: Number(ym.slice(0, 4)) || 2026, month: Number(ym.slice(5, 7)) || 11 });
 const formatDisplayMonth = (ym: string) => ym.replace('-', '.');
+
+const DAY_OF_MONTH_OPTIONS = Array.from({ length: 31 }, (_, index) => {
+  const day = index + 1;
+  return { value: String(day), label: day === 31 ? '말일' : `${day}일` };
+});
 
 const getFixedCreateNoticeText = (kind: '수입' | '지출', applyNow: boolean, startMonth: PeriodMonthValue) => {
   if (applyNow) {
@@ -303,6 +309,7 @@ export const SettingsFixedTab = ({
   };
 
   const editingIncomeRule = incomeDraft?.id ? fixedIncomes.find((item) => item.id === incomeDraft.id) : undefined;
+  const incomeTaxEnabled = taxRecordingEnabled && incomeDraft?.kind !== '기타 입금';
   const incomeTaxMeta = incomeDraft
     ? resolveIncomeTaxMeta(
         {
@@ -311,7 +318,7 @@ export const SettingsFixedTab = ({
           businessId: incomeDraft.businessId,
           retainedRecordBusinessId: editingIncomeRule?.businessId,
           details: incomeDraft.details,
-          taxRecordingEnabled
+          taxRecordingEnabled: incomeTaxEnabled
         },
         profile,
         allBusinesses,
@@ -390,9 +397,9 @@ export const SettingsFixedTab = ({
       day: incomeDraft.day ?? 25,
       budgetRule: incomeDraft.budgetRule,
       startMonth: startYm,
-      attributionMonthRule: taxRecordingEnabled ? incomeDraft.attributionMonthRule : undefined,
+      attributionMonthRule: incomeTaxEnabled ? incomeDraft.attributionMonthRule : undefined,
       businessId: incomeDraft.kind === '사업소득' ? incomeTaxMeta?.selectedBusinessId : undefined,
-      details: incomeDraft.details,
+      details: incomeDraft.kind === '기타 입금' ? undefined : incomeDraft.details,
       payments: incomeDraft.payments.map((line) => ({ ...line })),
       deductions: incomeDraft.deductions.map((line) => ({ ...line }))
     };
@@ -606,7 +613,7 @@ export const SettingsFixedTab = ({
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                    매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요. 고정 수입을 기반으로 기본 예산을 설정할 수 있어요.
+                    매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요.
                   </PopoverContent>
                 </Popover>
               </div>
@@ -644,12 +651,12 @@ export const SettingsFixedTab = ({
                           </span>
                           <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <strong className="block truncate text-sm font-bold text-foreground">{rule.title || rule.payer || '고정 수입'}</strong>
                             {rule.title && rule.payer ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.payer}</p> : null}
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5 leading-5">
                             <strong className="text-sm font-bold whitespace-nowrap text-income tabular-nums">{formatWon(netAmount)}</strong>
                             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                           </div>
@@ -672,7 +679,7 @@ export const SettingsFixedTab = ({
                           예정일
                         </th>
                         <th scope="col" className="w-24 px-2 py-2.5 text-center font-medium whitespace-nowrap">
-                          소득 분류
+                          분류
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-left font-medium whitespace-nowrap">
                           내용
@@ -696,9 +703,7 @@ export const SettingsFixedTab = ({
                             <td className="px-2 py-2.5 text-center text-xs">
                               <p className="font-semibold text-foreground tabular-nums">매월 {rule.day}일</p>
                             </td>
-                            <td className="px-2 py-2.5 text-center">
-                              <Badge variant="neutral">{rule.kind}</Badge>
-                            </td>
+                            <td className="px-2 py-2.5 text-center text-xs font-medium text-foreground whitespace-nowrap">{rule.kind}</td>
                             <td className="px-3 py-2.5">
                               <p className="truncate font-semibold text-foreground">{rule.title}</p>
                               <p className="truncate text-xs text-muted-foreground">{rule.payer || '지급처 미입력'}</p>
@@ -784,11 +789,11 @@ export const SettingsFixedTab = ({
                           </span>
                           <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <strong className="block truncate text-sm font-bold text-foreground">{rule.title}</strong>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5 leading-5">
                             <strong className="block text-sm font-bold whitespace-nowrap text-expense tabular-nums">{formatWon(discountedAmount)}</strong>
                             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                           </div>
@@ -833,9 +838,7 @@ export const SettingsFixedTab = ({
                           <td className="px-2 py-2.5 text-center text-xs">
                             <p className="font-medium text-foreground tabular-nums">매월 {rule.day}일</p>
                           </td>
-                          <td className="px-2 py-2.5 text-center">
-                            <Badge variant="neutral">{findCategoryName(rule.categoryId)}</Badge>
-                          </td>
+                          <td className="px-2 py-2.5 text-center text-xs font-medium text-foreground whitespace-nowrap">{findCategoryName(rule.categoryId)}</td>
                           <td className="px-3 py-2.5">
                             <p className="truncate font-semibold text-foreground">{rule.title}</p>
                           </td>
@@ -876,15 +879,23 @@ export const SettingsFixedTab = ({
         }}
       >
         {incomeDraft ? (
-          <ResponsiveOverlayContent size="lg">
+          <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>{incomeDraft.id && reviewTarget?.action !== 'add' ? '고정 수입 수정' : '고정 수입 추가'}</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>신규 생성 월 장부에 입금 예정 수입으로 자동 추가할 기본 구성을 설정해요.</ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody sheetClassName="gap-3" dialogClassName="gap-3">
+            <ResponsiveOverlayBody>
+              <div className="flex min-w-0 flex-col gap-3.5">
               {!incomeDraft.id && !reviewTarget ? (
-                <AiChatEntryPrompt source="fixed-income" isDirty={Boolean(incomeInitialJson && JSON.stringify(incomeDraft) !== incomeInitialJson)} onBeforeNavigate={() => setIncomeDraft(null)} />
+                  <AiChatEntryPrompt
+                    source="fixed-income"
+                    isDirty={Boolean(incomeInitialJson && JSON.stringify(incomeDraft) !== incomeInitialJson)}
+                    onBeforeNavigate={() => setIncomeDraft(null)}
+                    className="mt-1"
+                  />
               ) : null}
+                <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
+                  <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center gap-1">
@@ -920,7 +931,10 @@ export const SettingsFixedTab = ({
                     value={incomeDraft.kind}
                     onValueChange={(nextKind) => {
                       const kind = nextKind as IncomeKind;
-                      const nextDetails: IncomeDetails | undefined = kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : undefined;
+                          const eligible = getEligibleDesignRelatedAssets(kind);
+                          const defaultRelatedAssetId = kind === '이자소득' || kind === '배당소득' || kind === '자산 처분' ? eligible[0]?.id : undefined;
+                          const nextDetails: IncomeDetails | undefined =
+                            kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : defaultRelatedAssetId ? { relatedAssetId: defaultRelatedAssetId } : undefined;
                       setIncomeTaxOpen(INCOME_DETAIL_FIELDS[kind].some(({ key }) => Boolean(nextDetails?.[key])));
                       setIncomePaymentsOpen(true);
                       setIncomeDeductionsOpen(true);
@@ -980,6 +994,7 @@ export const SettingsFixedTab = ({
                   </label>
                   <Input
                     id="fix-inc-payer"
+                        maxLength={50}
                     placeholder="예: (주)미리온테크"
                     value={incomeDraft.payer}
                     invalid={incomeInvalid.has('payer')}
@@ -996,6 +1011,7 @@ export const SettingsFixedTab = ({
                   </label>
                   <Input
                     id="fix-inc-title"
+                        maxLength={80}
                     placeholder="예: 정규 월 급여"
                     value={incomeDraft.title}
                     onChange={(event) => {
@@ -1030,16 +1046,24 @@ export const SettingsFixedTab = ({
                   <label htmlFor="fix-inc-day" className="text-xs font-semibold text-foreground">
                     입금 예정일
                   </label>
-                  <NumberInput
-                    id="fix-inc-day"
-                    suffix="일"
-                    value={incomeDraft.day}
-                    invalid={incomeInvalid.has('day')}
+                      <Select
+                        value={incomeDraft.day !== null ? String(incomeDraft.day) : ''}
                     onValueChange={(next) => {
-                      setIncomeDraft((prev) => (prev ? { ...prev, day: next } : null));
+                          setIncomeDraft((prev) => (prev ? { ...prev, day: Number(next) } : null));
                       clearIncomeInvalid('day');
                     }}
-                  />
+                      >
+                        <SelectTrigger id="fix-inc-day" invalid={incomeInvalid.has('day')} className="w-full">
+                          <SelectValue placeholder="예정일 선택" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {DAY_OF_MONTH_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -1071,13 +1095,14 @@ export const SettingsFixedTab = ({
                   />
                 </div>
               </div>
+                </section>
 
               <IncomeLineItemsEditor
                 key={incomeDraft.kind}
                 kind={incomeDraft.kind}
                 payments={incomeDraft.payments}
                 deductions={incomeDraft.deductions}
-                taxRecordingEnabled={taxRecordingEnabled}
+                  taxRecordingEnabled={incomeTaxEnabled}
                 expandedSections={{ payments: incomePaymentsOpen, deductions: incomeDeductionsOpen }}
                 onExpandedChange={(section, expanded) => {
                   if (section === 'payments') setIncomePaymentsOpen(expanded);
@@ -1098,6 +1123,8 @@ export const SettingsFixedTab = ({
                 retainedRecordBusinessId={editingIncomeRule?.businessId}
                 details={incomeDraft.details}
                 onBusinessIdChange={(next) => setIncomeDraft((prev) => (prev ? { ...prev, businessId: next } : null))}
+                  relatedAssets={getEligibleDesignRelatedAssets(incomeDraft.kind)}
+                  onRelatedAssetIdChange={(next) => setIncomeDraft((prev) => (prev ? { ...prev, details: { ...prev.details, relatedAssetId: next } } : null))}
                 onDetailChange={(key: IncomeDetailKey, value: string) => {
                   setIncomeDraft((prev) => {
                     if (!prev) return null;
@@ -1133,8 +1160,8 @@ export const SettingsFixedTab = ({
 
               {!incomeDraft.id || reviewTarget?.action === 'add' ? (
                 <Checkbox
-                  wrapperClassName="min-h-7"
-                  label={`적용 시작월(${formatDisplayMonth(formatYearMonth(incomeDraft.startMonth))}) 이후 수입 내역에도 지금 바로 추가`}
+                    wrapperClassName="flex w-full rounded-xl border border-border bg-card px-3.5 py-3"
+                    label={`적용 시작월(${formatDisplayMonth(formatYearMonth(incomeDraft.startMonth))}) 이후 수입 내역에도 바로 추가`}
                   checked={incomeDraft.applyNow}
                   onCheckedChange={(checked) => setIncomeDraft((prev) => (prev ? { ...prev, applyNow: checked === true } : null))}
                 />
@@ -1145,6 +1172,7 @@ export const SettingsFixedTab = ({
                   ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 생성된 월의 수입 내역은 바뀌지 않아요.'
                   : getFixedCreateNoticeText('수입', incomeDraft.applyNow, incomeDraft.startMonth)}
               </NoticeBox>
+              </div>
             </ResponsiveOverlayBody>
             <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
               {incomeDraft.id && !reviewTarget ? (
@@ -1189,15 +1217,23 @@ export const SettingsFixedTab = ({
         }}
       >
         {expenseDraft ? (
-          <ResponsiveOverlayContent size="lg">
+          <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>{expenseDraft.id && reviewTarget?.action !== 'add' ? '고정 지출 수정' : '고정 지출 추가'}</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>신규 생성 월 장부에 예정 지출로 자동 추가할 기본 구성을 설정해요.</ResponsiveOverlayDescription>
             </ResponsiveOverlayHeader>
-            <ResponsiveOverlayBody sheetClassName="gap-3" dialogClassName="gap-3">
+            <ResponsiveOverlayBody>
+              <div className="flex min-w-0 flex-col gap-3.5">
               {!expenseDraft.id && !reviewTarget ? (
-                <AiChatEntryPrompt source="fixed-expense" isDirty={Boolean(expenseInitialJson && JSON.stringify(expenseDraft) !== expenseInitialJson)} onBeforeNavigate={() => setExpenseDraft(null)} />
+                  <AiChatEntryPrompt
+                    source="fixed-expense"
+                    isDirty={Boolean(expenseInitialJson && JSON.stringify(expenseDraft) !== expenseInitialJson)}
+                    onBeforeNavigate={() => setExpenseDraft(null)}
+                    className="mt-1"
+                  />
               ) : null}
+                <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
+                  <h3 className="text-sm font-bold text-foreground">지출 정보</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="fix-exp-payer" className="text-xs font-semibold text-foreground">
@@ -1205,6 +1241,7 @@ export const SettingsFixedTab = ({
                   </label>
                   <Input
                     id="fix-exp-payer"
+                        maxLength={50}
                     placeholder="예: KT, 관리사무소"
                     value={expenseDraft.payer}
                     invalid={expenseInvalid.has('payer')}
@@ -1221,6 +1258,7 @@ export const SettingsFixedTab = ({
                   </label>
                   <Input
                     id="fix-exp-title"
+                        maxLength={80}
                     placeholder="예: 월세 · 관리비, 통신비"
                     value={expenseDraft.title}
                     onChange={(event) => {
@@ -1287,19 +1325,27 @@ export const SettingsFixedTab = ({
                   <label htmlFor="fix-exp-day" className="text-xs font-semibold text-foreground">
                     매월 예정일
                   </label>
-                  <NumberInput
-                    id="fix-exp-day"
-                    suffix="일"
-                    value={expenseDraft.day}
-                    invalid={expenseInvalid.has('day')}
+                      <Select
+                        value={expenseDraft.day !== null ? String(expenseDraft.day) : ''}
                     onValueChange={(next) => {
-                      setExpenseDraft((prev) => (prev ? { ...prev, day: next } : null));
+                          setExpenseDraft((prev) => (prev ? { ...prev, day: Number(next) } : null));
                       clearExpenseInvalid('day');
                     }}
-                  />
+                      >
+                        <SelectTrigger id="fix-exp-day" invalid={expenseInvalid.has('day')} className="w-full">
+                          <SelectValue placeholder="예정일 선택" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {DAY_OF_MONTH_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                 </div>
-
               </div>
+                </section>
 
               <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -1505,8 +1551,8 @@ export const SettingsFixedTab = ({
 
               {!expenseDraft.id || reviewTarget?.action === 'add' ? (
                 <Checkbox
-                  wrapperClassName="min-h-7"
-                  label={`적용 시작월(${formatDisplayMonth(formatYearMonth(expenseDraft.startMonth))}) 이후 지출 내역에도 지금 바로 추가`}
+                    wrapperClassName="flex w-full rounded-xl border border-border bg-card px-3.5 py-3"
+                    label={`적용 시작월(${formatDisplayMonth(formatYearMonth(expenseDraft.startMonth))}) 이후 지출 내역에도 바로 추가`}
                   checked={expenseDraft.applyNow}
                   onCheckedChange={(checked) => setExpenseDraft((prev) => (prev ? { ...prev, applyNow: checked === true } : null))}
                 />
@@ -1517,6 +1563,7 @@ export const SettingsFixedTab = ({
                   ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 생성된 월의 지출 내역은 바뀌지 않아요.'
                   : getFixedCreateNoticeText('지출', expenseDraft.applyNow, expenseDraft.startMonth)}
               </NoticeBox>
+              </div>
             </ResponsiveOverlayBody>
             <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
               {expenseDraft.id && !reviewTarget ? (

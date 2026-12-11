@@ -7,6 +7,14 @@ import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 export type RecurringRule = LedgerSettingsResponseDto['recurringRules'][number];
 
+export const DAY_OF_MONTH_OPTIONS = Array.from({ length: 31 }, (_, index) => {
+  const day = index + 1;
+  return {
+    value: String(day),
+    label: day === 31 ? '말일' : `${day}일`
+  };
+});
+
 export type RecurringRuleFormState = {
   title: string;
   payer: string;
@@ -28,11 +36,6 @@ export type RecurringRuleFormState = {
   payments: IncomeLineDraft[];
   deductions: IncomeLineDraft[];
 };
-
-export const RECURRING_STATUS_OPTIONS = [
-  { value: 'active', label: '사용 중' },
-  { value: 'paused', label: '일시중지' }
-] as const;
 
 export const parseYearMonth = (ym: string): PeriodMonthValue => ({
   year: Number(ym.slice(0, 4)) || new Date().getFullYear(),

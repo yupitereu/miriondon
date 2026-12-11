@@ -29,6 +29,7 @@ import {
 import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/shared/CategoryIcon';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 import { showValidationAlert } from '@/shared/design-validation';
+import { usePointerReorder } from '@/shared/usePointerReorder';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 const categoryColors = [
@@ -119,7 +120,7 @@ const buildCategoryUsageSections = (category: LedgerCategoryRecord, fixedExpense
   return sections;
 };
 
-const formatYearlyAverageSpend = (value: number | null): string => (value !== null ? formatWon(value) : '집계 없음');
+const formatYearlyAverageSpend = (value: number | null | undefined): string => (typeof value === 'number' && Number.isFinite(value) ? formatWon(value) : '집계 없음');
 
 const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; onChange: (next: CategoryNature) => void }) => (
   <div role="group" aria-label="분류 유형" className="flex flex-col gap-1.5">
@@ -128,7 +129,7 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
       {(
         [
           { id: 'consumption', label: '소비' },
-          { id: 'saving', label: '저축·투자' }
+          { id: 'saving', label: '저축' }
         ] as const
       ).map((option) => {
         const active = value === option.id;
@@ -148,7 +149,7 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
         );
       })}
     </div>
-    <p className="text-[11px] leading-snug text-muted-foreground break-keep">저축·투자도 남은 예산에서는 차감되지만, 결산·지출 합계에서는 소비 지출과 분리해 보여줘요.</p>
+    <p className="text-[11px] leading-snug text-muted-foreground break-keep">예금·적금·투자 등 저축성 지출도 남은 예산에서는 차감되지만, 결산·지출 합계에서는 소비 지출과 분리해 보여줘요.</p>
   </div>
 );
 
@@ -191,8 +192,6 @@ export const SettingsBudgetTab = ({
   const [settlementTargetId, setSettlementTargetId] = useState('');
   const [isReordering, setIsReordering] = useState(false);
   const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
-  const [draggingCategoryId, setDraggingCategoryId] = useState<string | null>(null);
-  const [dropGapIndex, setDropGapIndex] = useState<number | null>(null);
 
   const getDraftBudget = (category: LedgerCategoryRecord): number | null => (category.id in draftBudgets ? (draftBudgets[category.id] ?? null) : category.defaultBudget);
 
@@ -210,6 +209,14 @@ export const SettingsBudgetTab = ({
 
   const diffValueText = !hasFixedIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
   const diffColorClass = !hasFixedIncome || difference === null ? 'text-muted-foreground' : difference === 0 ? 'text-foreground' : difference > 0 ? 'text-income' : 'text-expense';
+  const diffDescriptionText =
+    !hasFixedIncome || difference === null
+      ? '고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.'
+      : difference === 0
+        ? '고정 수입을 기본 예산에 모두 배분했어요.'
+        : difference > 0
+          ? '고정 수입 중 아직 예산으로 배분하지 않은 여유 금액이에요.'
+          : '기본 예산이 고정 수입보다 많아요. 추가 수입이 없다면 예산을 줄여보세요.';
 
   const availableQuickAdds = RECOMMENDED_CATEGORY_NAMES.filter((name) => !categories.some((item) => item.name === name));
 
@@ -421,16 +428,12 @@ export const SettingsBudgetTab = ({
   const handleStartReorder = () => {
     if (!canConfigure || activeCategories.length < 2) return;
     setOrderDraftIds(activeCategories.map((item) => item.id));
-    setDraggingCategoryId(null);
-    setDropGapIndex(null);
     setIsReordering(true);
   };
 
   const handleCancelReorder = () => {
     setIsReordering(false);
     setOrderDraftIds([]);
-    setDraggingCategoryId(null);
-    setDropGapIndex(null);
   };
 
   const moveOrderDraft = (fromIndex: number, toIndex: number) => {
@@ -444,15 +447,19 @@ export const SettingsBudgetTab = ({
     });
   };
 
-  const moveOrderDraftToGap = (sourceId: string, gapIndex: number) => {
-    const fromIndex = orderDraftIds.indexOf(sourceId);
-    if (fromIndex < 0) return;
-    const targetIndex = fromIndex < gapIndex ? gapIndex - 1 : gapIndex;
-    moveOrderDraft(fromIndex, targetIndex);
-  };
+  const {
+    dragging: pointerDragging,
+    dropTarget: pointerDropTarget,
+    setListRef,
+    startDrag
+  } = usePointerReorder({
+    draftIdsByGroup: { categories: orderDraftIds },
+    onMove: (_groupKey, fromIndex, toIndex) => moveOrderDraft(fromIndex, toIndex)
+  });
 
-  const dragSourceIndex = draggingCategoryId ? orderDraftIds.indexOf(draggingCategoryId) : -1;
-  const effectiveDropGap = dropGapIndex !== null && dragSourceIndex >= 0 && dropGapIndex !== dragSourceIndex && dropGapIndex !== dragSourceIndex + 1 ? dropGapIndex : null;
+  const dragSourceIndex = pointerDragging ? orderDraftIds.indexOf(pointerDragging.id) : -1;
+  const effectiveDropGap =
+    pointerDropTarget && dragSourceIndex >= 0 && pointerDropTarget.gapIndex !== dragSourceIndex && pointerDropTarget.gapIndex !== dragSourceIndex + 1 ? pointerDropTarget.gapIndex : null;
 
   const handleSaveReorder = () => {
     onCategoriesChange((prev) => {
@@ -528,60 +535,32 @@ export const SettingsBudgetTab = ({
         {isReordering ? (
           <div>
             <p className="mb-3 text-xs text-muted-foreground break-keep">드래그하거나 위·아래 버튼으로 분류 순서를 정한 뒤 완료를 눌러 주세요.</p>
-            <ul
-              className="divide-y divide-border overflow-hidden rounded-lg border border-border"
-              aria-label="분류 배치 순서 편집 목록"
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setDropGapIndex(null);
-                }
-              }}
-            >
+            <ul ref={setListRef('categories')} className="divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label="분류 배치 순서 편집 목록">
               {orderedActiveCategories.map((category, index) => {
-                const isDragging = draggingCategoryId === category.id;
+                const isDragging = pointerDragging?.id === category.id;
                 const showTopDropLine = index === 0 && effectiveDropGap === 0;
                 const showBottomDropLine = effectiveDropGap === index + 1;
                 const colorIdx = (category.color ?? categories.indexOf(category) % 5) % categoryColors.length;
                 return (
                   <li
                     key={category.id}
-                    draggable
-                    onDragStart={(event) => {
-                      setDraggingCategoryId(category.id);
-                      setDropGapIndex(null);
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', category.id);
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = 'move';
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      const nextGap = event.clientY < rect.top + rect.height / 2 ? index : index + 1;
-                      if (dropGapIndex !== nextGap) {
-                        setDropGapIndex(nextGap);
-                      }
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const sourceId = draggingCategoryId ?? event.dataTransfer.getData('text/plain');
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      const targetGap = dropGapIndex ?? (event.clientY < rect.top + rect.height / 2 ? index : index + 1);
-                      if (sourceId) {
-                        moveOrderDraftToGap(sourceId, targetGap);
-                      }
-                      setDraggingCategoryId(null);
-                      setDropGapIndex(null);
-                    }}
-                    onDragEnd={() => {
-                      setDraggingCategoryId(null);
-                      setDropGapIndex(null);
-                    }}
-                    className={cn('relative flex cursor-grab items-center justify-between gap-2 bg-card px-3 py-2.5 transition-opacity active:cursor-grabbing', isDragging && 'bg-muted/35 opacity-45')}
+                    data-reorder-id={category.id}
+                    onPointerDown={(event) => startDrag('categories', category.id, event)}
+                    className={cn(
+                      'relative flex cursor-grab items-center justify-between gap-2 bg-card px-3 py-2.5 transition-opacity select-none active:cursor-grabbing',
+                      isDragging && 'bg-muted/35 opacity-45'
+                    )}
                   >
                     {showTopDropLine ? <span aria-hidden="true" data-drop-line="top" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[3px] bg-primary" /> : null}
                     {showBottomDropLine ? <span aria-hidden="true" data-drop-line="bottom" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[3px] bg-primary" /> : null}
                     <div className="flex min-w-0 items-center gap-2">
-                      <GripVertical aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                      <span
+                        aria-hidden="true"
+                        onPointerDown={(event) => startDrag('categories', category.id, event, { handleOnly: true })}
+                        className="-ml-1 inline-flex touch-none items-center justify-center rounded p-1 text-muted-foreground"
+                      >
+                        <GripVertical className="size-4 shrink-0" />
+                      </span>
                       <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ backgroundColor: (categoryColors[colorIdx] ?? categoryColors[0]).value }} />
                       <span className="truncate text-sm font-semibold text-foreground">{category.name}</span>
                     </div>
@@ -622,7 +601,7 @@ export const SettingsBudgetTab = ({
               <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3.5 py-3 shadow-2xs tabular-nums">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col items-start gap-0.5">
-                    <span className="text-xs font-semibold text-muted-foreground">수입 · 예산 차액</span>
+                    <span className="text-sm font-semibold text-foreground">고정 수입 − 기본 예산</span>
                     <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
                   </div>
                   {!hasFixedIncome ? (
@@ -639,28 +618,12 @@ export const SettingsBudgetTab = ({
                     )
                   ) : null}
                 </div>
-                {!hasFixedIncome ? <p className="text-xs font-medium text-muted-foreground break-keep">고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.</p> : null}
+                <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
               </div>
 
               <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-2.5 tabular-nums">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                    <span>고정 수입 합계</span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="고정 수입 합계 기준 안내"
-                          className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                          <CircleHelp aria-hidden="true" className="size-3" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[min(17rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                        등록된 고정 수입의 예정 실수령액 단순 합계예요. 월별 결산에서는 변동 수입까지 반영해 비교해요.
-                      </PopoverContent>
-                    </Popover>
-                  </dt>
+                  <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
                   <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
                 </div>
                 <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
@@ -687,11 +650,9 @@ export const SettingsBudgetTab = ({
                         <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
-                      {getCategoryNature(category) === 'saving' ? (
-                        <Badge size="sm" variant="income" className="shrink-0">
-                          저축·투자
-                        </Badge>
-                      ) : null}
+                      <Badge size="sm" variant={getCategoryNature(category) === 'saving' ? 'income' : 'neutral'} className="shrink-0">
+                        {getCategoryNature(category) === 'saving' ? '저축' : '소비'}
+                      </Badge>
                       <button
                         type="button"
                         disabled={!canConfigure}
@@ -712,6 +673,12 @@ export const SettingsBudgetTab = ({
                     </div>
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                        <span>전년 평균 지출</span>
+                        <span className={cn('font-semibold', category.lastYearMonthlyAverageSpend != null ? 'text-foreground' : 'text-muted-foreground')}>
+                          {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                        </span>
+                      </div>
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
                         <span>올해 평균 지출</span>
                         <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground')}>
@@ -774,10 +741,26 @@ export const SettingsBudgetTab = ({
                     <th scope="col" className="px-3 py-2.5 text-left font-medium">
                       분류
                     </th>
-                    <th scope="col" className="w-28 px-2 py-2.5 text-right font-medium whitespace-nowrap">
-                      당월 지출
+                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <span>전년 평균 지출</span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="전년 평균 지출 산정 기준 안내"
+                              className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              <CircleHelp aria-hidden="true" className="size-3" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                            전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                          </PopoverContent>
+                        </Popover>
+                      </div>
                     </th>
-                    <th scope="col" className="w-36 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>올해 평균 지출</span>
                         <Popover>
@@ -795,6 +778,9 @@ export const SettingsBudgetTab = ({
                           </PopoverContent>
                         </Popover>
                       </div>
+                    </th>
+                    <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                      당월 지출
                     </th>
                     <th scope="col" className="w-36 px-3 py-2.5 text-right font-medium">
                       기본 예산
@@ -818,11 +804,9 @@ export const SettingsBudgetTab = ({
                               <CategoryIcon name={category.name} iconKey={category.iconKey} size="xs" />
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>
-                            {getCategoryNature(category) === 'saving' ? (
-                              <Badge size="sm" variant="income" className="shrink-0">
-                                저축·투자
-                              </Badge>
-                            ) : null}
+                            <Badge size="sm" variant={getCategoryNature(category) === 'saving' ? 'income' : 'neutral'} className="shrink-0">
+                              {getCategoryNature(category) === 'saving' ? '저축' : '소비'}
+                            </Badge>
                             <button
                               type="button"
                               disabled={!canConfigure}
@@ -843,10 +827,15 @@ export const SettingsBudgetTab = ({
                           </div>
                         </td>
                         <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
-                          <span className={category.currentMonthSpent > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(category.currentMonthSpent)}</span>
+                          <span className={category.lastYearMonthlyAverageSpend != null ? 'text-foreground' : 'text-muted-foreground'}>
+                            {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                          </span>
                         </td>
                         <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
                           <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                          <span className={category.currentMonthSpent > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(category.currentMonthSpent)}</span>
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex flex-col items-end gap-1">
@@ -923,7 +912,7 @@ export const SettingsBudgetTab = ({
 
       {/* 새 분류 추가 모달 */}
       <ResponsiveOverlay open={addOpen} onOpenChange={setAddOpen}>
-        <ResponsiveOverlayContent>
+        <ResponsiveOverlayContent preventOutsideDismiss>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>새 분류 추가</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>이름만 입력하면 기본 예산 0원으로 추가돼요. 추가 후 목록에서 원하는 예산을 입력해 저장해 주세요.</ResponsiveOverlayDescription>
@@ -973,7 +962,7 @@ export const SettingsBudgetTab = ({
             </fieldset>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-xs font-semibold text-foreground">색상</legend>
-              <div className="flex flex-wrap gap-1">
+              <div className="grid grid-cols-7 gap-1">
                 {categoryColors.map((color, index) => (
                   <button
                     key={color.name}
@@ -981,7 +970,7 @@ export const SettingsBudgetTab = ({
                     aria-label={color.name}
                     aria-pressed={newCategoryColor === index}
                     onClick={() => setNewCategoryColor(index)}
-                    className="flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+                    className="flex h-10 w-full cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <span className="flex size-7 items-center justify-center rounded-full" style={{ backgroundColor: color.value }}>
                       {newCategoryColor === index ? <Check className={cn('size-4', index < 5 ? 'text-background' : 'text-white')} strokeWidth={3} /> : null}
@@ -1010,7 +999,7 @@ export const SettingsBudgetTab = ({
         }}
       >
         {renamingCategory ? (
-          <ResponsiveOverlayContent>
+          <ResponsiveOverlayContent preventOutsideDismiss>
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>분류 수정</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>이름을 바꾸면 과거·현재·미래 모든 월의 거래와 통계에 일괄 반영돼요.</ResponsiveOverlayDescription>
@@ -1038,7 +1027,7 @@ export const SettingsBudgetTab = ({
               </fieldset>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-xs font-semibold text-foreground">색상</legend>
-                <div className="flex flex-wrap gap-1">
+                <div className="grid grid-cols-7 gap-1">
                   {categoryColors.map((color, index) => (
                     <button
                       key={color.name}
@@ -1046,7 +1035,7 @@ export const SettingsBudgetTab = ({
                       aria-label={color.name}
                       aria-pressed={renameColor === index}
                       onClick={() => setRenameColor(index)}
-                      className="flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+                      className="flex h-10 w-full cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       <span className="flex size-7 items-center justify-center rounded-full" style={{ backgroundColor: color.value }}>
                         {renameColor === index ? <Check className={cn('size-4', index < 5 ? 'text-background' : 'text-white')} strokeWidth={3} /> : null}
@@ -1090,7 +1079,7 @@ export const SettingsBudgetTab = ({
         }}
       >
         {disablingCategory ? (
-          <ResponsiveOverlayContent>
+          <ResponsiveOverlayContent preventOutsideDismiss>
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>{disablingCategory.name} 비활성화</ResponsiveOverlayTitle>
               <ResponsiveOverlayDescription>

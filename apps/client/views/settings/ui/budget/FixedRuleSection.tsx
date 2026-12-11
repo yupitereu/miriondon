@@ -9,7 +9,7 @@ import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Rule = LedgerSettingsResponseDto['recurringRules'][number];
-type MemberInfo = { name: string; isNonMember: boolean };
+type MemberInfo = { id: string; name: string };
 
 type FixedRuleSectionConfig = {
   id: string;
@@ -33,11 +33,11 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     title: '고정 수입',
     ariaLabel: '고정 수입 관리',
     popoverAriaLabel: '고정 수입 관리 안내',
-    popoverText: '매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요. 고정 수입을 기반으로 기본 예산을 설정할 수 있어요.',
+    popoverText: '매월 반복되는 급여나 정기 수입을 등록하면 신규 생성 월 장부에 입금 예정으로 자동 추가돼요.',
     addAriaLabel: '고정 수입 추가',
     emptyTitle: '등록된 고정 수입이 없어요',
     emptyDescription: '매월 들어오는 급여나 정기 수입을 등록하면 월 예산과 바로 대조할 수 있어요.',
-    badgeColumnLabel: '소득 분류',
+    badgeColumnLabel: '분류',
     partyColumnLabel: '입금 계좌 · 구성원',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-income',
@@ -52,7 +52,7 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     addAriaLabel: '고정 지출 추가',
     emptyTitle: '등록된 고정 지출이 없어요',
     emptyDescription: '매월 고정으로 나가는 지출을 등록하면 신규 생성 월 장부에 예정 지출로 자동 반영해요.',
-    badgeColumnLabel: '지출 분류',
+    badgeColumnLabel: '분류',
     partyColumnLabel: '결제 수단 · 실사용자',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-expense',
@@ -61,6 +61,7 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
 };
 
 type FixedRuleSectionProps = {
+  ledgerId: string;
   kind: 'income' | 'expense';
   rules: Rule[];
   resolveMember: (memberId: string) => MemberInfo;
@@ -71,7 +72,7 @@ type FixedRuleSectionProps = {
 };
 
 /** 고정 수입 또는 고정 지출 목록(모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
-export const FixedRuleSection = ({ kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, onAdd, onEdit }: FixedRuleSectionProps) => {
+export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, onAdd, onEdit }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
   const Icon = kind === 'income' ? ArrowDownCircle : ArrowUpCircle;
   const sortedRules = [...rules].sort((a, b) => a.day - b.day || (a.title || a.payer || '').localeCompare(b.title || b.payer || '', 'ko'));
@@ -139,12 +140,12 @@ export const FixedRuleSection = ({ kind, rules, resolveMember, resolveBadgeLabel
                     <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
                     {isPaused ? <Badge variant="warning">일시중지</Badge> : null}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <strong className="block truncate text-sm font-bold text-foreground">{displayTitle}</strong>
                       {rule.title && rule.payer ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.payer}</p> : null}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5 leading-5">
                       <strong className={cn('text-sm font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
                         {rule.amount === null ? '금액 미입력' : formatWon(Number(rule.amount))}
                       </strong>
@@ -152,7 +153,7 @@ export const FixedRuleSection = ({ kind, rules, resolveMember, resolveBadgeLabel
                     </div>
                   </div>
                   <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar name={member.name} isNonMember={member.isNonMember} size="sm" mode="icon-hover" />
+                    <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="sm" variant="compact" />
                     <span className="min-w-0 flex-1 truncate">{resolveMethodLabel(rule)}</span>
                   </div>
                 </div>
@@ -194,9 +195,7 @@ export const FixedRuleSection = ({ kind, rules, resolveMember, resolveBadgeLabel
                         <p className="font-semibold text-foreground tabular-nums">매월 {rule.day}일</p>
                         {isPaused ? <p className="mt-0.5 text-[11px] font-medium text-warning">일시중지</p> : null}
                       </td>
-                      <td className="px-2 py-2.5 text-center">
-                        <Badge variant="neutral">{resolveBadgeLabel(rule)}</Badge>
-                      </td>
+                      <td className="px-2 py-2.5 text-center text-xs font-medium text-foreground whitespace-nowrap">{resolveBadgeLabel(rule)}</td>
                       <td className="px-3 py-2.5">
                         <p className="truncate font-semibold text-foreground">{rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출')}</p>
                         <p className="truncate text-xs text-muted-foreground">
@@ -208,8 +207,7 @@ export const FixedRuleSection = ({ kind, rules, resolveMember, resolveBadgeLabel
                       <td className="px-2 py-2.5">
                         <p className="truncate text-xs font-medium text-foreground">{resolveMethodLabel(rule)}</p>
                         <div className="mt-0.5 flex items-center gap-1.5">
-                          <MemberAvatar name={member.name} isNonMember={member.isNonMember} size="xs" mode="icon-hover" />
-                          <span className="truncate text-xs text-muted-foreground">{member.name}</span>
+                          <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
                         </div>
                       </td>
                       <td className={cn('px-2 py-2.5 text-right font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>

@@ -1,46 +1,711 @@
 'use client';
 
-import { Button } from '@repo/ui-core';
-import { Plus } from 'lucide-react';
+import { dialog } from '@repo/ui-composition';
+import { Badge, Button, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { ArrowRight, ArrowUpDown, CircleHelp, Pencil, Plus, RotateCcw, Tags } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { useSettingsData } from '../shared/SettingsFrame';
-import { SettingsListCard, SettingsRow } from '../shared/SettingsList';
 
-import { CategoryEditDialog } from '@/features/ledger-budget';
-import { formatWon } from '@/shared/lib';
-import type { LedgerSettingsResponseDto } from '@/shared/types';
+import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
+import {
+  CategoryAddOverlay,
+  CategoryBlockingOverlay,
+  CategoryDisableOverlay,
+  CategoryEditOverlay,
+  CategoryReorderList,
+  buildCategoryUsageSections,
+  computeFixedIncomeSummary,
+  formatYearlyAverageSpend,
+  getCategoryColorValue,
+  toSafeInt,
+  type CategoryNature,
+  type LedgerCategoryItem
+} from '@/features/ledger-budget';
+import { apiClient } from '@/shared/api';
+import { showValidationAlert } from '@/shared/lib';
+import { formatSignedWon, formatWon } from '@/shared/lib';
 
-type Category = LedgerSettingsResponseDto['categories'][number];
+const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 
+/** 디자인 앱 기반 분류·기본 예산 설정 뷰. */
 export const BudgetSettingsView = () => {
   const { settings } = useSettingsData();
-  const [editor, setEditor] = useState<{ category?: Category } | null>(null);
-  const canManageSettings = settings.ledger.role !== 'member';
+  const queryClient = useQueryClient();
+  const ledgerId = settings.ledger.id;
+  const canConfigure = settings.ledger.role !== 'member';
+
+  const [draftBudgets, setDraftBudgets] = useState<Record<string, number | null>>({});
+  const [invalidBudgetIds, setInvalidBudgetIds] = useState<Set<string>>(() => new Set());
+  const [addOpen, setAddOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<LedgerCategoryItem | null>(null);
+  const [disablingCategory, setDisablingCategory] = useState<LedgerCategoryItem | null>(null);
+  const [blockingCategory, setBlockingCategory] = useState<LedgerCategoryItem | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+  const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
+
+  const invalidateSettings = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+  };
+
+  const handleMutationError = (error: unknown, fallbackTitle: string) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) return;
+    const message = axios.isAxiosError(error) ? (error.response?.data as { message?: string } | undefined)?.message : undefined;
+    void dialog.alert({ title: fallbackTitle, description: typeof message === 'string' ? message : '잠시 후 다시 시도해 주세요.' });
+  };
+
+  const createCategory = useMutation({
+    mutationFn: async (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey }) =>
+      (await apiClient.post(`/ledgers/${ledgerId}/categories`, { ...payload, defaultBudget: '0' })).data,
+    onSuccess: async () => {
+      await invalidateSettings();
+    },
+    onError: (error) => handleMutationError(error, '분류를 추가하지 못했어요')
+  });
+
+  const updateCategory = useMutation({
+    mutationFn: async (payload: {
+      categoryId: string;
+      name: string;
+      type: CategoryNature;
+      order: number;
+      status: 'active' | 'inactive';
+      color: number;
+      iconKey: CategoryIconKey;
+      defaultBudget: string;
+    }) => {
+      const { categoryId, ...body } = payload;
+      return (await apiClient.patch(`/ledgers/${ledgerId}/categories/${categoryId}`, body)).data;
+    },
+    onSuccess: async () => {
+      await invalidateSettings();
+    },
+    onError: (error) => handleMutationError(error, '분류를 수정하지 못했어요')
+  });
+
+  const saveDefaultBudgets = useMutation({
+    mutationFn: async (budgets: Array<{ categoryId: string; defaultBudget: string }>) => (await apiClient.patch(`/ledgers/${ledgerId}/categories/default-budgets`, { budgets })).data,
+    onSuccess: async () => {
+      await invalidateSettings();
+      setDraftBudgets({});
+      setInvalidBudgetIds(new Set());
+      void dialog.alert({
+        title: '기본 예산을 저장했어요',
+        description: '신규 생성 월에만 적용되며, 이미 생성된 월의 예산은 바뀌지 않아요.'
+      });
+    },
+    onError: (error) => handleMutationError(error, '기본 예산을 저장하지 못했어요')
+  });
+
+  const reorderCategories = useMutation({
+    mutationFn: async (categoryIds: string[]) => (await apiClient.patch(`/ledgers/${ledgerId}/categories/reorder`, { categoryIds })).data,
+    onSuccess: async () => {
+      await invalidateSettings();
+      setIsReordering(false);
+      setOrderDraftIds([]);
+    },
+    onError: (error) => handleMutationError(error, '분류 순서를 저장하지 못했어요')
+  });
+
+  const deleteCategory = useMutation({
+    mutationFn: async (categoryId: string) => (await apiClient.delete(`/ledgers/${ledgerId}/categories/${categoryId}`)).data,
+    onSuccess: async () => {
+      await invalidateSettings();
+      setEditingCategory(null);
+    },
+    onError: (error) => handleMutationError(error, '분류를 삭제하지 못했어요')
+  });
+
+  const disableCategory = useMutation({
+    mutationFn: async ({ categoryId, transferToCategoryId }: { categoryId: string; transferToCategoryId?: string | null }) =>
+      (await apiClient.post(`/ledgers/${ledgerId}/categories/${categoryId}/disable`, { transferToCategoryId: transferToCategoryId ?? null })).data,
+    onSuccess: async (_data, variables) => {
+      await invalidateSettings();
+      setDraftBudgets((prev) => {
+        const next = { ...prev };
+        delete next[variables.categoryId];
+        return next;
+      });
+      setEditingCategory(null);
+      setDisablingCategory(null);
+    },
+    onError: (error) => handleMutationError(error, '분류를 비활성화하지 못했어요')
+  });
+
+  const allCategories = settings.categories;
+  const activeCategories = allCategories.filter((item) => item.status === 'active');
+  const disabledCategories = allCategories.filter((item) => item.status !== 'active');
+  const orderedActiveCategories = isReordering
+    ? orderDraftIds.map((id) => activeCategories.find((item) => item.id === id)).filter((item): item is LedgerCategoryItem => Boolean(item))
+    : activeCategories;
+
+  const getDraftBudget = (category: LedgerCategoryItem): number | null => (category.id in draftBudgets ? (draftBudgets[category.id] ?? null) : toSafeInt(category.defaultBudget));
+  const hasDefaultBudgetChanges = activeCategories.some((item) => (getDraftBudget(item) ?? 0) !== toSafeInt(item.defaultBudget));
+
+  const { hasFixedIncome, total: fixedIncomeTotal } = computeFixedIncomeSummary(settings.recurringRules);
+  const activeDefaultBudgetTotal = activeCategories.reduce((sum, item) => sum + (getDraftBudget(item) ?? 0), 0);
+  const difference = hasFixedIncome ? fixedIncomeTotal - activeDefaultBudgetTotal : null;
+
+  const diffValueText = !hasFixedIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
+  const diffColorClass = !hasFixedIncome || difference === null ? 'text-muted-foreground' : difference === 0 ? 'text-foreground' : difference > 0 ? 'text-income' : 'text-expense';
+  const diffDescriptionText =
+    !hasFixedIncome || difference === null
+      ? '고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.'
+      : difference === 0
+        ? '고정 수입을 기본 예산에 모두 배분했어요.'
+        : difference > 0
+          ? '고정 수입 중 아직 예산으로 배분하지 않은 여유 금액이에요.'
+          : '기본 예산이 고정 수입보다 많아요. 추가 수입이 없다면 예산을 줄여보세요.';
+
+  const handleDraftBudgetChange = (categoryId: string, next: number | null) => {
+    setDraftBudgets((prev) => ({ ...prev, [categoryId]: next }));
+    setInvalidBudgetIds((prev) => {
+      if (!prev.has(categoryId)) return prev;
+      const copy = new Set(prev);
+      copy.delete(categoryId);
+      return copy;
+    });
+  };
+
+  const handleDraftBudgetBlur = (categoryId: string) => {
+    const category = allCategories.find((item) => item.id === categoryId);
+    if (category && getDraftBudget(category) === null) {
+      handleDraftBudgetChange(categoryId, 0);
+    }
+  };
+
+  const handleSaveDefaultBudgets = async () => {
+    if (!canConfigure || !hasDefaultBudgetChanges) return;
+    const badIds = new Set<string>();
+    const badNames: string[] = [];
+    for (const item of activeCategories) {
+      const value = getDraftBudget(item) ?? 0;
+      if (!Number.isSafeInteger(value) || value < 0) {
+        badIds.add(item.id);
+        badNames.push(item.name);
+      }
+    }
+    if (badIds.size > 0) {
+      setInvalidBudgetIds(badIds);
+      void showValidationAlert(
+        badNames.map((name) => `${name}: 0원 이상의 정수로 입력해 주세요.`),
+        '입력값을 확인해 주세요'
+      );
+      return;
+    }
+
+    if (hasFixedIncome && difference !== null && difference !== 0) {
+      const confirmed = await dialog.confirm({
+        title: '이대로 저장할까요?',
+        description:
+          difference > 0
+            ? `기본 예산 총액이 고정 수입보다 ${formatWon(difference)} 적어요.\n남는 금액은 추후 분류별로 배분하거나 미배분으로 둘 수 있어요.`
+            : `기본 예산 총액이 고정 수입보다 ${formatWon(-difference)} 많아요.`,
+        confirmText: '저장',
+        cancelText: '취소',
+        variant: 'destructive'
+      });
+      if (!confirmed) return;
+    }
+
+    saveDefaultBudgets.mutate(
+      activeCategories.map((item) => ({
+        categoryId: item.id,
+        defaultBudget: String(getDraftBudget(item) ?? 0)
+      }))
+    );
+  };
+
+  const handleEditSubmit = async (category: LedgerCategoryItem, payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey }): Promise<boolean> => {
+    if (payload.name.trim() === category.name && payload.type === category.type && payload.color === category.color && payload.iconKey === category.iconKey) return true;
+    if (payload.type !== category.type) {
+      const confirmed = await dialog.confirm({
+        title: '분류 유형을 변경할까요?',
+        description: '과거·현재·미래 모든 월의 소비 지출과 저축·투자 통계가 다시 집계돼요.',
+        confirmText: '변경',
+        cancelText: '취소'
+      });
+      if (!confirmed) return false;
+    }
+    try {
+      await updateCategory.mutateAsync({
+        categoryId: category.id,
+        name: payload.name,
+        type: payload.type,
+        order: category.order,
+        status: category.status === 'inactive' ? 'inactive' : 'active',
+        color: payload.color,
+        iconKey: payload.iconKey,
+        defaultBudget: String(getDraftBudget(category) ?? 0)
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleDeleteUnused = async (category: LedgerCategoryItem) => {
+    if (!canConfigure) return;
+    const confirmed = await dialog.confirm({
+      title: `'${category.name}' 분류를 삭제할까요?`,
+      description: '연결된 거래·고정 거래·할부 이력이 없어 완전히 삭제할 수 있어요.',
+      confirmText: '삭제',
+      variant: 'destructive'
+    });
+    if (!confirmed) return;
+    deleteCategory.mutate(category.id);
+  };
+
+  const handleRequestDisable = async (category: LedgerCategoryItem) => {
+    if (!canConfigure) return;
+    const blockingSections = buildCategoryUsageSections(category, settings.recurringRules);
+    if (blockingSections.length > 0) {
+      setEditingCategory(null);
+      setBlockingCategory(category);
+      return;
+    }
+
+    const targets = activeCategories.filter((item) => item.id !== category.id);
+    if (targets.length === 0) {
+      void dialog.alert({ title: '비활성화할 수 없어요', description: '잔여금을 정산하거나 사용할 수 있는 다른 활성 분류가 최소 1개 필요해요.' });
+      return;
+    }
+
+    if (toSafeInt(category.currentMonthRemaining) === 0) {
+      const confirmed = await dialog.confirm({
+        title: `'${category.name}' 분류를 비활성화할까요?`,
+        description: '기본 예산은 0원이 되며 과거 거래와 통계는 그대로 유지돼요. 비활성화 중에는 이 분류의 과거 거래·예산·초기 이월금을 수정할 수 없고, 수정이 필요하면 다시 활성화해야 해요.',
+        confirmText: '비활성화',
+        variant: 'destructive'
+      });
+      if (!confirmed) return;
+      disableCategory.mutate({ categoryId: category.id, transferToCategoryId: null });
+      return;
+    }
+
+    setEditingCategory(null);
+    setDisablingCategory(category);
+  };
+
+  const handleRestoreCategory = async (category: LedgerCategoryItem) => {
+    if (!canConfigure) return;
+    const confirmed = await dialog.confirm({
+      title: `'${category.name}' 분류를 다시 활성화할까요?`,
+      description: '활성화 직후 기본 예산은 0원이며 목록에서 원하는 예산을 입력해 저장할 수 있어요.',
+      confirmText: '활성화'
+    });
+    if (!confirmed) return;
+    await updateCategory.mutateAsync({
+      categoryId: category.id,
+      name: category.name,
+      type: (category.type as CategoryNature) ?? 'consumption',
+      order: category.order,
+      status: 'active',
+      color: category.color,
+      iconKey: (category.iconKey as CategoryIconKey) ?? 'tag',
+      defaultBudget: '0'
+    });
+    setDraftBudgets((prev) => ({ ...prev, [category.id]: 0 }));
+  };
+
+  const handleStartReorder = () => {
+    if (!canConfigure || activeCategories.length < 2) return;
+    setOrderDraftIds(activeCategories.map((item) => item.id));
+    setIsReordering(true);
+  };
+
+  const moveOrderDraft = (fromIndex: number, toIndex: number) => {
+    setOrderDraftIds((prev) => {
+      if (toIndex < 0 || toIndex >= prev.length || fromIndex === toIndex) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      if (!moved) return prev;
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const moveOrderDraftToGap = (sourceId: string, gapIndex: number) => {
+    const fromIndex = orderDraftIds.indexOf(sourceId);
+    if (fromIndex < 0) return;
+    const targetIndex = fromIndex < gapIndex ? gapIndex - 1 : gapIndex;
+    moveOrderDraft(fromIndex, targetIndex);
+  };
+
+  const settlementTargets = disablingCategory ? activeCategories.filter((item) => item.id !== disablingCategory.id) : [];
+
   return (
-    <>
-      <SettingsListCard
-        title="분류 · 예산"
-        count={settings.categories.length}
-        action={
-          canManageSettings ? (
-            <Button type="button" size="sm" onClick={() => setEditor({})}>
-              <Plus /> 추가
-            </Button>
-          ) : undefined
-        }
-      >
-        {settings.categories.map((category) => (
-          <SettingsRow
-            key={category.id}
-            title={category.name}
-            detail={category.type === 'saving_investment' ? '저축 · 투자' : '소비'}
-            value={category.defaultBudget === null ? '예산 미설정' : formatWon(Number(category.defaultBudget))}
-            onEdit={canManageSettings ? () => setEditor({ category }) : undefined}
+    <div className="flex flex-col gap-5">
+      {!canConfigure ? <NoticeBox variant="warning">분류·예산 설정을 볼 수는 있지만, 현재 권한(구성원)으로는 수정할 수 없어요.</NoticeBox> : null}
+
+      {/* 활성 분류 · 기본 예산 */}
+      <section className={sectionClass} aria-label="분류 및 기본 예산 관리">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Tags aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <h2 className="truncate text-base font-bold">분류 · 기본 예산</h2>
+          </div>
+          {isReordering ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={reorderCategories.isPending}
+                onClick={() => {
+                  setIsReordering(false);
+                  setOrderDraftIds([]);
+                }}
+              >
+                취소
+              </Button>
+              <Button type="button" variant="primary" size="sm" disabled={reorderCategories.isPending} onClick={() => reorderCategories.mutate(orderDraftIds)}>
+                {reorderCategories.isPending ? '저장 중…' : '완료'}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {activeCategories.length > 1 ? (
+                <Button type="button" variant="outline" size="sm" aria-label="분류 순서 변경" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={handleStartReorder}>
+                  <ArrowUpDown className="size-3.5" />
+                  <span className="hidden min-[380px]:inline">순서 변경</span>
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" aria-label="분류 추가" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={() => setAddOpen(true)}>
+                <Plus className="size-4" /> 추가
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {isReordering ? (
+          <CategoryReorderList
+            orderedCategories={orderedActiveCategories}
+            allCategories={allCategories}
+            orderDraftIds={orderDraftIds}
+            getDraftBudget={getDraftBudget}
+            onMove={moveOrderDraft}
+            onMoveToGap={moveOrderDraftToGap}
           />
-        ))}
-      </SettingsListCard>
-      {editor ? <CategoryEditDialog ledgerId={settings.ledger.id} category={editor.category} onClose={() => setEditor(null)} /> : null}
-    </>
+        ) : (
+          <>
+            {/* 고정 수입 대비 기본 예산 비교 요약 바 */}
+            <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-border bg-muted/25 p-3 sm:p-3.5">
+              <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3.5 py-3 shadow-2xs tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-col items-start gap-0.5">
+                    <span className="text-sm font-semibold text-foreground">고정 수입 − 기본 예산</span>
+                    <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
+                  </div>
+                  {!hasFixedIncome ? (
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
+                      <Link href="/settings/fixed">
+                        고정 수입 설정 <ArrowRight className="size-3.5" />
+                      </Link>
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-2.5 tabular-nums">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
+                  <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
+                  <dt className="text-[11px] font-medium text-muted-foreground">기본 예산 총액</dt>
+                  <dd className="text-sm font-bold whitespace-nowrap text-foreground">{formatWon(activeDefaultBudgetTotal)}</dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* 모바일 목록 */}
+            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border md:hidden">
+              {activeCategories.map((category) => {
+                const currentBudget = getDraftBudget(category);
+                const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
+                const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
+                return (
+                  <div key={category.id} className="flex flex-col gap-2.5 p-3">
+                    <div className="flex items-center gap-2">
+                      <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
+                        <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
+                      </span>
+                      <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
+                      <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
+                        {category.type === 'saving_investment' ? '저축' : '소비'}
+                      </Badge>
+                      <button
+                        type="button"
+                        disabled={!canConfigure}
+                        aria-label={`${category.name} 수정`}
+                        title={`${category.name} 수정`}
+                        onClick={() => setEditingCategory(category)}
+                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-1 text-xs tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                        <span>전년 평균 지출</span>
+                        <span className={cn('font-semibold', category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground')}>
+                          {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                        <span>올해 평균 지출</span>
+                        <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground')}>
+                          {formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                        <span>당월 지출</span>
+                        <span className={cn('font-semibold', toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                          {formatWon(toSafeInt(category.currentMonthSpent))}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <label htmlFor={`mobile-budget-${category.id}`} className="shrink-0 text-xs text-muted-foreground">
+                        기본 예산
+                      </label>
+                      <NumberInput
+                        id={`mobile-budget-${category.id}`}
+                        size="md"
+                        placeholder="0"
+                        suffix="원"
+                        disabled={!canConfigure}
+                        wrapperClassName="flex-1"
+                        value={getDraftBudget(category)}
+                        invalid={invalidBudgetIds.has(category.id)}
+                        onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
+                        onBlur={() => handleDraftBudgetBlur(category.id)}
+                      />
+                    </div>
+
+                    {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                          className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                        >
+                          {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 태블릿/PC 테이블 */}
+            <div className="hidden overflow-hidden rounded-lg border border-border md:block">
+              <table className="w-full table-fixed border-collapse text-sm">
+                <thead className="bg-muted/40 text-xs text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                      분류
+                    </th>
+                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <span>전년 평균 지출</span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="전년 평균 지출 산정 기준 안내"
+                              className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              <CircleHelp aria-hidden="true" className="size-3" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                            전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </th>
+                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <span>올해 평균 지출</span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="올해 평균 지출 산정 기준 안내"
+                              className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              <CircleHelp aria-hidden="true" className="size-3" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                            올해 완료된 월(당월 제외) 기준 지출 평균이에요.
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </th>
+                    <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                      당월 지출
+                    </th>
+                    <th scope="col" className="w-36 px-3 py-2.5 text-right font-medium">
+                      기본 예산
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {activeCategories.map((category) => {
+                    const currentBudget = getDraftBudget(category);
+                    const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                    const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
+                    const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
+                    return (
+                      <tr key={category.id} className="hover:bg-muted/20">
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
+                              <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
+                            </span>
+                            <span className="truncate font-semibold text-foreground">{category.name}</span>
+                            <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
+                              {category.type === 'saving_investment' ? '저축' : '소비'}
+                            </Badge>
+                            <button
+                              type="button"
+                              disabled={!canConfigure}
+                              aria-label={`${category.name} 수정`}
+                              title={`${category.name} 수정`}
+                              onClick={() => setEditingCategory(category)}
+                              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                          <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
+                            {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                          <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                          <span className={toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(toSafeInt(category.currentMonthSpent))}</span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-col items-end gap-1">
+                            <NumberInput
+                              aria-label={`${category.name} 기본 예산`}
+                              size="md"
+                              placeholder="0"
+                              suffix="원"
+                              disabled={!canConfigure}
+                              value={getDraftBudget(category)}
+                              invalid={invalidBudgetIds.has(category.id)}
+                              onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
+                              onBlur={() => handleDraftBudgetBlur(category.id)}
+                            />
+                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                                className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                              >
+                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                className="w-full sm:w-auto"
+                disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
+                onClick={() => void handleSaveDefaultBudgets()}
+              >
+                {saveDefaultBudgets.isPending ? '저장 중…' : '기본 예산 저장'}
+              </Button>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* 비활성화된 분류 */}
+      {disabledCategories.length > 0 ? (
+        <section className={sectionClass} aria-label="비활성화된 분류 목록">
+          <h2 className="mb-3 text-base font-bold">비활성화된 분류</h2>
+          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            {disabledCategories.map((category) => (
+              <div key={category.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ backgroundColor: getCategoryColorValue(category.color, allCategories.indexOf(category)) }} />
+                  <span className="truncate text-sm font-semibold text-muted-foreground">{category.name}</span>
+                  <Badge variant="neutral">비활성</Badge>
+                </div>
+                <Button type="button" size="sm" variant="outline" disabled={!canConfigure || updateCategory.isPending} onClick={() => void handleRestoreCategory(category)}>
+                  <RotateCcw className="size-3.5" /> 재활성화
+                </Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <CategoryAddOverlay
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        categories={allCategories}
+        isPending={createCategory.isPending}
+        onSubmit={async (payload) => {
+          try {
+            await createCategory.mutateAsync(payload);
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+      />
+
+      <CategoryEditOverlay
+        key={editingCategory?.id ?? 'none'}
+        category={editingCategory}
+        categories={allCategories}
+        recurringRules={settings.recurringRules}
+        isPending={updateCategory.isPending || deleteCategory.isPending || disableCategory.isPending}
+        onClose={() => setEditingCategory(null)}
+        onSubmit={handleEditSubmit}
+        onDeleteUnused={(category) => void handleDeleteUnused(category)}
+        onRequestDisable={(category) => void handleRequestDisable(category)}
+      />
+
+      <CategoryDisableOverlay
+        key={disablingCategory?.id ?? 'disable-none'}
+        category={disablingCategory}
+        settlementTargets={settlementTargets}
+        isPending={disableCategory.isPending}
+        onClose={() => setDisablingCategory(null)}
+        onConfirm={(categoryId, transferToCategoryId) => disableCategory.mutate({ categoryId, transferToCategoryId })}
+      />
+
+      <CategoryBlockingOverlay category={blockingCategory} recurringRules={settings.recurringRules} onClose={() => setBlockingCategory(null)} />
+    </div>
   );
 };
