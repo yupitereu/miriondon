@@ -4,11 +4,12 @@ import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { cards, categories, expenseOccurrences, expenseSplits, expenses, incomeItems, incomes, ledgerMembers, ledgerMonths, ledgers, monthlyBudgets } from '../../infra/database/schema';
+import { cards, categories, incomeItems, incomes, ledgerMonths, ledgers, monthlyBudgets } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
-import type { AnnualQueryInput, AnnualSettlementExpenseItemDto, AnnualSettlementIncomeItemDto, AnnualSettlementResponseDto } from './settlement.dto';
+import { SettlementTotalsService } from './settlement-totals.service';
+import type { AnnualQueryInput, AnnualSettlementExpenseItemDto, AnnualSettlementIncomeItemDto, AnnualSettlementResponseDto, SettlementMonthlyIncomeTotalsDto } from './settlement.dto';
 
 const INCOME_TYPE_LABEL_BY_CODE: Record<string, string> = INCOME_TYPE_LABELS;
 
@@ -31,7 +32,8 @@ export class SettlementAnnualService {
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
-    private readonly access: LedgerAccessService
+    private readonly access: LedgerAccessService,
+    private readonly totals: SettlementTotalsService
   ) {}
 
   /** 지정 연도의 예산·지출·수입·전년 비교 데이터와 가계부 시작 가이드 상태를 복호화·집계한다. */
@@ -48,18 +50,9 @@ export class SettlementAnnualService {
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, column: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${column}:${nameVersion}`) : null;
 
-      const [ledgerRows, memberRows, yearMonthRows, categoryRows, cardRows, occurrenceRows, incomeRows] = await Promise.all([
+      const [ledgerRows, yearMonthRows, categoryRows, cardRows, incomeRows] = await Promise.all([
         this.db.orm.select({ onboardingCheckedSteps: ledgers.onboardingCheckedSteps, onboardingDismissedAt: ledgers.onboardingDismissedAt }).from(ledgers).where(eq(ledgers.id, ledgerId)),
-        this.db.orm
-          .select()
-          .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'active'), isNull(ledgerMembers.hiddenAt)))
-          .orderBy(asc(ledgerMembers.joinedAt)),
-        this.db.orm
-          .select()
-          .from(ledgerMonths)
-          .where(and(eq(ledgerMonths.ledgerId, ledgerId), gte(ledgerMonths.month, yearStartDate), lte(ledgerMonths.month, yearEndDate)))
-          .orderBy(asc(ledgerMonths.month)),
+        this.db.orm.select().from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)),
         this.db.orm
           .select()
           .from(categories)
@@ -71,36 +64,16 @@ export class SettlementAnnualService {
           .where(and(eq(cards.ledgerId, ledgerId), eq(cards.status, 'active')))
           .limit(1),
         this.db.orm
-          .select({
-            occurrenceId: expenseOccurrences.id,
-            budgetMonth: expenseOccurrences.budgetMonth,
-            ownerMemberId: expenses.ownerMemberId
-          })
-          .from(expenseOccurrences)
-          .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
-          .where(
-            and(
-              eq(expenseOccurrences.ledgerId, ledgerId),
-              isNull(expenseOccurrences.deletedAt),
-              isNull(expenses.deletedAt),
-              gte(expenseOccurrences.budgetMonth, prevYearStartDate),
-              lte(expenseOccurrences.budgetMonth, yearEndDate)
-            )
-          ),
-        this.db.orm
           .select()
           .from(incomes)
           .where(and(eq(incomes.ledgerId, ledgerId), isNull(incomes.deletedAt), gte(incomes.budgetMonth, prevYearStartDate), lte(incomes.budgetMonth, yearEndDate)))
       ]);
 
-      const members = memberRows.map((member) => ({
-        id: member.id,
-        name: decrypt(member.displayNameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-        role: member.role ?? 'member'
-      }));
-
-      const monthIds = yearMonthRows.map((row) => row.id);
-      const monthNumberById = new Map(yearMonthRows.map((row) => [row.id, parseMonthNumber(row.month)]));
+      const currentYearMonths = yearMonthRows.filter((row) => row.month >= yearStartDate && row.month <= yearEndDate);
+      const previousYearMonths = yearMonthRows.filter((row) => row.month >= prevYearStartDate && row.month < yearStartDate);
+      const availableYears = Array.from(new Set(yearMonthRows.map((row) => Number.parseInt(row.month.slice(0, 4), 10)))).sort((a, b) => a - b);
+      const monthIds = currentYearMonths.map((row) => row.id);
+      const currentMonthNumberById = new Map(currentYearMonths.map((row) => [row.id, parseMonthNumber(row.month)]));
       const budgetRows = monthIds.length
         ? await this.db.orm
             .select()
@@ -110,23 +83,31 @@ export class SettlementAnnualService {
 
       const createdMonthSet = new Set<number>();
       for (const b of budgetRows) {
-        const m = monthNumberById.get(b.monthId);
+        const m = currentMonthNumberById.get(b.monthId);
         if (m) createdMonthSet.add(m);
       }
-      const createdMonths = Array.from(createdMonthSet).sort((a, b) => a - b);
-
+      const initialCarryovers = await this.totals.readInitialCarryovers(ledgerId, key);
       const budgets = budgetRows.flatMap((b) => {
-        const m = monthNumberById.get(b.monthId);
+        const m = currentMonthNumberById.get(b.monthId);
         if (!m) return [];
         return [
           {
             month: m,
             categoryId: b.categoryId,
             amount: parseIntAmount(decrypt(b.budgetCipher, 'monthly_budgets', b.id, 'budget')),
-            initialCarry: parseIntAmount(decrypt(b.initialCarryCipher, 'monthly_budgets', b.id, 'initial_carry'))
+            initialCarry: b.monthId === initialCarryovers.monthId ? (initialCarryovers.amounts.get(b.categoryId) ?? 0) : 0
           }
         ];
       });
+      const firstMonth = initialCarryovers.monthId ? currentMonthNumberById.get(initialCarryovers.monthId) : undefined;
+      if (firstMonth && initialCarryovers.amounts.size > 0) {
+        createdMonthSet.add(firstMonth);
+        const budgetedCategories = new Set(budgets.filter((item) => item.month === firstMonth).map((item) => item.categoryId));
+        initialCarryovers.amounts.forEach((initialCarry, categoryId) => {
+          if (!budgetedCategories.has(categoryId)) budgets.push({ month: firstMonth, categoryId, amount: 0, initialCarry });
+        });
+      }
+      const createdMonths = Array.from(createdMonthSet).sort((a, b) => a - b);
 
       const decryptedCategories = categoryRows.map((c) => ({
         id: c.id,
@@ -134,44 +115,29 @@ export class SettlementAnnualService {
         nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const)
       }));
 
-      // Aggregate expenses by (year, month, categoryId, ownerMemberId)
-      const occurrenceIds = occurrenceRows.map((o) => o.occurrenceId);
-      const splitRows = occurrenceIds.length
-        ? await this.db.orm
-            .select()
-            .from(expenseSplits)
-            .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds)))
-        : [];
-
-      const splitsByOccurrenceId = new Map<string, Array<{ categoryId: string; amount: number }>>();
-      for (const split of splitRows) {
-        const gross = parseIntAmount(decrypt(split.grossCipher, 'expense_splits', split.id, 'gross'));
-        const discount = parseIntAmount(decrypt(split.discountCipher, 'expense_splits', split.id, 'discount'));
-        const fee = parseIntAmount(decrypt(split.feeCipher, 'expense_splits', split.id, 'fee'));
-        const net = gross - discount + fee;
-        const list = splitsByOccurrenceId.get(split.occurrenceId) ?? [];
-        list.push({ categoryId: split.categoryId, amount: net });
-        splitsByOccurrenceId.set(split.occurrenceId, list);
-      }
-
-      const currExpenseBuckets = new Map<string, AnnualSettlementExpenseItemDto>();
-      const prevExpenseBuckets = new Map<string, AnnualSettlementExpenseItemDto>();
-      for (const occ of occurrenceRows) {
-        const occYear = Number.parseInt(occ.budgetMonth.slice(0, 4), 10);
-        const occMonth = parseMonthNumber(occ.budgetMonth);
-        const targetMap = occYear === year ? currExpenseBuckets : occYear === prevYear ? prevExpenseBuckets : null;
-        if (!targetMap) continue;
-        const splits = splitsByOccurrenceId.get(occ.occurrenceId) ?? [];
-        for (const split of splits) {
-          const bucketKey = `${occMonth}:${split.categoryId}:${occ.ownerMemberId}`;
-          const existing = targetMap.get(bucketKey);
-          if (existing) {
-            existing.amount += split.amount;
-          } else {
-            targetMap.set(bucketKey, { month: occMonth, categoryId: split.categoryId, ownerMemberId: occ.ownerMemberId, amount: split.amount });
-          }
-        }
-      }
+      const [annualTotals, previousYearTotals] = await Promise.all([
+        this.totals.ensureAnnualTotals(ledgerId, year, currentYearMonths, key, nameVersion),
+        this.totals.ensureAnnualTotals(ledgerId, prevYear, previousYearMonths, key, nameVersion)
+      ]);
+      const [currentIncomeTotals, previousIncomeTotals] = await Promise.all([
+        this.totals.ensureMonthlyIncomeTotalsForYear(ledgerId, year, key, nameVersion),
+        this.totals.ensureMonthlyIncomeTotalsForYear(ledgerId, prevYear, key, nameVersion)
+      ]);
+      const toMonthlyIncomeTotalsDto = (rows: typeof currentIncomeTotals): SettlementMonthlyIncomeTotalsDto[] =>
+        rows.map((row) => ({ month: parseMonthNumber(row.month), byMemberId: row.byMemberId }));
+      const [currentMonthTotals, previousMonthTotals] = await Promise.all([
+        this.totals.readMonthlyTotals(ledgerId, currentYearMonths, key),
+        this.totals.readMonthlyTotals(ledgerId, previousYearMonths, key)
+      ]);
+      const monthNumberById = new Map(yearMonthRows.map((row) => [row.id, parseMonthNumber(row.month)]));
+      const toExpenseItems = (rows: typeof currentMonthTotals) =>
+        rows.flatMap((row): AnnualSettlementExpenseItemDto[] => {
+          const month = monthNumberById.get(row.monthId);
+          if (!month) return [];
+          return Object.entries(row.expenseByMemberId).map(([ownerMemberId, amount]) => ({ month, categoryId: row.categoryId, ownerMemberId, amount }));
+        });
+      const currentExpenses = toExpenseItems(currentMonthTotals);
+      const previousYearExpenses = toExpenseItems(previousMonthTotals);
 
       // Decrypt income items
       const incomeIds = incomeRows.map((i) => i.id);
@@ -216,20 +182,27 @@ export class SettlementAnnualService {
       }
 
       // 대상 연도에 기록이 없으면 기준월(remainingAsOfMonth)을 null로 두어 연간 잔액을 '—'로 표시한다.
-      const hasAnyYearActivity = createdMonths.length > 0 || currExpenseBuckets.size > 0 || currIncomes.length > 0;
+      const hasAnyYearActivity = createdMonths.length > 0 || currentExpenses.length > 0 || currIncomes.length > 0;
       const remainingAsOfMonth = !hasAnyYearActivity ? null : year < seoulToday.year ? 12 : year === seoulToday.year ? seoulToday.month : null;
+
+      const annualTotalsDto = annualTotals.map(({ categoryId, budget, expense, expenseByMemberId }) => ({ categoryId, budget, expense, expenseByMemberId }));
+      const previousYearTotalsDto = previousYearTotals.map(({ categoryId, budget, expense, expenseByMemberId }) => ({ categoryId, budget, expense, expenseByMemberId }));
 
       return {
         year,
+        availableYears,
         remainingAsOfMonth,
         createdMonths,
-        members,
         categories: decryptedCategories,
         budgets,
-        expenses: Array.from(currExpenseBuckets.values()),
+        annualTotals: annualTotalsDto,
+        previousYearTotals: previousYearTotalsDto,
+        expenses: currentExpenses,
         incomes: currIncomes,
-        previousYearExpenses: Array.from(prevExpenseBuckets.values()),
+        monthlyIncomeTotals: toMonthlyIncomeTotalsDto(currentIncomeTotals),
+        previousYearExpenses,
         previousYearIncomes: prevIncomes,
+        previousYearMonthlyIncomeTotals: toMonthlyIncomeTotalsDto(previousIncomeTotals),
         hasCards: cardRows.length > 0,
         hasMonthBudgets: categoryRows.length > 0,
         onboarding: {

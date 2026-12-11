@@ -4,16 +4,8 @@ import { SummaryHeroCard } from '@repo/ui-composition';
 import { Badge, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, ProgressBar, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 
-import {
-  annualIncomeDeductionsTotal,
-  annualIncomeNet,
-  annualIncomePaymentsTotal,
-  type AnnualSettlementData,
-  type AnnualSettlementExpenseItem,
-  type AnnualSettlementIncomeItem
-} from '../../model/annual-settlement-data';
+import { type AnnualSettlementData, type AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '../monthly/MonthlySpendingChart';
-import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
 
 import { AnnualChart, type AnnualChartPoint } from './AnnualChart';
 import { AnnualIncomeTable } from './AnnualIncomeTable';
@@ -25,31 +17,51 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const sumOrNull = (values: number[]) => (values.length ? sum(values) : null);
 const amountText = (amount: number | null) => (amount === null ? '—' : formatWon(amount));
 const tableAmount = (amount: number | null) => (amount === null ? '—' : formatWon(amount).replace(/원$/, ''));
+const sumMonthlyIncomeTotals = (
+  totals: AnnualSettlementData['monthlyIncomeTotals'],
+  ownerMemberIds: Set<string> | null,
+  monthPredicate: (month: number) => boolean,
+  field: 'payments' | 'deductions' | 'net'
+) =>
+  sum(
+    totals
+      .filter((row) => monthPredicate(row.month))
+      .flatMap((row) => Object.entries(row.byMemberId))
+      .filter(([memberId]) => ownerMemberIds === null || ownerMemberIds.has(memberId))
+      .map(([, amounts]) => amounts[field])
+  );
 
 /** 기준월(`throughMonth`)까지의 누적 수입 − 지출 차액을 계산한다. 내역이 없으면 null을 반환한다. */
-const annualIncomeExpenseChange = (incomes: AnnualSettlementIncomeItem[], expenses: AnnualSettlementExpenseItem[], throughMonth: number | null) => {
+const annualIncomeExpenseChange = (
+  incomeTotals: AnnualSettlementData['monthlyIncomeTotals'],
+  ownerMemberIds: Set<string> | null,
+  hasIncome: boolean,
+  expenses: AnnualSettlementExpenseItem[],
+  throughMonth: number | null
+) => {
   if (throughMonth === null) return null;
-  const targetIncomes = incomes.filter((income) => income.month <= throughMonth);
   const targetExpenses = expenses.filter((expense) => expense.month <= throughMonth);
-  if (!targetIncomes.length && !targetExpenses.length) return null;
-  return sum(targetIncomes.map(annualIncomeNet)) - sum(targetExpenses.map((expense) => expense.amount));
+  const targetIncome = sumMonthlyIncomeTotals(incomeTotals, ownerMemberIds, (month) => month <= throughMonth, 'net');
+  if (!hasIncome && !targetExpenses.length) return null;
+  return targetIncome - sum(targetExpenses.map((expense) => expense.amount));
 };
 
 /**
- * 연간 결산 본문 UI: 시작 가이드, 연간 요약 히어로, 핵심 통계, 12개월 추이 차트, 카테고리별 예산·지출, 연간 수입 표를 구성한다.
+ * 연간 결산 본문 UI: 연간 요약 히어로, 핵심 통계, 12개월 추이 차트, 카테고리별 예산·지출, 연간 수입 표를 구성한다.
  */
-export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }: { ledgerId: string; data: AnnualSettlementData; selectedOwnerMemberIds: Set<string> | null }) => {
+export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: AnnualSettlementData; selectedOwnerMemberIds: Set<string> | null }) => {
   const isAll = selectedOwnerMemberIds === null;
   const year = data.year;
 
   const incomes = data.incomes.filter((income) => isAll || selectedOwnerMemberIds.has(income.ownerMemberId));
   const expenses = data.expenses.filter((expense) => isAll || selectedOwnerMemberIds.has(expense.ownerMemberId));
 
-  const incomeTotal = sumOrNull(incomes.map(annualIncomeNet));
-  const paymentTotal = incomes.length && incomes.some((income) => income.payments.length > 0) ? sum(incomes.map(annualIncomePaymentsTotal)) : null;
-  const deductionTotal = incomes.length && incomes.some((income) => income.deductions.length > 0) ? sum(incomes.map(annualIncomeDeductionsTotal)) : null;
+  const incomeTotal = incomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'net') : null;
+  const paymentTotal = incomes.length && incomes.some((income) => income.payments.length > 0) ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'payments') : null;
+  const deductionTotal =
+    incomes.length && incomes.some((income) => income.deductions.length > 0) ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'deductions') : null;
   const expenseTotal = sumOrNull(expenses.map((expense) => expense.amount));
-  const annualBalance = annualIncomeExpenseChange(incomes, expenses, data.remainingAsOfMonth);
+  const annualBalance = annualIncomeExpenseChange(data.monthlyIncomeTotals, selectedOwnerMemberIds, incomes.length > 0, expenses, data.remainingAsOfMonth);
 
   const comparisonThroughMonth = data.remainingAsOfMonth ?? 12;
   const activeMonthCount = Math.max(1, data.createdMonths.length);
@@ -59,13 +71,17 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
   const prevExpenses = data.previousYearExpenses.filter((expense) => (isAll || selectedOwnerMemberIds.has(expense.ownerMemberId)) && expense.month <= comparisonThroughMonth);
 
   const hasPrevYearData = prevIncomes.length > 0 || prevExpenses.length > 0;
-  const prevIncomeTotal = sumOrNull(prevIncomes.map(annualIncomeNet));
+  const prevIncomeTotal = prevIncomes.length ? sumMonthlyIncomeTotals(data.previousYearMonthlyIncomeTotals, selectedOwnerMemberIds, (month) => month <= comparisonThroughMonth, 'net') : null;
   const prevExpenseTotal = sumOrNull(prevExpenses.map((expense) => expense.amount));
-  const currComparableIncome = sumOrNull(comparableIncomes.map(annualIncomeNet));
+  const currComparableIncome = comparableIncomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, (month) => month <= comparisonThroughMonth, 'net') : null;
   const currComparableExpense = sumOrNull(comparableExpenses.map((expense) => expense.amount));
   const yoyIncomeDiff = hasPrevYearData && currComparableIncome !== null && prevIncomeTotal !== null ? currComparableIncome - prevIncomeTotal : null;
   const yoyExpenseDiff = hasPrevYearData && currComparableExpense !== null && prevExpenseTotal !== null ? currComparableExpense - prevExpenseTotal : null;
   const yoyScopeLabel = comparisonThroughMonth < 12 ? `${year - 1}년 1~${comparisonThroughMonth}월 대비` : `${year - 1}년 대비`;
+
+  const annualExpenseByCategory = new Map(
+    data.annualTotals.map((total) => [total.categoryId, isAll ? total.expense : sum(Array.from(selectedOwnerMemberIds ?? [], (ownerId) => total.expenseByMemberId[ownerId] ?? 0))])
+  );
 
   const monthStatus = (month: number, hasRecords: boolean) => {
     if (hasRecords) return '';
@@ -79,7 +95,7 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
       const monthExpenses = expenses.filter((expense) => expense.month === month);
       const monthAllExpenses = data.expenses.filter((expense) => expense.month === month);
       const monthBudgets = data.budgets.filter((budget) => budget.month === month);
-      const first = sumOrNull(monthIncomes.map(annualIncomeNet));
+      const first = monthIncomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, (targetMonth) => targetMonth === month, 'net') : null;
       const second = sumOrNull(monthExpenses.map((expense) => expense.amount));
       const baseBudget = monthBudgets.length ? sum(monthBudgets.map((budget) => budget.amount)) : null;
       const initialCarry = sum(monthBudgets.map((budget) => budget.initialCarry));
@@ -102,7 +118,6 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
 
   const totalIncomeVal = incomeTotal ?? 0;
   const totalExpenseVal = expenseTotal ?? 0;
-  const isInitialEmptyState = !data.hasMonthBudgets || (totalExpenseVal === 0 && incomes.length === 0);
   const avgIncome = Math.round(totalIncomeVal / activeMonthCount);
   const avgExpense = Math.round(totalExpenseVal / activeMonthCount);
   const maxAvgFlow = Math.max(avgIncome, avgExpense, 1);
@@ -118,7 +133,7 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
     .map((category, index) => ({
       id: category.id,
       name: category.name,
-      spent: expenses.filter((entry) => entry.categoryId === category.id).reduce((acc, entry) => acc + entry.amount, 0),
+      spent: annualExpenseByCategory.get(category.id) ?? 0,
       color: MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))'
     }))
     .filter((item) => item.spent > 0)
@@ -143,7 +158,7 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
   const categoryRows = data.categories.map((item, index) => {
     const budgetEntries = data.budgets.filter((entry) => entry.categoryId === item.id);
     const budget = budgetEntries.length ? sum(budgetEntries.map((entry) => entry.amount + entry.initialCarry)) : null;
-    const spent = sum(expenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount));
+    const spent = annualExpenseByCategory.get(item.id) ?? 0;
     const comparableSpent = sum(comparableExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount));
     const prevSpent = hasPrevYearData ? sum(prevExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount)) : null;
     const yoyDiff = prevSpent !== null ? comparableSpent - prevSpent : null;
@@ -163,10 +178,8 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
   });
 
   return (
-    <div className="flex min-w-0 flex-col gap-stack-mobile lg:gap-stack-desktop">
+    <div className="-mt-2.5 flex min-w-0 flex-col gap-stack-mobile lg:-mt-3.5 lg:gap-stack-desktop">
       <h2 className="sr-only">{year}년 연간 결산</h2>
-
-      {isInitialEmptyState ? <SettlementOnboardingChecklist ledgerId={ledgerId} hasCards={data.hasCards} onboarding={data.onboarding} /> : null}
 
       <section aria-label="연간 요약">
         <SummaryHeroCard
@@ -415,7 +428,7 @@ export const AnnualSettlementView = ({ ledgerId, data, selectedOwnerMemberIds }:
                           <span className="font-semibold text-foreground">{row.name}</span>
                           {row.nature === 'saving' ? (
                             <Badge variant="neutral" className="text-[11px]">
-                              저축·투자
+                              저축
                             </Badge>
                           ) : null}
                         </div>

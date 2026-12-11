@@ -2,6 +2,7 @@ export type BudgetEditCategoryItem = {
   id: string;
   name: string;
   budget: number;
+  defaultBudget?: number;
   carryOver: number;
   spent: number;
 };

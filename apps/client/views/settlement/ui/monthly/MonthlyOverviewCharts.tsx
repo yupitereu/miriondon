@@ -77,16 +77,14 @@ export const MonthlyOverviewCharts = ({
                 </Badge>
               ) : null}
             </div>
-          ) : (
-            <span className="text-xs text-muted-foreground">수입 미등록</span>
-          )}
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-2.5 text-xs tabular-nums">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-muted-foreground">수입</span>
-              <span className="font-bold text-income">{hasMonthIncome ? formatWon(incomeAmount) : '—'}</span>
+              <span className="font-bold text-income">{formatWon(incomeAmount)}</span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
               <div className="h-full rounded-full bg-income transition-all" style={{ width: `${incomePct}%` }} />

@@ -3,9 +3,8 @@
 import { Button, Card, CardContent, Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
 
-import { LEDGER_ICON_OPTIONS, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import type { ProfileSettingsDto } from '@/shared/types';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
@@ -14,7 +13,7 @@ const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.fin
 
 /** 결산 화면(월별·연간)에서 공통으로 사용하는 프로필·가계부 선택 상태를 관리한다. */
 export const useSettlementLedgerShell = () => {
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
+  const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
 
   const profile = useQuery({
     queryKey: ['profile'],
@@ -22,7 +21,7 @@ export const useSettlementLedgerShell = () => {
   });
 
   const ledgers = profile.data?.ledgers ?? [];
-  const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
+  const activeLedgerId = ledgers.find((ledger) => ledger.id === selectedLedgerId)?.id ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
   const shellLedgers: LedgerSummary[] = ledgers.map((ledger) => ({
     id: ledger.id,
     name: ledger.name,

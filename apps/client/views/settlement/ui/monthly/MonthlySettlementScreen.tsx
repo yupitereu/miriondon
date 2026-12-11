@@ -1,31 +1,35 @@
 'use client';
 
-import { FilterMultiSelect, PeriodPicker, dialog, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
+import { FilterMultiSelect, PeriodPicker, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, settlementIncomeNet, type CategoryBudgetItem } from '../../model/monthly-settlement-data';
+import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, toSettlementIncomeEntry, type CategoryBudgetItem } from '../../model/monthly-settlement-data';
+import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
 import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, useSettlementLedgerShell } from '../shared/SettlementShell';
 
 import { MonthlySettlementView } from './MonthlySettlementView';
 
-import { MemberAvatar } from '@/entities/ledger';
-import { BudgetEditOverlay } from '@/features/settlement-budget';
+import { ledgerMonthKeysQueryKey, MemberAvatar, useLedgerMemberProfiles, useLedgerMonthKeys } from '@/entities/ledger';
+import { ledgerIncomesQueryKey, monthlyIncomesQueryOptions } from '@/features/ledger-income';
+import { BudgetEditOverlay, canSelectLedgerMonth, getLedgerMonthCellStatus, START_MONTH_CHANGED_NOTICE } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
+import type { SettlementMonthSaveDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
 const budgetDifferenceSummary = (difference: number) => (difference > 0 ? `월 예산이 수입보다 ${formatWon(difference)} 적어요.` : `월 예산이 수입보다 ${formatWon(-difference)} 많아요.`);
 
 /** 월별 결산 페이지 엔트리 스크린: 가계부·월 선택, 월 생성, 예산 편집 및 구성원·카드사 필터를 조합한다. */
-export const MonthlySettlementScreen = () => {
+export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { profile, activeLedgerId, shellLedgers, setSelectedLedgerId } = useSettlementLedgerShell();
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => getSeoulCurrentPeriod());
+  const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
+  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getSeoulCurrentPeriod());
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [cardCompanies, setCardCompanies] = useState<Set<string>>(() => new Set());
   const [budgetNatureFilter, setBudgetNatureFilter] = useState<'all' | 'consumption' | 'saving'>('all');
@@ -40,12 +44,32 @@ export const MonthlySettlementScreen = () => {
     enabled: Boolean(activeLedgerId),
     queryFn: () => fetchMonthlySettlement(activeLedgerId, periodMonth.year, periodMonth.month)
   });
+  const incomesQuery = useQuery({
+    ...monthlyIncomesQueryOptions(activeLedgerId, periodMonth.year, periodMonth.month),
+    enabled: Boolean(activeLedgerId)
+  });
+  const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
 
+  const refreshAfterBudgetSave = async (ledgerId: string) => {
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })]);
+  };
   const createMonthMutation = useMutation({
-    mutationFn: async (target: PeriodMonthValue) => (await apiClient.post(`/ledgers/${activeLedgerId}/settlement/months`, { year: target.year, month: target.month })).data,
-    onSuccess: async (_data, target) => {
-      setPeriodMonth(target);
-      await queryClient.invalidateQueries({ queryKey: monthlySettlementQueryKey(activeLedgerId, target.year, target.month) });
+    mutationFn: async ({ ledgerId, period }: { ledgerId: string; period: PeriodMonthValue }) => (await apiClient.post<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/months`, period)).data,
+    onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
+      if (activeLedgerId === ledgerId) {
+        setPeriodMonth(period);
+        const params = new URLSearchParams(window.location.search);
+        params.set('month', `${period.year}-${String(period.month).padStart(2, '0')}`);
+        params.delete('year');
+        router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+      }
+      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ledgerMonthKeysQueryKey(ledgerId) }),
+        queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }),
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })
+      ]);
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -54,11 +78,12 @@ export const MonthlySettlementScreen = () => {
   });
 
   const saveBudgetsMutation = useMutation({
-    mutationFn: async (budgets: Array<{ categoryId: string; amount: number }>) =>
-      (await apiClient.patch(`/ledgers/${activeLedgerId}/settlement/monthly/budgets`, { year: periodMonth.year, month: periodMonth.month, budgets })).data,
-    onSuccess: async () => {
+    mutationFn: async ({ ledgerId, period, budgets }: { ledgerId: string; period: PeriodMonthValue; budgets: Array<{ categoryId: string; amount: number }> }) =>
+      (await apiClient.patch<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/monthly/budgets`, { ...period, budgets })).data,
+    onSuccess: async ({ firstMonthChanged }, { ledgerId }) => {
       setBudgetEditOpen(false);
-      await queryClient.invalidateQueries({ queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month) });
+      toast(firstMonthChanged ? START_MONTH_CHANGED_NOTICE : { title: '예산을 저장했어요' });
+      await refreshAfterBudgetSave(ledgerId);
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -66,11 +91,11 @@ export const MonthlySettlementScreen = () => {
     }
   });
 
-  if (profile.isPending || (Boolean(activeLedgerId) && settlementQuery.isPending)) {
+  if (profile.isPending || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))) {
     return <SettlementLoadingShell title="월별 결산" mode="monthly" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} />;
   }
 
-  if (profile.isError || (Boolean(activeLedgerId) && settlementQuery.isError)) {
+  if (profile.isError || (Boolean(activeLedgerId) && (settlementQuery.isError || incomesQuery.isError || memberProfiles.isError || ledgerMonthKeysQuery.isError))) {
     return (
       <SettlementErrorShell
         title="월별 결산"
@@ -81,20 +106,24 @@ export const MonthlySettlementScreen = () => {
         message="월별 결산을 불러오지 못했어요."
         onRetry={() => {
           if (profile.isError) void profile.refetch();
-          else void settlementQuery.refetch();
+          else if (settlementQuery.isError) void settlementQuery.refetch();
+          else if (incomesQuery.isError) void incomesQuery.refetch();
+          else if (ledgerMonthKeysQuery.isError) void ledgerMonthKeysQuery.refetch();
+          else void memberProfiles.refetch();
         }}
       />
     );
   }
 
-  if (!activeLedgerId || !settlementQuery.data) {
+  if (!activeLedgerId || !settlementQuery.data || !incomesQuery.data || !memberProfiles.data || !ledgerMonthKeysQuery.data) {
     return <SettlementEmptyLedgerShell title="월별 결산" mode="monthly" />;
   }
 
   const data = settlementQuery.data;
-  const settlementOwnerOptions = data.members.map((member) => member.name).filter(Boolean);
-  const selectedOwnerItems = data.members.filter((item) => selectedOwners.has(item.name));
-  const isAllOwners = selectedOwnerItems.length === 0 || selectedOwnerItems.length === data.members.length;
+  const members = memberProfiles.data.profiles;
+  const settlementOwnerOptions = members.map((member) => member.name).filter(Boolean);
+  const selectedOwnerItems = members.filter((item) => selectedOwners.has(item.name));
+  const isAllOwners = selectedOwnerItems.length === 0 || selectedOwnerItems.length === members.length;
   const hasSelectedOwners = !isAllOwners;
   const selectedOwnerIds = new Set(selectedOwnerItems.map((item) => item.id));
   const selectedOwnerLabels = selectedOwnerItems.map((item) => item.name);
@@ -124,9 +153,12 @@ export const MonthlySettlementScreen = () => {
 
   const sectionCategoryBudgets = budgetNatureFilter === 'all' ? categoryBudgets : categoryBudgets.filter((item) => item.nature === budgetNatureFilter);
 
-  const budgetIncome = data.incomes.reduce((total, income) => total + settlementIncomeNet(income), 0);
-  const filteredMonthIncomes = data.incomes.filter((income) => isAllOwners || selectedOwnerIds.has(income.ownerMemberId));
-  const filteredIncomeTotal = filteredMonthIncomes.reduce((total, income) => total + settlementIncomeNet(income), 0);
+  const budgetIncome = Object.values(data.incomeByMemberId).reduce((total, income) => total + income.net, 0);
+  const monthIncomes = incomesQuery.data.incomes.map(toSettlementIncomeEntry);
+  const filteredMonthIncomes = monthIncomes.filter((income) => isAllOwners || selectedOwnerIds.has(income.ownerMemberId));
+  const filteredIncomeTotal = Object.entries(data.incomeByMemberId)
+    .filter(([memberId]) => isAllOwners || selectedOwnerIds.has(memberId))
+    .reduce((total, [, income]) => total + income.net, 0);
   const prevIncomeEntries = Object.entries(data.previousMonthIncomeByMemberId).filter(([memberId]) => isAllOwners || selectedOwnerIds.has(memberId));
   const filteredPrevIncomeTotal = prevIncomeEntries.reduce((sum, [, amount]) => sum + amount, 0);
   const incomeMonthDiff = filteredMonthIncomes.length > 0 && prevIncomeEntries.length > 0 ? filteredIncomeTotal - filteredPrevIncomeTotal : null;
@@ -150,26 +182,32 @@ export const MonthlySettlementScreen = () => {
   const draftValues = categoryBudgets.map((item) => budgetDraft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
 
-  const createdSet = new Set(data.createdMonths);
-  const getMonthCellStatus = ({ year, month }: { year: number; month?: number }): PeriodCellStatus | undefined => {
-    if (!month) return undefined;
-    if (year === data.year && createdSet.has(month)) return { badge: '생성됨', tone: 'default' };
-    return { badge: '미생성', tone: 'muted' };
-  };
+  const createdMonthKeys = new Set(ledgerMonthKeysQuery.data.createdMonthKeys);
+  const monthKey = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
+  const getMonthCellStatus = (target: { year: number; month?: number }) => getLedgerMonthCellStatus(target, createdMonthKeys);
 
-  // 아직 생성되지 않은 월을 선택하면 기본 예산을 복사해 새 월을 먼저 생성할지 확인한다.
+  // 기존 월 또는 기존 월에 인접한 월만 선택해 장부를 한 달씩 생성한다.
   const handlePeriodChange = async (next: PeriodMonthValue) => {
-    if (next.year === data.year && !createdSet.has(next.month)) {
+    const selectPeriod = () => {
+      setPeriodMonth(next);
+      const params = new URLSearchParams(window.location.search);
+      params.set('month', monthKey(next));
+      params.delete('year');
+      router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+    };
+
+    if (!createdMonthKeys.has(monthKey(next))) {
+      if (!canSelectLedgerMonth(next, createdMonthKeys)) return;
       const ok = await dialog.confirm({
         title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
-        description: '현재 분류와 기본 예산 설정을 그대로 복사해 시작해요.',
+        description: '이전월은 바로 다음월의 분류와 예산을 복사하고, 미래월은 현재 활성 분류와 기본 예산을 적용해요.',
         confirmText: '만들기'
       });
       if (!ok) return;
-      createMonthMutation.mutate(next);
+      createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next });
       return;
     }
-    setPeriodMonth(next);
+    selectPeriod();
   };
 
   const handleEditBudget = () => {
@@ -181,6 +219,7 @@ export const MonthlySettlementScreen = () => {
   // 수입이 등록된 월에서 수입 합계와 다른 예산을 저장할 때는 의도된 차액인지 재확인한다.
   const handleSaveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!categoryBudgets.some((item) => budgetDraft[item.id] !== item.budget)) return;
     const invalid = categoryBudgets.find((item) => {
       const value = budgetDraft[item.id];
       return value == null || !Number.isSafeInteger(value) || value < 0;
@@ -189,7 +228,7 @@ export const MonthlySettlementScreen = () => {
       setBudgetError(`${invalid.name}: 0원 이상의 정수 금액을 입력해 주세요.`);
       return;
     }
-    if (data.incomes.length > 0 && draftTotal !== null && draftTotal !== budgetIncome) {
+    if (monthIncomes.length > 0 && draftTotal !== null && draftTotal !== budgetIncome) {
       setBudgetConfirming(true);
       let confirmed = false;
       try {
@@ -205,7 +244,11 @@ export const MonthlySettlementScreen = () => {
       }
       if (!confirmed) return;
     }
-    saveBudgetsMutation.mutate(categoryBudgets.map((item) => ({ categoryId: item.id, amount: budgetDraft[item.id] ?? item.budget })));
+    saveBudgetsMutation.mutate({
+      ledgerId: activeLedgerId,
+      period: periodMonth,
+      budgets: categoryBudgets.map((item) => ({ categoryId: item.id, amount: budgetDraft[item.id] ?? item.budget }))
+    });
   };
 
   const ownerFilter = (mobile: boolean) =>
@@ -216,19 +259,22 @@ export const MonthlySettlementScreen = () => {
         selected={selectedOwners}
         onChange={(nextOwners) => {
           setSelectedOwners(nextOwners);
-          const nextOwnerIds = new Set(data.members.filter((m) => nextOwners.has(m.name)).map((m) => m.id));
+          const nextOwnerIds = new Set(members.filter((m) => nextOwners.has(m.name)).map((m) => m.id));
           const availableCompanies = new Set(data.cards.filter((card) => nextOwners.size === 0 || nextOwnerIds.has(card.ownerMemberId)).map((card) => card.issuer));
           setCardCompanies((previous) => new Set([...previous].filter((company) => availableCompanies.has(company))));
         }}
-        renderOption={(option) => <MemberAvatar name={option} size="xs" />}
+        renderOption={(option) => {
+          const member = members.find((item) => item.name === option);
+          return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{option}</span>;
+        }}
         align="end"
-        variant={mobile ? 'ghost' : 'outlined'}
+        variant="ghost"
         className={mobile ? '-mr-2 min-h-9 max-w-none' : undefined}
       />
     ) : null;
 
   const topNotice =
-    data.hasMonthBudgets && data.incomes.length > 0 && budgetIncome !== totals.budget ? (
+    data.hasMonthBudgets && monthIncomes.length > 0 && budgetIncome !== totals.budget ? (
       <NoticeBox variant="warning">
         <div className="flex items-start justify-between gap-3 leading-5">
           <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
@@ -240,6 +286,17 @@ export const MonthlySettlementScreen = () => {
     ) : null;
 
   const tabs = <SettlementModeTabs mode="monthly" />;
+  const periodControl = (
+    <PeriodPicker
+      mode="month"
+      valueWeight="semibold"
+      value={periodMonth}
+      onChange={(val) => void handlePeriodChange(val)}
+      getCellStatus={getMonthCellStatus}
+      minYear={Math.min(2024, initialPeriod?.year ?? 2024)}
+      maxYear={Math.max(2030, initialPeriod?.year ?? 2030)}
+    />
+  );
 
   return (
     <AppShell
@@ -253,15 +310,17 @@ export const MonthlySettlementScreen = () => {
         setCardCompanies(new Set());
       }}
       topNotice={topNotice}
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} minYear={2024} maxYear={2030} />}
-      mobileActions={tabs}
-      mobilePeriodRight={ownerFilter(true)}
-      desktopActions={
+      beforePeriodRow={<SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={ownerCards.length > 0} onboarding={data.onboarding} />}
+      periodControl={periodControl}
+      desktopPeriodRow={
         <>
+          {periodControl}
           {ownerFilter(false)}
-          {tabs}
         </>
       }
+      mobileActions={tabs}
+      mobilePeriodRight={ownerFilter(true)}
+      desktopActions={tabs}
     >
       <MonthlySettlementView
         ledgerId={activeLedgerId}
@@ -269,9 +328,8 @@ export const MonthlySettlementScreen = () => {
         previousMonth={previousMonth}
         hasMonthBudgets={data.hasMonthBudgets}
         activeCategoryCount={data.activeCategoryCount}
-        hasMonthIncome={data.incomes.length > 0}
+        hasMonthIncome={monthIncomes.length > 0}
         budgetIncome={budgetIncome}
-        members={data.members}
         categoryBudgets={categoryBudgets}
         totals={totals}
         budgetNatureFilter={budgetNatureFilter}
@@ -295,9 +353,9 @@ export const MonthlySettlementScreen = () => {
         cardCompanies={cardCompanies}
         onChangeCardCompanies={setCardCompanies}
         onEditBudget={handleEditBudget}
-        onCreateMonth={() => createMonthMutation.mutate(periodMonth)}
+        initialCarryover={data.initialCarryover}
+        onCreateMonth={() => createMonthMutation.mutate({ ledgerId: activeLedgerId, period: periodMonth })}
         creatingMonth={createMonthMutation.isPending}
-        onboarding={data.onboarding}
       />
       <BudgetEditOverlay
         open={budgetEditOpen}
@@ -305,13 +363,14 @@ export const MonthlySettlementScreen = () => {
         year={periodMonth.year}
         month={periodMonth.month}
         categories={categoryBudgets}
-        hasMonthIncome={data.incomes.length > 0}
+        hasMonthIncome={monthIncomes.length > 0}
         budgetIncome={budgetIncome}
         draft={budgetDraft}
         onDraftChange={setBudgetDraft}
         error={budgetError}
         onClearError={() => setBudgetError('')}
         confirming={budgetConfirming || saveBudgetsMutation.isPending}
+        canSubmit={categoryBudgets.some((item) => budgetDraft[item.id] !== item.budget)}
         onSubmit={handleSaveBudget}
         onManageCategories={() => {
           setBudgetEditOpen(false);

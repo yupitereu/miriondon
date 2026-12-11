@@ -8,11 +8,13 @@ import { LedgerAccessModule } from '../ledger-settings/access/ledger-access.modu
 import { SettlementAnnualService } from './settlement-annual.service';
 import { SettlementMonthlyService } from './settlement-monthly.service';
 import { SettlementOnboardingService } from './settlement-onboarding.service';
+import { SettlementTotalsService } from './settlement-totals.service';
 import { SettlementController } from './settlement.controller';
 
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule],
   controllers: [SettlementController],
-  providers: [SettlementMonthlyService, SettlementAnnualService, SettlementOnboardingService]
+  providers: [SettlementMonthlyService, SettlementAnnualService, SettlementOnboardingService, SettlementTotalsService],
+  exports: [SettlementTotalsService]
 })
 export class SettlementModule {}

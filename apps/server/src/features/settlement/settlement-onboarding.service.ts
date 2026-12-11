@@ -15,7 +15,7 @@ export class SettlementOnboardingService {
     private readonly access: LedgerAccessService
   ) {}
 
-  /** 가계부 시작 가이드의 체크 완료 단계 목록 및 닫기 시각(`onboardingDismissedAt`)을 갱신한다. */
+  /** 가계부 시작 가이드의 체크 완료 단계 목록과 네 단계 완료 시각을 갱신한다. */
   async updateOnboardingGuide(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: UpdateOnboardingGuideInput, secret: string) {
     const { key } = await this.access.resolve(auth, ledgerId, secret);
     try {

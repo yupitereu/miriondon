@@ -1,21 +1,27 @@
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
+import { getIncomeKindLabel } from '@/features/ledger-income';
 import { apiClient } from '@/shared/api';
 import type {
+  IncomeRecordDto,
   MonthlySettlementResponseDto,
   SettlementAccountPaymentDto,
   SettlementCardBillDto,
   SettlementCardItemDto,
   SettlementCategoryBudgetDto,
-  SettlementDailyPointDto,
-  SettlementIncomeEntryDto,
-  SettlementMemberDto
+  SettlementDailyPointDto
 } from '@/shared/types';
 
 export type MonthlySettlementData = MonthlySettlementResponseDto;
-export type SettlementMember = SettlementMemberDto;
 export type SettlementCategoryItem = SettlementCategoryBudgetDto;
-export type SettlementIncomeEntry = SettlementIncomeEntryDto;
+export type SettlementIncomeEntry = {
+  id: string;
+  ownerMemberId: string;
+  kind: string;
+  status: IncomeRecordDto['status'];
+  payments: Array<{ name: string; amount: number }>;
+  deductions: Array<{ name: string; amount: number }>;
+};
 export type SettlementAccountPayment = SettlementAccountPaymentDto;
 export type SettlementCardItem = SettlementCardItemDto;
 export type SettlementCardBill = SettlementCardBillDto;
@@ -25,10 +31,25 @@ export type CategoryBudgetItem = SettlementCategoryItem & {
   filteredSpent: number;
 };
 
-export const monthlySettlementQueryKey = (ledgerId: string, year: number, month: number) => ['settlement', 'monthly', ledgerId, year, month] as const;
+export const monthlySettlementQueryKey = (ledgerId: string, year: number, month: number) => ['ledgers', ledgerId, 'settlement', 'monthly', year, month] as const;
 
 export const fetchMonthlySettlement = async (ledgerId: string, year: number, month: number) =>
   (await apiClient.get<MonthlySettlementData>(`/ledgers/${ledgerId}/settlement/monthly`, { params: { year, month } })).data;
+
+const mapIncomeItems = (items: IncomeRecordDto['payments']) =>
+  items.map(({ label, amount }) => {
+    const value = amount === null ? 0 : Number(amount);
+    return { name: label, amount: Number.isSafeInteger(value) ? value : 0 };
+  });
+
+export const toSettlementIncomeEntry = (income: IncomeRecordDto): SettlementIncomeEntry => ({
+  id: income.id,
+  ownerMemberId: income.ownerMemberId,
+  kind: getIncomeKindLabel(income.incomeType),
+  status: income.status,
+  payments: mapIncomeItems(income.payments),
+  deductions: mapIncomeItems(income.deductions)
+});
 
 export const getSeoulCurrentPeriod = (): PeriodMonthValue => {
   const formatted = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date());

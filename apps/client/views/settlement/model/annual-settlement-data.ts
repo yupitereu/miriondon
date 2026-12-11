@@ -8,7 +8,7 @@ export type AnnualSettlementExpenseItem = AnnualSettlementExpenseItemDto;
 export type AnnualSettlementIncomeItem = AnnualSettlementIncomeItemDto;
 
 /** 연간 결산 React Query 키를 생성한다. */
-export const annualSettlementQueryKey = (ledgerId: string, year: number) => ['settlement', 'annual', ledgerId, year] as const;
+export const annualSettlementQueryKey = (ledgerId: string, year: number) => ['ledgers', ledgerId, 'settlement', 'annual', year] as const;
 
 /** 지정 연도의 가계부 연간 결산(예산·지출·수입·전년 비교) 데이터를 조회한다. */
 export const fetchAnnualSettlement = async (ledgerId: string, year: number) => (await apiClient.get<AnnualSettlementData>(`/ledgers/${ledgerId}/settlement/annual`, { params: { year } })).data;

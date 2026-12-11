@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import { CARD_RULE_PERIODS, INCOME_TYPE_LABELS } from '@repo/domain';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { CARD_RULE_PERIODS } from '@repo/domain';
 import { and, asc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -17,10 +17,8 @@ import {
   expenseOccurrences,
   expenses,
   expenseSplits,
-  incomeItems,
-  incomes,
+  ledgerInitialCarryovers,
   ledgers,
-  ledgerMembers,
   ledgerMonths,
   monthlyBudgets
 } from '../../infra/database/schema';
@@ -28,9 +26,10 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import { quarterAmount, quarterWindow, type QuarterPerformanceEntry } from './card-quarter.calculator';
-import type { CreateMonthInput, MonthlyQueryInput, MonthlySettlementResponseDto, UpdateMonthlyBudgetsInput } from './settlement.dto';
+import { SettlementTotalsService } from './settlement-totals.service';
+import type { CreateMonthInput, LedgerMonthKeysDto, MonthlyQueryInput, MonthlySettlementResponseDto, UpdateInitialCarryoversInput, UpdateMonthlyBudgetsInput } from './settlement.dto';
 
-const INCOME_TYPE_LABEL_BY_CODE: Record<string, string> = INCOME_TYPE_LABELS;
+type DbTransaction = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
 
 const getSeoulToday = () => {
   const formatted = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -84,11 +83,23 @@ export class SettlementMonthlyService {
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
-    private readonly access: LedgerAccessService
+    private readonly access: LedgerAccessService,
+    private readonly totals: SettlementTotalsService
   ) {}
 
+  /** 월 선택에 필요한 생성월만 반환해 화면 간 단일 캐시로 공유한다. */
+  async getLedgerMonthKeys(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<LedgerMonthKeysDto> {
+    const { key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      const rows = await this.db.orm.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month));
+      return { createdMonthKeys: rows.map(({ month }) => month.slice(0, 7)) };
+    } finally {
+      key.fill(0);
+    }
+  }
+
   async getMonthly(auth: AuthenticatedRequest['authenticated'], ledgerId: string, query: MonthlyQueryInput, secret: string): Promise<MonthlySettlementResponseDto> {
-    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const seoulToday = getSeoulToday();
       const year = query.year ?? seoulToday.year;
@@ -100,27 +111,16 @@ export class SettlementMonthlyService {
       const prevMonthDate = toMonthDate(prev.year, prev.month);
       const nextMonthDate = toMonthDate(next.year, next.month);
       const yearStartDate = toMonthDate(year, 1);
-      const yearEndDate = toMonthDate(year, 12);
 
       const decrypt = (cipher: Buffer | null | undefined, table: string, id: string, column: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${column}:${nameVersion}`) : null;
 
-      const [ledgerRows, memberRows, yearMonthRows, categoryRows, assetRows, cardRows] = await Promise.all([
+      const [ledgerRows, yearMonthRows, categoryRows, assetRows, cardRows] = await Promise.all([
         this.db.orm.select({ onboardingCheckedSteps: ledgers.onboardingCheckedSteps, onboardingDismissedAt: ledgers.onboardingDismissedAt }).from(ledgers).where(eq(ledgers.id, ledgerId)),
         this.db.orm
-          .select({
-            id: ledgerMembers.id,
-            displayNameCipher: ledgerMembers.displayNameCipher,
-            role: ledgerMembers.role,
-            status: ledgerMembers.status,
-            hiddenAt: ledgerMembers.hiddenAt
-          })
-          .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.status, 'active'), isNull(ledgerMembers.hiddenAt))),
-        this.db.orm
-          .select({ id: ledgerMonths.id, month: ledgerMonths.month })
+          .select({ id: ledgerMonths.id, month: ledgerMonths.month, totalsVersion: ledgerMonths.totalsVersion })
           .from(ledgerMonths)
-          .where(and(eq(ledgerMonths.ledgerId, ledgerId), gte(ledgerMonths.month, yearStartDate), lte(ledgerMonths.month, yearEndDate)))
+          .where(eq(ledgerMonths.ledgerId, ledgerId))
           .orderBy(asc(ledgerMonths.month)),
         this.db.orm
           .select()
@@ -137,27 +137,29 @@ export class SettlementMonthlyService {
           .where(and(eq(cards.ledgerId, ledgerId), eq(cards.status, 'active')))
       ]);
 
-      const members = memberRows.map((member) => ({
-        id: member.id,
-        name: decrypt(member.displayNameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-        role: member.role ?? 'member'
-      }));
-      const memberNameById = new Map(members.map((m) => [m.id, m.name]));
-
-      const createdMonths = yearMonthRows.map((row) => Number.parseInt(row.month.slice(5, 7), 10)).filter((m) => m >= 1 && m <= 12);
+      const createdMonths = yearMonthRows
+        .filter((row) => row.month.slice(0, 4) === String(year))
+        .map((row) => Number.parseInt(row.month.slice(5, 7), 10))
+        .filter((m) => m >= 1 && m <= 12);
       const targetMonthRow = yearMonthRows.find((row) => row.month === targetMonthDate);
-      const prevAndPriorMonthRows = yearMonthRows.filter((row) => row.month < targetMonthDate);
+      const { carry: carryOverByCategory, initialCarryovers } = await this.totals.readCarryOver(ledgerId, year, month, key, nameVersion);
+      const initialCarryover =
+        access.role !== 'member' && targetMonthRow && targetMonthRow.id === initialCarryovers.monthId
+          ? { monthId: targetMonthRow.id, categories: categoryRows.map(({ id, name }) => ({ id, name, amount: initialCarryovers.amounts.get(id) ?? null })) }
+          : null;
+      const targetMonthSource = targetMonthRow ? [targetMonthRow] : [];
+      await this.totals.ensureMonthlyTotals(ledgerId, targetMonthSource, key, nameVersion);
+      const targetMonthTotals = await this.totals.readMonthlyTotals(ledgerId, targetMonthSource, key);
 
       // 1. Budgets & carryOver
-      const relevantMonthIds = yearMonthRows.filter((row) => row.month <= targetMonthDate).map((row) => row.id);
-      const budgetRows = relevantMonthIds.length
+      const budgetRows = targetMonthRow
         ? await this.db.orm
             .select()
             .from(monthlyBudgets)
-            .where(and(eq(monthlyBudgets.ledgerId, ledgerId), inArray(monthlyBudgets.monthId, relevantMonthIds)))
+            .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, targetMonthRow.id)))
         : [];
 
-      const isMonthCreated = Boolean(targetMonthRow && budgetRows.some((b) => b.monthId === targetMonthRow.id));
+      const isMonthCreated = budgetRows.length > 0;
       const hasMonthBudgets = categoryRows.length > 0;
 
       // 2. Expenses & occurrences across year (up to targetMonth) + previous month (for cross-year Jan comparison)
@@ -209,26 +211,14 @@ export class SettlementMonthlyService {
         splitsByOccurrenceId.set(split.occurrenceId, list);
       }
 
-      // Compute prior-months budget vs spent in current year for carryOver
-      const priorMonthIds = new Set(prevAndPriorMonthRows.map((r) => r.id));
-      const priorBudgetByCategory = new Map<string, number>();
       const targetBudgetByCategory = new Map<string, number>();
       for (const b of budgetRows) {
         const amount = parseIntAmount(decrypt(b.budgetCipher, 'monthly_budgets', b.id, 'budget'));
-        const initialCarry = parseIntAmount(decrypt(b.initialCarryCipher, 'monthly_budgets', b.id, 'initial_carry'));
-        if (targetMonthRow && b.monthId === targetMonthRow.id) {
-          targetBudgetByCategory.set(b.categoryId, amount);
-          if (initialCarry !== 0) {
-            priorBudgetByCategory.set(b.categoryId, (priorBudgetByCategory.get(b.categoryId) ?? 0) + initialCarry);
-          }
-        } else if (priorMonthIds.has(b.monthId)) {
-          priorBudgetByCategory.set(b.categoryId, (priorBudgetByCategory.get(b.categoryId) ?? 0) + amount + initialCarry);
-        }
+        targetBudgetByCategory.set(b.categoryId, amount);
       }
 
-      const priorSpentByCategory = new Map<string, number>();
-      const targetSpentByCategory = new Map<string, number>();
-      const targetSpentByCategoryAndMember = new Map<string, Record<string, number>>();
+      const targetSpentByCategory = new Map(targetMonthTotals.map((total) => [total.categoryId, total.expense]));
+      const targetSpentByCategoryAndMember = new Map(targetMonthTotals.map((total) => [total.categoryId, total.expenseByMemberId]));
       const previousMonthExpenseByCategoryAndMember: Record<string, Record<string, number>> = {};
 
       const currMonthDays = new Date(year, month, 0).getDate();
@@ -241,18 +231,8 @@ export class SettlementMonthlyService {
         const occDate = occ.scheduledOn ?? occ.transactionDate;
         const occDay = Number.parseInt(occDate.slice(8, 10), 10);
 
-        if (occ.budgetMonth >= yearStartDate && occ.budgetMonth < targetMonthDate) {
-          for (const split of splits) {
-            priorSpentByCategory.set(split.categoryId, (priorSpentByCategory.get(split.categoryId) ?? 0) + split.amount);
-          }
-        }
-
         if (occ.budgetMonth === targetMonthDate) {
           for (const split of splits) {
-            targetSpentByCategory.set(split.categoryId, (targetSpentByCategory.get(split.categoryId) ?? 0) + split.amount);
-            const byMember = targetSpentByCategoryAndMember.get(split.categoryId) ?? {};
-            byMember[occ.ownerMemberId] = (byMember[occ.ownerMemberId] ?? 0) + split.amount;
-            targetSpentByCategoryAndMember.set(split.categoryId, byMember);
             if (occDay >= 1 && occDay <= currMonthDays) {
               currDailyTotals[occDay - 1] = (currDailyTotals[occDay - 1] ?? 0) + split.amount;
             }
@@ -274,7 +254,7 @@ export class SettlementMonthlyService {
       }
 
       const categoryItems = categoryRows
-        .filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id))
+        .filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id)))
         .map((c) => {
           const fallbackDefaultBudget = parseIntAmount(decrypt(c.defaultBudgetCipher, 'categories', c.id, 'default_budget'));
           return {
@@ -282,7 +262,8 @@ export class SettlementMonthlyService {
             name: c.name,
             nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const),
             budget: isMonthCreated ? (targetBudgetByCategory.get(c.id) ?? 0) : fallbackDefaultBudget,
-            carryOver: (priorBudgetByCategory.get(c.id) ?? 0) - (priorSpentByCategory.get(c.id) ?? 0),
+            defaultBudget: fallbackDefaultBudget,
+            carryOver: carryOverByCategory.get(c.id) ?? 0,
             spent: targetSpentByCategory.get(c.id) ?? 0,
             spentByMemberId: targetSpentByCategoryAndMember.get(c.id) ?? {}
           };
@@ -306,54 +287,11 @@ export class SettlementMonthlyService {
       const dailyCumulativeCurrent = hasAnyCurrExpense ? buildCumulative(currDailyTotals, referenceDay) : [];
       const dailyCumulativePrevious = hasAnyPrevExpense ? buildCumulative(prevDailyTotals, prevMonthDays) : [];
 
-      // 3. Incomes (target month + previous month)
-      const incomeRows = await this.db.orm
-        .select()
-        .from(incomes)
-        .where(and(eq(incomes.ledgerId, ledgerId), isNull(incomes.deletedAt), inArray(incomes.budgetMonth, [targetMonthDate, prevMonthDate])));
-
-      const incomeIds = incomeRows.map((i) => i.id);
-      const incomeItemRows = incomeIds.length
-        ? await this.db.orm
-            .select()
-            .from(incomeItems)
-            .where(and(eq(incomeItems.ledgerId, ledgerId), inArray(incomeItems.incomeId, incomeIds)))
-            .orderBy(asc(incomeItems.sortOrder))
-        : [];
-
-      const itemsByIncomeId = new Map<string, { payments: Array<{ name: string; amount: number }>; deductions: Array<{ name: string; amount: number }> }>();
-      for (const item of incomeItemRows) {
-        const label = decrypt(item.labelCipher, 'income_items', item.id, 'label') ?? '';
-        const amount = parseIntAmount(decrypt(item.amountCipher, 'income_items', item.id, 'amount'));
-        const bucket = itemsByIncomeId.get(item.incomeId) ?? { payments: [], deductions: [] };
-        if (item.itemType === 'deduction') {
-          bucket.deductions.push({ name: label, amount });
-        } else {
-          bucket.payments.push({ name: label, amount });
-        }
-        itemsByIncomeId.set(item.incomeId, bucket);
-      }
-
-      const targetIncomes = incomeRows
-        .filter((row) => row.budgetMonth === targetMonthDate)
-        .map((row) => {
-          const lines = itemsByIncomeId.get(row.id) ?? { payments: [], deductions: [] };
-          return {
-            id: row.id,
-            ownerMemberId: row.ownerMemberId,
-            kind: INCOME_TYPE_LABEL_BY_CODE[row.incomeType] ?? row.incomeType,
-            status: row.status === 'received' ? ('received' as const) : ('pending' as const),
-            payments: lines.payments,
-            deductions: lines.deductions
-          };
-        });
-
-      const previousMonthIncomeByMemberId: Record<string, number> = {};
-      for (const row of incomeRows.filter((r) => r.budgetMonth === prevMonthDate)) {
-        const lines = itemsByIncomeId.get(row.id) ?? { payments: [], deductions: [] };
-        const net = lines.payments.reduce((s, p) => s + p.amount, 0) - lines.deductions.reduce((s, d) => s + d.amount, 0);
-        previousMonthIncomeByMemberId[row.ownerMemberId] = (previousMonthIncomeByMemberId[row.ownerMemberId] ?? 0) + net;
-      }
+      // 3. Income totals (target month + previous month); detailed records come from the shared incomes API.
+      const incomeTotals = await this.totals.ensureMonthlyIncomeTotals(ledgerId, [targetMonthDate, prevMonthDate], key, nameVersion);
+      const incomeTotalsByMonth = new Map(incomeTotals.map((item) => [item.month, item.byMemberId]));
+      const incomeByMemberId = incomeTotalsByMonth.get(targetMonthDate) ?? {};
+      const previousMonthIncomeByMemberId = Object.fromEntries(Object.entries(incomeTotalsByMonth.get(prevMonthDate) ?? {}).map(([memberId, total]) => [memberId, total.net]));
 
       // 4. Account scheduled payments (needs_preparation / pending in target month)
       const assetById = new Map(
@@ -362,8 +300,7 @@ export class SettlementMonthlyService {
           {
             id: a.id,
             name: decrypt(a.nameCipher, 'assets', a.id, 'name') ?? '',
-            ownerMemberId: a.ownerMemberId,
-            balance: a.balanceCipher ? parseIntAmount(decrypt(a.balanceCipher, 'assets', a.id, 'balance')) : null
+            ownerMemberId: a.ownerMemberId
           }
         ])
       );
@@ -405,15 +342,11 @@ export class SettlementMonthlyService {
       const accountPayments = Array.from(accountEntriesMap.entries()).map(([accountId, entries]) => {
         const asset = assetById.get(accountId);
         const totalDue = entries.reduce((sum, entry) => sum + entry.amount, 0);
-        const currentBalance = asset?.balance ?? null;
-        const shortfall = currentBalance !== null && totalDue > currentBalance ? totalDue - currentBalance : 0;
         return {
           accountId,
           accountName: asset?.name ?? '결제 계좌 미지정',
           ownerMemberId: asset?.ownerMemberId ?? '',
-          currentBalance,
           totalDue,
-          shortfall,
           entries
         };
       });
@@ -583,7 +516,6 @@ export class SettlementMonthlyService {
           lastFour: card.lastFour,
           cardType: card.cardType,
           ownerMemberId: card.ownerMemberId,
-          ownerName: memberNameById.get(card.ownerMemberId) ?? '',
           needsReview: hasIncompleteCardConditions(cond, card.cardType, definedRules.length > 0),
           ...(cond?.sourceUrl && /^https?:\/\//i.test(cond.sourceUrl) ? { officialUrl: cond.sourceUrl } : {}),
           benefitDescription: cond?.benefitDescription?.trim() || null,
@@ -601,9 +533,9 @@ export class SettlementMonthlyService {
         hasMonthBudgets,
         activeCategoryCount: categoryRows.length,
         createdMonths,
-        members,
+        initialCarryover,
         categories: categoryItems,
-        incomes: targetIncomes,
+        incomeByMemberId,
         previousMonthIncomeByMemberId,
         previousMonthExpenseByCategoryAndMember,
         dailyCumulativeCurrent,
@@ -628,60 +560,67 @@ export class SettlementMonthlyService {
       const monthDate = toMonthDate(input.year, input.month);
       const now = new Date();
 
-      await this.db.orm.transaction(async (tx) => {
-        let [monthRow] = await tx
-          .select({ id: ledgerMonths.id })
-          .from(ledgerMonths)
-          .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, monthDate)))
-          .limit(1);
-
-        if (!monthRow) {
-          const newMonthId = randomUUID();
-          await tx.insert(ledgerMonths).values({
-            id: newMonthId,
-            ledgerId,
-            month: monthDate,
-            budgetState: 'ready',
-            scheduledState: 'pending',
-            generation: 1,
-            createdAt: now,
-            updatedAt: now,
-            totalsVersion: BigInt(0)
-          });
-          monthRow = { id: newMonthId };
-        }
-
-        const activeCategories = await tx
-          .select({ id: categories.id, defaultBudgetCipher: categories.defaultBudgetCipher })
-          .from(categories)
-          .where(and(eq(categories.ledgerId, ledgerId), eq(categories.status, 'active')));
+      return await this.db.orm.transaction(async (tx) => {
+        const { id: monthId, firstMonthChanged } = await this.ensureMonth(tx, ledgerId, monthDate, now);
 
         const existingBudgets = await tx
           .select({ categoryId: monthlyBudgets.categoryId })
           .from(monthlyBudgets)
-          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthRow.id)));
+          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthId)));
 
         const existingSet = new Set(existingBudgets.map((b) => b.categoryId));
 
-        for (const cat of activeCategories) {
-          if (existingSet.has(cat.id)) continue;
-          const defaultBudget = this.crypto.decrypt(key, cat.defaultBudgetCipher, `ledger:${ledgerId}:categories:${cat.id}:default_budget:${nameVersion}`);
+        const budgetTemplates: Array<{ categoryId: string; amount: string }> = [];
+        if (firstMonthChanged) {
+          const next = shiftMonth(input.year, input.month, 1);
+          const nextMonthDate = toMonthDate(next.year, next.month);
+          const [nextMonthRow] = await tx
+            .select({ id: ledgerMonths.id })
+            .from(ledgerMonths)
+            .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, nextMonthDate)))
+            .limit(1);
+          if (!nextMonthRow) throw new ConflictException('이전 월을 만들려면 바로 다음 월이 먼저 생성되어야 해요.');
+
+          const nextMonthBudgets = await tx
+            .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher })
+            .from(monthlyBudgets)
+            .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, nextMonthRow.id)));
+          for (const budget of nextMonthBudgets) {
+            budgetTemplates.push({
+              categoryId: budget.categoryId,
+              amount: this.crypto.decrypt(key, budget.budgetCipher, `ledger:${ledgerId}:monthly_budgets:${budget.id}:budget:${nameVersion}`)
+            });
+          }
+        } else {
+          const activeCategories = await tx
+            .select({ id: categories.id, defaultBudgetCipher: categories.defaultBudgetCipher })
+            .from(categories)
+            .where(and(eq(categories.ledgerId, ledgerId), eq(categories.status, 'active')));
+          for (const category of activeCategories) {
+            budgetTemplates.push({
+              categoryId: category.id,
+              amount: this.crypto.decrypt(key, category.defaultBudgetCipher, `ledger:${ledgerId}:categories:${category.id}:default_budget:${nameVersion}`)
+            });
+          }
+        }
+
+        for (const template of budgetTemplates) {
+          if (existingSet.has(template.categoryId)) continue;
           const budgetId = randomUUID();
-          const budgetCipher = this.crypto.encrypt(key, defaultBudget, `ledger:${ledgerId}:monthly_budgets:${budgetId}:budget:${nameVersion}`, nameVersion);
+          const budgetCipher = this.crypto.encrypt(key, template.amount, `ledger:${ledgerId}:monthly_budgets:${budgetId}:budget:${nameVersion}`, nameVersion);
           await tx.insert(monthlyBudgets).values({
             id: budgetId,
             ledgerId,
-            monthId: monthRow.id,
-            categoryId: cat.id,
+            monthId,
+            categoryId: template.categoryId,
             budgetCipher,
             version: BigInt(1),
             createdAt: now,
             updatedAt: now
           });
         }
+        return { ok: true, firstMonthChanged };
       });
-
-      return { ok: true };
     } finally {
       key.fill(0);
     }
@@ -694,33 +633,13 @@ export class SettlementMonthlyService {
       const monthDate = toMonthDate(input.year, input.month);
       const now = new Date();
 
-      await this.db.orm.transaction(async (tx) => {
-        let [monthRow] = await tx
-          .select({ id: ledgerMonths.id })
-          .from(ledgerMonths)
-          .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, monthDate)))
-          .limit(1);
-
-        if (!monthRow) {
-          const newMonthId = randomUUID();
-          await tx.insert(ledgerMonths).values({
-            id: newMonthId,
-            ledgerId,
-            month: monthDate,
-            budgetState: 'ready',
-            scheduledState: 'pending',
-            generation: 1,
-            createdAt: now,
-            updatedAt: now,
-            totalsVersion: BigInt(0)
-          });
-          monthRow = { id: newMonthId };
-        }
+      return await this.db.orm.transaction(async (tx) => {
+        const { id: monthId, firstMonthChanged } = await this.ensureMonth(tx, ledgerId, monthDate, now);
 
         const existing = await tx
           .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, version: monthlyBudgets.version })
           .from(monthlyBudgets)
-          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthRow.id)));
+          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthId)));
         const existingMap = new Map(existing.map((e) => [e.categoryId, e]));
 
         for (const item of input.budgets) {
@@ -740,7 +659,7 @@ export class SettlementMonthlyService {
             await tx.insert(monthlyBudgets).values({
               id: budgetId,
               ledgerId,
-              monthId: monthRow.id,
+              monthId,
               categoryId: item.categoryId,
               budgetCipher,
               version: BigInt(1),
@@ -749,11 +668,91 @@ export class SettlementMonthlyService {
             });
           }
         }
+        return { ok: true, firstMonthChanged };
       });
-
-      return { ok: true };
     } finally {
       key.fill(0);
     }
+  }
+
+  async updateInitialCarryovers(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: UpdateInitialCarryoversInput, secret: string) {
+    const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 시작 이월금을 수정할 수 있습니다.');
+
+      return await this.db.orm.transaction(async (tx) => {
+        await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('no key update');
+        const [firstMonth] = await tx.select({ id: ledgerMonths.id }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
+        if (firstMonth?.id !== input.monthId) throw new ConflictException('장부 시작월이 바뀌었어요. 최신 시작월을 확인해 주세요.');
+
+        const categoryIds = input.carryovers.map(({ categoryId }) => categoryId);
+        const activeCategories = await tx
+          .select({ id: categories.id })
+          .from(categories)
+          .where(and(eq(categories.ledgerId, ledgerId), eq(categories.status, 'active'), inArray(categories.id, categoryIds)))
+          .for('share');
+        if (activeCategories.length !== categoryIds.length) throw new ConflictException('분류가 변경됐어요. 최신 분류를 확인해 주세요.');
+
+        const savedRows = await tx
+          .select()
+          .from(ledgerInitialCarryovers)
+          .where(and(eq(ledgerInitialCarryovers.ledgerId, ledgerId), eq(ledgerInitialCarryovers.monthId, input.monthId), inArray(ledgerInitialCarryovers.categoryId, categoryIds)));
+        const savedByCategory = new Map(savedRows.map((row) => [row.categoryId, row]));
+        for (const { categoryId, amount, previousAmount } of input.carryovers) {
+          const saved = savedByCategory.get(categoryId);
+          const id = saved?.id ?? randomUUID();
+          const aad = `ledger:${ledgerId}:monthly_budgets:${id}:initial_carry`;
+          const currentAmount = saved ? Number(this.crypto.decrypt(key, saved.amountCipher, `${aad}:${this.crypto.keyVersion(saved.amountCipher)}`)) : null;
+          if (currentAmount === amount) continue;
+          if (currentAmount !== previousAmount) throw new ConflictException('시작 이월금이 변경됐어요. 최신 금액을 확인해 주세요.');
+
+          const amountCipher = this.crypto.encrypt(key, String(amount), `${aad}:${nameVersion}`, nameVersion);
+          await tx
+            .insert(ledgerInitialCarryovers)
+            .values({ id, ledgerId, monthId: input.monthId, categoryId, amountCipher })
+            .onConflictDoUpdate({ target: ledgerInitialCarryovers.id, set: { amountCipher } });
+        }
+        return { ok: true };
+      });
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  private async ensureMonth(tx: DbTransaction, ledgerId: string, month: string, now: Date) {
+    // 같은 가계부의 월 생성 요청을 직렬화해 기존 시작월과 비교한다.
+    await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('no key update');
+    const [existing] = await tx
+      .select({ id: ledgerMonths.id })
+      .from(ledgerMonths)
+      .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, month)))
+      .limit(1);
+    if (existing) return { id: existing.id, firstMonthChanged: false };
+
+    const [firstMonth] = await tx.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
+    const year = Number(month.slice(0, 4));
+    const monthNumber = Number(month.slice(5, 7));
+    const previousMonth = shiftMonth(year, monthNumber, -1);
+    const nextMonth = shiftMonth(year, monthNumber, 1);
+    const adjacentMonths = await tx
+      .select({ id: ledgerMonths.id })
+      .from(ledgerMonths)
+      .where(and(eq(ledgerMonths.ledgerId, ledgerId), inArray(ledgerMonths.month, [toMonthDate(previousMonth.year, previousMonth.month), toMonthDate(nextMonth.year, nextMonth.month)])))
+      .limit(1);
+    if (firstMonth && adjacentMonths.length === 0) throw new ConflictException('가계부 월은 기존 월에 이어서 한 달씩 만들 수 있어요.');
+
+    const id = randomUUID();
+    await tx.insert(ledgerMonths).values({
+      id,
+      ledgerId,
+      month,
+      budgetState: 'ready',
+      scheduledState: 'pending',
+      generation: 1,
+      createdAt: now,
+      updatedAt: now,
+      totalsVersion: BigInt(0)
+    });
+    return { id, firstMonthChanged: Boolean(firstMonth && month < firstMonth.month) };
   }
 }

@@ -3,7 +3,7 @@
 import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Users, X } from 'lucide-react';
+import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -18,12 +18,11 @@ const CHECKLIST_ITEMS = [
 ] as const;
 
 /**
- * 초기 가계부 설정 진행 상태를 표시하고 체크·닫기 상태를 서버 DB(`app.ledgers`)와 동기화하는 시작 가이드 카드.
+ * 초기 가계부 설정 진행 상태를 표시하고 네 단계의 체크 완료 상태를 서버 DB(`app.ledgers`)와 동기화하는 시작 가이드 카드.
  */
 export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }: { ledgerId: string; hasCards: boolean; onboarding: SettlementOnboardingStateDto }) => {
   const queryClient = useQueryClient();
   // 네트워크 응답 전에도 즉각적인 UI 반응을 유지하기 위해 가계부별 낙관적 상태를 함께 보관한다.
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [checkedByLedger, setCheckedByLedger] = useState<Record<string, string[]>>({});
 
   const updateMutation = useMutation({
@@ -33,13 +32,13 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
     }
   });
 
-  if (onboarding.dismissedAt !== null || dismissedIds.has(ledgerId)) return null;
-
   // 카드가 이미 등록된 가계부는 서버 저장값과 무관하게 '보유 자산 · 카드 등록' 단계를 자동 완료 처리한다.
   const baseSteps = Array.from(new Set([...onboarding.checkedSteps, ...(hasCards ? ['cards'] : [])]));
   const currentList = checkedByLedger[ledgerId] ?? baseSteps;
   const completedIds = new Set(currentList);
   const doneCount = CHECKLIST_ITEMS.filter((item) => completedIds.has(item.id)).length;
+
+  if (doneCount === CHECKLIST_ITEMS.length) return null;
 
   const toggleItem = async (id: string) => {
     const next = new Set(completedIds);
@@ -57,16 +56,10 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
         title: '가계부 설정이 끝났어요',
         description: '이제 본격적으로 가계부를 활용해 보세요.\n필요한 항목은 언제든 가계부 설정에서 바꿀 수 있어요.'
       });
-      setDismissedIds((prev) => new Set(prev).add(ledgerId));
       return;
     }
 
     updateMutation.mutate({ checkedSteps: nextList });
-  };
-
-  const handleDismiss = () => {
-    setDismissedIds((prev) => new Set(prev).add(ledgerId));
-    updateMutation.mutate({ dismissed: true });
   };
 
   return (
@@ -84,9 +77,6 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
           </div>
           <p className="text-xs text-muted-foreground break-keep">필요한 항목만 천천히 설정해도 괜찮아요. 완료한 항목은 체크해 주세요.</p>
         </div>
-        <Button type="button" size="icon-xs" variant="ghost" aria-label="시작 가이드 닫기" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={handleDismiss}>
-          <X className="size-4" />
-        </Button>
       </div>
 
       <ul className="mt-3.5 grid grid-cols-1 gap-2 md:grid-cols-2">

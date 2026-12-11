@@ -1,4 +1,5 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
+import { MAX_INITIAL_CARRYOVER_AMOUNT } from '@repo/domain';
 import { z } from 'zod';
 
 export const monthlyQuerySchema = z.object({
@@ -34,6 +35,16 @@ export const updateMonthlyBudgetsSchema = z
   })
   .strict();
 
+const initialCarryoverAmount = z.number().int().min(-MAX_INITIAL_CARRYOVER_AMOUNT).max(MAX_INITIAL_CARRYOVER_AMOUNT);
+
+export const updateInitialCarryoversSchema = z
+  .object({
+    monthId: z.uuid(),
+    carryovers: z.array(z.object({ categoryId: z.uuid(), amount: initialCarryoverAmount, previousAmount: initialCarryoverAmount.nullable() }).strict()).min(1)
+  })
+  .strict()
+  .refine(({ carryovers }) => new Set(carryovers.map(({ categoryId }) => categoryId)).size === carryovers.length);
+
 export const ONBOARDING_STEP_IDS = ['members', 'cards', 'fixed', 'budget'] as const;
 
 export const updateOnboardingGuideSchema = z
@@ -47,10 +58,41 @@ export type MonthlyQueryInput = z.infer<typeof monthlyQuerySchema>;
 export type AnnualQueryInput = z.infer<typeof annualQuerySchema>;
 export type CreateMonthInput = z.infer<typeof createMonthSchema>;
 export type UpdateMonthlyBudgetsInput = z.infer<typeof updateMonthlyBudgetsSchema>;
+export type UpdateInitialCarryoversInput = z.infer<typeof updateInitialCarryoversSchema>;
 export type UpdateOnboardingGuideInput = z.infer<typeof updateOnboardingGuideSchema>;
 
 export class SettlementOkDto {
   @ApiProperty() ok!: boolean;
+}
+
+export class SettlementMonthSaveDto extends SettlementOkDto {
+  @ApiProperty() firstMonthChanged!: boolean;
+}
+
+export class LedgerMonthKeysDto {
+  @ApiProperty({ type: [String] }) createdMonthKeys!: string[];
+}
+
+class SettlementInitialCarryoverChangeDto {
+  @ApiProperty({ format: 'uuid' }) categoryId!: string;
+  @ApiProperty({ type: 'integer', minimum: -MAX_INITIAL_CARRYOVER_AMOUNT, maximum: MAX_INITIAL_CARRYOVER_AMOUNT }) amount!: number;
+  @ApiProperty({ type: 'integer', nullable: true }) previousAmount!: number | null;
+}
+
+export class UpdateInitialCarryoversRequestDto {
+  @ApiProperty({ format: 'uuid' }) monthId!: string;
+  @ApiProperty({ type: [SettlementInitialCarryoverChangeDto] }) carryovers!: SettlementInitialCarryoverChangeDto[];
+}
+
+class SettlementInitialCarryoverCategoryDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ type: Number, nullable: true }) amount!: number | null;
+}
+
+export class SettlementInitialCarryoverDto {
+  @ApiProperty({ format: 'uuid' }) monthId!: string;
+  @ApiProperty({ type: [SettlementInitialCarryoverCategoryDto] }) categories!: SettlementInitialCarryoverCategoryDto[];
 }
 
 export class SettlementOnboardingStateDto {
@@ -58,17 +100,12 @@ export class SettlementOnboardingStateDto {
   @ApiProperty({ type: String, nullable: true }) dismissedAt!: string | null;
 }
 
-export class SettlementMemberDto {
-  @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: string;
-}
-
 export class SettlementCategoryBudgetDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ['consumption', 'saving'] }) nature!: 'consumption' | 'saving';
   @ApiProperty() budget!: number;
+  @ApiProperty() defaultBudget!: number;
   @ApiProperty() carryOver!: number;
   @ApiProperty() spent!: number;
   @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) spentByMemberId!: Record<string, number>;
@@ -84,13 +121,19 @@ export class SettlementIncomeLineDto {
   @ApiProperty() amount!: number;
 }
 
-export class SettlementIncomeEntryDto {
-  @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
-  @ApiProperty() kind!: string;
-  @ApiProperty({ enum: ['pending', 'received'] }) status!: 'pending' | 'received';
-  @ApiProperty({ type: [SettlementIncomeLineDto] }) payments!: SettlementIncomeLineDto[];
-  @ApiProperty({ type: [SettlementIncomeLineDto] }) deductions!: SettlementIncomeLineDto[];
+export class SettlementIncomeAmountsDto {
+  @ApiProperty() payments!: number;
+  @ApiProperty() deductions!: number;
+  @ApiProperty() net!: number;
+  @ApiProperty() paymentCount!: number;
+  @ApiProperty() deductionCount!: number;
+}
+
+@ApiExtraModels(SettlementIncomeAmountsDto)
+export class SettlementMonthlyIncomeTotalsDto {
+  @ApiProperty() month!: number;
+  @ApiProperty({ type: 'object', additionalProperties: { $ref: getSchemaPath(SettlementIncomeAmountsDto) } })
+  byMemberId!: Record<string, SettlementIncomeAmountsDto>;
 }
 
 export class SettlementAccountPaymentItemDto {
@@ -105,9 +148,7 @@ export class SettlementAccountPaymentDto {
   @ApiProperty({ format: 'uuid' }) accountId!: string;
   @ApiProperty() accountName!: string;
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
-  @ApiProperty({ type: Number, nullable: true }) currentBalance!: number | null;
   @ApiProperty() totalDue!: number;
-  @ApiProperty() shortfall!: number;
   @ApiProperty({ type: [SettlementAccountPaymentItemDto] }) entries!: SettlementAccountPaymentItemDto[];
 }
 
@@ -152,7 +193,6 @@ export class SettlementCardItemDto {
   @ApiProperty() lastFour!: string;
   @ApiProperty({ enum: ['credit', 'debit'] }) cardType!: 'credit' | 'debit';
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
-  @ApiProperty() ownerName!: string;
   @ApiProperty() needsReview!: boolean;
   @ApiPropertyOptional() officialUrl?: string;
   @ApiPropertyOptional({ type: String, nullable: true }) benefitDescription?: string | null;
@@ -163,15 +203,17 @@ export class SettlementCardItemDto {
   @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
 }
 
+@ApiExtraModels(SettlementIncomeAmountsDto)
 export class MonthlySettlementResponseDto {
   @ApiProperty() year!: number;
   @ApiProperty() month!: number;
   @ApiProperty() hasMonthBudgets!: boolean;
   @ApiProperty() activeCategoryCount!: number;
   @ApiProperty({ type: [Number] }) createdMonths!: number[];
-  @ApiProperty({ type: [SettlementMemberDto] }) members!: SettlementMemberDto[];
+  @ApiProperty({ type: SettlementInitialCarryoverDto, nullable: true }) initialCarryover!: SettlementInitialCarryoverDto | null;
   @ApiProperty({ type: [SettlementCategoryBudgetDto] }) categories!: SettlementCategoryBudgetDto[];
-  @ApiProperty({ type: [SettlementIncomeEntryDto] }) incomes!: SettlementIncomeEntryDto[];
+  @ApiProperty({ type: 'object', additionalProperties: { $ref: getSchemaPath(SettlementIncomeAmountsDto) } })
+  incomeByMemberId!: Record<string, SettlementIncomeAmountsDto>;
   @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) previousMonthIncomeByMemberId!: Record<string, number>;
   @ApiProperty({ type: 'object', additionalProperties: { type: 'object', additionalProperties: { type: 'number' } } })
   previousMonthExpenseByCategoryAndMember!: Record<string, Record<string, number>>;
@@ -203,6 +245,13 @@ export class AnnualSettlementExpenseItemDto {
   @ApiProperty() amount!: number;
 }
 
+export class AnnualSettlementCategoryTotalDto {
+  @ApiProperty({ format: 'uuid' }) categoryId!: string;
+  @ApiProperty() budget!: number;
+  @ApiProperty() expense!: number;
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) expenseByMemberId!: Record<string, number>;
+}
+
 export class AnnualSettlementIncomeItemDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() month!: number;
@@ -213,17 +262,22 @@ export class AnnualSettlementIncomeItemDto {
   @ApiProperty({ type: [SettlementIncomeLineDto] }) deductions!: SettlementIncomeLineDto[];
 }
 
+@ApiExtraModels(SettlementIncomeAmountsDto, SettlementMonthlyIncomeTotalsDto)
 export class AnnualSettlementResponseDto {
   @ApiProperty() year!: number;
+  @ApiProperty({ type: [Number] }) availableYears!: number[];
   @ApiProperty({ type: Number, nullable: true }) remainingAsOfMonth!: number | null;
   @ApiProperty({ type: [Number] }) createdMonths!: number[];
-  @ApiProperty({ type: [SettlementMemberDto] }) members!: SettlementMemberDto[];
   @ApiProperty({ type: [AnnualSettlementCategoryDto] }) categories!: AnnualSettlementCategoryDto[];
   @ApiProperty({ type: [AnnualSettlementBudgetItemDto] }) budgets!: AnnualSettlementBudgetItemDto[];
+  @ApiProperty({ type: [AnnualSettlementCategoryTotalDto] }) annualTotals!: AnnualSettlementCategoryTotalDto[];
+  @ApiProperty({ type: [AnnualSettlementCategoryTotalDto] }) previousYearTotals!: AnnualSettlementCategoryTotalDto[];
   @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) expenses!: AnnualSettlementExpenseItemDto[];
   @ApiProperty({ type: [AnnualSettlementIncomeItemDto] }) incomes!: AnnualSettlementIncomeItemDto[];
+  @ApiProperty({ type: [SettlementMonthlyIncomeTotalsDto] }) monthlyIncomeTotals!: SettlementMonthlyIncomeTotalsDto[];
   @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) previousYearExpenses!: AnnualSettlementExpenseItemDto[];
   @ApiProperty({ type: [AnnualSettlementIncomeItemDto] }) previousYearIncomes!: AnnualSettlementIncomeItemDto[];
+  @ApiProperty({ type: [SettlementMonthlyIncomeTotalsDto] }) previousYearMonthlyIncomeTotals!: SettlementMonthlyIncomeTotalsDto[];
   @ApiProperty() hasCards!: boolean;
   @ApiProperty() hasMonthBudgets!: boolean;
   @ApiProperty({ type: SettlementOnboardingStateDto }) onboarding!: SettlementOnboardingStateDto;

@@ -17,6 +17,7 @@ import { useId, type FormEvent } from 'react';
 import type { BudgetEditCategoryItem, BudgetEditPeriodTab } from '../model/types';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
+import { useUnsavedChanges } from '@/shared/ui';
 
 type BudgetEditOverlayProps = {
   open: boolean;
@@ -31,12 +32,12 @@ type BudgetEditOverlayProps = {
   categories: BudgetEditCategoryItem[];
   hasMonthIncome: boolean;
   budgetIncome: number;
-  exclusion?: { amount: number | null; savedAmount: number; onChange: (value: number | null) => void };
   draft: Record<string, number | null | undefined>;
   onDraftChange: (updater: (current: Record<string, number | null | undefined>) => Record<string, number | null | undefined>) => void;
   error: string;
   onClearError: () => void;
   confirming: boolean;
+  canSubmit?: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onManageCategories: () => void;
 };
@@ -54,12 +55,12 @@ export const BudgetEditOverlay = ({
   categories,
   hasMonthIncome,
   budgetIncome,
-  exclusion,
   draft,
   onDraftChange,
   error,
   onClearError,
   confirming,
+  canSubmit,
   onSubmit,
   onManageCategories
 }: BudgetEditOverlayProps) => {
@@ -67,13 +68,19 @@ export const BudgetEditOverlay = ({
 
   const draftValues = categories.map((item) => draft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
-  const incomeExclusion = exclusion ? exclusion.amount : 0;
-  const difference = hasMonthIncome && draftTotal !== null && incomeExclusion !== null ? budgetIncome - incomeExclusion - draftTotal : null;
-  const hasChanges = categories.some((item) => draft[item.id] !== item.budget) || (exclusion !== undefined && exclusion.amount !== exclusion.savedAmount);
+  const difference = hasMonthIncome && draftTotal !== null ? budgetIncome - draftTotal : null;
+  const hasChanges = categories.some((item) => draft[item.id] !== item.budget);
+  useUnsavedChanges(open && hasChanges);
+  const hasDefaultBudgets = categories.some((item) => item.defaultBudget !== undefined);
+  const canApplyDefaultBudgets = categories.some((item) => item.defaultBudget !== undefined && draft[item.id] !== item.defaultBudget);
 
   const handleResetDraft = () => {
     onDraftChange(() => Object.fromEntries(categories.map((item) => [item.id, item.budget])));
-    if (exclusion) exclusion.onChange(exclusion.savedAmount);
+    onClearError();
+  };
+
+  const handleApplyDefaultBudgets = () => {
+    onDraftChange(() => Object.fromEntries(categories.map((item) => [item.id, item.defaultBudget ?? item.budget])));
     onClearError();
   };
 
@@ -93,7 +100,6 @@ export const BudgetEditOverlay = ({
   const title = titleProp ?? `${year}년 ${month}월 예산 관리`;
   const description = descriptionProp ?? '선택한 월의 예산만 변경돼요.';
 
-  const diffLabel = !hasMonthIncome ? '차액' : difference === 0 ? '수입 일치' : difference !== null && difference > 0 ? '미배분' : '초과 배분';
   const diffValueText = !hasMonthIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
   const diffColorClass = !hasMonthIncome || difference === null ? 'text-muted-foreground' : difference === 0 ? 'text-positive' : difference > 0 ? 'text-warning' : 'text-destructive';
 
@@ -128,17 +134,15 @@ export const BudgetEditOverlay = ({
     <div className="shrink-0 rounded-xl border border-border bg-muted/25 px-3 py-2.5 sm:px-4">
       <dl className="grid grid-cols-3 gap-1.5 tabular-nums sm:gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">예산 배분 기준</dt>
-          <dd className={cn('text-xs font-bold whitespace-nowrap sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>
-            {hasMonthIncome ? (incomeExclusion === null ? '—' : formatWon(budgetIncome - incomeExclusion)) : '미등록'}
-          </dd>
+          <dt className="text-[11px] font-medium text-muted-foreground">수입 합계</dt>
+          <dd className={cn('text-xs font-bold whitespace-nowrap sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>{hasMonthIncome ? formatWon(budgetIncome) : '미등록'}</dd>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-2 sm:pl-2.5">
           <dt className="text-[11px] font-medium text-muted-foreground">예산 합계</dt>
           <dd className="text-xs font-bold whitespace-nowrap text-foreground sm:text-sm">{draftTotal === null ? '—' : formatWon(draftTotal)}</dd>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-2 sm:pl-2.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">{diffLabel}</dt>
+          <dt className="text-[11px] font-medium text-muted-foreground">수입 − 예산</dt>
           <dd className={cn('text-xs font-extrabold whitespace-nowrap sm:text-sm', diffColorClass)}>{diffValueText}</dd>
         </div>
       </dl>
@@ -147,26 +151,14 @@ export const BudgetEditOverlay = ({
 
   const formContent = (
     <form id={formId} onSubmit={onSubmit} className="flex flex-col gap-2.5">
-      {exclusion ? (
-        <div className="rounded-xl border border-border bg-muted/25 p-3 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="budget-exclusion" className="font-bold">
-              예산 반영 제외 금액
-            </label>
-            <NumberInput
-              id="budget-exclusion"
-              wrapperClassName="w-32 shrink-0 sm:w-40"
-              suffix="원"
-              value={exclusion.amount}
-              onValueChange={(value) => {
-                exclusion.onChange(value);
-                onClearError();
-              }}
-            />
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">나간 구성원의 남은 생활비를 예산에서 제외해요.</p>
-        </div>
-      ) : null}
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <span className="text-xs font-semibold text-muted-foreground">분류별 예산 ({categories.length})</span>
+        {hasDefaultBudgets ? (
+          <Button type="button" variant="outline" size="sm" disabled={!canApplyDefaultBudgets} onClick={handleApplyDefaultBudgets} className="h-7 shrink-0 px-2.5 text-xs">
+            기본 예산 적용
+          </Button>
+        ) : null}
+      </div>
       {categories.map((item) => {
         const draftValue = draft[item.id] ?? null;
         const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
@@ -261,7 +253,7 @@ export const BudgetEditOverlay = ({
         <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
           취소
         </Button>
-        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming}>
+        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming || !(canSubmit ?? hasChanges)}>
           저장
         </Button>
       </div>
@@ -270,7 +262,7 @@ export const BudgetEditOverlay = ({
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
-      <ResponsiveOverlayContent size="lg">
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
           <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription>

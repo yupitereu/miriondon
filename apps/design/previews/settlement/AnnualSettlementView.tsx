@@ -401,6 +401,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
   const prevIncomes = prevExample.incomes.filter((income) => (ownerSelection === null || ownerSelection.includes(income.owner)) && income.month <= comparisonThroughMonth);
   const prevExpenses = prevExample.expenses.filter((expense) => (ownerSelection === null || ownerSelection.includes(expense.owner)) && expense.month <= comparisonThroughMonth);
   const hasPrevYearData = prevIncomes.length > 0 || prevExpenses.length > 0;
+  const hasPrevExpenseRecords = prevExpenses.length > 0;
   const prevIncomeTotal = sumOrNull(prevIncomes.map(annualIncomeNet));
   const prevExpenseTotal = sumOrNull(prevExpenses.map((expense) => expense.amount));
   const currComparableIncome = sumOrNull(comparableIncomes.map(annualIncomeNet));
@@ -755,16 +756,18 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
               return (
                 <div>
                   <div>
-                    {yoyExpenseDiff !== null && totalSpentVal > 0 ? (
+                    {totalSpentVal > 0 ? (
                       <div className="mb-3.5 border-b border-border pb-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                          <span className="font-semibold text-muted-foreground">
-                            {comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
-                          </span>
-                          <span className={cn('font-bold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
-                            {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
-                          </span>
-                        </div>
+                        {yoyExpenseDiff !== null ? (
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
+                            <span className="font-semibold text-muted-foreground">
+                              {comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
+                            </span>
+                            <span className={cn('font-bold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
+                              {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
+                            </span>
+                          </div>
+                        ) : null}
                         {(() => {
                           const maxLineVal = Math.max(prevCumulativePoints[prevCumulativePoints.length - 1]?.amount ?? 0, currCumulativePoints[currCumulativePoints.length - 1]?.amount ?? 0, 1);
                           const padTop = 18;
@@ -785,16 +788,18 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                           return (
                             <div className="mt-2">
                               <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                                <span className="inline-flex items-center gap-1">
-                                  <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                  {year - 1}년 누적{lastPrev ? ` (${compactChartWon(lastPrev.amount)})` : ''}
-                                </span>
+                                {hasPrevExpenseRecords ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
+                                    {year - 1}년 누적{lastPrev ? ` (${compactChartWon(lastPrev.amount)})` : ''}
+                                  </span>
+                                ) : null}
                                 <span className="inline-flex items-center gap-1 font-semibold text-expense">
                                   <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
                                   {year}년 누적{comparisonThroughMonth < 12 ? ` (~${comparisonThroughMonth}월)` : ''}
                                 </span>
                               </div>
-                              <div className="relative h-24 w-full md:h-28" role="img" aria-label="전년 대비 누적 지출 추이 그래프">
+                              <div className="relative h-24 w-full md:h-28" role="img" aria-label={hasPrevExpenseRecords ? '전년 대비 누적 지출 추이 그래프' : '올해 누적 지출 추이 그래프'}>
                                 <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
                                   <line
                                     x1="0"
@@ -807,14 +812,16 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     vectorEffect="non-scaling-stroke"
                                   />
                                   <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                                  <polyline
-                                    fill="none"
-                                    stroke="hsl(var(--muted-foreground) / 0.5)"
-                                    strokeWidth="2"
-                                    strokeDasharray="5 4"
-                                    vectorEffect="non-scaling-stroke"
-                                    points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                  />
+                                  {hasPrevExpenseRecords ? (
+                                    <polyline
+                                      fill="none"
+                                      stroke="hsl(var(--muted-foreground) / 0.5)"
+                                      strokeWidth="2"
+                                      strokeDasharray="5 4"
+                                      vectorEffect="non-scaling-stroke"
+                                      points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                    />
+                                  ) : null}
                                   <polyline
                                     fill="none"
                                     stroke="hsl(var(--expense))"
@@ -825,20 +832,22 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
                                   />
                                 </svg>
-                                {prevCoords.map((p) => {
-                                  const isRef = Boolean(prevRefCoord && p.month === prevRefCoord.month);
-                                  return (
-                                    <span
-                                      key={`prev-${p.month}`}
-                                      aria-hidden="true"
-                                      className={cn(
-                                        'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
-                                        isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55'
-                                      )}
-                                      style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
-                                    />
-                                  );
-                                })}
+                                {hasPrevExpenseRecords
+                                  ? prevCoords.map((p) => {
+                                      const isRef = Boolean(prevRefCoord && p.month === prevRefCoord.month);
+                                      return (
+                                        <span
+                                          key={`prev-${p.month}`}
+                                          aria-hidden="true"
+                                          className={cn(
+                                            'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
+                                            isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55'
+                                          )}
+                                          style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                                        />
+                                      );
+                                    })
+                                  : null}
                                 {currCoords.map((p) => {
                                   const isLast = lastCurr && p.month === lastCurr.month;
                                   return (
@@ -865,7 +874,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     {compactChartWon(lastCurr.amount)}
                                   </span>
                                 ) : null}
-                                {prevCompareCoord ? (
+                                {hasPrevExpenseRecords && prevCompareCoord ? (
                                   <span
                                     aria-hidden="true"
                                     className={cn(

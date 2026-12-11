@@ -11,6 +11,7 @@ import { CardPerformanceCard } from '@/entities/card';
 import { MemberAvatar } from '@/entities/ledger';
 
 export const MonthlyCardStatusSection = ({
+  ledgerId,
   visibleCards,
   cardCompanyOptions,
   cardCompanies,
@@ -18,6 +19,7 @@ export const MonthlyCardStatusSection = ({
   periodMonth,
   previousMonth
 }: {
+  ledgerId: string;
   visibleCards: SettlementCardItem[];
   cardCompanyOptions: string[];
   cardCompanies: Set<string>;
@@ -41,7 +43,7 @@ export const MonthlyCardStatusSection = ({
         officialUrl: card.officialUrl,
         meta: (
           <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-            <MemberAvatar name={card.ownerName} size="xs" />
+            <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />
             <span>{card.lastFour}</span>
           </span>
         ),

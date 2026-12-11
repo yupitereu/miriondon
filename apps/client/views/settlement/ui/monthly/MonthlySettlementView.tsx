@@ -6,9 +6,9 @@ import { AlertTriangle, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import type { CategoryBudgetItem, SettlementAccountPayment, SettlementCardItem, SettlementDailyPoint, SettlementIncomeEntry, SettlementMember } from '../../model/monthly-settlement-data';
-import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
+import type { CategoryBudgetItem, SettlementAccountPayment, SettlementCardItem, SettlementDailyPoint, SettlementIncomeEntry } from '../../model/monthly-settlement-data';
 
+import { InitialCarryoverEditor } from './InitialCarryoverEditor';
 import { MonthlyBudgetSection } from './MonthlyBudgetSection';
 import { MonthlyCardAccountPayments } from './MonthlyCardAccountPayments';
 import { MonthlyCardStatusSection } from './MonthlyCardStatusSection';
@@ -16,7 +16,7 @@ import { MonthlyIncomeSection } from './MonthlyIncomeSection';
 import { MonthlyOverviewCharts } from './MonthlyOverviewCharts';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
-import type { SettlementOnboardingStateDto } from '@/shared/types';
+import type { SettlementInitialCarryoverDto } from '@/shared/types';
 
 export const MonthlySettlementView = ({
   ledgerId,
@@ -26,7 +26,6 @@ export const MonthlySettlementView = ({
   activeCategoryCount,
   hasMonthIncome,
   budgetIncome,
-  members,
   categoryBudgets,
   totals,
   budgetNatureFilter,
@@ -50,9 +49,9 @@ export const MonthlySettlementView = ({
   cardCompanies,
   onChangeCardCompanies,
   onEditBudget,
+  initialCarryover,
   onCreateMonth,
-  creatingMonth,
-  onboarding
+  creatingMonth
 }: {
   ledgerId: string;
   periodMonth: PeriodMonthValue;
@@ -61,7 +60,6 @@ export const MonthlySettlementView = ({
   activeCategoryCount: number;
   hasMonthIncome: boolean;
   budgetIncome: number;
-  members: SettlementMember[];
   categoryBudgets: CategoryBudgetItem[];
   totals: { budget: number; carryOver: number; spent: number; filteredSpent: number; savingSpent: number };
   budgetNatureFilter: 'all' | 'consumption' | 'saving';
@@ -85,19 +83,17 @@ export const MonthlySettlementView = ({
   cardCompanies: Set<string>;
   onChangeCardCompanies: (next: Set<string>) => void;
   onEditBudget: () => void;
+  initialCarryover: SettlementInitialCarryoverDto | null;
   onCreateMonth: () => void;
   creatingMonth: boolean;
-  onboarding: SettlementOnboardingStateDto;
 }) => {
   const router = useRouter();
   const totalConsumptionSpent = Math.max(0, totals.spent - totals.savingSpent);
   const remainingTotal = totals.budget + totals.carryOver - totals.spent;
   const totalAvailable = totals.budget + totals.carryOver;
-  const isInitialEmptyState = !hasMonthBudgets || (totals.spent === 0 && !hasMonthIncome);
-
   const incomeSection = (
     <MonthlyIncomeSection
-      members={members}
+      ledgerId={ledgerId}
       filteredMonthIncomes={filteredMonthIncomes}
       filteredIncomeTotal={filteredIncomeTotal}
       incomeMonthDiff={incomeMonthDiff}
@@ -122,9 +118,7 @@ export const MonthlySettlementView = ({
   );
 
   return (
-    <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
-      {isInitialEmptyState ? <SettlementOnboardingChecklist ledgerId={ledgerId} hasCards={hasAnyCards} onboarding={onboarding} /> : null}
-
+    <div className="-mt-2.5 flex flex-col gap-stack-mobile lg:-mt-3.5 lg:gap-stack-desktop">
       {hasMonthBudgets ? (
         <>
           <section aria-label="월별 예산 요약">
@@ -184,7 +178,7 @@ export const MonthlySettlementView = ({
               value={formatWon(remainingTotal)}
               subContent={remainingTotal < 0 ? <p className="text-xs text-hero-foreground/85 break-keep">이월 포함 예산을 {formatWon(-remainingTotal)} 초과했어요.</p> : null}
               items={[
-                { label: '수입', value: hasMonthIncome ? formatWon(budgetIncome) : '—' },
+                { label: '수입', value: formatWon(budgetIncome) },
                 { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
                 { label: '지출', value: formatWon(totals.spent), helpLabel: '지출 기준 안내', helpText: '소비 지출과 저축·투자 금액이 모두 포함된 금액이에요.' }
               ]}
@@ -200,7 +194,7 @@ export const MonthlySettlementView = ({
             categoryBudgets={categoryBudgets}
           />
 
-          <MonthlyCardAccountPayments accountPayments={accountPayments} period={periodMonth} selectedOwnerMemberIds={isAllOwners ? null : selectedOwnerMemberIds} />
+          <MonthlyCardAccountPayments ledgerId={ledgerId} accountPayments={accountPayments} period={periodMonth} selectedOwnerMemberIds={isAllOwners ? null : selectedOwnerMemberIds} />
 
           <MonthlyBudgetSection
             periodMonth={periodMonth}
@@ -216,6 +210,9 @@ export const MonthlySettlementView = ({
             dailyCumulativePrevious={dailyCumulativePrevious}
             referenceDay={referenceDay}
             onEditBudget={onEditBudget}
+            initialCarryoverAction={
+              initialCarryover?.categories.length ? <InitialCarryoverEditor key={initialCarryover.monthId} ledgerId={ledgerId} period={periodMonth} initialCarryover={initialCarryover} /> : null
+            }
           />
         </>
       ) : activeCategoryCount === 0 ? (
@@ -250,6 +247,7 @@ export const MonthlySettlementView = ({
         <>
           {incomeSection}
           <MonthlyCardStatusSection
+            ledgerId={ledgerId}
             visibleCards={visibleCards}
             cardCompanyOptions={cardCompanyOptions}
             cardCompanies={cardCompanies}

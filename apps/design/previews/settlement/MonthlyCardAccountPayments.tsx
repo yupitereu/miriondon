@@ -2,9 +2,10 @@ import type { PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { ChevronDown, Landmark } from 'lucide-react';
 
+import { useDesignAssets } from '@/previews/assets/asset-state';
 import { isBillDueDatePassed, type CardBill, type MonthlyCard } from '@/previews/settlement/monthly-card-data';
-import { INITIAL_DESIGN_ASSETS } from '@/shared/design-assets-store';
 import { formatWon } from '@/shared/design-format';
+import { useActiveLedgerId } from '@/shared/design-ledger-settings';
 import { formatYearMonth } from '@/shared/expense-form/expense-form-model';
 
 type AccountPaymentEntry = { id: string; name: string; amount: number; date: string; kind: 'card' | 'transfer' };
@@ -18,18 +19,20 @@ const SCHEDULED_ACCOUNT_TRANSFERS: ReadonlyArray<{
 }> = [
   {
     id: 'transfer-insurance',
-    accountId: 'account-shinhan-card',
+    accountId: 'asset-jieun-shinhan-card',
     name: '실손보험 자동이체',
     day: 27,
     amount: 85000
   }
 ];
 
+/** 선택한 월의 남은 납부액을 자산현황 시안의 현재 잔액과 비교한다. */
 export const MonthlyCardAccountPayments = ({ cards, period, selectedOwners }: { cards: MonthlyCard[]; period: PeriodMonthValue; selectedOwners: ReadonlySet<string> | null }) => {
-  const currentMonthKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date()).replace('-', '.');
+  const ledgerId = useActiveLedgerId();
+  const assets = useDesignAssets(ledgerId);
+  const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const periodKey = formatYearMonth(period);
   const isDemoPreviewMonth = periodKey === '2026.11';
-  const isCurrentMonth = isDemoPreviewMonth || periodKey === currentMonthKey;
   const isBillPassedForPreview = (bill: CardBill) => {
     if (isDemoPreviewMonth) {
       const day = Number(bill.date.split('.')[1]);
@@ -40,7 +43,7 @@ export const MonthlyCardAccountPayments = ({ cards, period, selectedOwners }: { 
   const accounts = new Map<string, AccountPaymentEntry[]>();
 
   for (const card of cards) {
-    const account = INITIAL_DESIGN_ASSETS.find((asset) => asset.id === card.paymentAccountId);
+    const account = assetsById.get(card.paymentAccountId);
     if (selectedOwners && (!account || !selectedOwners.has(account.owner))) continue;
     const bill = card.bills[periodKey];
     if (!bill || bill.amount <= 0 || isBillPassedForPreview(bill)) continue;
@@ -50,7 +53,7 @@ export const MonthlyCardAccountPayments = ({ cards, period, selectedOwners }: { 
   }
 
   for (const transfer of SCHEDULED_ACCOUNT_TRANSFERS) {
-    const account = INITIAL_DESIGN_ASSETS.find((asset) => asset.id === transfer.accountId);
+    const account = assetsById.get(transfer.accountId);
     if (selectedOwners && (!account || !selectedOwners.has(account.owner))) continue;
     const dateStr = `${String(period.month).padStart(2, '0')}.${String(transfer.day).padStart(2, '0')}`;
     const pseudoBill: CardBill = { amount: transfer.amount, date: dateStr, usagePeriod: '' };
@@ -63,9 +66,9 @@ export const MonthlyCardAccountPayments = ({ cards, period, selectedOwners }: { 
   if (accounts.size === 0) return null;
 
   const accountItems = [...accounts].map(([accountId, entries]) => {
-    const account = INITIAL_DESIGN_ASSETS.find((asset) => asset.id === accountId);
+    const account = assetsById.get(accountId);
     const currentTotal = entries.reduce((total, entry) => total + entry.amount, 0);
-    const shortfall = account && isCurrentMonth && currentTotal > 0 ? Math.max(0, currentTotal - account.currentBalance) : 0;
+    const shortfall = account ? Math.max(0, currentTotal - account.currentBalance) : 0;
     return { accountId, account, entries, currentTotal, shortfall };
   });
 

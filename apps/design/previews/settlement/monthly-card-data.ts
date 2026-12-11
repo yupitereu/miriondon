@@ -51,7 +51,7 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
     owner: '영수',
     company: 'KB국민카드',
     last4: '1234',
-    paymentAccountId: 'account-shinhan-card',
+    paymentAccountId: 'asset-jieun-shinhan-card',
     bills: {
       '2026.10': { amount: 285400, date: '10.25', usagePeriod: '09.01–09.30' },
       '2026.11': { amount: 482300, date: '11.25', usagePeriod: '10.01–10.31' },
@@ -81,7 +81,7 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
     owner: '영숙',
     company: 'KB국민카드',
     last4: '5678',
-    paymentAccountId: 'account-kb-card',
+    paymentAccountId: 'asset-minji-kb-card',
     bills: {
       '2026.10': { amount: 287600, date: '10.28', usagePeriod: '09.15–10.14' },
       '2026.11': { amount: 1326500, date: '11.28', usagePeriod: '10.15–11.14' },
@@ -99,7 +99,7 @@ export const MONTHLY_CARDS: MonthlyCard[] = [
     owner: '영수',
     company: '신한카드',
     last4: '0412',
-    paymentAccountId: 'account-kb-card',
+    paymentAccountId: 'asset-minji-kb-card',
     bills: {},
     performance: { '2026.10': 218000, '2026.11': 245000 },
     tiers: [],

@@ -24,22 +24,24 @@ import {
 } from '@repo/ui-core';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type CSSProperties, type SubmitEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type SubmitEvent } from 'react';
 
 import { IncomeDetails } from '@/previews/settlement/AnnualIncomeTable';
 import { AnnualSettlementNotice, AnnualSettlementView } from '@/previews/settlement/AnnualSettlementView';
 import { BudgetEditOverlay } from '@/previews/settlement/BudgetEditOverlay';
+import { InitialCarryoverEditor, type InitialCarryovers } from '@/previews/settlement/InitialCarryoverEditor';
 import { MonthlyCardAccountPayments } from '@/previews/settlement/MonthlyCardAccountPayments';
 import { MonthlyCardPayments } from '@/previews/settlement/MonthlyCardPayments';
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '@/previews/settlement/MonthlySpendingChart';
 import { SettlementOnboardingChecklist } from '@/previews/settlement/SettlementOnboardingChecklist';
-import { ANNUAL_CATEGORIES, ANNUAL_OWNERS, annualIncomeNet, getAnnualExample, type AnnualCategory, type AnnualOwner } from '@/previews/settlement/annual-settlement-data';
+import { ANNUAL_CATEGORIES, ANNUAL_OWNERS, FIRST_DEMO_LEDGER_MONTH, annualIncomeNet, getAnnualExample, type AnnualCategory, type AnnualOwner } from '@/previews/settlement/annual-settlement-data';
 import { MONTHLY_CARDS, buildMonthlyCardPerformanceRules } from '@/previews/settlement/monthly-card-data';
 import { CardPerformanceCard } from '@/shared/CardPerformanceCard';
 import { CategoryIcon } from '@/shared/CategoryIcon';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { useActiveLedgerId } from '@/shared/design-ledger-settings';
 import { addMonthsToPeriod, formatYearMonth } from '@/shared/expense-form/expense-form-model';
 
 const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
@@ -64,8 +66,8 @@ const getMonthCellStatus = ({ year, month }: { year: number; month?: number }): 
   if (!month) {
     return undefined;
   }
-  if (year === 2026 && month <= 11) {
-    return { badge: '생성됨', tone: 'default' };
+  if (year === 2025 || (year === 2026 && month <= 11)) {
+    return { badge: '생성 완료', tone: 'default' };
   }
   if (year === 2026 && month === 12) {
     return { badge: '미생성', tone: 'muted' };
@@ -73,15 +75,55 @@ const getMonthCellStatus = ({ year, month }: { year: number; month?: number }): 
   return { disabled: true, tone: 'muted' };
 };
 
-export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: boolean } = {}) => {
+export const SettlementPreview = ({
+  initialBudgetOpen,
+  initialPeriod = { year: 2026, month: 11 },
+  initialYear,
+  initialMode = 'monthly'
+}: {
+  initialBudgetOpen?: boolean;
+  initialPeriod?: PeriodMonthValue;
+  initialYear?: number;
+  initialMode?: SettlementTab;
+} = {}) => {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<SettlementTab>('monthly');
+  const [activeTab, setActiveTab] = useState<SettlementTab>(initialMode);
 
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
-  const [periodYear, setPeriodYear] = useState(2026);
+  const [periodMonth, setPeriodMonth] = useState(initialPeriod);
+  const [periodYear, setPeriodYear] = useState(initialYear ?? initialPeriod.year);
+  const activeLedgerId = useActiveLedgerId();
+  const [initialCarryoversByLedger, setInitialCarryoversByLedger] = useState<Record<string, InitialCarryovers>>({});
+  const initialCarryovers = initialCarryoversByLedger[activeLedgerId] ?? {};
+  const isFirstLedgerMonth = periodMonth.year === FIRST_DEMO_LEDGER_MONTH.year && periodMonth.month === FIRST_DEMO_LEDGER_MONTH.month;
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [cardCompanies, setCardCompanies] = useState<Set<string>>(() => new Set());
   const [budgetNatureFilter, setBudgetNatureFilter] = useState<'all' | 'consumption' | 'saving'>('all');
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const month = params.get('month');
+      const monthMatch = month ? /^(202[56])-(0[1-9]|1[0-2])$/.exec(month) : null;
+      const year = params.get('year');
+      const yearMatch = year ? /^(202[56])$/.exec(year) : null;
+
+      if (monthMatch) {
+        setPeriodMonth({ year: Number(monthMatch[1]), month: Number(monthMatch[2]) });
+        setActiveTab('monthly');
+      } else if (yearMatch) {
+        setPeriodYear(Number(yearMatch[1]));
+        setActiveTab('yearly');
+      } else {
+        setPeriodMonth({ year: 2026, month: 11 });
+        setPeriodYear(2026);
+        setActiveTab('monthly');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const selectedOwnerItems = selectableSettlementOwners.filter((item) => selectedOwners.has(item.label));
   const isAllOwners = selectedOwnerItems.length === 0 || selectedOwnerItems.length === selectableSettlementOwners.length;
   const hasSelectedOwners = !isAllOwners;
@@ -102,12 +144,10 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
     });
   const previousMonth = addMonthsToPeriod(periodMonth, -1);
   const [budgetOverrides, setBudgetOverrides] = useState<Record<string, number>>({});
-  const [savedExclusion, setSavedExclusion] = useState(500000);
-  const [draftExclusion, setDraftExclusion] = useState<number | null>(500000);
   const [budgetEditOpen, setBudgetEditOpen] = useState(() => Boolean(initialBudgetOpen));
   const [budgetDraft, setBudgetDraft] = useState<Partial<Record<AnnualCategory, number | null>>>(() => {
     if (!initialBudgetOpen) return {};
-    const initialMonthBudgets = getAnnualExample(2026).budgets.filter((entry) => entry.month === 11);
+    const initialMonthBudgets = getAnnualExample(initialPeriod.year).budgets.filter((entry) => entry.month === initialPeriod.month);
     return Object.fromEntries(
       ANNUAL_CATEGORIES.filter((category) => initialMonthBudgets.some((entry) => entry.category === category.id)).map((category) => [
         category.id,
@@ -120,24 +160,25 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const [budgetDetailsOpen, setBudgetDetailsOpen] = useState(false);
   const monthlyExample = getAnnualExample(periodMonth.year);
   const monthBudgets = monthlyExample.budgets.filter((entry) => entry.month === periodMonth.month);
-  const categoryBudgets: (CategoryBudgetItem & { nature: 'consumption' | 'saving' })[] = ANNUAL_CATEGORIES.filter((category) => monthBudgets.some((entry) => entry.category === category.id)).map(
-    (category) => {
-      const monthCategoryExpenses = monthlyExample.expenses.filter((entry) => entry.month === periodMonth.month && entry.category === category.id);
-      return {
-        id: category.id,
-        name: category.name,
-        nature: category.nature,
-        budget:
-          budgetOverrides[`${periodMonth.year}-${periodMonth.month}-${category.id}`] ??
-          monthBudgets.filter((entry) => entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
-        carryOver:
-          monthlyExample.budgets.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0) -
-          monthlyExample.expenses.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
-        spent: monthCategoryExpenses.reduce((total, entry) => total + entry.amount, 0),
-        filteredSpent: monthCategoryExpenses.filter((entry) => isAllOwners || selectedOwnerIds.includes(entry.owner)).reduce((total, entry) => total + entry.amount, 0)
-      };
-    }
-  );
+  const categoryBudgets: (CategoryBudgetItem & { nature: 'consumption' | 'saving' })[] = ANNUAL_CATEGORIES.filter(
+    (category) => monthBudgets.some((entry) => entry.category === category.id) || initialCarryovers[category.id] != null
+  ).map((category) => {
+    const monthCategoryExpenses = monthlyExample.expenses.filter((entry) => entry.month === periodMonth.month && entry.category === category.id);
+    const defaultBudget = monthBudgets.filter((entry) => entry.category === category.id).reduce((total, entry) => total + entry.amount, 0);
+    return {
+      id: category.id,
+      name: category.name,
+      nature: category.nature,
+      budget: budgetOverrides[`${periodMonth.year}-${periodMonth.month}-${category.id}`] ?? defaultBudget,
+      defaultBudget,
+      carryOver:
+        (initialCarryovers[category.id] ?? 0) +
+        monthlyExample.budgets.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0) -
+        monthlyExample.expenses.filter((entry) => entry.month < periodMonth.month && entry.category === category.id).reduce((total, entry) => total + entry.amount, 0),
+      spent: monthCategoryExpenses.reduce((total, entry) => total + entry.amount, 0),
+      filteredSpent: monthCategoryExpenses.filter((entry) => isAllOwners || selectedOwnerIds.includes(entry.owner)).reduce((total, entry) => total + entry.amount, 0)
+    };
+  });
   const totals = categoryBudgets.reduce(
     (acc, item) => ({
       budget: acc.budget + item.budget,
@@ -175,10 +216,6 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
   const monthIncomes = monthlyExample.incomes.filter((income) => income.month === periodMonth.month);
   const budgetIncome = monthIncomes.reduce((total, income) => total + annualIncomeNet(income), 0);
-  const hasExclusion = periodMonth.year === 2026 && periodMonth.month === 11;
-  const exclusionAmount = hasExclusion ? savedExclusion : 0;
-  const adjustedBudgetIncome = budgetIncome - exclusionAmount;
-  const draftBudgetIncome = budgetIncome - (hasExclusion ? (draftExclusion ?? 0) : 0);
   const filteredMonthIncomes = monthIncomes.filter((income) => isAllOwners || selectedOwnerIds.includes(income.owner));
   const filteredIncomeTotal = filteredMonthIncomes.reduce((total, income) => total + annualIncomeNet(income), 0);
   const prevYearExample = getAnnualExample(previousMonth.year);
@@ -223,28 +260,13 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       { day: referenceDay, ratio: 1.0 },
       { day: currMonthLastDay, ratio: 1.0 }
     ];
-    const interpolate = (day: number, anchors: Array<{ day: number; ratio: number }>, jitterSeed: number) => {
-      for (let i = 0; i < anchors.length - 1; i += 1) {
-        const a = anchors[i]!;
-        const b = anchors[i + 1]!;
-        if (day <= a.day) return a.ratio;
-        if (day <= b.day) {
-          if (b.day === a.day) return b.ratio;
-          const t = (day - a.day) / (b.day - a.day);
-          const base = a.ratio + (b.ratio - a.ratio) * t;
-          const isExactAnchor = day === a.day || day === b.day;
-          const wave = isExactAnchor ? 0 : Math.sin((day + jitterSeed) * 1.35) * 0.012;
-          return Math.min(b.ratio, Math.max(a.ratio, base + wave));
-        }
-      }
-      return 1.0;
-    };
+    const ratioAtDay = (day: number, anchors: Array<{ day: number; ratio: number }>) => [...anchors].reverse().find((anchor) => day >= anchor.day)?.ratio ?? 0;
     return Array.from({ length: currMonthLastDay }, (_, idx) => {
       const day = idx + 1;
       return {
         day,
-        prevRatio: interpolate(day, prevAnchors, 1),
-        currRatio: interpolate(day, currAnchors, 4)
+        prevRatio: ratioAtDay(day, prevAnchors),
+        currRatio: ratioAtDay(day, currAnchors)
       };
     });
   })();
@@ -378,21 +400,42 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       }
     }
     setPeriodMonth(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set('month', formatYearMonth(next));
+    params.delete('year');
+    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  };
+
+  const handlePeriodYearChange = (year: number) => {
+    setPeriodYear(year);
+    const params = new URLSearchParams(window.location.search);
+    params.set('year', String(year));
+    params.delete('month');
+    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  };
+
+  const handleSettlementTabChange = (value: string) => {
+    const nextTab = value as SettlementTab;
+    setActiveTab(nextTab);
+    const params = new URLSearchParams(window.location.search);
+    if (nextTab === 'yearly') {
+      params.set('year', String(periodYear));
+      params.delete('month');
+    } else {
+      params.set('month', formatYearMonth(periodMonth));
+      params.delete('year');
+    }
+    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
   };
 
   const handleEditBudget = () => {
     setBudgetDraft(Object.fromEntries(categoryBudgets.map((item) => [item.id, item.budget])));
-    setDraftExclusion(savedExclusion);
     setBudgetError('');
     setBudgetEditOpen(true);
   };
 
   const handleSaveBudget = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (hasExclusion && (draftExclusion === null || !Number.isSafeInteger(draftExclusion) || draftExclusion < 0)) {
-      setBudgetError('예산 반영 제외 금액은 0원 이상의 정수로 입력해 주세요.');
-      return;
-    }
     const invalid = categoryBudgets.find((item) => {
       const value = budgetDraft[item.id];
       return value == null || !Number.isSafeInteger(value);
@@ -401,13 +444,13 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       setBudgetError(`${invalid.name}: 정수 금액을 입력해 주세요.`);
       return;
     }
-    if (monthIncomes.length && draftTotal !== null && draftTotal !== draftBudgetIncome) {
+    if (monthIncomes.length && draftTotal !== null && draftTotal !== budgetIncome) {
       setBudgetConfirming(true);
       let confirmed = false;
       try {
         confirmed = await dialog.confirm({
           title: '이대로 저장할까요?',
-          description: budgetDifferenceSummary(draftBudgetIncome - draftTotal),
+          description: budgetDifferenceSummary(budgetIncome - draftTotal),
           confirmText: '저장',
           cancelText: '취소',
           variant: 'destructive'
@@ -425,12 +468,11 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       }
       return next;
     });
-    if (hasExclusion && draftExclusion !== null) setSavedExclusion(draftExclusion);
     setBudgetEditOpen(false);
   };
 
   const settlementTabsControl = (
-    <Tabs variant="segment" value={activeTab} onValueChange={(val) => setActiveTab(val as SettlementTab)} className="w-auto">
+    <Tabs variant="segment" value={activeTab} onValueChange={handleSettlementTabChange} className="w-auto">
       <TabsList className="w-auto">
         <TabsTrigger value="monthly" className="px-3.5 md:px-4">
           월별
@@ -456,7 +498,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       }}
       renderOption={(option) => <MemberAvatar name={option} size="xs" />}
       align="end"
-      variant={mobile ? 'ghost' : 'outlined'}
+      variant="ghost"
       className={mobile ? '-mr-2 min-h-9 max-w-none' : undefined}
     />
   );
@@ -464,10 +506,10 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
   const topNotice =
     activeTab === 'yearly' ? (
       <AnnualSettlementNotice year={periodYear} />
-    ) : monthBudgets.length > 0 && monthIncomes.length > 0 && adjustedBudgetIncome !== totals.budget ? (
+    ) : monthBudgets.length > 0 && monthIncomes.length > 0 && budgetIncome !== totals.budget ? (
       <NoticeBox variant="warning">
         <div className="flex items-start justify-between gap-3 leading-5">
-          <p className="min-w-0 font-bold">{budgetDifferenceSummary(adjustedBudgetIncome - totals.budget)}</p>
+          <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
           <button type="button" onClick={handleEditBudget} className="inline-flex shrink-0 cursor-pointer font-bold underline underline-offset-2">
             예산 관리
           </button>
@@ -475,30 +517,32 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
       </NoticeBox>
     ) : null;
 
+  const periodControl =
+    activeTab === 'yearly' ? (
+      <PeriodPicker mode="year" value={periodYear} onChange={handlePeriodYearChange} valueWeight="semibold" />
+    ) : (
+      <PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} valueWeight="semibold" />
+    );
+
   return (
     <DesignAppShell
       activeNav="settlement"
       title={headerTitle}
       topNotice={topNotice}
-      periodControl={
-        activeTab === 'yearly' ? (
-          <PeriodPicker mode="year" value={periodYear} onChange={setPeriodYear} />
-        ) : (
-          <PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} />
-        )
+      beforePeriodRow={<SettlementOnboardingChecklist />}
+      periodControl={periodControl}
+      desktopPeriodRow={
+        <>
+          {periodControl}
+          {ownerFilter(false)}
+        </>
       }
       mobileActions={settlementTabsControl}
       mobilePeriodRight={ownerFilter(true)}
-      desktopActions={
-        <>
-          {ownerFilter(false)}
-          {settlementTabsControl}
-        </>
-      }
+      desktopActions={settlementTabsControl}
     >
-      <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as SettlementTab)}>
-        <TabsContent value="monthly" className="mt-0 flex flex-col gap-stack-mobile lg:gap-stack-desktop">
-          <SettlementOnboardingChecklist />
+      <Tabs value={activeTab} onValueChange={handleSettlementTabChange}>
+        <TabsContent value="monthly" className="-mt-2.5 flex flex-col gap-stack-mobile lg:-mt-3.5 lg:gap-stack-desktop">
           {monthBudgets.length ? (
             <>
               <section aria-label="월별 예산 요약">
@@ -558,7 +602,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                   value={formatWon(remainingTotal)}
                   subContent={remainingTotal < 0 ? <p className="text-xs text-hero-foreground/85 break-keep">이월 포함 예산을 {formatWon(-remainingTotal)} 초과했어요.</p> : null}
                   items={[
-                    { label: '수입', value: monthIncomes.length ? formatWon(budgetIncome) : '—' },
+                    { label: '수입', value: formatWon(budgetIncome) },
                     { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
                     { label: '지출', value: formatWon(totals.spent), helpLabel: '지출 기준 안내', helpText: '소비 지출과 저축·투자 금액이 모두 포함된 금액이에요.' }
                   ]}
@@ -621,16 +665,14 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                               </Badge>
                             ) : null}
                           </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">수입 미등록</span>
-                        )}
+                        ) : null}
                       </div>
 
                       <div className="flex flex-col gap-2.5 text-xs tabular-nums">
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-muted-foreground">수입</span>
-                            <span className="font-bold text-income">{monthIncomes.length ? formatWon(incomeAmount) : '—'}</span>
+                            <span className="font-bold text-income">{formatWon(incomeAmount)}</span>
                           </div>
                           <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                             <div className="h-full rounded-full bg-income transition-all" style={{ width: `${incomePct}%` }} />
@@ -749,18 +791,27 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
               {/* Section 2: Category Budget & Spending */}
               <Card>
                 <CardHeader className="flex flex-col gap-2 pb-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle>예산 · 지출</CardTitle>
-                    <Button type="button" variant="primary" size="sm" onClick={handleEditBudget}>
-                      예산 관리
-                    </Button>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                      {isFirstLedgerMonth && (activeLedgerId === 'home' || activeLedgerId === 'personal') ? (
+                        <InitialCarryoverEditor
+                          key={activeLedgerId}
+                          amounts={initialCarryovers}
+                          onSave={(amounts) => setInitialCarryoversByLedger((current) => ({ ...current, [activeLedgerId]: amounts }))}
+                        />
+                      ) : null}
+                      <Button type="button" variant="primary" size="sm" onClick={handleEditBudget}>
+                        예산 관리
+                      </Button>
+                    </div>
                   </div>
                   <div role="tablist" aria-label="분류 유형 필터" className="grid w-full grid-cols-3 rounded-lg bg-muted p-0.5 text-xs">
                     {(
                       [
                         { id: 'all', label: '전체' },
                         { id: 'consumption', label: '소비' },
-                        { id: 'saving', label: '저축·투자' }
+                        { id: 'saving', label: '저축' }
                       ] as const
                     ).map((tab) => {
                       const active = budgetNatureFilter === tab.id;
@@ -787,20 +838,22 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                 <CardContent>
                   <div>
                     <div>
-                      {expenseSameDayDiff !== null && sectionTotals.filteredSpent > 0 ? (
+                      {sectionTotals.filteredSpent > 0 ? (
                         <div className="mb-3.5 border-b border-border pb-3.5">
-                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                            <span className="font-semibold text-muted-foreground">
-                              {isCurrentDemoMonth
-                                ? isMonthEndComparison
-                                  ? `${previousMonth.month}월 전체 대비`
-                                  : `전월 동기(${previousMonth.month}.1~${prevReferenceDay}) 대비`
-                                : `${previousMonth.month}월 대비`}
-                            </span>
-                            <span className={cn('font-bold', expenseSameDayDiff < 0 ? 'text-positive' : expenseSameDayDiff > 0 ? 'text-expense' : 'text-foreground')}>
-                              {expenseSameDayDiff === 0 ? '동일' : formatSignedWon(expenseSameDayDiff)}
-                            </span>
-                          </div>
+                          {expenseSameDayDiff !== null ? (
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
+                              <span className="font-semibold text-muted-foreground">
+                                {isCurrentDemoMonth
+                                  ? isMonthEndComparison
+                                    ? `${previousMonth.month}월 전체 대비`
+                                    : `전월 동기(${previousMonth.month}.1~${prevReferenceDay}) 대비`
+                                  : `${previousMonth.month}월 대비`}
+                              </span>
+                              <span className={cn('font-bold', expenseSameDayDiff < 0 ? 'text-positive' : expenseSameDayDiff > 0 ? 'text-expense' : 'text-foreground')}>
+                                {expenseSameDayDiff === 0 ? '동일' : formatSignedWon(expenseSameDayDiff)}
+                              </span>
+                            </div>
+                          ) : null}
                           {(() => {
                             const maxLineVal = Math.max(filteredPrevExpenseTotal, sectionTotals.filteredSpent, 1);
                             const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
@@ -848,16 +901,22 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                             return (
                               <div className="mt-2">
                                 <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                                  <span className="inline-flex items-center gap-1">
-                                    <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                    {previousMonth.month}월 누적{lastPrev ? ` (${compactWon(lastPrev.amount)})` : ''}
-                                  </span>
+                                  {filteredPrevExpenseTotal > 0 ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
+                                      {previousMonth.month}월 누적{lastPrev ? ` (${compactWon(lastPrev.amount)})` : ''}
+                                    </span>
+                                  ) : null}
                                   <span className="inline-flex items-center gap-1 font-semibold text-expense">
                                     <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
                                     {periodMonth.month}월 누적{isCurrentDemoMonth ? ` (~${referenceDay}일)` : ''}
                                   </span>
                                 </div>
-                                <div className="relative h-24 w-full md:h-28" role="img" aria-label="전월 대비 누적 지출 추이 그래프">
+                                <div
+                                  className="relative h-24 w-full md:h-28"
+                                  role="img"
+                                  aria-label={filteredPrevExpenseTotal > 0 ? '전월 대비 누적 지출 추이 그래프' : '이번 달 누적 지출 추이 그래프'}
+                                >
                                   <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
                                     <line
                                       x1="0"
@@ -870,14 +929,16 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                       vectorEffect="non-scaling-stroke"
                                     />
                                     <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                                    <polyline
-                                      fill="none"
-                                      stroke="hsl(var(--muted-foreground) / 0.5)"
-                                      strokeWidth="2"
-                                      strokeDasharray="5 4"
-                                      vectorEffect="non-scaling-stroke"
-                                      points={prevPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                                    />
+                                    {filteredPrevExpenseTotal > 0 ? (
+                                      <polyline
+                                        fill="none"
+                                        stroke="hsl(var(--muted-foreground) / 0.5)"
+                                        strokeWidth="2"
+                                        strokeDasharray="5 4"
+                                        vectorEffect="non-scaling-stroke"
+                                        points={prevPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                                      />
+                                    ) : null}
                                     <polyline
                                       fill="none"
                                       stroke="hsl(var(--expense))"
@@ -888,22 +949,24 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                       points={currPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
                                     />
                                   </svg>
-                                  {prevPoints.map((p) => {
-                                    const isRef = Boolean(prevRefPoint && p.day === prevRefPoint.day);
-                                    const isLast = p.day === currMonthLastDay;
-                                    return (
-                                      <span
-                                        key={`prev-${p.day}`}
-                                        aria-hidden="true"
-                                        className={cn(
-                                          'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
-                                          isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55',
-                                          dotVisibleClass(p.day, isLast || isRef)
-                                        )}
-                                        style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
-                                      />
-                                    );
-                                  })}
+                                  {filteredPrevExpenseTotal > 0
+                                    ? prevPoints.map((p) => {
+                                        const isRef = Boolean(prevRefPoint && p.day === prevRefPoint.day);
+                                        const isLast = p.day === currMonthLastDay;
+                                        return (
+                                          <span
+                                            key={`prev-${p.day}`}
+                                            aria-hidden="true"
+                                            className={cn(
+                                              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
+                                              isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55',
+                                              dotVisibleClass(p.day, isLast || isRef)
+                                            )}
+                                            style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                                          />
+                                        );
+                                      })
+                                    : null}
                                   {currPoints.map((p) => {
                                     const isLast = Boolean(lastCurr && p.day === lastCurr.day);
                                     return (
@@ -931,7 +994,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                       {compactWon(lastCurr.amount)}
                                     </span>
                                   ) : null}
-                                  {prevComparePoint ? (
+                                  {filteredPrevExpenseTotal > 0 && prevComparePoint ? (
                                     <span
                                       aria-hidden="true"
                                       className={cn(
@@ -962,9 +1025,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                       ) : null}
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-foreground">
-                          <span className="shrink-0 whitespace-nowrap">
-                            {budgetNatureFilter === 'consumption' ? '소비 지출 합계' : budgetNatureFilter === 'saving' ? '저축·투자 합계' : '지출 합계'}
-                          </span>
+                          <span className="shrink-0 whitespace-nowrap">{budgetNatureFilter === 'consumption' ? '소비 지출 합계' : budgetNatureFilter === 'saving' ? '저축 합계' : '지출 합계'}</span>
                           {hasSelectedOwners ? <span className="truncate text-xs font-medium text-muted-foreground">({selectedOwnerSummary})</span> : null}
                         </span>
                         <span className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(sectionTotals.filteredSpent)}</span>
@@ -1028,7 +1089,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                   <span className="truncate">{item.name}</span>
                                   {item.nature === 'saving' ? (
                                     <Badge size="sm" variant="income" className="shrink-0">
-                                      저축·투자
+                                      저축
                                     </Badge>
                                   ) : null}
                                 </span>
@@ -1099,7 +1160,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
                                       <span>{item.name}</span>
                                       {item.nature === 'saving' ? (
                                         <Badge size="sm" variant="income" className="shrink-0">
-                                          저축·투자
+                                          저축
                                         </Badge>
                                       ) : null}
                                     </span>
@@ -1215,7 +1276,7 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
           ) : null}
         </TabsContent>
 
-        <TabsContent value="yearly" className="mt-0 flex flex-col gap-3">
+        <TabsContent value="yearly" className="-mt-2.5 flex flex-col gap-3 lg:-mt-3.5">
           <AnnualSettlementView year={periodYear} ownerSelection={ownerSelection} />
         </TabsContent>
       </Tabs>
@@ -1228,7 +1289,6 @@ export const SettlementPreview = ({ initialBudgetOpen }: { initialBudgetOpen?: b
         categories={categoryBudgets}
         hasMonthIncome={monthIncomes.length > 0}
         budgetIncome={budgetIncome}
-        exclusion={hasExclusion ? { amount: draftExclusion, savedAmount: savedExclusion, onChange: setDraftExclusion } : undefined}
         draft={budgetDraft}
         onDraftChange={setBudgetDraft}
         error={budgetError}

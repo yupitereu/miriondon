@@ -96,6 +96,8 @@ const monthlyBudgets: AnnualBudget[] = Array.from({ length: 11 }, (_, index) => 
   ];
 }).flat();
 
+export const FIRST_DEMO_LEDGER_MONTH = { year: 2025, month: 1 };
+
 export const getAnnualExample = (year: number) => {
   if (year === 2025) {
     const prevIncomes: AnnualIncome[] = [

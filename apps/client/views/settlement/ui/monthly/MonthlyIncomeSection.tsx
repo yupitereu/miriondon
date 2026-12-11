@@ -4,7 +4,7 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@repo/u
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 
-import { settlementIncomeNet, type SettlementIncomeEntry, type SettlementMember } from '../../model/monthly-settlement-data';
+import { settlementIncomeNet, type SettlementIncomeEntry } from '../../model/monthly-settlement-data';
 
 import { MemberAvatar } from '@/entities/ledger';
 import { formatSignedWon, formatWon } from '@/shared/lib';
@@ -43,19 +43,18 @@ const IncomeDetails = ({ records }: { records: SettlementIncomeEntry[] }) => (
 );
 
 export const MonthlyIncomeSection = ({
-  members,
+  ledgerId,
   filteredMonthIncomes,
   filteredIncomeTotal,
   incomeMonthDiff,
   previousMonthNumber
 }: {
-  members: SettlementMember[];
+  ledgerId: string;
   filteredMonthIncomes: SettlementIncomeEntry[];
   filteredIncomeTotal: number;
   incomeMonthDiff: number | null;
   previousMonthNumber: number;
 }) => {
-  const memberNameById = new Map(members.map((m) => [m.id, m.name]));
   const incomeOwners = [...new Set(filteredMonthIncomes.map((income) => income.ownerMemberId))];
   const totalPayments = filteredMonthIncomes.flatMap((income) => income.payments);
   const totalDeductions = filteredMonthIncomes.flatMap((income) => income.deductions);
@@ -141,7 +140,7 @@ export const MonthlyIncomeSection = ({
                   return (
                     <details key={ownerId} className="group/owner overflow-hidden rounded-md border border-border bg-background">
                       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-bold tabular-nums [&::-webkit-details-marker]:hidden">
-                        <MemberAvatar name={memberNameById.get(ownerId) ?? '구성원'} size="sm" />
+                        <MemberAvatar ledgerId={ledgerId} memberId={ownerId} size="sm" variant="default" />
                         <span className="ml-auto text-income">{tableWon(ownerRecords.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
                         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/owner:rotate-180" />
                       </summary>

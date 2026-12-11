@@ -1,23 +1,27 @@
 'use client';
 
 import type { PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { ChevronDown, Landmark } from 'lucide-react';
 
 import type { SettlementAccountPayment } from '../../model/monthly-settlement-data';
 
+import { getAssetBalance, useAssetStates } from '@/entities/asset';
 import { formatWon } from '@/shared/lib';
 
 export const MonthlyCardAccountPayments = ({
+  ledgerId,
   accountPayments,
   period,
   selectedOwnerMemberIds
 }: {
+  ledgerId: string;
   accountPayments: SettlementAccountPayment[];
   period: PeriodMonthValue;
   selectedOwnerMemberIds: ReadonlySet<string> | null;
 }) => {
   const visibleAccounts = accountPayments.filter((item) => !selectedOwnerMemberIds || selectedOwnerMemberIds.has(item.ownerMemberId));
+  const assetStates = useAssetStates(ledgerId, visibleAccounts.length > 0);
 
   if (visibleAccounts.length === 0) return null;
 
@@ -27,8 +31,15 @@ export const MonthlyCardAccountPayments = ({
         <CardTitle>계좌별 납부 예정 금액</CardTitle>
       </CardHeader>
       <CardContent>
+        {assetStates.isError && !assetStates.data ? (
+          <Button type="button" size="sm" variant="outline" className="mb-2.5" onClick={() => void assetStates.refetch()}>
+            계좌 잔액 다시 불러오기
+          </Button>
+        ) : null}
         <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
-          {visibleAccounts.map(({ accountId, accountName, currentBalance, totalDue, shortfall, entries }) => {
+          {visibleAccounts.map(({ accountId, accountName, totalDue, entries }) => {
+            const currentBalance = getAssetBalance(assetStates.data?.[accountId]);
+            const shortfall = currentBalance === null ? 0 : Math.max(0, totalDue - currentBalance);
             const isSufficient = currentBalance !== null && totalDue > 0 && shortfall === 0;
             return (
               <details

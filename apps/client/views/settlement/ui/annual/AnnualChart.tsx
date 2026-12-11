@@ -55,19 +55,13 @@ export const AnnualChart = ({
 
   const linePath = (valueAt: (point: AnnualChartPoint) => number | null | undefined) => {
     let path = '';
-    let isNewSegment = true;
 
     points.forEach((point, index) => {
-      const amount = valueAt(point);
-      if (amount === null || amount === undefined) {
-        isNewSegment = true;
-        return;
-      }
+      const amount = valueAt(point) ?? 0;
 
       const x = 50 + index * 100;
       const y = yForAmount(amount);
-      path += `${isNewSegment ? 'M' : 'L'}${x} ${y} `;
-      isNewSegment = false;
+      path += `${index === 0 ? 'M' : 'L'}${x} ${y} `;
     });
 
     return path.trim();
@@ -219,20 +213,18 @@ export const AnnualChart = ({
                     { value: point.first, color: secondLabel ? 'hsl(var(--income))' : 'hsl(var(--primary))' },
                     ...(secondLabel ? [{ value: point.second, color: 'hsl(var(--expense))' }] : []),
                     ...(thirdLabel ? [{ value: point.third, color: 'hsl(var(--primary))' }] : [])
-                  ].map(({ value, color }, seriesIndex) =>
-                    value === null || value === undefined ? null : (
-                      <span
-                        key={`${point.month}-${seriesIndex}`}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-card"
-                        style={{
-                          left: `${leftPct}%`,
-                          top: `${(yForAmount(value) / 160) * 100}%`,
-                          borderColor: color
-                        }}
-                      />
-                    )
-                  );
+                  ].map(({ value, color }, seriesIndex) => (
+                    <span
+                      key={`${point.month}-${seriesIndex}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-card"
+                      style={{
+                        left: `${leftPct}%`,
+                        top: `${(yForAmount(value ?? 0) / 160) * 100}%`,
+                        borderColor: color
+                      }}
+                    />
+                  ));
                 })}
                 {(() => {
                   const getExtrema = (getter: (point: AnnualChartPoint) => number | null | undefined, toneClass: string, seriesKey: string) => {
