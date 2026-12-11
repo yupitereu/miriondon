@@ -110,7 +110,7 @@ const createMonthCellStatus =
       return undefined;
     }
     if (year === 2026 && (month <= 11 || (month === 12 && decemberCreated))) {
-      return { badge: '생성됨', tone: 'default' };
+      return { badge: '생성 완료', tone: 'default' };
     }
     if (year === 2026 && month === 12) {
       return { badge: '미생성', tone: 'muted' };

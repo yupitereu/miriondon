@@ -181,7 +181,7 @@ export const BulkReceiveDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" className="gap-0">
+      <DialogContent size="lg" className="gap-0" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="break-keep">회수 완료 처리 ({records.length}건)</DialogTitle>

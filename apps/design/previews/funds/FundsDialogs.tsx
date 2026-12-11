@@ -52,7 +52,7 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
             <DialogTitle>계좌별 금액 조정</DialogTitle>
@@ -352,7 +352,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
             <DialogTitle>납부 대기로 변경</DialogTitle>
@@ -516,7 +516,7 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
             <DialogTitle>납부 완료로 변경</DialogTitle>
@@ -711,7 +711,7 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <DialogHeader>
             <DialogTitle>{targetStatus === '납부 대기' ? '납부 대기로 변경' : '납부 준비 필요로 변경'}</DialogTitle>

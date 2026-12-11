@@ -68,7 +68,7 @@ export const getReferenceRateForUnit = (kind: 'fx' | 'gold', unitLabel: string):
 
 export const ASSET_SUBTYPE_OPTIONS: Record<AssetGroupKey, readonly string[]> = {
   'cash-liquid': ['입출금 계좌', '현금'],
-  'savings-invest': ['입출금 계좌', '예·적금', '투자상품', '연금', '외화 계좌', '외화 현금', '금 통장', '금 실물', '부동산'],
+  'savings-invest': ['입출금 계좌', '예·적금', '디지털 자산(코인)', '주식·채권·펀드', '연금', '외화 계좌', '외화 현금', '금 통장', '금 실물', '부동산'],
   'loan-deposit': ['임차 보증금', '대여금'],
   debt: ['대출', '차입금', '임대 보증금', '기타 부채']
 };
@@ -333,7 +333,7 @@ export const INITIAL_LEDGER_ASSETS: LedgerAssetRecord[] = [
     name: 'S&P500 ETF',
     institution: '미래에셋증권',
     group: 'savings-invest',
-    typeLabel: '투자상품',
+    typeLabel: '주식·채권·펀드',
     owner: '영수',
 
     currentBalance: 19000000,
@@ -581,6 +581,8 @@ export type LedgerCategoryRecord = {
   hasFutureTransactions: boolean;
   hasActiveInstallments: boolean;
   futureTransactionItems?: CategoryFutureTransactionItem[];
+  /** 전년도 월평균 지출액 (없으면 null) */
+  lastYearMonthlyAverageSpend?: number | null;
   /** 올해 완료된 월(당월 제외) 기준 분류별 월평균 지출액 (없으면 null) */
   yearlyMonthlyAverageSpend: number | null;
   /** 당월(2026.11) 기준 배정 예산 */
@@ -600,11 +602,14 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-food',
     name: '식비',
+    color: 2,
+    iconKey: 'utensils',
     defaultBudget: 700000,
     disabled: false,
     hasTransactions: true,
     hasFutureTransactions: false,
     hasActiveInstallments: false,
+    lastYearMonthlyAverageSpend: 640000,
     yearlyMonthlyAverageSpend: 668000,
     currentMonthBudget: 700000,
     currentMonthSpent: 580000,
@@ -613,11 +618,14 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-living',
     name: '생활',
+    color: 1,
+    iconKey: 'basket',
     defaultBudget: 400000,
     disabled: false,
     hasTransactions: true,
     hasFutureTransactions: false,
     hasActiveInstallments: false,
+    lastYearMonthlyAverageSpend: 390000,
     yearlyMonthlyAverageSpend: 425000,
     currentMonthBudget: 400000,
     currentMonthSpent: 445000,
@@ -626,6 +634,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-housing',
     name: '주거',
+    color: 0,
+    iconKey: 'home',
     defaultBudget: 550000,
     disabled: false,
     hasTransactions: true,
@@ -639,6 +649,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-telecom',
     name: '통신',
+    color: 10,
+    iconKey: 'smartphone',
     defaultBudget: 100000,
     disabled: false,
     hasTransactions: true,
@@ -652,6 +664,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-transport',
     name: '교통',
+    color: 11,
+    iconKey: 'bus',
     defaultBudget: 300000,
     disabled: false,
     hasTransactions: true,
@@ -666,6 +680,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-shopping',
     name: '쇼핑',
+    color: 6,
+    iconKey: 'shopping',
     defaultBudget: 200000,
     disabled: false,
     hasTransactions: true,
@@ -679,6 +695,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-medical',
     name: '의료',
+    color: 5,
+    iconKey: 'health',
     defaultBudget: 150000,
     disabled: false,
     hasTransactions: true,
@@ -693,6 +711,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
     id: 'cat-savings',
     name: '저축',
     nature: 'saving',
+    color: 13,
+    iconKey: 'piggy',
     defaultBudget: 1000000,
     disabled: false,
     hasTransactions: true,
@@ -706,6 +726,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-other',
     name: '기타',
+    color: 19,
+    iconKey: 'tag',
     defaultBudget: 100000,
     disabled: false,
     hasTransactions: false,
@@ -719,6 +741,8 @@ export const INITIAL_LEDGER_CATEGORIES: LedgerCategoryRecord[] = [
   {
     id: 'cat-event',
     name: '경조사',
+    color: 7,
+    iconKey: 'gift',
     defaultBudget: 0,
     disabled: true,
     hasTransactions: true,

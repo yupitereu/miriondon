@@ -48,7 +48,7 @@ const MemberInviteDialogInner = ({
   const isValid = Boolean(name.trim()) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   return (
-    <DialogContent>
+    <DialogContent preventOutsideDismiss>
       <DialogHeader>
         <DialogTitle>구성원 초대</DialogTitle>
         <DialogDescription>초대 링크는 발송 후 7일 동안 유효해요.</DialogDescription>
@@ -137,7 +137,7 @@ const OutsiderAddDialogInner = ({ existingNames, placeholder, onClose, onAdd }: 
   const isDuplicate = Boolean(trimmed && existingNames.includes(trimmed));
 
   return (
-    <DialogContent aria-describedby={undefined}>
+    <DialogContent aria-describedby={undefined} preventOutsideDismiss>
       <DialogHeader>
         <DialogTitle>미참여 구성원 추가</DialogTitle>
       </DialogHeader>

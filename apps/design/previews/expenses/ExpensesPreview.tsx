@@ -1,10 +1,10 @@
 'use client';
 
-import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, mergeFilterOptions, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, mergeFilterOptions, type PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { INITIAL_INSTALLMENT_PLANS } from '@/previews/installments/installments-model';
 import { recoveryReflectionItems, useBalanceReflection } from '@/shared/BalanceReflectionDialog';
@@ -15,6 +15,7 @@ import { SearchFilterToolbar } from '@/shared/SearchFilterToolbar';
 import { TransactionListHeader, TransactionMobileRow } from '@/shared/TransactionListLayout';
 import { getInitialAssetBalancesMap } from '@/shared/design-assets-store';
 import { formatWon } from '@/shared/design-format';
+import { canCreateDesignMonth, getDesignCreatedMonthsThrough, getDesignMonthCellStatus, isDesignMonthCreated } from '@/shared/design-month-selector';
 import { ExpenseFormOverlay, computeExpensePreview, createEmptyExpensePreset, type ExpenseDraft, type PaymentStatus } from '@/shared/expense-form/ExpenseFormView';
 import { ACTUAL_USERS, CATEGORIES, PAYMENT_METHOD_ITEMS, computeRecoveryBalanceDeltas, formatPaymentMethodName } from '@/shared/expense-form/expense-form-model';
 
@@ -62,16 +63,6 @@ const renderExpenseKindBadges = (item: ExpenseRecord) => (
   </>
 );
 
-const renderExpenseCategoryBadges = (categories: readonly string[], className?: string) => (
-  <div className={cn('flex flex-row flex-wrap gap-1 md:flex-col md:flex-nowrap', className)}>
-    {categories.map((category) => (
-      <Badge key={category} variant="neutral" className="max-w-full truncate">
-        {category}
-      </Badge>
-    ))}
-  </div>
-);
-
 const getExpenseKind = (draft: ExpenseDraft): ExpenseKind => {
   if (draft.paymentPlan === 'installment') {
     return 'installment';
@@ -83,19 +74,6 @@ const getExpenseKind = (draft: ExpenseDraft): ExpenseKind => {
 };
 
 const normalizeActualUser = (value: string): string => value.replace(/\s+\(나\)$/, '(나)');
-
-const getMonthCellStatus = ({ year, month }: { year: number; month?: number }): PeriodCellStatus | undefined => {
-  if (!month) {
-    return undefined;
-  }
-  if (year === 2026 && month <= 11) {
-    return { badge: '생성됨', tone: 'default' };
-  }
-  if (year === 2026 && month === 12) {
-    return { badge: '미생성', tone: 'muted' };
-  }
-  return { disabled: true, tone: 'muted' };
-};
 
 const INITIAL_EXPENSES: ExpenseRecord[] = [
   {
@@ -298,9 +276,10 @@ const draftToRecord = (draft: ExpenseDraft, fallbackId?: string): ExpenseRecord 
   };
 };
 
-export const ExpensesPreview = () => {
+export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>({ year: 2026, month: 11 });
+  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(initialPeriod);
+  const [createdMonthKeys, setCreatedMonthKeys] = useState(() => getDesignCreatedMonthsThrough({ year: 2026, month: 11 }));
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedKinds, setSelectedKinds] = useState<Set<string>>(() => new Set());
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(() => new Set());
@@ -314,6 +293,17 @@ export const ExpensesPreview = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [formDraft, setFormDraft] = useState<ExpenseDraft>(createEmptyExpensePreset);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const value = new URLSearchParams(window.location.search).get('month');
+      const match = value ? /^(202[56])-(0[1-9]|1[0-2])$/.exec(value) : null;
+      setPeriodMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : { year: 2026, month: 11 });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const navigatePreview = (path: string, hash = '') => {
     const query = new URLSearchParams(window.location.search).toString();
     router.push(`${query ? `${path}?${query}` : path}${hash}`);
@@ -325,17 +315,27 @@ export const ExpensesPreview = () => {
   const handleGoReceivables = () => navigatePreview('/preview/receivables');
 
   const handlePeriodChange = async (next: PeriodMonthValue) => {
-    if (next.year === 2026 && next.month === 12) {
-      const ok = await dialog.confirm({
-        title: '2026년 12월 가계부를 만들까요?',
-        description: '현재 고정 지출과 예산 설정을 그대로 복사해 시작해요.',
-        confirmText: '만들기'
-      });
-      if (!ok) {
-        return;
-      }
+    if (isDesignMonthCreated(next, createdMonthKeys)) {
+      setPeriodMonth(next);
+      const params = new URLSearchParams(window.location.search);
+      params.set('month', `${next.year}-${String(next.month).padStart(2, '0')}`);
+      params.delete('year');
+      router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+      return;
     }
+    if (!canCreateDesignMonth(next, createdMonthKeys)) return;
+    const ok = await dialog.confirm({
+      title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
+      description: '현재 고정 지출과 예산 설정을 그대로 복사해 시작해요.',
+      confirmText: '만들기'
+    });
+    if (!ok) return;
+    setCreatedMonthKeys((current) => new Set(current).add(`${next.year}-${String(next.month).padStart(2, '0')}`));
     setPeriodMonth(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set('month', `${next.year}-${String(next.month).padStart(2, '0')}`);
+    params.delete('year');
+    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
   };
 
   const handleOpenCreate = () => {
@@ -551,15 +551,8 @@ export const ExpensesPreview = () => {
     <DesignAppShell
       activeNav="expenses"
       title="지출 내역"
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} />}
+      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)} />}
       mobilePeriodInTitle
-      onAddExpense={handleOpenCreate}
-      desktopActions={
-        <Button variant="expense" size="md" className="px-2.5 lg:px-3" onClick={handleOpenCreate}>
-          <Plus className="size-4" />
-          <span>지출 추가</span>
-        </Button>
-      }
     >
       <SummaryHeroCard
         variant="hero-expense"
@@ -726,7 +719,12 @@ export const ExpensesPreview = () => {
           trailing={
             <>
               <Button variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={handleOpenFixedExpenses}>
-                <Settings /> 고정 지출
+                <Settings />
+                <span className="md:hidden">고정</span>
+                <span className="hidden md:inline">고정 지출</span>
+              </Button>
+              <Button variant="expense" size="sm" onClick={handleOpenCreate}>
+                <Plus className="size-4" /> 추가
               </Button>
             </>
           }
@@ -736,14 +734,7 @@ export const ExpensesPreview = () => {
           <EmptyState
             description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 AI 비서에 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
             actions={
-              expenses.length === 0 ? (
-                <>
-                  <Button variant="expense" size="md" onClick={handleOpenCreate}>
-                    <Plus className="size-4" />
-                    <span>지출 추가</span>
-                  </Button>
-                </>
-              ) : (
+              expenses.length === 0 ? undefined : (
                 <Button variant="outline" size="md" onClick={handleResetFilters}>
                   필터 초기화
                 </Button>
@@ -760,7 +751,7 @@ export const ExpensesPreview = () => {
                   key={item.id}
                   onClick={() => handleOpenEdit(item)}
                   date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                  category={renderExpenseCategoryBadges(item.categories, 'items-end')}
+                  category={<span className="truncate text-xs font-medium text-muted-foreground">{item.categories.join(', ')}</span>}
                   content={
                     <div className="min-w-0 flex flex-col gap-0.5">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -804,7 +795,15 @@ export const ExpensesPreview = () => {
                   {filteredExpenses.map((item) => (
                     <tr key={item.id} onClick={() => handleOpenEdit(item)} className="cursor-pointer transition-colors hover:bg-muted/40">
                       <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
-                      <td className="px-2 py-3.5 text-center align-middle">{renderExpenseCategoryBadges(item.categories, 'items-center')}</td>
+                      <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground">
+                        <div className="flex flex-col items-center gap-0.5">
+                          {item.categories.map((category) => (
+                            <span key={category} className="max-w-full truncate">
+                              {category}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
                       <td className="min-w-0 px-3 py-3.5">
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <div className="flex min-w-0 items-center gap-1.5">

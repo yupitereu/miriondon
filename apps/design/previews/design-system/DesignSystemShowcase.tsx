@@ -167,7 +167,7 @@ const getSampleMonthStatus = ({ year, month }: { year: number; month?: number })
     return undefined;
   }
   if (year === 2026 && month <= 11) {
-    return { badge: '생성됨', tone: 'default' };
+    return { badge: '생성 완료', tone: 'default' };
   }
   if (year === 2026 && month === 12) {
     return { badge: '미생성', tone: 'muted' };
@@ -908,7 +908,7 @@ export const DesignSystemShowcase = () => {
               <TransactionListHeader title="수입 목록" count={1} />
               <TransactionMobileRow
                 date={<span className="text-xs font-medium text-muted-foreground tabular-nums">11.25</span>}
-                category={<Badge variant="income">근로소득</Badge>}
+                category={<span className="truncate text-xs font-medium text-muted-foreground">근로소득</span>}
                 content={<span className="truncate text-sm font-bold text-foreground">11월 급여</span>}
                 amount={<strong className="shrink-0 text-sm font-extrabold text-income tabular-nums">3,250,000원</strong>}
                 metadata={<MemberAvatar name="영수" size="xs" mode="icon-hover" />}

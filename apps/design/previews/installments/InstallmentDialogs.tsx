@@ -73,7 +73,7 @@ export const EarlyPayoffDialog = ({ open, onOpenChange, plan, remainingRounds, d
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" className="gap-0">
+      <DialogContent size="lg" className="gap-0" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="break-keep">{plan.merchant} · 조기 완납</DialogTitle>

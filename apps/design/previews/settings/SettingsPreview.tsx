@@ -15,7 +15,7 @@ import {
   type ProfileAvatarColor
 } from '@repo/ui-composition';
 import { Badge, Button, Checkbox, Input, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
-import { ArrowLeft, ChevronRight, CreditCard, Repeat, RotateCw, Settings2, Tags, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CreditCard, ExternalLink, Repeat, RotateCw, Settings2, Tags, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -36,6 +36,7 @@ import {
   type SettingTabKey
 } from '@/previews/settings/settings-model';
 import { updateSettingsStore, useSettingsStore, type SettingsMember, type SettingsRole } from '@/previews/settings/settings-store';
+import { FIRST_DEMO_LEDGER_MONTH } from '@/previews/settlement/annual-settlement-data';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { LedgerFormOverlay } from '@/shared/LedgerFormOverlay';
 import { MemberAvatar } from '@/shared/MemberAvatar';
@@ -53,6 +54,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
   const ledgers = useDesignLedgers();
   const activeLedgerId = useActiveLedgerId();
   const currentLedger = findDesignLedger(ledgers, activeLedgerId);
+  const firstMonth = activeLedgerId === 'home' || activeLedgerId === 'personal' ? FIRST_DEMO_LEDGER_MONTH : null;
   const plan = useDesignPlan(activeLedgerId);
   const name = currentLedger.name;
   const { members, outsiders, expiredInvitations, assets, cards, categories, fixedIncomes, fixedExpenses } = useSettingsStore(activeLedgerId);
@@ -529,7 +531,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
         }
       }}
     >
-      <ResponsiveOverlayContent aria-describedby={undefined}>
+      <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{subView?.editing ? subView.titleContent : title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
@@ -688,6 +690,21 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
                 <div className="flex items-center justify-between gap-4 py-3">
                   <dt className="text-muted-foreground">생성일</dt>
                   <dd className="font-semibold tabular-nums">2026년 12월 4일</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="shrink-0 text-muted-foreground">장부 시작월</dt>
+                  <dd className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
+                    {firstMonth ? (
+                      <Button asChild variant="link" size="sm" className="h-auto px-0 py-1 text-sm tabular-nums">
+                        <Link href={buildPreviewHref('/preview/settlement', previewQuery, { month: `${firstMonth.year}-${String(firstMonth.month).padStart(2, '0')}` })}>
+                          <ExternalLink aria-hidden="true" className="size-3.5" />
+                          {firstMonth.year}년 {firstMonth.month}월
+                        </Link>
+                      </Button>
+                    ) : (
+                      <span className="text-muted-foreground">생성된 월 없음</span>
+                    )}
+                  </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-3">
                   <dt className="text-muted-foreground">기준 통화</dt>

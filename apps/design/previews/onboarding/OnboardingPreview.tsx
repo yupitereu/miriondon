@@ -548,7 +548,7 @@ export const OnboardingPreview = () => {
         }}
       >
         {editMember || editOutsider ? (
-          <ResponsiveOverlayContent>
+          <ResponsiveOverlayContent preventOutsideDismiss>
             {taxSubView.editing ? (
               <>
                 <ResponsiveOverlayHeader>

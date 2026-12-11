@@ -638,7 +638,7 @@ export const ReceivablesPreview = ({ initialTab }: { initialTab?: ReceivableTabK
                     onClick={() => handleOpenEditRecord(record)}
                     leading={activeTab === 'waiting' ? <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} /> : undefined}
                     date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{record.dateLabel}</span>}
-                    category={<Badge variant="neutral">{record.categoryLabel}</Badge>}
+                    category={<span className="truncate text-xs font-medium text-muted-foreground">{record.categoryLabel}</span>}
                     content={
                       <div className="min-w-0 flex flex-col gap-0.5">
                         <span className="truncate text-sm font-bold text-foreground">{record.merchant}</span>
