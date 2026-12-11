@@ -1,8 +1,10 @@
-import { type INestApplication } from '@nestjs/common';
+import { UnauthorizedException, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
+import { AssetsController } from '../src/features/assets/assets.controller';
+import { AssetsService } from '../src/features/assets/assets.service';
 import { AuthService } from '../src/features/auth/auth.service';
 import { SessionGuard } from '../src/features/auth/session.guard';
 import { LedgerAssetSettingsController } from '../src/features/ledger-settings/assets/ledger-asset-settings.controller';
@@ -26,6 +28,10 @@ describe('ledger asset and basic settings HTTP', () => {
     getExchangeRate: jest.fn().mockResolvedValue({ currency: 'JPY', baseUnit: 'JPY(100)', price: '819.96' }),
     getGoldPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
   };
+  const assetStates = {
+    getAssetStates: jest.fn(),
+    updateAssetBalance: jest.fn()
+  };
   const basicSettings = { deleteLedger: jest.fn().mockResolvedValue({ ok: true }) };
   const planSettings = {
     getPlan: jest.fn().mockResolvedValue({ plan: 'free', status: 'free' }),
@@ -37,10 +43,11 @@ describe('ledger asset and basic settings HTTP', () => {
   const asset = { name: '비상금', institution: '은행', ownerMemberId, kind: 'savings_investment', subtype: 'bank_account', memo: '', currency: 'KRW' };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
+      controllers: [AssetsController, LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
       providers: [
         { provide: AuthService, useValue: auth },
         { provide: LedgerAssetSettingsService, useValue: assetSettings },
+        { provide: AssetsService, useValue: assetStates },
         { provide: LedgerBasicSettingsService, useValue: basicSettings },
         { provide: LedgerPlanService, useValue: planSettings },
         SessionGuard,
@@ -51,6 +58,24 @@ describe('ledger asset and basic settings HTTP', () => {
     await app.init();
   });
   afterAll(async () => app.close());
+
+  it('requires authentication for shared asset state and returns the confirmed balance and version on save', async () => {
+    const id = '44444444-4444-4444-8444-444444444444';
+    const account = { id, balance: '12000', quantity: null, quantityUnit: null, version: '1' };
+    const saved = { ...account, balance: '25000', version: '2', ok: true, updatedAt: '2026-12-10T00:00:00.000Z' };
+    assetStates.getAssetStates.mockResolvedValue([account]);
+    assetStates.updateAssetBalance.mockResolvedValue(saved);
+    const endpoint = `/ledgers/${ledgerId}/assets`;
+
+    auth.authenticate.mockRejectedValueOnce(new UnauthorizedException());
+    await request(app.getHttpServer()).get(`${endpoint}/state`).expect(401);
+    expect(assetStates.getAssetStates).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get(`${endpoint}/state`).expect(200, [account]);
+    expect(assetStates.getAssetStates).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+
+    await request(app.getHttpServer()).patch(`${endpoint}/${id}/balance`).set('Origin', 'https://client.example').send({ balance: '25000', version: '1' }).expect(200, saved);
+    expect(assetStates.updateAssetBalance).toHaveBeenCalledWith(expect.anything(), ledgerId, id, { balance: '25000', version: '1' }, 'secret');
+  });
 
   it('accepts a savings account without the former flag and defaults its balance to zero', async () => {
     await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/assets`).set('Origin', 'https://client.example').send(asset).expect(201);
