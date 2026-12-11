@@ -34,7 +34,8 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
   const ownerOptions = [...settings.members, ...settings.outsiders].map(({ id, name }) => ({ value: id, label: name }));
   const accountOptions = settings.assets
     .filter((asset) => (asset.subtype === 'bank_account' && !asset.inactive) || asset.id === card.paymentAssetId || (!isDebit && asset.id === card.fundingAssetId))
-    .map(({ id, name, inactive }) => ({ value: id, label: inactive ? `${name} (사용 중지)` : name }));
+    .map(({ id, name, inactive, ownerMemberId }) => ({ value: id, label: inactive ? `${name} (사용 중지)` : name, ownerMemberId }));
+  const paymentAccountOptions = accountOptions.filter((account) => account.ownerMemberId === form.ownerMemberId);
   const change = (key: keyof CardDetailsFormValue, value: string) => {
     setForm((previous) => ({ ...previous, [key]: value }));
     setInvalid((previous) => previous.filter((field) => field !== key));
@@ -144,6 +145,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
         const fields = [
           ...(!form.name.trim() ? ['name'] : []),
           ...(!/^\d{4}$/.test(form.lastFour) ? ['lastFour'] : []),
+          ...(!paymentAccountOptions.some((account) => account.value === form.paymentAssetId) ? ['paymentAssetId'] : []),
           ...(!isDebit && form.paymentDay !== '' && (!Number.isInteger(day) || day < 1 || day > 31) ? ['paymentDay'] : [])
         ];
         if (fields.length) {
@@ -151,6 +153,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
           const messages: Record<string, string> = {
             name: '카드 표시명을 입력해 주세요.',
             lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+            paymentAssetId: '카드 소유자가 가진 계좌를 선택해 주세요.',
             paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
           };
           void dialog.alert({

@@ -429,7 +429,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
                 <div role="status" className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/30 px-3.5 py-3 text-sm">
                   <Loader2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
                   <div className="min-w-0">
-                    <p className="font-medium text-foreground">{discovering ? '카드 공식 자료에서 상품 정보를 찾고 있어요.' : '등록된 카드 상품을 검색하고 있어요.'}</p>
+                    <p className="font-medium text-foreground">{discovering ? 'AI가 상품 정보를 찾고 있어요.' : '등록된 카드 상품을 검색하고 있어요.'}</p>
                     {discovering ? <p className="mt-0.5 text-xs text-muted-foreground">카드사 페이지와 상품설명서를 확인하는 중이라 최대 1~2분 정도 걸릴 수 있어요.</p> : null}
                   </div>
                 </div>
@@ -491,7 +491,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
               cardType={selected.cardType}
               ownerOptions={ownerOptions}
               ownerDisabled={role === 'member' || ownerOptions.length <= 1}
-              accountOptions={accounts.map(({ id, name: accountName }) => ({ value: id, label: accountName }))}
+              accountOptions={accounts.map(({ id, name: accountName, ownerMemberId }) => ({ value: id, label: accountName, ownerMemberId }))}
               paymentDayOptions={getCardPaymentDayOptions(selected.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer)}
               invalid={invalid}
               showSelectPlaceholders

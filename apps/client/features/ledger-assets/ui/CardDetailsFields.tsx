@@ -10,6 +10,10 @@ type CardOption = {
   description?: string;
 };
 
+type AccountOption = CardOption & {
+  ownerMemberId: string;
+};
+
 export const CardDetailsFields = ({
   value,
   cardType,
@@ -25,7 +29,7 @@ export const CardDetailsFields = ({
   cardType: string;
   ownerOptions: ReadonlyArray<CardOption>;
   ownerDisabled?: boolean;
-  accountOptions: ReadonlyArray<CardOption>;
+  accountOptions: ReadonlyArray<AccountOption>;
   paymentDayOptions: ReadonlyArray<CardOption>;
   invalid: ReadonlyArray<string>;
   showSelectPlaceholders?: boolean;
@@ -33,6 +37,7 @@ export const CardDetailsFields = ({
 }) => {
   const isDebit = cardType === 'debit';
   const accountPlaceholder = showSelectPlaceholders ? '계좌 선택' : undefined;
+  const paymentAccountOptions = accountOptions.filter((account) => account.ownerMemberId === value.ownerMemberId);
 
   return (
     <div className="flex flex-col gap-3">
@@ -44,7 +49,10 @@ export const CardDetailsFields = ({
         placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
         invalid={invalid.includes('ownerMemberId')}
         disabled={ownerDisabled}
-        onChange={(nextValue) => onChange('ownerMemberId', nextValue)}
+        onChange={(nextValue) => {
+          onChange('ownerMemberId', nextValue);
+          if (!accountOptions.some((account) => account.value === value.paymentAssetId && account.ownerMemberId === nextValue)) onChange('paymentAssetId', '');
+        }}
       />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsTextField
@@ -58,7 +66,7 @@ export const CardDetailsFields = ({
         <SettingsSelectField
           label={isDebit ? '출금 계좌' : '결제 계좌'}
           value={value.paymentAssetId}
-          options={accountOptions}
+          options={paymentAccountOptions}
           placeholder={accountPlaceholder}
           invalid={invalid.includes('paymentAssetId')}
           onChange={(nextValue) => onChange('paymentAssetId', nextValue)}
