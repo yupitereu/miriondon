@@ -1,8 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/app.setup';
+import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 
 let serverPromise: Promise<(req: Request, res: Response) => void> | null = null;
 

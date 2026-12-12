@@ -1,19 +1,11 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
-  "builds": [
-    {
-      "src": "dist-vercel/api/index.js",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": ["../../packages/domain/package.json", "../../packages/domain/dist/**"]
-      }
+  "buildCommand": "pnpm run vercel-build",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": ["../../packages/domain/package.json", "../../packages/domain/dist/**"]
     }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/dist-vercel/api/index.js",
-      "methods": ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
-    }
-  ]
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
 }
