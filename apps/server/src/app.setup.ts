@@ -3,6 +3,8 @@ import { DocumentBuilder, SwaggerModule, type SwaggerDocumentOptions } from '@ne
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 
+import { runWithVercelOidcToken } from './infra/crypto/vercel-oidc-context';
+
 type CorsCallback = (error: Error | null, allow?: boolean) => void;
 
 const API_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
@@ -31,6 +33,10 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
   const corsOrigins = getAllowedCorsOrigins();
   const corsOriginSet = new Set(corsOrigins);
   const swaggerEnabled = process.env.VERCEL_ENV !== 'production' && (process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview' || process.env.ENABLE_SWAGGER === 'true');
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const token = req.headers['x-vercel-oidc-token'];
+    runWithVercelOidcToken(typeof token === 'string' ? token : undefined, next);
+  });
   app.use(
     helmet({
       contentSecurityPolicy: false,

@@ -15,7 +15,7 @@
 
 - Google 계정 `miriondon.support@gmail.com`의 Cloud 프로젝트에서 Cloud KMS API와 서울 `asia-northeast3`의 개발용 소프트웨어 대칭키를 사용한다. 운영 환경은 별도 프로젝트·키·권한과 결제 설정을 확인한다.
 - 이 키는 계정별로 생성된 데이터 키를 보호한다. 개인정보 자체는 데이터 키로 인증 암호화하고, KMS 키를 사용자별로 새로 만들지 않는다. 개발과 운영은 다른 KMS 키·권한을 사용한다.
-- 로컬 Google Application Default Credentials(ADC)에 해당 키의 암복호화 권한을 부여한다. 배포 환경에서는 서비스 전용 신원과 최소 권한을 적용하고 Vercel OIDC와 Google Workload Identity Federation을 우선 검토한다. 운영자 개인 Google 계정의 장기 키를 서버 환경변수에 넣지 않는다.
+- 로컬은 Google Application Default Credentials(ADC)를 사용한다. Vercel Production은 OIDC 요청 헤더를 Google Workload Identity Federation으로 교환하고 전용 서비스 계정을 가장하도록 구성한다. 해당 서비스 계정에는 운영 KMS 키 하나에만 암복호화 권한을 부여한다. 운영자 개인 Google 계정의 장기 키를 서버 환경변수에 넣지 않는다.
 - `GOOGLE_KMS_KEY_NAME`은 `projects/<프로젝트>/locations/asia-northeast3/keyRings/<키링>/cryptoKeys/<키>` 형식이다. KMS 키·권한을 잃으면 사용자 정보 복구가 불가능할 수 있으므로 복구·회전 절차를 운영 전 확정한다.
 - 신규 계정 데이터 키의 복구용 사본은 별도 RSA 공개키로 감싸 DB에 저장한다. 복구용 개인키는 서버에 저장하지 않는다. 개인키의 분리 보관·백업과 비밀번호 관리, 복구 도구 및 실제 사본 복구 시험은 운영 절차로 준비한다.
 - 공식 문서: [KMS 위치](https://docs.cloud.google.com/kms/docs/locations), [KMS 요금](https://cloud.google.com/kms/pricing), [Vercel과 Google Cloud OIDC](https://vercel.com/docs/oidc/gcp)
@@ -24,22 +24,27 @@
 
 `apps/server/.env.local`에 다음 값을 설정한다. 실제 비밀값은 버전 관리에 포함하거나 채팅으로 공유하지 않는다.
 
-| 변수                                                 | 용도                                                                                                       |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `KAKAO_REST_API_KEY`                                 | 카카오 REST API 키                                                                                         |
-| `KAKAO_CLIENT_SECRET`                                | 해당 REST API 키의 클라이언트 시크릿                                                                       |
-| `KAKAO_REDIRECT_URI`                                 | 카카오에 등록한 서버 콜백 URI                                                                              |
-| `CLIENT_ORIGIN`                                      | 성공·실패 이동 및 로그아웃 Origin 검사에 사용하는 정확한 클라이언트 Origin                                 |
-| `CORS_ALLOW_ORIGINS`                                 | `CLIENT_ORIGIN`을 포함하는 허용 Origin 목록                                                                |
-| `GOOGLE_KMS_KEY_NAME`                                | 계정 데이터 키를 감싸는 Cloud KMS 대칭키 리소스 이름                                                       |
-| `GOOGLE_APPLICATION_CREDENTIALS`                     | 로컬 ADC가 자동 탐지되지 않는 경우 사용 가능한 자격 증명 파일 경로. 운영의 장기 서비스 계정 키 사용은 지양 |
-| `RECOVERY_PUBLIC_KEY_BASE64`                         | 복구 사본을 감싸는 RSA 공개키의 SPKI DER base64 값                                                         |
-| `RECOVERY_PUBLIC_KEY_SHA256`                         | 공개키 SPKI DER의 SHA-256 지문. 신규 계정 생성 시 공개키와 일치하는지 검증                                 |
-| `SESSION_HMAC_KEY`                                   | 세션 ID용 독립 난수 HMAC 키                                                                                |
-| `USER_REF_HMAC_KEY`                                  | 사용자 참조용 독립 난수 HMAC 키                                                                            |
-| `KAKAO_LOOKUP_HMAC_KEY`                              | 카카오 회원번호 동등 검색용 독립 난수 HMAC 키                                                              |
-| `DATABASE_URL`                                       | 서버 전용 PostgreSQL 연결                                                                                  |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 세션·일회용 인증 상태용 Redis                                                                              |
+| 변수                                                 | 용도                                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `KAKAO_REST_API_KEY`                                 | 카카오 REST API 키                                                                              |
+| `KAKAO_CLIENT_SECRET`                                | 해당 REST API 키의 클라이언트 시크릿                                                            |
+| `KAKAO_REDIRECT_URI`                                 | 카카오에 등록한 서버 콜백 URI                                                                   |
+| `CLIENT_ORIGIN`                                      | 성공·실패 이동 및 로그아웃 Origin 검사에 사용하는 정확한 클라이언트 Origin                      |
+| `CORS_ALLOW_ORIGINS`                                 | `CLIENT_ORIGIN`을 포함하는 허용 Origin 목록                                                     |
+| `GOOGLE_KMS_KEY_NAME`                                | 계정 데이터 키를 감싸는 Cloud KMS 대칭키 리소스 이름                                            |
+| `GOOGLE_APPLICATION_CREDENTIALS`                     | 로컬 ADC 파일을 자동 탐지할 수 없는 경우에만 쓰는 자격 증명 파일 경로. Vercel에는 설정하지 않음 |
+| `GCP_PROJECT_ID`                                     | Workload Identity Federation이 구성된 Google Cloud 프로젝트 ID                                  |
+| `GCP_PROJECT_NUMBER`                                 | 해당 Google Cloud 프로젝트 번호                                                                 |
+| `GCP_SERVICE_ACCOUNT_EMAIL`                          | KMS 전용 서비스 계정 이메일                                                                     |
+| `GCP_WORKLOAD_IDENTITY_POOL_ID`                      | Vercel Production 전용 Workload Identity Pool ID                                                |
+| `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`             | Vercel OIDC Provider ID                                                                         |
+| `RECOVERY_PUBLIC_KEY_BASE64`                         | 복구 사본을 감싸는 RSA 공개키의 SPKI DER base64 값                                              |
+| `RECOVERY_PUBLIC_KEY_SHA256`                         | 공개키 SPKI DER의 SHA-256 지문. 신규 계정 생성 시 공개키와 일치하는지 검증                      |
+| `SESSION_HMAC_KEY`                                   | 세션 ID용 독립 난수 HMAC 키                                                                     |
+| `USER_REF_HMAC_KEY`                                  | 사용자 참조용 독립 난수 HMAC 키                                                                 |
+| `KAKAO_LOOKUP_HMAC_KEY`                              | 카카오 회원번호 동등 검색용 독립 난수 HMAC 키                                                   |
+| `DATABASE_URL`                                       | 서버 전용 PostgreSQL 연결                                                                       |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 세션·일회용 인증 상태용 Redis                                                                   |
 
 HMAC 키는 각각 서로 다른 32바이트의 base64 문자열이다. 변경·유실 시 기존 계정 검색이나 세션 검증에 영향을 주므로 환경별로 안전하게 보관하고, 임의로 재생성하기 전에 회전·복구 절차를 준비한다.
 
