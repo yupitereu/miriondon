@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
+import { setSessionTransition } from '@/shared/api';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
@@ -32,6 +33,10 @@ export const AuthView = () => {
       void dialog.alert({ title: '로그인을 완료하지 못했어요', description: '다시 시도해 주세요.' });
     }
   }, []);
+
+  useEffect(() => {
+    if (isSuccess && !isFetching) setSessionTransition('active');
+  }, [isFetching, isSuccess]);
 
   useEffect(() => {
     if (isSuccess && !isFetching && profile.isSuccess && !profile.isFetching) router.replace(profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding');

@@ -18,6 +18,11 @@ export const apiClient = axios.create({
 
 let sessionNoticeOpen = false;
 let serverNoticeOpen = false;
+let sessionTransition: 'active' | 'ending' | 'ended' = 'active';
+
+export const setSessionTransition = (state: typeof sessionTransition) => {
+  sessionTransition = state;
+};
 
 apiClient.interceptors.response.use(undefined, async (error: unknown) => {
   if (typeof window === 'undefined' || !axios.isAxiosError(error) || axios.isCancel(error)) return Promise.reject(error);
@@ -30,7 +35,7 @@ apiClient.interceptors.response.use(undefined, async (error: unknown) => {
     if (config.signal?.aborted) return Promise.reject(new axios.CanceledError());
     return apiClient.request(config);
   }
-  if (status === 401 && error.config?.session !== 'optional' && window.location.pathname !== '/auth') {
+  if (status === 401 && sessionTransition === 'active' && error.config?.session !== 'optional' && window.location.pathname !== '/auth') {
     if (!sessionNoticeOpen) {
       sessionNoticeOpen = true;
       void dialog.alert({ title: '로그인이 필요해요', description: '로그인 상태가 만료되었거나 확인되지 않았어요. 다시 로그인해 주세요.' }).then(async () => {

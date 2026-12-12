@@ -1,2 +1,2 @@
-export { apiClient } from './apiClient';
+export { apiClient, setSessionTransition } from './apiClient';
 export { createQueryClient } from './queryClient';

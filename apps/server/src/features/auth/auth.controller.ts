@@ -15,7 +15,7 @@ import {
 import type { Request, Response } from 'express';
 
 import { AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
-import { AuthService, SESSION_IDLE_SECONDS } from './auth.service';
+import { AuthFinishError, AuthService, SESSION_IDLE_SECONDS } from './auth.service';
 import { cookie, Public, type AuthenticatedRequest } from './session.guard';
 
 @ApiTags('Auth')
@@ -50,14 +50,15 @@ export class AuthController {
   async callback(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    let session: Awaited<ReturnType<AuthService['finish']>>;
     try {
       const { state, code } = req.query;
-      const session = await this.auth.finish(typeof state === 'string' ? state : undefined, cookie(req, 'oauth_state'), typeof code === 'string' ? code : undefined);
-      res.clearCookie('oauth_state', this.auth.cookieOptions(0));
-      res.cookie('session', session.id, this.auth.cookieOptions(SESSION_IDLE_SECONDS * 1000));
-      res.cookie('key_cache', session.keySecret, this.auth.cookieOptions());
-      return res.redirect(303, `${this.auth.origin()}/auth?login=success`);
-    } catch {
+      session = await this.auth.finish(typeof state === 'string' ? state : undefined, cookie(req, 'oauth_state'), typeof code === 'string' ? code : undefined);
+    } catch (error) {
+      console.error('[auth] Kakao callback failed', {
+        stage: error instanceof AuthFinishError ? error.stage : 'unknown',
+        causeType: error instanceof AuthFinishError && error.cause instanceof Error ? error.cause.name : 'unknown'
+      });
       try {
         res.clearCookie('oauth_state', this.auth.cookieOptions(0));
         return res.redirect(303, `${this.auth.origin()}/auth?login=failed`);
@@ -65,6 +66,10 @@ export class AuthController {
         return res.status(503).json({ message: '로그인을 완료할 수 없습니다.' });
       }
     }
+    res.clearCookie('oauth_state', this.auth.cookieOptions(0));
+    res.cookie('session', session.id, this.auth.cookieOptions(SESSION_IDLE_SECONDS * 1000));
+    res.cookie('key_cache', session.keySecret, this.auth.cookieOptions());
+    return res.redirect(303, `${this.auth.origin()}/auth?login=success`);
   }
 
   @Get('me')
@@ -78,12 +83,20 @@ export class AuthController {
     try {
       const sessionId = req.authenticated.id;
       const existing = cookie(req, 'key_cache');
-      const keySecret = this.auth.keySecretDetails(sessionId, existing) ? existing : sessionId ? this.auth.newKeySecret(sessionId) : undefined;
+      const keySecretValid = Boolean(this.auth.keySecretDetails(sessionId, existing));
+      const keySecret = keySecretValid ? existing : sessionId ? this.auth.newKeySecret(sessionId) : undefined;
       const profile = await this.auth.me(req.authenticated, keySecret);
       if (keySecret) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
       return res.json(profile);
     } catch (error) {
-      return res.status(error instanceof Error && error.name === 'UnauthorizedException' ? 401 : 503).json({ message: '로그인 정보를 확인할 수 없습니다.' });
+      const status = error instanceof Error && error.name === 'UnauthorizedException' ? 401 : 503;
+      if (status === 503) {
+        console.error('[auth] Session profile load failed', {
+          keyCacheCookiePresent: Boolean(cookie(req, 'key_cache')),
+          causeType: error instanceof Error ? error.name : 'unknown'
+        });
+      }
+      return res.status(status).json({ message: '로그인 정보를 확인할 수 없습니다.' });
     }
   }
 

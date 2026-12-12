@@ -10,7 +10,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
 import { useLedgerSelection } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
+import { apiClient, setSessionTransition } from '@/shared/api';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
@@ -65,9 +65,11 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
   const queryClient = useQueryClient();
   const logout = useMutation({
     mutationFn: async () => {
+      setSessionTransition('ending');
       await apiClient.post('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' });
     },
     onSuccess: () => {
+      setSessionTransition('ended');
       useLedgerSelection.getState().selectLedger(null);
       queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
       queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
@@ -77,6 +79,7 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
       options?.onSuccess?.();
     },
     onError: () => {
+      setSessionTransition('active');
       void dialog.alert({ title: '로그아웃하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     }
   });

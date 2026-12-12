@@ -13,6 +13,18 @@ import { RedisService } from '../../infra/redis/redis.service';
 import { KakaoService } from './kakao.service';
 
 type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean };
+export type AuthFinishStage = 'oauth-state' | 'kakao-profile' | 'account-lookup' | 'account-key' | 'account-persist' | 'account-reload' | 'session-store';
+
+export class AuthFinishError extends Error {
+  constructor(
+    readonly stage: AuthFinishStage,
+    cause: unknown
+  ) {
+    super(cause instanceof Error ? cause.message : 'Kakao authentication failed', { cause });
+    this.name = 'AuthFinishError';
+  }
+}
+
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
 
 @Injectable()
@@ -85,61 +97,74 @@ export class AuthService {
   }
 
   async finish(state: string | undefined, cookie: string | undefined, code: string | undefined) {
-    if (!this.validRandom(state) || !this.validRandom(cookie) || !timingSafeEqual(Buffer.from(state), Buffer.from(cookie))) throw new UnauthorizedException();
-    const stored = await this.redis.consume(`oauth:${createHash('sha256').update(state).digest('hex')}`);
-    if (!stored || !code || code.length > 2048) throw new UnauthorizedException();
-    const profile = await this.kakao.getProfile(code);
-    const hash = this.crypto.hash('KAKAO_LOOKUP_HMAC_KEY', profile.id);
-    let result = await this.db.orm.select().from(users).where(eq(users.kakaoLookupHash, hash)).limit(1);
-    let newAccount = false;
-    if (!result[0]) {
-      const id = randomUUID();
-      const ref = this.crypto.hash('USER_REF_HMAC_KEY', id);
-      const material = await this.crypto.createKey({ kind: 'account', id });
-      try {
-        const aad = (field: string) => `account:${id}:users:${id}:${field}:1`;
-        const recovery = this.crypto.wrapRecoveryKey(material.key, { kind: 'account', id }, 1);
-        const subject = this.crypto.encrypt(material.key, profile.id, aad('kakao_subject'));
-        const name = profile.nickname === null ? null : this.crypto.encrypt(material.key, profile.nickname, aad('display_name'));
-        const email = profile.email === null ? null : this.crypto.encrypt(material.key, profile.email, aad('email'));
-        await this.db.orm.transaction(async (tx) => {
-          const created = await tx
-            .insert(users)
-            .values({ id, kakaoSubjectCipher: subject, kakaoLookupHash: hash, displayNameCipher: name, emailCipher: email, sessionUserRef: ref })
-            .onConflictDoNothing({ target: users.kakaoLookupHash })
-            .returning({ id: users.id });
-          newAccount = created.length > 0;
-          if (created.length)
-            await tx.insert(userKeys).values({
-              id: randomUUID(),
-              userId: id,
-              keyVersion: 1,
-              kmsKeyRef: material.name,
-              wrappedKey: material.wrapped,
-              recoveryWrappedKey: recovery.wrapped,
-              recoveryKeyFingerprint: recovery.fingerprint,
-              status: 'active'
-            });
-        });
-      } finally {
-        material.key.fill(0);
+    let stage: AuthFinishStage = 'oauth-state';
+    try {
+      if (!this.validRandom(state) || !this.validRandom(cookie) || !timingSafeEqual(Buffer.from(state), Buffer.from(cookie))) throw new UnauthorizedException();
+      const stored = await this.redis.consume(`oauth:${createHash('sha256').update(state).digest('hex')}`);
+      if (!stored || !code || code.length > 2048) throw new UnauthorizedException();
+
+      stage = 'kakao-profile';
+      const profile = await this.kakao.getProfile(code);
+      const hash = this.crypto.hash('KAKAO_LOOKUP_HMAC_KEY', profile.id);
+
+      stage = 'account-lookup';
+      let result = await this.db.orm.select().from(users).where(eq(users.kakaoLookupHash, hash)).limit(1);
+      let newAccount = false;
+      if (!result[0]) {
+        const id = randomUUID();
+        const ref = this.crypto.hash('USER_REF_HMAC_KEY', id);
+        stage = 'account-key';
+        const material = await this.crypto.createKey({ kind: 'account', id });
+        try {
+          const aad = (field: string) => `account:${id}:users:${id}:${field}:1`;
+          const recovery = this.crypto.wrapRecoveryKey(material.key, { kind: 'account', id }, 1);
+          const subject = this.crypto.encrypt(material.key, profile.id, aad('kakao_subject'));
+          const name = profile.nickname === null ? null : this.crypto.encrypt(material.key, profile.nickname, aad('display_name'));
+          const email = profile.email === null ? null : this.crypto.encrypt(material.key, profile.email, aad('email'));
+          stage = 'account-persist';
+          await this.db.orm.transaction(async (tx) => {
+            const created = await tx
+              .insert(users)
+              .values({ id, kakaoSubjectCipher: subject, kakaoLookupHash: hash, displayNameCipher: name, emailCipher: email, sessionUserRef: ref })
+              .onConflictDoNothing({ target: users.kakaoLookupHash })
+              .returning({ id: users.id });
+            newAccount = created.length > 0;
+            if (created.length)
+              await tx.insert(userKeys).values({
+                id: randomUUID(),
+                userId: id,
+                keyVersion: 1,
+                kmsKeyRef: material.name,
+                wrappedKey: material.wrapped,
+                recoveryWrappedKey: recovery.wrapped,
+                recoveryKeyFingerprint: recovery.fingerprint,
+                status: 'active'
+              });
+          });
+        } finally {
+          material.key.fill(0);
+        }
+        stage = 'account-reload';
+        result = await this.db.orm.select().from(users).where(eq(users.kakaoLookupHash, hash)).limit(1);
       }
-      result = await this.db.orm.select().from(users).where(eq(users.kakaoLookupHash, hash)).limit(1);
+      const account = result[0];
+      if (!account || account.accountStatus !== 'active') throw new UnauthorizedException();
+      const id = randomBytes(32).toString('base64url');
+      const keySecret = this.newKeySecret(id);
+      const now = Date.now();
+      const session: Session = {
+        userRef: account.sessionUserRef.toString('hex'),
+        authVersion: String(account.authVersion),
+        issuedAt: now,
+        lastSeenAt: now,
+        newAccount
+      };
+      stage = 'session-store';
+      await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
+      return { id, keySecret };
+    } catch (error) {
+      throw new AuthFinishError(stage, error);
     }
-    const account = result[0];
-    if (!account || account.accountStatus !== 'active') throw new UnauthorizedException();
-    const id = randomBytes(32).toString('base64url');
-    const keySecret = this.newKeySecret(id);
-    const now = Date.now();
-    const session: Session = {
-      userRef: account.sessionUserRef.toString('hex'),
-      authVersion: String(account.authVersion),
-      issuedAt: now,
-      lastSeenAt: now,
-      newAccount
-    };
-    await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
-    return { id, keySecret };
   }
 
   async authenticate(id: string | undefined) {

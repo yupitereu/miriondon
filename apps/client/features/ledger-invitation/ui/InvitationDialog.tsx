@@ -8,7 +8,7 @@ import { ArrowRight, Home, Link2Off, LogOut, UserCheck } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { apiClient } from '@/shared/api';
+import { apiClient, setSessionTransition } from '@/shared/api';
 import type { AuthMeResponseDto, InvitationPreviewDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
@@ -157,14 +157,17 @@ export const InvitationDialog = () => {
   const switchAccount = async () => {
     if (busy) return;
     setBusy(true);
+    setSessionTransition('ending');
     try {
       await apiClient.post('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' });
+      setSessionTransition('ended');
       queryClient.removeQueries({ queryKey: ['auth', 'me'] });
       queryClient.removeQueries({ queryKey: ['profile'] });
       setInvitation(null);
       toast({ title: '로그아웃했어요', description: '다른 카카오 계정으로 로그인해 주세요.' });
       router.push('/auth?switch=1');
     } catch {
+      setSessionTransition('active');
       await dialog.alert({ title: '로그아웃하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     } finally {
       setBusy(false);
