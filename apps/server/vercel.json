@@ -2,7 +2,7 @@
   "version": 2,
   "builds": [
     {
-      "src": "api/index.ts",
+      "src": "dist-vercel/api/index.js",
       "use": "@vercel/node",
       "config": {
         "includeFiles": ["../../packages/domain/package.json", "../../packages/domain/dist/**"]
@@ -12,7 +12,7 @@
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "/api/index.ts",
+      "dest": "/dist-vercel/api/index.js",
       "methods": ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
     }
   ]

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./dist-vercel",
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "incremental": false
+  },
+  "include": ["api/index.ts", "src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "dist-vercel", "test", "**/*.spec.ts"]
+}
