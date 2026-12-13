@@ -69,6 +69,19 @@ export class SettlementTotalsService {
     }
   }
 
+  /** 지출 원본 변경 시 해당 예산 반영월의 월별 분류 합계 캐시 세대를 증가시킨다. */
+  async markExpenseMonthsDirty(tx: DbTransaction, ledgerId: string, budgetMonths: readonly string[]): Promise<void> {
+    const uniqueMonths = Array.from(new Set(budgetMonths)).sort();
+    if (!uniqueMonths.length) return;
+
+    await tx
+      .update(ledgerMonths)
+      .set({
+        totalsVersion: sql`${ledgerMonths.totalsVersion} + 1`
+      })
+      .where(and(eq(ledgerMonths.ledgerId, ledgerId), inArray(ledgerMonths.month, uniqueMonths)));
+  }
+
   /** 지정한 월의 원본이 바뀌었을 때만 월별 분류 합계를 다시 만든다. */
   async ensureMonthlyTotals(ledgerId: string, months: MonthlySource[], key: Buffer, keyVersion: number) {
     for (const month of months) await this.refreshMonth(ledgerId, month.id, key, keyVersion);
@@ -107,11 +120,25 @@ export class SettlementTotalsService {
       ? await this.db.orm
           .select({ totalsVersion: ledgerMonths.totalsVersion })
           .from(ledgerMonths)
-          .where(and(eq(ledgerMonths.ledgerId, ledgerId), inArray(ledgerMonths.id, months.map((month) => month.id))))
+          .where(
+            and(
+              eq(ledgerMonths.ledgerId, ledgerId),
+              inArray(
+                ledgerMonths.id,
+                months.map((month) => month.id)
+              )
+            )
+          )
       : [];
     const sourceVersion = refreshedMonths.reduce((total, month) => total + month.totalsVersion, BigInt(0));
     const existing = await this.db.orm
-      .select({ id: annualCategoryTotals.id, sourceVersion: annualCategoryTotals.sourceVersion, budgetCipher: annualCategoryTotals.budgetCipher, expenseCipher: annualCategoryTotals.expenseCipher, expenseByMemberCipher: annualCategoryTotals.expenseByMemberCipher })
+      .select({
+        id: annualCategoryTotals.id,
+        sourceVersion: annualCategoryTotals.sourceVersion,
+        budgetCipher: annualCategoryTotals.budgetCipher,
+        expenseCipher: annualCategoryTotals.expenseCipher,
+        expenseByMemberCipher: annualCategoryTotals.expenseByMemberCipher
+      })
       .from(annualCategoryTotals)
       .where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.year, year)));
     const isCurrent =
@@ -120,7 +147,8 @@ export class SettlementTotalsService {
         if (row.sourceVersion !== sourceVersion) return false;
 
         try {
-          if (this.crypto.keyVersion(row.budgetCipher) !== keyVersion || this.crypto.keyVersion(row.expenseCipher) !== keyVersion || this.crypto.keyVersion(row.expenseByMemberCipher) !== keyVersion) return false;
+          if (this.crypto.keyVersion(row.budgetCipher) !== keyVersion || this.crypto.keyVersion(row.expenseCipher) !== keyVersion || this.crypto.keyVersion(row.expenseByMemberCipher) !== keyVersion)
+            return false;
           this.decrypt(key, row.budgetCipher, ledgerId, 'annual_category_totals', row.id, 'budget');
           this.decrypt(key, row.expenseCipher, ledgerId, 'annual_category_totals', row.id, 'expense');
           this.parseMemberAmounts(this.decrypt(key, row.expenseByMemberCipher, ledgerId, 'annual_category_totals', row.id, 'expense_by_member'));
@@ -136,7 +164,13 @@ export class SettlementTotalsService {
       this.db.orm.select({ id: categories.id }).from(categories).where(eq(categories.ledgerId, ledgerId)),
       monthIds.length
         ? this.db.orm
-            .select({ id: monthlyCategoryTotals.id, categoryId: monthlyCategoryTotals.categoryId, budgetCipher: monthlyCategoryTotals.budgetCipher, expenseCipher: monthlyCategoryTotals.expenseCipher, expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher })
+            .select({
+              id: monthlyCategoryTotals.id,
+              categoryId: monthlyCategoryTotals.categoryId,
+              budgetCipher: monthlyCategoryTotals.budgetCipher,
+              expenseCipher: monthlyCategoryTotals.expenseCipher,
+              expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
+            })
             .from(monthlyCategoryTotals)
             .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), inArray(monthlyCategoryTotals.monthId, monthIds)))
         : Promise.resolve([])
@@ -177,7 +211,14 @@ export class SettlementTotalsService {
     const monthIds = months.map((month) => month.id);
     if (monthIds.length === 0) return [] as Array<CategoryTotal & { monthId: string }>;
     const rows = await this.db.orm
-      .select({ id: monthlyCategoryTotals.id, monthId: monthlyCategoryTotals.monthId, categoryId: monthlyCategoryTotals.categoryId, budgetCipher: monthlyCategoryTotals.budgetCipher, expenseCipher: monthlyCategoryTotals.expenseCipher, expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher })
+      .select({
+        id: monthlyCategoryTotals.id,
+        monthId: monthlyCategoryTotals.monthId,
+        categoryId: monthlyCategoryTotals.categoryId,
+        budgetCipher: monthlyCategoryTotals.budgetCipher,
+        expenseCipher: monthlyCategoryTotals.expenseCipher,
+        expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
+      })
       .from(monthlyCategoryTotals)
       .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), inArray(monthlyCategoryTotals.monthId, monthIds)));
     return rows.map((row) => ({
@@ -254,14 +295,32 @@ export class SettlementTotalsService {
       if (!month) return;
 
       const existing = await tx
-        .select({ sourceVersion: monthlyCategoryTotals.sourceVersion, budgetCipher: monthlyCategoryTotals.budgetCipher, expenseCipher: monthlyCategoryTotals.expenseCipher, expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher })
+        .select({
+          sourceVersion: monthlyCategoryTotals.sourceVersion,
+          budgetCipher: monthlyCategoryTotals.budgetCipher,
+          expenseCipher: monthlyCategoryTotals.expenseCipher,
+          expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
+        })
         .from(monthlyCategoryTotals)
         .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), eq(monthlyCategoryTotals.monthId, monthId)));
-      if (existing.length > 0 && existing.every((row) => row.sourceVersion === month.totalsVersion && this.crypto.keyVersion(row.budgetCipher) === keyVersion && this.crypto.keyVersion(row.expenseCipher) === keyVersion && this.crypto.keyVersion(row.expenseByMemberCipher) === keyVersion)) return;
+      if (
+        existing.length > 0 &&
+        existing.every(
+          (row) =>
+            row.sourceVersion === month.totalsVersion &&
+            this.crypto.keyVersion(row.budgetCipher) === keyVersion &&
+            this.crypto.keyVersion(row.expenseCipher) === keyVersion &&
+            this.crypto.keyVersion(row.expenseByMemberCipher) === keyVersion
+        )
+      )
+        return;
 
       const [categoryRows, budgetRows, occurrenceRows] = await Promise.all([
         tx.select({ id: categories.id }).from(categories).where(eq(categories.ledgerId, ledgerId)),
-        tx.select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher }).from(monthlyBudgets).where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthId))),
+        tx
+          .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher })
+          .from(monthlyBudgets)
+          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthId))),
         tx
           .select({ id: expenseOccurrences.id, ownerMemberId: expenses.ownerMemberId })
           .from(expenseOccurrences)
@@ -271,7 +330,14 @@ export class SettlementTotalsService {
       const occurrenceIds = occurrenceRows.map((row) => row.id);
       const splitRows = occurrenceIds.length
         ? await tx
-            .select({ id: expenseSplits.id, occurrenceId: expenseSplits.occurrenceId, categoryId: expenseSplits.categoryId, grossCipher: expenseSplits.grossCipher, discountCipher: expenseSplits.discountCipher, feeCipher: expenseSplits.feeCipher })
+            .select({
+              id: expenseSplits.id,
+              occurrenceId: expenseSplits.occurrenceId,
+              categoryId: expenseSplits.categoryId,
+              grossCipher: expenseSplits.grossCipher,
+              discountCipher: expenseSplits.discountCipher,
+              feeCipher: expenseSplits.feeCipher
+            })
             .from(expenseSplits)
             .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds)))
         : [];
@@ -320,7 +386,12 @@ export class SettlementTotalsService {
         .onConflictDoNothing({ target: [monthlyIncomeTotals.ledgerId, monthlyIncomeTotals.budgetMonth] });
 
       const [cache] = await tx
-        .select({ id: monthlyIncomeTotals.id, totalsCipher: monthlyIncomeTotals.totalsCipher, sourceVersion: monthlyIncomeTotals.sourceVersion, calculatedVersion: monthlyIncomeTotals.calculatedVersion })
+        .select({
+          id: monthlyIncomeTotals.id,
+          totalsCipher: monthlyIncomeTotals.totalsCipher,
+          sourceVersion: monthlyIncomeTotals.sourceVersion,
+          calculatedVersion: monthlyIncomeTotals.calculatedVersion
+        })
         .from(monthlyIncomeTotals)
         .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), eq(monthlyIncomeTotals.budgetMonth, month)))
         .for('update')
@@ -407,14 +478,25 @@ export class SettlementTotalsService {
     if (!value) return {};
     const parsed: unknown = JSON.parse(value);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid monthly income totals payload');
-    return Object.fromEntries(Object.entries(parsed).map(([memberId, raw]) => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid monthly income member totals');
-      const total = raw as Record<string, unknown>;
-      const fields = ['payments', 'deductions', 'net', 'paymentCount', 'deductionCount'] as const;
-      if (!fields.every((field) => typeof total[field] === 'number' && Number.isSafeInteger(total[field]))) throw new Error('Invalid monthly income amount');
-      if ((total.paymentCount as number) < 0 || (total.deductionCount as number) < 0) throw new Error('Invalid monthly income item count');
-      return [memberId, { payments: total.payments as number, deductions: total.deductions as number, net: total.net as number, paymentCount: total.paymentCount as number, deductionCount: total.deductionCount as number }];
-    }));
+    return Object.fromEntries(
+      Object.entries(parsed).map(([memberId, raw]) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid monthly income member totals');
+        const total = raw as Record<string, unknown>;
+        const fields = ['payments', 'deductions', 'net', 'paymentCount', 'deductionCount'] as const;
+        if (!fields.every((field) => typeof total[field] === 'number' && Number.isSafeInteger(total[field]))) throw new Error('Invalid monthly income amount');
+        if ((total.paymentCount as number) < 0 || (total.deductionCount as number) < 0) throw new Error('Invalid monthly income item count');
+        return [
+          memberId,
+          {
+            payments: total.payments as number,
+            deductions: total.deductions as number,
+            net: total.net as number,
+            paymentCount: total.paymentCount as number,
+            deductionCount: total.deductionCount as number
+          }
+        ];
+      })
+    );
   }
 
   private mergeMemberAmounts(target: Record<string, number>, source: Record<string, number>) {

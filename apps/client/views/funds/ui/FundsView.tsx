@@ -1,0 +1,945 @@
+'use client';
+
+import { EXPENSE_PAYMENT_STATUS_LABELS, type ExpensePaymentStatusCode, type ExpensePaymentStatusLabel } from '@repo/domain';
+import {
+  EmptyState,
+  FilterChipGroup,
+  FilterMultiSelect,
+  FilterResetButton,
+  FilterSingleSelect,
+  PeriodPicker,
+  SearchFilterToolbar,
+  SummaryHeroCard,
+  TransactionListHeader,
+  TransactionMobileRow,
+  mergeFilterOptions,
+  type PeriodCellStatus,
+  type PeriodMonthValue
+} from '@repo/ui-composition';
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchInput,
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  cn
+} from '@repo/ui-core';
+import { ChevronDown, HelpCircle, Landmark, Pencil, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { useMemo, useState, type ReactNode } from 'react';
+
+import type { LedgerSummary } from '@/entities/ledger';
+import { toPaymentStatusCode } from '@/features/ledger-expense';
+import {
+  AdjustmentEditDialog,
+  CompleteConfirmDialog,
+  FUND_STATUS_ORDER,
+  PrepareConfirmDialog,
+  ReleaseToPrepareDialog,
+  computeFundAccountGroups,
+  requiresAccountTransfer,
+  type FundBalanceReflection,
+  type FundPeriodScope
+} from '@/features/ledger-funds';
+import { formatSignedWon, formatWon } from '@/shared/lib';
+import type { FundAccountMetaDto, FundsMonthlyResponseDto } from '@/shared/types';
+import { AppShell } from '@/widgets/app-shell';
+
+const getAdjustmentTextClass = (adjustment: number) => (adjustment !== 0 ? 'font-semibold text-foreground' : 'text-muted-foreground');
+
+const ColumnHelpPopover = ({ label, description }: { label: string; description: string }) => (
+  <Popover>
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        aria-label={`${label} 안내`}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+      >
+        <span>{label}</span>
+        <HelpCircle aria-hidden="true" className="size-3.5 shrink-0" />
+      </button>
+    </PopoverTrigger>
+    <PopoverContent align="end" collisionPadding={8} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-left text-xs leading-relaxed font-normal text-foreground break-keep">
+      {description}
+    </PopoverContent>
+  </Popover>
+);
+
+const ADJUSTMENT_HELP_TEXT = '이미 계좌에 남아 있는 돈이나 취소·환급분만큼 준비할 금액을 덜거나 더할 때 입력해요.';
+const PREPARE_NEEDED_HELP_TEXT = '확정된 지출을 결제하기 위해 결제 계좌로 옮기거나 현금으로 마련해 둘 금액이에요.';
+
+const PERIOD_SCOPE_OPTIONS: ReadonlyArray<{ id: FundPeriodScope; label: string }> = [
+  { id: 'all-unpaid', label: '전체' },
+  { id: 'current-only', label: '이번 달만' },
+  { id: 'past-only', label: '이전 달만' }
+];
+
+const EMPTY_STATE_COPY: Record<ExpensePaymentStatusLabel, { title: string; description: string }> = {
+  '납부 준비 필요': {
+    title: '준비할 거래가 없어요',
+    description: '모든 거래가 납부 대기·완료 상태이거나 조건에 맞는 거래가 없어요.'
+  },
+  '납부 대기': {
+    title: '납부 대기 중인 거래가 없어요',
+    description: '납부 대기로 변경한 거래가 없거나 조건에 맞는 거래가 없어요.'
+  },
+  '납부 완료': {
+    title: '납부 완료된 거래가 없어요',
+    description: '납부·송금·지급이 끝난 거래가 없거나 조건에 맞는 거래가 없어요.'
+  }
+};
+
+export type FundsViewProps = {
+  data: FundsMonthlyResponseDto;
+  periodMonth: PeriodMonthValue;
+  onChangePeriodMonth: (next: PeriodMonthValue) => void;
+  getMonthCellStatus?: (target: { year: number; month?: number }) => PeriodCellStatus | undefined;
+  defaultPeriodScope: FundPeriodScope;
+  ledgers: LedgerSummary[];
+  activeLedgerId: string;
+  onLedgerChange: (ledgerId: string) => void;
+  backHref: string;
+  onAddExpense?: () => void;
+  onSaveAdjustment: (assetId: string, amount: number, memo: string) => Promise<void> | void;
+  onTransitionStatus: (targetStatus: ExpensePaymentStatusCode, items: Array<{ occurrenceId: string; version: string }>, balanceReflections: FundBalanceReflection[]) => Promise<void> | void;
+  isAdjustmentPending?: boolean;
+  isTransitionPending?: boolean;
+  overlays?: ReactNode;
+};
+
+/** 납부 관리 화면의 상태 탭, 계좌별 현황, 검색/필터 및 일괄 상태 전이 다이얼로그를 렌더링한다. */
+export const FundsView = ({
+  data,
+  periodMonth,
+  onChangePeriodMonth,
+  getMonthCellStatus,
+  defaultPeriodScope,
+  ledgers,
+  activeLedgerId,
+  onLedgerChange,
+  backHref,
+  onAddExpense,
+  onSaveAdjustment,
+  onTransitionStatus,
+  isAdjustmentPending = false,
+  isTransitionPending = false,
+  overlays
+}: FundsViewProps) => {
+  const viewedDotYmString = `${periodMonth.year}.${String(periodMonth.month).padStart(2, '0')}`;
+  const [trackedMonthKey, setTrackedMonthKey] = useState(viewedDotYmString);
+  const [periodScope, setPeriodScope] = useState<FundPeriodScope>(defaultPeriodScope);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedAccountNames, setSelectedAccountNames] = useState<Set<string>>(() => new Set());
+  const [selectedMethods, setSelectedMethods] = useState<Set<string>>(() => new Set());
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+
+  const [activeStatus, setActiveStatus] = useState<ExpensePaymentStatusLabel>('납부 준비 필요');
+  const [summaryOpenByTab, setSummaryOpenByTab] = useState<Record<ExpensePaymentStatusLabel, boolean>>({
+    '납부 준비 필요': true,
+    '납부 대기': false,
+    '납부 완료': false
+  });
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+
+  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: string }>({
+    open: false,
+    accountId: ''
+  });
+  const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
+  const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
+  const [releaseTargetStatus, setReleaseTargetStatus] = useState<'납부 준비 필요' | '납부 대기'>('납부 준비 필요');
+
+  if (trackedMonthKey !== viewedDotYmString) {
+    setTrackedMonthKey(viewedDotYmString);
+    setPeriodScope(defaultPeriodScope);
+    setExcludedIds(new Set());
+  }
+
+  const accountById = useMemo(() => new Map(data.accounts.map((acc) => [acc.id, acc])), [data.accounts]);
+
+  const accountOptions = useMemo(
+    () =>
+      mergeFilterOptions(
+        data.accounts.map((acc) => acc.name),
+        []
+      ),
+    [data.accounts]
+  );
+  const methodOptions = useMemo(
+    () =>
+      mergeFilterOptions(
+        data.paymentMethodOptions,
+        data.items.map((item) => item.paymentMethod)
+      ),
+    [data.paymentMethodOptions, data.items]
+  );
+
+  const detailFilterCount = selectedAccountNames.size + selectedMethods.size + (activeStatus !== '납부 완료' && periodScope !== defaultPeriodScope ? 1 : 0);
+  const hasActiveFilters = searchQuery.trim().length > 0 || detailFilterCount > 0;
+
+  const handleResetDetailFilters = () => {
+    setPeriodScope(defaultPeriodScope);
+    setSelectedAccountNames(new Set());
+    setSelectedMethods(new Set());
+    setExcludedIds(new Set());
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    handleResetDetailFilters();
+  };
+
+  const scopedTransactions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return data.items.filter((item) => {
+      const accountName = accountById.get(item.paymentAssetId)?.name ?? '';
+      if (selectedAccountNames.size > 0 && !selectedAccountNames.has(accountName)) {
+        return false;
+      }
+      if (selectedMethods.size > 0 && !selectedMethods.has(item.paymentMethod)) {
+        return false;
+      }
+      if (q && ![item.merchant, item.memo].some((field) => field.toLowerCase().includes(q))) {
+        return false;
+      }
+      if (item.status === 'paid') {
+        return item.yearMonth === viewedDotYmString;
+      }
+      if (periodScope === 'current-only') {
+        return item.yearMonth === viewedDotYmString;
+      }
+      if (periodScope === 'past-only') {
+        return item.yearMonth < viewedDotYmString;
+      }
+      return item.yearMonth <= viewedDotYmString;
+    });
+  }, [data.items, accountById, selectedAccountNames, selectedMethods, searchQuery, viewedDotYmString, periodScope]);
+
+  const summaryByStatus = useMemo(() => {
+    const next: Record<ExpensePaymentStatusLabel, { count: number; total: number }> = {
+      '납부 준비 필요': { count: 0, total: 0 },
+      '납부 대기': { count: 0, total: 0 },
+      '납부 완료': { count: 0, total: 0 }
+    };
+    for (const item of scopedTransactions) {
+      const label = EXPENSE_PAYMENT_STATUS_LABELS[item.status];
+      next[label].count += 1;
+      next[label].total += Number(item.amount) || 0;
+    }
+    return next;
+  }, [scopedTransactions]);
+
+  const allPrepareNeededTotal = useMemo(() => {
+    const prepareItems = scopedTransactions.filter((item) => item.status === 'needs_preparation');
+    return computeFundAccountGroups(prepareItems, accountById, data.accounts)
+      .filter((group) => requiresAccountTransfer(group.account))
+      .reduce((sum, g) => sum + g.needed, 0);
+  }, [scopedTransactions, accountById, data.accounts]);
+
+  const activeStatusCode = toPaymentStatusCode(activeStatus);
+  const visibleItems = useMemo(() => scopedTransactions.filter((item) => item.status === activeStatusCode), [scopedTransactions, activeStatusCode]);
+  const selectedItems = useMemo(() => visibleItems.filter((item) => !excludedIds.has(item.id)), [visibleItems, excludedIds]);
+
+  const selectedGroups = useMemo(() => computeFundAccountGroups(selectedItems, accountById, data.accounts), [selectedItems, accountById, data.accounts]);
+  const summaryGroups = useMemo(() => (activeStatus === '납부 준비 필요' ? selectedGroups.filter((group) => requiresAccountTransfer(group.account)) : selectedGroups), [activeStatus, selectedGroups]);
+  const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
+  const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
+
+  const groupTotalsMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const g of summaryGroups) {
+      map.set(g.account.id, g.total);
+    }
+    return map;
+  }, [summaryGroups]);
+
+  const filterGroups = [
+    { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames },
+    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods }
+  ] as const;
+
+  const handleToggleItem = (id: string) => {
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllVisible = (checked: boolean) => {
+    if (checked) {
+      setExcludedIds(new Set());
+      return;
+    }
+    setExcludedIds(new Set(visibleItems.map((item) => item.id)));
+  };
+
+  const handleStatusTabChange = (nextStatus: ExpensePaymentStatusLabel) => {
+    setActiveStatus(nextStatus);
+    setExcludedIds(new Set());
+  };
+
+  const toTransitionPayloadItems = () => selectedItems.map((item) => ({ occurrenceId: item.id, version: item.version }));
+
+  const handleConfirmPrepare = async (balanceReflections: FundBalanceReflection[]) => {
+    if (selectedItems.length === 0) return;
+    try {
+      await onTransitionStatus('pending', toTransitionPayloadItems(), balanceReflections);
+      setExcludedIds(new Set());
+      setPrepareConfirmOpen(false);
+    } catch {
+      setPrepareConfirmOpen(false);
+    }
+  };
+
+  const handleConfirmComplete = async (balanceReflections: FundBalanceReflection[]) => {
+    if (selectedItems.length === 0) return;
+    try {
+      await onTransitionStatus('paid', toTransitionPayloadItems(), balanceReflections);
+      setExcludedIds(new Set());
+      setCompleteConfirmOpen(false);
+    } catch {
+      setCompleteConfirmOpen(false);
+    }
+  };
+
+  const handleConfirmReleaseToPrepare = async (balanceReflections: FundBalanceReflection[]) => {
+    if (selectedItems.length === 0) return;
+    try {
+      await onTransitionStatus(toPaymentStatusCode(releaseTargetStatus), toTransitionPayloadItems(), balanceReflections);
+      setExcludedIds(new Set());
+      setReleaseDialogOpen(false);
+    } catch {
+      setReleaseDialogOpen(false);
+    }
+  };
+
+  const handleSaveAdjustment = async (assetId: string, nextAmount: number, memo: string) => {
+    try {
+      await onSaveAdjustment(assetId, nextAmount, memo);
+      setAdjustDialogState((prev) => ({ ...prev, open: false }));
+    } catch {
+      setAdjustDialogState((prev) => ({ ...prev, open: false }));
+    }
+  };
+
+  const handleDirectStatusTransition = (targetStatus: ExpensePaymentStatusLabel) => {
+    if (selectedItems.length === 0 || targetStatus === activeStatus) {
+      return;
+    }
+
+    if (activeStatus === '납부 준비 필요' && targetStatus === '납부 대기') {
+      setPrepareConfirmOpen(true);
+      return;
+    }
+
+    if (targetStatus === '납부 완료') {
+      setCompleteConfirmOpen(true);
+      return;
+    }
+
+    if (targetStatus === '납부 준비 필요' || (activeStatus === '납부 완료' && targetStatus === '납부 대기')) {
+      setReleaseTargetStatus(targetStatus);
+      setReleaseDialogOpen(true);
+    }
+  };
+
+  const renderActionButtons = (disabled: boolean) => {
+    if (activeStatus === '납부 준비 필요') {
+      return (
+        <>
+          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 완료')}>
+            납부 완료로 변경
+          </Button>
+          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 대기')}>
+            납부 대기로 변경
+          </Button>
+        </>
+      );
+    }
+    if (activeStatus === '납부 대기') {
+      return (
+        <>
+          <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 준비 필요')}>
+            납부 준비 필요로 변경
+          </Button>
+          <Button type="button" variant="primary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 완료')}>
+            납부 완료로 변경
+          </Button>
+        </>
+      );
+    }
+    return (
+      <>
+        <Button type="button" variant="outline" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 준비 필요')}>
+          납부 준비 필요로 변경
+        </Button>
+        <Button type="button" variant="secondary" size="md" disabled={disabled} className="px-2 text-xs md:px-3 md:text-sm" onClick={() => handleDirectStatusTransition('납부 대기')}>
+          납부 대기로 변경
+        </Button>
+      </>
+    );
+  };
+
+  const renderAdjustmentEditButton = (account: FundAccountMetaDto) => (
+    <button
+      type="button"
+      aria-label={`${account.name} 금액 조정`}
+      title="계좌별 금액 조정"
+      onClick={() => setAdjustDialogState({ open: true, accountId: account.id })}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border-strong bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+    >
+      <Pencil className="size-3.5" />
+    </button>
+  );
+
+  const accountSummaryTitle = '계좌별 현황';
+  const accountSummaryTotal = activeStatus === '납부 준비 필요' ? summaryNeededTotal : summaryRawTotal;
+  const isSummaryOpen = summaryOpenByTab[activeStatus];
+  const adjustingAccount = adjustDialogState.accountId ? (accountById.get(adjustDialogState.accountId) ?? null) : null;
+
+  return (
+    <AppShell
+      activeNav="expenses"
+      title="납부 관리"
+      back={{ label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', href: backHref }}
+      ledgers={ledgers}
+      ledgerId={activeLedgerId}
+      onLedgerChange={onLedgerChange}
+      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
+      mobilePeriodInTitle
+      onAddExpense={onAddExpense}
+      desktopActions={
+        <Button asChild variant="outline" size="md" className="gap-1.5">
+          <Link href="/assets">
+            <Landmark className="size-4" />
+            <span>자산 현황 보기</span>
+          </Link>
+        </Button>
+      }
+      overlays={overlays}
+    >
+      {/* Top Hero Summary */}
+      <SummaryHeroCard
+        variant="hero"
+        aria-label="납부 관리 현황 요약"
+        title="납부 준비 필요 금액"
+        helpLabel="납부 준비 필요 금액 및 납부 상태 안내"
+        helpText={
+          <div className="space-y-2.5">
+            <p className="font-bold text-foreground">납부 관리 상태 안내</p>
+            <p className="text-muted-foreground">
+              생활비 통장과 결제 계좌를 나눠 쓸 때 옮겨둘 금액을 관리해요. 통장을 하나로 쓴다면 &apos;납부 대기&apos; 없이 예정일에 &apos;입출금 확인&apos;으로 바로 완료해도 돼요.
+            </p>
+            <dl className="space-y-1.5 rounded-lg bg-muted/50 p-2.5 text-[11px] leading-relaxed">
+              <div>
+                <dt className="font-bold text-foreground">납부 준비 필요</dt>
+                <dd className="text-muted-foreground">납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.</dd>
+              </div>
+              <div>
+                <dt className="font-bold text-foreground">납부 대기</dt>
+                <dd className="text-muted-foreground">결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.</dd>
+              </div>
+              <div>
+                <dt className="font-bold text-foreground">납부 완료</dt>
+                <dd className="text-muted-foreground">카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.</dd>
+              </div>
+            </dl>
+          </div>
+        }
+        badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['납부 준비 필요'].count}건</span>}
+        action={
+          hasActiveFilters ? (
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
+          ) : null
+        }
+        value={formatWon(allPrepareNeededTotal)}
+        subContent={<p className="text-xs text-hero-foreground/85 break-keep">생활비 통장에서 결제 계좌로 옮겨둘 금액이에요.</p>}
+        items={(['납부 대기', '납부 완료'] as const).map((status) => ({
+          label: `${status} (${summaryByStatus[status].count}건)`,
+          value: formatWon(summaryByStatus[status].total)
+        }))}
+      />
+
+      {/* 3-Status Tabs */}
+      <div role="tablist" aria-label="납부 상태 탭" className="grid grid-cols-[1.3fr_1fr_1fr] rounded-xl bg-muted p-1 sm:grid-cols-3">
+        {FUND_STATUS_ORDER.map((status) => {
+          const active = activeStatus === status;
+
+          return (
+            <button
+              key={status}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleStatusTabChange(status)}
+              className={cn(
+                'flex min-h-control-md items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-bold transition-colors min-[360px]:text-xs md:text-sm',
+                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span className="whitespace-nowrap">{status}</span>
+              <span
+                className={cn(
+                  'inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-extrabold tabular-nums',
+                  active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
+                )}
+              >
+                {summaryByStatus[status].count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Tab Account Summary / Statistics */}
+      {activeStatus === '납부 준비 필요' || visibleItems.length > 0 ? (
+        <Card padding="none" className="gap-0 overflow-hidden" aria-label={accountSummaryTitle}>
+          <div className="flex min-h-11 items-center justify-between gap-2 transition-colors hover:bg-muted/35">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-2.5 pl-3.5 md:pl-4">
+              <button
+                type="button"
+                aria-expanded={isSummaryOpen}
+                onClick={() => setSummaryOpenByTab((prev) => ({ ...prev, [activeStatus]: !prev[activeStatus] }))}
+                className="flex min-w-0 cursor-pointer items-center text-left text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                <span className="break-keep">{accountSummaryTitle}</span>
+              </button>
+              {activeStatus === '납부 준비 필요' ? (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="조정 금액 및 준비 필요 금액 안내"
+                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:hidden"
+                    >
+                      <HelpCircle aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" collisionPadding={8} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-left text-xs leading-relaxed font-normal text-foreground break-keep">
+                    <dl className="space-y-2 text-[11px] leading-relaxed">
+                      <div>
+                        <dt className="font-bold text-foreground">조정 금액</dt>
+                        <dd className="text-muted-foreground">{ADJUSTMENT_HELP_TEXT}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-bold text-foreground">준비 필요 금액</dt>
+                        <dd className="text-muted-foreground">{PREPARE_NEEDED_HELP_TEXT}</dd>
+                      </div>
+                    </dl>
+                  </PopoverContent>
+                </Popover>
+              ) : null}
+              {selectedItems.length > 0 && selectedItems.length < visibleItems.length ? (
+                <Badge variant="wine" className="tabular-nums">
+                  선택 {selectedItems.length}건 기준
+                </Badge>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              aria-expanded={isSummaryOpen}
+              aria-label={`${accountSummaryTitle} ${isSummaryOpen ? '접기' : '펼치기'}`}
+              onClick={() => setSummaryOpenByTab((prev) => ({ ...prev, [activeStatus]: !prev[activeStatus] }))}
+              className="flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-2.5 pr-3.5 pl-2 text-xs font-extrabold text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm"
+            >
+              <span>{formatWon(accountSummaryTotal)}</span>
+              <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isSummaryOpen && 'rotate-180')} />
+            </button>
+          </div>
+
+          {isSummaryOpen ? (
+            <div className="border-t border-border">
+              {summaryGroups.length === 0 ? (
+                <p className="px-4 py-5 text-center text-xs text-muted-foreground">{selectedItems.length === 0 ? '선택된 내역 없음' : '계좌 이동이 필요한 내역 없음'}</p>
+              ) : activeStatus === '납부 준비 필요' ? (
+                <>
+                  {/* Mobile Compact List (< 768px) */}
+                  <ul className="divide-y divide-border md:hidden">
+                    {summaryGroups.map((group) => (
+                      <li key={group.account.id} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs tabular-nums">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 font-bold text-foreground break-keep">{group.account.name}</span>
+                          <span className="shrink-0 text-sm font-extrabold text-primary">{formatWon(group.needed)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>거래 합계 {formatWon(group.total)}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={getAdjustmentTextClass(group.adjustment)}>조정 {formatSignedWon(group.adjustment)}</span>
+                            {renderAdjustmentEditButton(group.account)}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Tablet/PC Table (>= 768px) */}
+                  <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
+                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                      <tr className="border-b border-border">
+                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                          결제 계좌 · 현금
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                          거래 합계
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                          <ColumnHelpPopover label="조정 금액" description={ADJUSTMENT_HELP_TEXT} />
+                        </th>
+                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                          <ColumnHelpPopover label="준비 필요 금액" description={PREPARE_NEEDED_HELP_TEXT} />
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {summaryGroups.map((group) => (
+                        <tr key={group.account.id}>
+                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <span className={getAdjustmentTextClass(group.adjustment)}>{formatSignedWon(group.adjustment)}</span>
+                              {renderAdjustmentEditButton(group.account)}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              ) : (
+                <>
+                  {/* Mobile Compact List (< 768px) */}
+                  <ul className="divide-y divide-border md:hidden">
+                    {summaryGroups.map((group) => (
+                      <li key={group.account.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="font-bold text-foreground break-keep">{group.account.name}</span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">{group.count}건</span>
+                        </div>
+                        <span className="shrink-0 font-extrabold text-foreground">{formatWon(group.total)}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Tablet/PC Table (>= 768px) */}
+                  <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
+                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                      <tr className="border-b border-border">
+                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                          결제 계좌 · 현금
+                        </th>
+                        <th scope="col" className="w-24 px-3 py-2.5 text-center font-medium whitespace-nowrap">
+                          건수
+                        </th>
+                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                          {activeStatus === '납부 대기' ? '납부 대기 금액' : '납부 완료 금액'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {summaryGroups.map((group) => (
+                        <tr key={group.account.id}>
+                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                          <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{group.count}건</td>
+                          <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
+      <SearchFilterToolbar
+        ariaLabel="납부 내역 검색 및 필터"
+        search={
+          <SearchInput
+            size="md"
+            value={searchQuery}
+            onValueChange={(next) => {
+              setSearchQuery(next);
+              setExcludedIds(new Set());
+            }}
+            placeholder="내역 검색"
+            aria-label="내역 검색"
+            wrapperClassName="min-w-0 flex-1"
+          />
+        }
+        mobileAction={
+          <button
+            type="button"
+            aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
+            onClick={() => setMobileFilterOpen(true)}
+            className={cn(
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+            )}
+          >
+            <SlidersHorizontal className="size-4 shrink-0" />
+            <span className="hidden min-[360px]:inline">상세 검색</span>
+            {detailFilterCount > 0 ? (
+              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">{detailFilterCount}</span>
+            ) : null}
+          </button>
+        }
+        filters={
+          <>
+            {activeStatus !== '납부 완료' ? (
+              <FilterSingleSelect
+                label="기간"
+                options={PERIOD_SCOPE_OPTIONS}
+                value={periodScope}
+                defaultValue={defaultPeriodScope}
+                allValue="all-unpaid"
+                onChange={(next) => {
+                  setPeriodScope(next);
+                  setExcludedIds(new Set());
+                }}
+              />
+            ) : null}
+
+            {filterGroups.map((group) => (
+              <FilterMultiSelect
+                key={group.key}
+                label={group.label}
+                options={group.options}
+                selected={group.selected}
+                onChange={(next) => {
+                  group.onChange(next);
+                  setExcludedIds(new Set());
+                }}
+              />
+            ))}
+
+            {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
+          </>
+        }
+      />
+
+      {/* Transactions Selection Card */}
+      <Card padding="none" className="gap-0 overflow-hidden">
+        <TransactionListHeader
+          title="거래 내역"
+          count={visibleItems.length}
+          mobileLeading={
+            visibleItems.length > 0 ? (
+              <Checkbox
+                id="fund-mobile-select-all"
+                aria-label="전체 선택"
+                checked={visibleItems.length > 0 && selectedItems.length === visibleItems.length}
+                onCheckedChange={(checked) => handleToggleSelectAllVisible(checked === true)}
+              />
+            ) : undefined
+          }
+        />
+
+        {visibleItems.length === 0 ? (
+          <EmptyState
+            title={EMPTY_STATE_COPY[activeStatus].title}
+            description={EMPTY_STATE_COPY[activeStatus].description}
+            actions={
+              hasActiveFilters ? (
+                <Button type="button" variant="outline" size="sm" onClick={handleResetFilters}>
+                  필터 초기화
+                </Button>
+              ) : undefined
+            }
+            className="p-6 md:py-10"
+          />
+        ) : (
+          <>
+            {/* Mobile Stacked Rows (< 768px) */}
+            <div className="divide-y divide-border md:hidden">
+              {visibleItems.map((item) => {
+                const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                const checked = !excludedIds.has(item.id);
+                const amount = Number(item.amount) || 0;
+
+                return (
+                  <TransactionMobileRow
+                    key={item.id}
+                    onClick={() => handleToggleItem(item.id)}
+                    leading={<Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />}
+                    date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
+                    category={<span className="truncate text-xs font-medium text-muted-foreground">{accountName}</span>}
+                    content={
+                      <div className="min-w-0 flex flex-col gap-0.5">
+                        <span className="truncate text-sm font-bold text-foreground">{item.merchant}</span>
+                        {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
+                      </div>
+                    }
+                    amount={<span className="shrink-0 text-sm font-extrabold text-foreground tabular-nums">{formatWon(amount)}</span>}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Tablet/PC Table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full table-fixed border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                    <th className="w-12 py-0 pl-1 pr-0 text-left">
+                      <Checkbox
+                        aria-label="전체 선택"
+                        checked={visibleItems.length > 0 && selectedItems.length === visibleItems.length}
+                        disabled={visibleItems.length === 0}
+                        onCheckedChange={(checked) => handleToggleSelectAllVisible(checked === true)}
+                      />
+                    </th>
+                    <th className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
+                    <th className="px-3 py-3 text-left font-medium">내역</th>
+                    <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">결제 수단</th>
+                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">결제 계좌 · 현금</th>
+                    <th className="w-24 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap lg:w-28">금액</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {visibleItems.map((item) => {
+                    const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                    const checked = !excludedIds.has(item.id);
+                    const amount = Number(item.amount) || 0;
+
+                    return (
+                      <tr key={item.id} onClick={() => handleToggleItem(item.id)} className="cursor-pointer transition-colors hover:bg-muted/35">
+                        <td className="py-1 pl-1 pr-0" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />
+                        </td>
+                        <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                        <td className="min-w-0 px-3 py-3.5">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate font-bold text-foreground">{item.merchant}</span>
+                            {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
+                          </div>
+                        </td>
+                        <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
+                        <td className="truncate px-3 py-3.5 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
+                        <td className="py-3.5 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {/* Bottom Selection Action Bar */}
+        {visibleItems.length > 0 ? (
+          <div className="flex flex-col gap-2.5 border-t border-border bg-muted/40 p-3.5 md:flex-row md:items-center md:justify-end">
+            <div className="grid grid-cols-2 gap-2 md:flex md:shrink-0 md:items-center">{renderActionButtons(selectedItems.length === 0 || isTransitionPending)}</div>
+          </div>
+        ) : null}
+      </Card>
+
+      {/* Dialogs */}
+      <AdjustmentEditDialog
+        key={`adj-${adjustDialogState.accountId}-${adjustDialogState.open}`}
+        open={adjustDialogState.open}
+        onOpenChange={(open) => setAdjustDialogState((prev) => ({ ...prev, open }))}
+        account={adjustingAccount}
+        groupTotal={adjustingAccount ? (groupTotalsMap.get(adjustingAccount.id) ?? 0) : 0}
+        isPending={isAdjustmentPending}
+        onSave={(assetId, nextAdj, memo) => void handleSaveAdjustment(assetId, nextAdj, memo)}
+      />
+
+      <PrepareConfirmDialog
+        key={`prep-${prepareConfirmOpen}-${selectedItems.length}`}
+        open={prepareConfirmOpen}
+        onOpenChange={setPrepareConfirmOpen}
+        groups={selectedGroups}
+        sourceAccounts={data.sourceAccounts}
+        isPending={isTransitionPending}
+        onConfirm={(reflections) => void handleConfirmPrepare(reflections)}
+      />
+
+      <CompleteConfirmDialog
+        key={`comp-${completeConfirmOpen}-${selectedItems.length}`}
+        open={completeConfirmOpen}
+        onOpenChange={setCompleteConfirmOpen}
+        groups={selectedGroups}
+        sourceAccounts={data.sourceAccounts}
+        isPending={isTransitionPending}
+        onConfirm={(reflections) => void handleConfirmComplete(reflections)}
+      />
+
+      <ReleaseToPrepareDialog
+        key={`rel-${releaseDialogOpen}-${activeStatus}-${releaseTargetStatus}-${selectedItems.length}`}
+        open={releaseDialogOpen}
+        onOpenChange={setReleaseDialogOpen}
+        fromStatus={activeStatus === '납부 완료' ? '납부 완료' : '납부 대기'}
+        targetStatus={releaseTargetStatus}
+        groups={selectedGroups}
+        sourceAccounts={data.sourceAccounts}
+        isPending={isTransitionPending}
+        onConfirm={(reflections) => void handleConfirmReleaseToPrepare(reflections)}
+      />
+
+      {/* Mobile Detail Search Sheet */}
+      <Sheet open={mobileFilterOpen} onOpenChange={setMobileFilterOpen}>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>상세 검색</SheetTitle>
+            <SheetDescription>기간·결제 계좌·결제 수단을 선택해 좁혀 볼 수 있어요.</SheetDescription>
+          </SheetHeader>
+          <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
+            {activeStatus !== '납부 완료' ? (
+              <FilterChipGroup
+                mode="single"
+                label="기간"
+                options={PERIOD_SCOPE_OPTIONS}
+                value={periodScope}
+                onChange={(next) => {
+                  setPeriodScope(next);
+                  setExcludedIds(new Set());
+                }}
+              />
+            ) : null}
+
+            {filterGroups.map((group) => (
+              <FilterChipGroup
+                key={group.key}
+                label={group.label}
+                options={group.options}
+                selected={group.selected}
+                onChange={(next) => {
+                  group.onChange(next);
+                  setExcludedIds(new Set());
+                }}
+              />
+            ))}
+          </SheetBody>
+          <SheetFooter className="grid grid-cols-3 gap-2">
+            <Button type="button" variant="outline" size="md" disabled={detailFilterCount === 0} onClick={handleResetDetailFilters}>
+              초기화
+            </Button>
+            <Button type="button" variant="primary" size="md" className="col-span-2 tabular-nums" onClick={() => setMobileFilterOpen(false)}>
+              {visibleItems.length}건 보기
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </AppShell>
+  );
+};

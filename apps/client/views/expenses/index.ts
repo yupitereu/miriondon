@@ -1,1 +1,1 @@
-export { ExpensePlaceholderScreen } from './ui/ExpensePlaceholderScreen';
+export { ExpensesScreen } from './ui/ExpensesScreen';

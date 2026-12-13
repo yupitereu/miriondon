@@ -7,7 +7,10 @@ import { AppModule } from './app.module';
 import { createSwaggerDocument } from './app.setup';
 import { AssetsModule } from './features/assets/assets.module';
 import { AuthModule } from './features/auth/auth.module';
+import { ExpensesModule } from './features/expenses/expenses.module';
+import { FundsModule } from './features/funds/funds.module';
 import { IncomesModule } from './features/incomes/incomes.module';
+import { InstallmentsModule } from './features/installments/installments.module';
 import { InvitationsModule } from './features/invitations/invitations.module';
 import { LedgerAssetsModule } from './features/ledger-settings/assets/ledger-assets.module';
 import { LedgerBudgetModule } from './features/ledger-settings/budget/ledger-budget.module';
@@ -16,6 +19,7 @@ import { LedgerSettingsModule } from './features/ledger-settings/ledger-settings
 import { LedgerMembersModule } from './features/ledger-settings/members/ledger-members.module';
 import { LedgerPlanModule } from './features/ledger-settings/plan/ledger-plan.module';
 import { OnboardingModule } from './features/onboarding/onboarding.module';
+import { ReceivablesModule } from './features/receivables/receivables.module';
 import { SecurityModule } from './features/security/security.module';
 import { SettlementModule } from './features/settlement/settlement.module';
 import { UsersModule } from './features/users/users.module';
@@ -23,10 +27,14 @@ import { UsersModule } from './features/users/users.module';
 const DOMAIN_MODULES = {
   assets: AssetsModule,
   auth: AuthModule,
+  expenses: ExpensesModule,
+  funds: FundsModule,
   incomes: IncomesModule,
+  installments: InstallmentsModule,
   invitations: InvitationsModule,
   ledgerSettings: LedgerSettingsModule,
   onboarding: OnboardingModule,
+  receivables: ReceivablesModule,
   users: UsersModule,
   security: SecurityModule,
   settlement: SettlementModule

@@ -1,5 +1,11 @@
-import { ExpensePlaceholderScreen } from '@/views/expenses';
+import type { ReceivableTabKey } from '@/features/ledger-receivables';
+import { ReceivablesScreen } from '@/views/receivables';
 
-export default function ReceivablesPage() {
-  return <ExpensePlaceholderScreen title="1/N 정산" />;
+type SearchParams = Promise<{ tab?: string | string[] }>;
+
+export default async function ReceivablesPage({ searchParams }: { searchParams: SearchParams }) {
+  const { tab } = await searchParams;
+  const initialTab: ReceivableTabKey | undefined = tab === 'completed' ? 'completed' : undefined;
+
+  return <ReceivablesScreen initialTab={initialTab} />;
 }

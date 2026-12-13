@@ -1,0 +1,711 @@
+import { EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
+import type { PeriodMonthValue } from '@repo/ui-composition';
+
+import {
+  formatIsoDate,
+  formatMonthKey,
+  fromTaxFactsDto,
+  parseIsoDate,
+  toInstallmentKindCode,
+  toInstallmentType,
+  toPaymentStatusCode,
+  toPaymentStatusLabel,
+  toTaxFactsPayload,
+  type AccountBalanceDelta,
+  type ExpenseFormContext,
+  type ExpenseFormDraft,
+  type ExpenseRecoveryItem,
+  type ExpenseTaxInfo,
+  type PaymentStatus,
+  type ResolvedPaymentMethod
+} from './types';
+
+import { formatWon } from '@/shared/lib';
+import type { CreateExpenseRequest, ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseOccurrenceRecordDto, UpdateExpenseRequest } from '@/shared/types';
+
+export const isFutureTransactionDate = (date: Date): boolean => {
+  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const todayStr = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  return formatIsoDate(date) > todayStr;
+};
+
+export const buildPaymentMethodOptions = (
+  cards: readonly ExpenseCardOptionDto[],
+  accounts: readonly ExpenseAccountOptionDto[],
+  _memberNamesById?: ReadonlyMap<string, string>
+): ResolvedPaymentMethod[] => {
+  const cardMethods: ResolvedPaymentMethod[] = cards.map((card) => {
+    const lastFour = card.lastFour ? `(${card.lastFour})` : '';
+    return {
+      key: `card:${card.id}`,
+      kind: 'card',
+      cardType: card.cardType,
+      cardId: card.id,
+      assetId: null,
+      ownerMemberId: card.ownerMemberId,
+      paymentAssetId: card.paymentAssetId,
+      defaultFundingAssetId: card.fundingAssetId,
+      label: `${card.displayName}${lastFour}`,
+      discountRule: card.discountRule,
+      installmentRule: card.installmentRule,
+      performanceRuleConfirmed: card.performanceRuleConfirmed
+    };
+  });
+
+  const accountMethods: ResolvedPaymentMethod[] = accounts.map((account) => {
+    const isCash = account.subtype === 'cash';
+    return {
+      key: `asset:${account.id}`,
+      kind: isCash ? 'cash' : 'account',
+      cardId: null,
+      assetId: account.id,
+      ownerMemberId: account.ownerMemberId,
+      paymentAssetId: account.id,
+      defaultFundingAssetId: account.id,
+      label: isCash ? account.name : `${account.name} (직접 이체)`
+    };
+  });
+
+  return [...cardMethods, ...accountMethods];
+};
+
+export const resolvePaymentMethodFromDraft = (draft: ExpenseFormDraft, methods: readonly ResolvedPaymentMethod[]): ResolvedPaymentMethod => {
+  const matched = methods.find((m) => m.key === draft.paymentMethodKey);
+  if (matched) return matched;
+  return (
+    methods[0] ?? {
+      key: draft.paymentMethodKey,
+      kind: 'account',
+      cardId: null,
+      assetId: null,
+      ownerMemberId: draft.userMemberId,
+      paymentAssetId: '',
+      defaultFundingAssetId: '',
+      label: '결제 수단'
+    }
+  );
+};
+
+export const getDefaultPaymentStatusForMethod = (method: ResolvedPaymentMethod, date: Date | null = null): PaymentStatus => {
+  if (method.kind === 'account' || method.kind === 'cash') {
+    return date && !isFutureTransactionDate(date) ? '납부 완료' : '납부 준비 필요';
+  }
+  if (method.kind === 'card' && method.paymentAssetId && method.defaultFundingAssetId && method.paymentAssetId === method.defaultFundingAssetId) {
+    return '납부 대기';
+  }
+  return '납부 준비 필요';
+};
+
+export const getDefaultFundingAssetForMethod = (method: ResolvedPaymentMethod, accounts: readonly ExpenseAccountOptionDto[]): string => {
+  if (method.defaultFundingAssetId && accounts.some((a) => a.id === method.defaultFundingAssetId)) {
+    return method.defaultFundingAssetId;
+  }
+  const ownerBank = accounts.find((a) => a.ownerMemberId === method.ownerMemberId && a.subtype === 'bank_account' && a.status === 'active');
+  return ownerBank?.id ?? accounts.find((a) => a.status === 'active')?.id ?? '';
+};
+
+export const isCreditCardMethod = (method: ResolvedPaymentMethod): boolean => method.kind === 'card' && method.cardType !== 'debit';
+
+const addMonthsToPeriod = (ym: PeriodMonthValue, delta: number): PeriodMonthValue => {
+  const zeroBased = ym.year * 12 + (ym.month - 1) + delta;
+  return { year: Math.floor(zeroBased / 12), month: (((zeroBased % 12) + 12) % 12) + 1 };
+};
+
+const formatYearMonthDot = (ym: PeriodMonthValue): string => `${ym.year}.${String(ym.month).padStart(2, '0')}`;
+
+export const distributeInstallmentRemainingPrincipal = (totalBalance: number, count: number): number[] => {
+  if (count <= 0) return [];
+  const safeTotal = Math.max(0, Math.trunc(totalBalance));
+  const base = Math.floor(safeTotal / count);
+  const remainder = safeTotal % count;
+  return Array.from({ length: count }, (_, index) => (index === 0 ? base + remainder : base));
+};
+
+export const computeRecommendedInstallmentPrincipal = (actualPaid: number, months: number, round: number): number => {
+  const safeMonths = Math.max(2, Math.min(120, Math.trunc(months)));
+  const safeRound = Math.max(1, Math.min(safeMonths, Math.trunc(round)));
+  const base = Math.floor(Math.max(0, actualPaid) / safeMonths);
+  const remainder = Math.max(0, actualPaid) % safeMonths;
+  return safeRound === 1 ? base + remainder : base;
+};
+
+const computeInstallmentBalanceMetrics = (draft: ExpenseFormDraft, actualPaid: number, months: number, round: number) => {
+  if (draft.installmentFixedPrincipalSum !== undefined) {
+    const availablePrincipalBalance = Math.max(0, actualPaid - Math.max(0, Math.trunc(draft.installmentFixedPrincipalSum)));
+    const remainingEditableCount = Math.max(1, draft.installmentRemainingEditableCount ?? months - round + 1);
+    const shares = distributeInstallmentRemainingPrincipal(availablePrincipalBalance, remainingEditableCount);
+    return {
+      availablePrincipalBalance,
+      remainingEditableCount,
+      recommendedPrincipal: shares[0] ?? 0
+    };
+  }
+
+  let impliedPrior = 0;
+  for (let i = 1; i < round; i += 1) {
+    impliedPrior += computeRecommendedInstallmentPrincipal(actualPaid, months, i);
+  }
+  const availablePrincipalBalance = Math.max(0, actualPaid - impliedPrior);
+  const remainingEditableCount = Math.max(1, months - round + 1);
+  return {
+    availablePrincipalBalance,
+    remainingEditableCount,
+    recommendedPrincipal: computeRecommendedInstallmentPrincipal(actualPaid, months, round)
+  };
+};
+
+export const computeAutoBudgetMonth = (draft: ExpenseFormDraft) => {
+  const viewed = draft.viewedMonth;
+  if (draft.paymentPlan === 'installment') {
+    const months = Math.max(2, Math.min(120, Math.trunc(draft.installmentMonths ?? 3)));
+    const round = Math.max(1, Math.min(months, Math.trunc(draft.installmentRound ?? 1)));
+    const firstRemainText =
+      round < months ? ` · 잔여 ${round + 1}~${months}회차 ${formatYearMonthDot(addMonthsToPeriod(viewed, 1))}~${formatYearMonthDot(addMonthsToPeriod(viewed, months - round))}` : ' · 마지막 회차';
+    return {
+      monthText: formatYearMonthDot(viewed),
+      detailText: `${round}/${months}회차 반영월${firstRemainText}`
+    };
+  }
+
+  const dateMonth = draft.transactionDate ? { year: draft.transactionDate.getFullYear(), month: draft.transactionDate.getMonth() + 1 } : viewed;
+  return {
+    monthText: formatYearMonthDot(dateMonth),
+    detailText: draft.isFixedExpenseGenerated ? '예정일 기준 자동 산정' : '거래일 기준 자동 산정'
+  };
+};
+
+export const computeExpensePreview = (draft: ExpenseFormDraft, method: ResolvedPaymentMethod, memberNamesById: ReadonlyMap<string, string>) => {
+  const isCardMethod = method.kind === 'card';
+  const approved = Math.max(0, Math.trunc(draft.approvedAmount ?? 0));
+  const discount = isCardMethod ? Math.max(0, Math.trunc(draft.cardDiscount ?? 0)) : 0;
+  const points = isCardMethod ? Math.max(0, Math.trunc(draft.cardPoints ?? 0)) : 0;
+  const actualPaid = Math.max(0, approved - discount);
+
+  const months = Math.max(2, Math.min(120, Math.trunc(draft.installmentMonths ?? 3)));
+  const round = Math.max(1, Math.min(months, Math.trunc(draft.installmentRound ?? 1)));
+  const { availablePrincipalBalance, remainingEditableCount, recommendedPrincipal } = computeInstallmentBalanceMetrics(draft, actualPaid, months, round);
+
+  const principal = Math.max(0, Math.trunc(draft.installmentPrincipal ?? 0));
+  const fee = draft.installmentType === 'interest-free' ? 0 : Math.max(0, Math.trunc(draft.installmentFee ?? 0));
+  const installmentRoundTotal = principal + fee;
+
+  const remainingAfterCurrentCount = Math.max(0, remainingEditableCount - 1);
+  const remainingAfterCurrentBalance = Math.max(0, availablePrincipalBalance - principal);
+
+  const recoveryTarget = draft.recoveries.reduce((sum, rec) => sum + Math.max(0, Math.trunc(rec.targetAmount ?? 0)), 0);
+  const recoveryUncollected = draft.recoveries.reduce((sum, rec) => sum + Math.max(0, Math.trunc(rec.targetAmount ?? 0) - Math.trunc(rec.receivedAmount ?? 0)), 0);
+  const recoveryTargetNames = draft.recoveries
+    .filter((rec) => (rec.targetAmount ?? 0) > 0)
+    .map((rec) => (rec.counterpartyMemberId ? (memberNamesById.get(rec.counterpartyMemberId) ?? '구성원') : rec.counterpartyName.trim()))
+    .filter(Boolean);
+
+  const baseRoundAmount = draft.paymentPlan === 'installment' ? installmentRoundTotal : actualPaid;
+  const livingBudgetExpense = baseRoundAmount - recoveryTarget;
+  const paymentReserve = baseRoundAmount;
+
+  let cardPerformanceAmount: number | null = 0;
+  let cardPerformanceNote = '';
+  if (isCardMethod) {
+    if (!draft.includeInCardPerformance) {
+      cardPerformanceAmount = 0;
+      cardPerformanceNote = '제외 선택';
+    } else if (!method.performanceRuleConfirmed) {
+      cardPerformanceAmount = null;
+      cardPerformanceNote = '카드 조건 확인 필요';
+    } else if (draft.paymentPlan === 'installment') {
+      if (method.installmentRule === 'monthly_payment') {
+        cardPerformanceAmount = installmentRoundTotal;
+        cardPerformanceNote = `${round}/${months}회차 인정`;
+      } else if (round > 1) {
+        cardPerformanceAmount = 0;
+        cardPerformanceNote = '1회차 승인월 반영 완료';
+      } else {
+        cardPerformanceAmount = actualPaid;
+        cardPerformanceNote = '첫 달 전액 인정';
+      }
+    } else if (discount > 0) {
+      if (method.discountRule === 'exclude_transaction') {
+        cardPerformanceAmount = 0;
+        cardPerformanceNote = '할인 거래 실적 제외';
+      } else if (method.discountRule === 'include_all') {
+        cardPerformanceAmount = approved;
+        cardPerformanceNote = '원승인 기준';
+      } else {
+        cardPerformanceAmount = actualPaid;
+        cardPerformanceNote = '할인 제외 기준';
+      }
+    } else {
+      cardPerformanceAmount = actualPaid;
+    }
+  }
+
+  return {
+    approved,
+    discount,
+    points,
+    actualPaid,
+    months,
+    round,
+    recommendedPrincipal,
+    availablePrincipalBalance,
+    remainingAfterCurrentCount,
+    remainingAfterCurrentBalance,
+    principal,
+    fee,
+    installmentRoundTotal,
+    recoveryTarget,
+    recoveryUncollected,
+    recoveryTargetNames,
+    livingBudgetExpense,
+    paymentReserve,
+    isCardMethod,
+    cardPerformanceAmount,
+    cardPerformanceNote,
+    autoBudgetMonth: computeAutoBudgetMonth(draft)
+  };
+};
+
+export const syncSingleSplitDraft = (draft: ExpenseFormDraft, methods: readonly ResolvedPaymentMethod[], memberNamesById: ReadonlyMap<string, string>): ExpenseFormDraft => {
+  if (draft.splits.length !== 1) return draft;
+  const method = resolvePaymentMethodFromDraft(draft, methods);
+  const metrics = computeExpensePreview(draft, method, memberNamesById);
+  const isInstallment = draft.paymentPlan === 'installment';
+  const targetAmount = isInstallment ? metrics.principal : metrics.approved;
+  const targetDiscount = method.kind !== 'card' || isInstallment ? 0 : Math.max(0, draft.cardDiscount ?? 0);
+  const targetFee = method.kind === 'card' && isInstallment && draft.installmentType === 'interest' ? metrics.fee : 0;
+  const current = draft.splits[0];
+  if (!current) return draft;
+  return {
+    ...draft,
+    splits: [{ ...current, amount: targetAmount > 0 ? targetAmount : null, discount: targetDiscount, installmentFee: targetFee }]
+  };
+};
+
+export const withAutoInstallmentPrincipal = (
+  prevDraft: ExpenseFormDraft,
+  nextDraft: ExpenseFormDraft,
+  methods: readonly ResolvedPaymentMethod[],
+  memberNamesById: ReadonlyMap<string, string>
+): ExpenseFormDraft => {
+  if (nextDraft.paymentPlan !== 'installment') {
+    return syncSingleSplitDraft(nextDraft, methods, memberNamesById);
+  }
+  const prevMethod = resolvePaymentMethodFromDraft(prevDraft, methods);
+  const nextMethod = resolvePaymentMethodFromDraft(nextDraft, methods);
+  const prevPreview = computeExpensePreview(prevDraft, prevMethod, memberNamesById);
+  const nextPreview = computeExpensePreview(nextDraft, nextMethod, memberNamesById);
+
+  const shouldAutoFill =
+    prevDraft.paymentPlan !== 'installment' ||
+    nextDraft.installmentPrincipal === null ||
+    prevDraft.installmentPrincipal === null ||
+    prevDraft.installmentPrincipal === prevPreview.recommendedPrincipal;
+
+  return syncSingleSplitDraft(
+    {
+      ...nextDraft,
+      installmentPrincipal: shouldAutoFill ? (nextPreview.recommendedPrincipal > 0 ? nextPreview.recommendedPrincipal : null) : nextDraft.installmentPrincipal
+    },
+    methods,
+    memberNamesById
+  );
+};
+
+export type ExpenseValidationFieldErrors = {
+  merchant: boolean;
+  transactionDate: boolean;
+  paymentMethod: boolean;
+  approvedAmount: boolean;
+  cardDiscount: boolean;
+  cardPoints: boolean;
+  installmentMonths: boolean;
+  installmentRound: boolean;
+  installmentPrincipal: boolean;
+  installmentFee: boolean;
+  splitCategories: Record<string, boolean>;
+  splitAmounts: Record<string, boolean>;
+  splitAdjustments: Record<string, boolean>;
+  recoveryPersons: Record<string, boolean>;
+  recoveryTargets: Record<string, boolean>;
+  recoveryReceived: Record<string, boolean>;
+  recoveryDepositAccounts: Record<string, boolean>;
+  businessId: boolean;
+  inputVatAmount: boolean;
+};
+
+export const validateExpenseTaxInfo = (taxInfo: ExpenseTaxInfo | undefined, checkTaxInfo: boolean): { errors: string[]; businessId: boolean; inputVatAmount: boolean } => {
+  const errors: string[] = [];
+  let businessId = false;
+  let inputVatAmount = false;
+  const isBusinessTaxSelected = taxInfo?.taxScope === 'business' || Boolean(taxInfo?.isBusinessExpense);
+
+  if (checkTaxInfo && isBusinessTaxSelected && !taxInfo?.businessId) {
+    errors.push('사업 경비에 연결할 사업자를 선택해 주세요.');
+    businessId = true;
+  }
+  if (checkTaxInfo && isBusinessTaxSelected && (taxInfo?.inputVatAmount ?? 0) < 0) {
+    errors.push('매입 부가세는 0원 이상으로 입력해 주세요.');
+    inputVatAmount = true;
+  }
+  return { errors, businessId, inputVatAmount };
+};
+
+export const validateExpenseDraftDetailed = (
+  draft: ExpenseFormDraft,
+  methods: readonly ResolvedPaymentMethod[],
+  memberNamesById: ReadonlyMap<string, string>,
+  options?: { checkTaxInfo?: boolean }
+): { errors: string[]; fieldErrors: ExpenseValidationFieldErrors } => {
+  const checkTaxInfo = options?.checkTaxInfo ?? true;
+  const errors: string[] = [];
+  const fieldErrors: ExpenseValidationFieldErrors = {
+    merchant: false,
+    transactionDate: false,
+    paymentMethod: false,
+    approvedAmount: false,
+    cardDiscount: false,
+    cardPoints: false,
+    installmentMonths: false,
+    installmentRound: false,
+    installmentPrincipal: false,
+    installmentFee: false,
+    splitCategories: {},
+    splitAmounts: {},
+    splitAdjustments: {},
+    recoveryPersons: {},
+    recoveryTargets: {},
+    recoveryReceived: {},
+    recoveryDepositAccounts: {},
+    businessId: false,
+    inputVatAmount: false
+  };
+
+  const method = resolvePaymentMethodFromDraft(draft, methods);
+  const metrics = computeExpensePreview(draft, method, memberNamesById);
+
+  if (!draft.paymentMethodKey || (!method.cardId && !method.assetId)) {
+    errors.push('결제 수단을 선택해 주세요.');
+    fieldErrors.paymentMethod = true;
+  }
+  if (!draft.merchant.trim()) {
+    errors.push('사용처를 입력해 주세요.');
+    fieldErrors.merchant = true;
+  }
+  if (!draft.transactionDate) {
+    errors.push('거래일을 선택해 주세요.');
+    fieldErrors.transactionDate = true;
+  }
+  if (metrics.approved <= 0) {
+    errors.push('결제 금액을 0원보다 크게 입력해 주세요.');
+    fieldErrors.approvedAmount = true;
+  }
+  if (metrics.isCardMethod && metrics.discount > metrics.approved) {
+    errors.push(`할인 금액(${formatWon(metrics.discount)})이 결제 금액(${formatWon(metrics.approved)})보다 클 수 없어요.`);
+    fieldErrors.cardDiscount = true;
+  }
+  if (metrics.isCardMethod && (draft.cardPoints ?? 0) < 0) {
+    errors.push('포인트 적립은 0 이상 정수로 입력해 주세요.');
+    fieldErrors.cardPoints = true;
+  }
+
+  if (draft.paymentPlan === 'installment') {
+    if (!isCreditCardMethod(method)) {
+      errors.push('신용카드만 할부를 선택할 수 있어요.');
+    }
+    const rawMonths = draft.installmentMonths ?? 0;
+    if (!Number.isInteger(rawMonths) || rawMonths < 2 || rawMonths > 120) {
+      errors.push('할부 개월은 2~120개월 사이의 정수로 입력해 주세요.');
+      fieldErrors.installmentMonths = true;
+    }
+    const rawRound = draft.installmentRound ?? 0;
+    if (!Number.isInteger(rawRound) || rawRound < 1 || rawRound > metrics.months) {
+      errors.push(`이번 회차는 1~${metrics.months}회차 범위여야 해요.`);
+      fieldErrors.installmentRound = true;
+    }
+    if ((draft.installmentPrincipal ?? 0) <= 0) {
+      errors.push('이번 회차 납부원금을 0원보다 크게 입력해 주세요.');
+      fieldErrors.installmentPrincipal = true;
+    }
+    if ((draft.installmentPrincipal ?? 0) > metrics.availablePrincipalBalance) {
+      errors.push(`이번 회차 납부원금은 남은 원금 잔액(${formatWon(metrics.availablePrincipalBalance)})을 초과할 수 없어요.`);
+      fieldErrors.installmentPrincipal = true;
+    }
+    if (metrics.installmentRoundTotal <= 0) {
+      errors.push('이번 회차 총 납부액이 0원보다 커야 해요.');
+      fieldErrors.installmentPrincipal = true;
+      if (draft.installmentType === 'interest') fieldErrors.installmentFee = true;
+    }
+    if (rawRound >= 2 && draft.recoveries.length > 0 && draft.mode === 'create') {
+      errors.push('할부 거래의 회수 금액은 1회차(승인월)에서만 연결할 수 있어요.');
+      fieldErrors.installmentRound = true;
+    }
+  }
+
+  const splitSum = draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.amount ?? 0)), 0);
+  const splitDiscountSum = draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.discount ?? 0)), 0);
+  const splitFeeSum = draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.installmentFee ?? 0)), 0);
+  const isInstallment = draft.paymentPlan === 'installment';
+  const isInterestInstallment = metrics.isCardMethod && isInstallment && draft.installmentType === 'interest';
+  const expectedAmount = isInstallment ? metrics.principal : metrics.approved;
+
+  for (const row of draft.splits) {
+    if (!row.categoryId) fieldErrors.splitCategories[row.id] = true;
+    if ((row.amount ?? 0) < 0 || ((row.amount ?? 0) === 0 && !(isInterestInstallment && (row.installmentFee ?? 0) > 0))) {
+      fieldErrors.splitAmounts[row.id] = true;
+    }
+  }
+  if (Object.keys(fieldErrors.splitCategories).length > 0) errors.push('모든 분할 항목의 분류를 선택해 주세요.');
+  if (Object.keys(fieldErrors.splitAmounts).length > 0) errors.push('모든 분할 항목의 금액은 0원보다 커야 해요.');
+
+  if (expectedAmount > 0 && splitSum !== expectedAmount) {
+    const amountTargetLabel = isInstallment ? '이번 회차 납부원금' : '결제 금액';
+    errors.push(
+      `분류 금액 합계(${formatWon(splitSum)})가 ${amountTargetLabel}(${formatWon(expectedAmount)})보다 ${formatWon(Math.abs(expectedAmount - splitSum))} ${splitSum < expectedAmount ? '적어요' : '많아요'}.`
+    );
+    for (const row of draft.splits) fieldErrors.splitAmounts[row.id] = true;
+  }
+
+  if (metrics.isCardMethod && !isInstallment) {
+    let hasInvalidRowDiscount = false;
+    for (const row of draft.splits) {
+      if ((row.discount ?? 0) < 0 || (row.discount ?? 0) > (row.amount ?? 0)) {
+        fieldErrors.splitAdjustments[row.id] = true;
+        hasInvalidRowDiscount = true;
+      }
+    }
+    if (hasInvalidRowDiscount) errors.push('분류별 할인은 0원 이상 해당 분류 금액 이하여야 해요.');
+    if (splitDiscountSum !== metrics.discount) {
+      errors.push(
+        `분류별 할인 합계(${formatWon(splitDiscountSum)})가 할인 금액(${formatWon(metrics.discount)})보다 ${formatWon(Math.abs(metrics.discount - splitDiscountSum))} ${splitDiscountSum < metrics.discount ? '적어요' : '많아요'}.`
+      );
+      for (const row of draft.splits) fieldErrors.splitAdjustments[row.id] = true;
+    }
+  }
+
+  if (isInterestInstallment) {
+    let hasInvalidRowFee = false;
+    for (const row of draft.splits) {
+      if ((row.installmentFee ?? 0) < 0) {
+        fieldErrors.splitAdjustments[row.id] = true;
+        hasInvalidRowFee = true;
+      }
+    }
+    if (hasInvalidRowFee) errors.push('분류별 이자·수수료는 0원 이상이어야 해요.');
+    if (splitFeeSum !== metrics.fee) {
+      errors.push(
+        `분류별 이자·수수료 합계(${formatWon(splitFeeSum)})가 이자·수수료(${formatWon(metrics.fee)})보다 ${formatWon(Math.abs(metrics.fee - splitFeeSum))} ${splitFeeSum < metrics.fee ? '적어요' : '많아요'}.`
+      );
+      for (const row of draft.splits) fieldErrors.splitAdjustments[row.id] = true;
+    }
+  }
+
+  for (const rec of draft.recoveries) {
+    if (!rec.counterpartyMemberId && rec.counterpartyName.trim().length === 0) fieldErrors.recoveryPersons[rec.id] = true;
+    if ((rec.targetAmount ?? 0) <= 0) fieldErrors.recoveryTargets[rec.id] = true;
+    if ((rec.receivedAmount ?? 0) > (rec.targetAmount ?? 0)) fieldErrors.recoveryReceived[rec.id] = true;
+    if ((rec.receivedAmount ?? 0) > 0 && !rec.depositAccountId) fieldErrors.recoveryDepositAccounts[rec.id] = true;
+  }
+  if (Object.keys(fieldErrors.recoveryPersons).length > 0) errors.push('회수 상대 이름을 입력해 주세요.');
+  if (Object.keys(fieldErrors.recoveryTargets).length > 0) errors.push('회수 대상 금액은 0원보다 커야 해요.');
+  if (Object.keys(fieldErrors.recoveryReceived).length > 0) errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
+  if (Object.keys(fieldErrors.recoveryDepositAccounts).length > 0) errors.push('회수한 금액을 반영할 입금 계좌를 선택해 주세요.');
+  if (metrics.livingBudgetExpense < 0) {
+    errors.push('회수 대상 금액 합계가 실결제 금액보다 커서 생활비 지출 반영 금액이 음수가 돼요.');
+    for (const rec of draft.recoveries) {
+      if ((rec.targetAmount ?? 0) > 0) fieldErrors.recoveryTargets[rec.id] = true;
+    }
+  }
+
+  const taxValidation = validateExpenseTaxInfo(draft.taxInfo, checkTaxInfo);
+  if (taxValidation.errors.length > 0) {
+    errors.push(...taxValidation.errors);
+    fieldErrors.businessId = taxValidation.businessId;
+    fieldErrors.inputVatAmount = taxValidation.inputVatAmount;
+  }
+
+  return { errors, fieldErrors };
+};
+
+export const computeRecoveryBalanceDeltas = (prevRecoveries: readonly ExpenseRecoveryItem[], nextRecoveries: readonly ExpenseRecoveryItem[]): AccountBalanceDelta[] => {
+  const balanceByAccount = new Map<string, number>();
+  const accumulate = (list: readonly ExpenseRecoveryItem[], sign: 1 | -1) => {
+    for (const rec of list) {
+      if (!rec.depositAccountId) continue;
+      const received = Math.max(0, Math.trunc(rec.receivedAmount ?? 0));
+      if (received !== 0) balanceByAccount.set(rec.depositAccountId, (balanceByAccount.get(rec.depositAccountId) ?? 0) + sign * received);
+    }
+  };
+  accumulate(prevRecoveries, -1);
+  accumulate(nextRecoveries, 1);
+  return Array.from(balanceByAccount.entries())
+    .filter(([, amount]) => amount !== 0)
+    .map(([accountId, amount]) => ({ accountId, amount }));
+};
+
+export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: ExpenseFormContext, myMemberId: string): ExpenseFormDraft => {
+  const methods = buildPaymentMethodOptions(context.cards, context.accounts, context.memberNamesById);
+  const firstMethod = methods[0];
+  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const defaultDay = Math.min(kstNow.getUTCDate(), new Date(viewedMonth.year, viewedMonth.month, 0).getDate());
+  const defaultDate = new Date(viewedMonth.year, viewedMonth.month - 1, defaultDay);
+  const defaultStatus = firstMethod ? getDefaultPaymentStatusForMethod(firstMethod, defaultDate) : '납부 준비 필요';
+  const defaultCategoryId = context.categories.find((c) => c.status === 'active')?.id ?? context.categories[0]?.id ?? '';
+  const defaultFundingId = firstMethod ? getDefaultFundingAssetForMethod(firstMethod, context.accounts) : '';
+
+  return {
+    mode: 'create',
+    sourceKind: 'manual',
+    sourceRuleId: null,
+    viewedMonth,
+    approvedAmount: null,
+    cardDiscount: 0,
+    cardPoints: 0,
+    splits: [{ id: 'split-1', categoryId: defaultCategoryId, amount: null, discount: 0, installmentFee: 0 }],
+    merchant: '',
+    memo: '',
+    paymentMethodKey: firstMethod?.key ?? '',
+    transactionDate: defaultDate,
+    paymentPlan: 'lump-sum',
+    installmentType: 'interest-free',
+    installmentMonths: 3,
+    installmentRound: 1,
+    installmentPrincipal: null,
+    installmentFee: 0,
+    userMemberId: firstMethod?.ownerMemberId ?? myMemberId,
+    paymentStatus: defaultStatus,
+    fundingAssetId: defaultFundingId,
+    includeInCardPerformance: true,
+    recoveries: []
+  };
+};
+
+export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMonth: PeriodMonthValue): ExpenseFormDraft => {
+  const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[record.status];
+  const isInstallment = record.installmentNo !== null;
+  const firstTax = record.splits.map((s) => fromTaxFactsDto(s.taxFacts)).find(Boolean);
+  return {
+    id: record.id,
+    expenseId: record.expenseId,
+    version: record.version,
+    mode: 'edit',
+    initialPaymentStatus: statusLabel,
+    initialPaymentStatusCode: record.status,
+    isFixedExpenseGenerated: record.sourceKind === 'recurring',
+    sourceKind: record.sourceKind,
+    sourceRuleId: record.sourceRuleId,
+    viewedMonth,
+    approvedAmount: Number(record.approvedAmount),
+    cardDiscount: Number(record.cardDiscount),
+    cardPoints: record.cardPoints !== null ? Number(record.cardPoints) : null,
+    splits: record.splits.map((split) => ({
+      id: split.id,
+      categoryId: split.categoryId,
+      amount: Number(split.grossAmount),
+      discount: Number(split.discountAmount),
+      installmentFee: Number(split.feeAmount),
+      taxFacts: fromTaxFactsDto(split.taxFacts)
+    })),
+    merchant: record.merchant,
+    memo: record.memo ?? '',
+    paymentMethodKey: record.cardId ? `card:${record.cardId}` : `asset:${record.assetId ?? ''}`,
+    transactionDate: parseIsoDate(record.transactionDate),
+    paymentPlan: isInstallment ? 'installment' : 'lump-sum',
+    installmentType: toInstallmentType(record.installmentKind),
+    installmentMonths: record.installmentTotalCount ?? 3,
+    installmentRound: record.installmentNo ?? 1,
+    installmentPrincipal: isInstallment ? Number(record.installmentPrincipal) : null,
+    installmentFee: Number(record.installmentFee),
+    initialInstallmentRound: record.installmentNo ?? undefined,
+    hasLockedSiblingRounds: record.hasLockedSiblingRounds,
+    installmentFixedPrincipalSum: Number(record.installmentFixedPrincipalSum),
+    installmentRemainingEditableCount: record.installmentRemainingEditableCount,
+    userMemberId: record.userMemberId,
+    paymentStatus: statusLabel,
+    fundingAssetId: record.fundingAssetId ?? '',
+    includeInCardPerformance: record.performanceState !== 'excluded',
+    recoveries: record.recoveries.map((rec) => ({
+      id: rec.id,
+      existingId: rec.id,
+      counterpartyMemberId: rec.counterpartyMemberId,
+      counterpartyName: rec.counterpartyName ?? '',
+      isCustomPerson: !rec.counterpartyMemberId,
+      targetAmount: Number(rec.targetAmount),
+      receivedAmount: Number(rec.receivedAmount),
+      depositAccountId: rec.depositAccountId ?? ''
+    })),
+    taxInfo: firstTax
+  };
+};
+
+export const toExpenseMutationPayload = (
+  draft: ExpenseFormDraft,
+  methods: readonly ResolvedPaymentMethod[],
+  balanceReflections: readonly { accountId: string; delta: number; accountVersion: string }[]
+): CreateExpenseRequest | UpdateExpenseRequest => {
+  const method = resolvePaymentMethodFromDraft(draft, methods);
+  const isCard = method.kind === 'card';
+  const isInstallment = draft.paymentPlan === 'installment';
+  const transactionDate = formatIsoDate(draft.transactionDate);
+  const budgetMonth = isInstallment ? formatMonthKey(draft.viewedMonth) : transactionDate.slice(0, 7);
+  const statusCode = toPaymentStatusCode(draft.paymentStatus);
+  const taxFacts = toTaxFactsPayload(draft.taxInfo);
+
+  const base: CreateExpenseRequest = {
+    cardId: method.cardId,
+    assetId: method.assetId,
+    userMemberId: draft.userMemberId,
+    transactionDate,
+    budgetMonth,
+    merchant: draft.merchant.trim(),
+    memo: draft.memo.trim() ? draft.memo.trim() : null,
+    approvedAmount: String(Math.max(0, Math.trunc(draft.approvedAmount ?? 0))),
+    cardDiscount: String(isCard ? Math.max(0, Math.trunc(draft.cardDiscount ?? 0)) : 0),
+    cardPoints: isCard && draft.cardPoints != null ? String(Math.max(0, Math.trunc(draft.cardPoints))) : null,
+    paymentPlan: isInstallment ? 'installment' : 'lump_sum',
+    ...(isInstallment
+      ? {
+          installmentKind: toInstallmentKindCode(draft.installmentType),
+          installmentMonths: Math.max(2, Math.min(120, Math.trunc(draft.installmentMonths ?? 3))),
+          installmentRound: Math.max(1, Math.trunc(draft.installmentRound ?? 1)),
+          installmentPrincipal: String(Math.max(0, Math.trunc(draft.installmentPrincipal ?? 0))),
+          installmentFee: String(draft.installmentType === 'interest' ? Math.max(0, Math.trunc(draft.installmentFee ?? 0)) : 0)
+        }
+      : {}),
+    status: statusCode,
+    fundingAssetId: !isCard && statusCode === 'needs_preparation' && draft.fundingAssetId ? draft.fundingAssetId : null,
+    includeInCardPerformance: isCard ? draft.includeInCardPerformance : false,
+    sourceKind: draft.sourceKind,
+    sourceRuleId: draft.sourceRuleId,
+    splits: draft.splits.map((split, index) => ({
+      categoryId: split.categoryId,
+      grossAmount: String(Math.max(0, Math.trunc(split.amount ?? 0))),
+      discountAmount: String(isCard && !isInstallment ? Math.max(0, Math.trunc(split.discount ?? 0)) : 0),
+      feeAmount: String(isCard && isInstallment && draft.installmentType === 'interest' ? Math.max(0, Math.trunc(split.installmentFee ?? 0)) : 0),
+      ...(index === 0 && taxFacts ? { taxFacts } : {})
+    })),
+    recoveries: draft.recoveries.map((rec) => ({
+      ...(rec.existingId ? { id: rec.existingId } : {}),
+      counterpartyMemberId: rec.counterpartyMemberId,
+      counterpartyName: rec.counterpartyMemberId ? null : rec.counterpartyName.trim(),
+      targetAmount: String(Math.max(0, Math.trunc(rec.targetAmount ?? 0))),
+      receivedAmount: String(Math.max(0, Math.trunc(rec.receivedAmount ?? 0))),
+      depositAccountId: rec.depositAccountId || null
+    })),
+    ...(balanceReflections.length > 0
+      ? {
+          balanceReflections: balanceReflections.map((item) => ({
+            accountId: item.accountId,
+            delta: String(Math.trunc(item.delta)),
+            accountVersion: item.accountVersion
+          }))
+        }
+      : {})
+  };
+
+  if (draft.mode === 'edit' && draft.version) {
+    return { ...base, version: draft.version } satisfies UpdateExpenseRequest;
+  }
+  return base;
+};
+
+export { toPaymentStatusLabel };

@@ -27,6 +27,24 @@ export {
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeKind, type IncomeTypeCode } from './income';
 
+export {
+  EXPENSE_CASH_RECEIPT_OPTIONS,
+  EXPENSE_PAYMENT_STATUS_CODES,
+  EXPENSE_PAYMENT_STATUS_LABELS,
+  EXPENSE_PAYMENT_STATUS_OPTIONS,
+  EXPENSE_PROOF_OPTIONS,
+  EXPENSE_SOURCE_KINDS,
+  EXPENSE_YEAR_END_TAX_OPTIONS,
+  INSTALLMENT_KIND_CODES,
+  type ExpenseCashReceiptType,
+  type ExpensePaymentStatusCode,
+  type ExpensePaymentStatusLabel,
+  type ExpenseProofType,
+  type ExpenseSourceKind,
+  type ExpenseYearEndTaxType,
+  type InstallmentKindCode
+} from './expense';
+
 export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';
 
 export const MAX_INITIAL_CARRYOVER_AMOUNT = 999_999_999_999;

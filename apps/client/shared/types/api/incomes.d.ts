@@ -39,29 +39,29 @@ export interface IncomeRelatedAssetDto {
 
 export interface IncomeItemDto {
   id: string;
-  itemType: 'payment' | 'deduction';
+  itemType: "payment" | "deduction";
   label: string;
   amount: string | null;
-  taxClass: 'taxable' | 'non_taxable' | null;
+  taxClass: "taxable" | "non_taxable" | null;
   templateCode: string | null;
 }
 
 export interface IncomeDetailsDto {
   businessId?: string;
   relatedAssetId?: string | null;
-  employment?: '상용근로' | '일용근로';
-  vatStatus?: '포함' | '별도' | '해당 없음';
+  employment?: "상용근로" | "일용근로";
+  vatStatus?: "포함" | "별도" | "해당 없음";
   vatAmount?: string;
-  financialSource?: '국내' | '국외';
-  domesticWithholding?: '원천징수함' | '원천징수 없음';
+  financialSource?: "국내" | "국외";
+  domesticWithholding?: "원천징수함" | "원천징수 없음";
   financialProduct?: string;
-  pensionWithdrawal?: '연금수령' | '연금외수령';
+  pensionWithdrawal?: "연금수령" | "연금외수령";
   paymentReason?: string;
   necessaryExpenses?: string;
   serviceStart?: string;
   serviceEnd?: string;
-  retirementAccountTransfer?: '이체함' | '이체하지 않음';
-  taxDeferral?: '과세이연 적용' | '과세이연 미적용';
+  retirementAccountTransfer?: "이체함" | "이체하지 않음";
+  taxDeferral?: "과세이연 적용" | "과세이연 미적용";
   disposedAsset?: string;
   disposalDate?: string;
   acquisitionCost?: string;
@@ -72,13 +72,13 @@ export interface IncomeRecordDto {
   id: string;
   ownerMemberId: string;
   assetId: string;
-  incomeType: 'employment' | 'business' | 'interest' | 'dividend' | 'pension' | 'other_income' | 'retirement' | 'asset_disposal' | 'other_receipt';
+  incomeType: "employment" | "business" | "interest" | "dividend" | "pension" | "other_income" | "retirement" | "asset_disposal" | "other_receipt";
   title: string;
   payer: string | null;
   paymentDate: string | null;
   budgetMonth: string;
   attributionMonth: string;
-  status: 'pending' | 'received';
+  status: "pending" | "received";
   recurring: boolean;
   sourceRuleId?: string | null;
   version: string;
@@ -91,7 +91,7 @@ export interface IncomesMonthlyResponseDto {
   ledgerId: string;
   year: number;
   month: number;
-  role: 'owner' | 'admin' | 'member' | null;
+  role: "owner" | "admin" | "member" | null;
   myMemberId: string;
   taxRecordingEnabled: boolean;
   members: IncomeMemberDto[];
@@ -141,7 +141,7 @@ export interface CreateIncomeRequest {
   paymentDate: string;
   budgetMonth: string;
   attributionMonth: string;
-  status: 'pending' | 'received';
+  status: "pending" | "received";
   sourceRuleId?: string;
   reflectAccountBalance?: boolean;
   balanceAccountVersion?: string;
@@ -159,7 +159,7 @@ export interface UpdateIncomeRequest {
   paymentDate: string;
   budgetMonth: string;
   attributionMonth: string;
-  status: 'pending' | 'received';
+  status: "pending" | "received";
   items: Record<string, unknown>[];
   details?: Record<string, unknown>;
   reflectAccountBalance?: boolean;

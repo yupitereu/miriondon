@@ -1,0 +1,197 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { EXPENSE_PAYMENT_STATUS_CODES, type ExpensePaymentStatusCode } from '@repo/domain';
+import { z } from 'zod';
+
+const signedAmountRegex = /^-?\d{1,15}$/;
+
+export const fundsQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional()
+});
+
+export type FundsQueryInput = z.infer<typeof fundsQuerySchema>;
+
+export const saveFundAdjustmentSchema = z
+  .object({
+    assetId: z.uuid(),
+    amount: z.string().regex(signedAmountRegex),
+    memo: z.string().trim().max(200).optional()
+  })
+  .strict();
+
+export type SaveFundAdjustmentInput = z.infer<typeof saveFundAdjustmentSchema>;
+
+export const fundTransitionItemSchema = z
+  .object({
+    occurrenceId: z.uuid(),
+    version: z.string().regex(/^\d+$/)
+  })
+  .strict();
+
+export type FundTransitionItemInput = z.infer<typeof fundTransitionItemSchema>;
+
+export const fundBalanceReflectionSchema = z
+  .object({
+    accountId: z.uuid(),
+    accountVersion: z.string().regex(/^\d+$/),
+    delta: z.string().regex(signedAmountRegex)
+  })
+  .strict();
+
+export type FundBalanceReflectionInput = z.infer<typeof fundBalanceReflectionSchema>;
+
+export const transitionFundStatusSchema = z
+  .object({
+    targetStatus: z.enum(EXPENSE_PAYMENT_STATUS_CODES),
+    items: z.array(fundTransitionItemSchema).min(1).max(200),
+    balanceReflections: z.array(fundBalanceReflectionSchema).max(50).optional()
+  })
+  .strict();
+
+export type TransitionFundStatusInput = z.infer<typeof transitionFundStatusSchema>;
+
+export class FundTransactionItemDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  expenseId!: string;
+
+  @ApiProperty()
+  version!: string;
+
+  @ApiProperty({ description: 'YYYY.MM' })
+  yearMonth!: string;
+
+  @ApiProperty({ description: 'MM.DD' })
+  dateLabel!: string;
+
+  @ApiProperty()
+  transactionDate!: string;
+
+  @ApiProperty()
+  merchant!: string;
+
+  @ApiPropertyOptional()
+  installmentLabel?: string;
+
+  @ApiProperty()
+  memo!: string;
+
+  @ApiProperty()
+  paymentMethod!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  cardId?: string | null;
+
+  @ApiProperty()
+  paymentAssetId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  fundingAssetId?: string | null;
+
+  @ApiProperty()
+  amount!: string;
+
+  @ApiProperty({ enum: [...EXPENSE_PAYMENT_STATUS_CODES] })
+  status!: ExpensePaymentStatusCode;
+}
+
+export class FundAccountMetaDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  isCash!: boolean;
+
+  @ApiProperty()
+  sameAsLivingBudget!: boolean;
+
+  @ApiProperty()
+  balance!: string;
+
+  @ApiProperty()
+  version!: string;
+
+  @ApiProperty()
+  adjustment!: string;
+}
+
+export class FundSourceAccountDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  kind!: string;
+
+  @ApiProperty()
+  subtype!: string;
+
+  @ApiProperty()
+  isCash!: boolean;
+
+  @ApiProperty()
+  balance!: string;
+
+  @ApiProperty()
+  version!: string;
+}
+
+export class FundsMonthlyResponseDto {
+  @ApiProperty()
+  year!: number;
+
+  @ApiProperty()
+  month!: number;
+
+  @ApiProperty({ type: [FundTransactionItemDto] })
+  items!: FundTransactionItemDto[];
+
+  @ApiProperty({ type: [FundAccountMetaDto] })
+  accounts!: FundAccountMetaDto[];
+
+  @ApiProperty({ type: [FundSourceAccountDto] })
+  sourceAccounts!: FundSourceAccountDto[];
+
+  @ApiProperty({ type: [String] })
+  paymentMethodOptions!: string[];
+}
+
+export class FundAdjustmentResponseDto {
+  @ApiProperty()
+  ok!: boolean;
+
+  @ApiProperty()
+  assetId!: string;
+
+  @ApiProperty()
+  adjustment!: string;
+}
+
+export class FundAdjustedAccountDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  balance!: string;
+
+  @ApiProperty()
+  version!: string;
+}
+
+export class FundTransitionResponseDto {
+  @ApiProperty()
+  ok!: boolean;
+
+  @ApiProperty({ type: [String] })
+  updatedIds!: string[];
+
+  @ApiProperty({ type: [FundAdjustedAccountDto] })
+  adjustedAccounts!: FundAdjustedAccountDto[];
+}

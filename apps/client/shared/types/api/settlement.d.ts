@@ -25,7 +25,7 @@ export interface SettlementInitialCarryoverDto {
 export interface SettlementCategoryBudgetDto {
   id: string;
   name: string;
-  nature: 'consumption' | 'saving';
+  nature: "consumption" | "saving";
   budget: number;
   defaultBudget: number;
   carryOver: number;
@@ -43,7 +43,7 @@ export interface SettlementAccountPaymentItemDto {
   name: string;
   amount: number;
   date: string;
-  kind: 'card' | 'transfer';
+  kind: "card" | "transfer";
 }
 
 export interface SettlementAccountPaymentDto {
@@ -93,7 +93,7 @@ export interface SettlementCardItemDto {
   name: string;
   issuer: string;
   lastFour: string;
-  cardType: 'credit' | 'debit';
+  cardType: "credit" | "debit";
   ownerMemberId: string;
   needsReview: boolean;
   officialUrl?: string;
@@ -137,7 +137,7 @@ export interface SettlementMonthlyIncomeTotalsDto {
 export interface AnnualSettlementCategoryDto {
   id: string;
   name: string;
-  nature: 'consumption' | 'saving';
+  nature: "consumption" | "saving";
 }
 
 export interface AnnualSettlementBudgetItemDto {
@@ -171,7 +171,7 @@ export interface AnnualSettlementIncomeItemDto {
   month: number;
   ownerMemberId: string;
   kind: string;
-  status: 'received' | 'pending';
+  status: "received" | "pending";
   payments: SettlementIncomeLineDto[];
   deductions: SettlementIncomeLineDto[];
 }
@@ -249,6 +249,6 @@ export interface UpdateMonthlyBudgetsRequest {
 
 /** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */
 export interface UpdateSettlementOnboardingGuideRequest {
-  checkedSteps?: ('members' | 'cards' | 'fixed' | 'budget')[];
+  checkedSteps?: ("members" | "cards" | "fixed" | "budget")[];
   dismissed?: boolean;
 }

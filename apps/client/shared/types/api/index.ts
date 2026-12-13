@@ -1,8 +1,12 @@
 export type * from './assets';
 export type * from './auth';
+export type * from './expenses';
+export type * from './funds';
 export type * from './incomes';
+export type * from './installments';
 export type * from './invitations';
 export type * from './ledgerSettings';
 export type * from './onboarding';
+export type * from './receivables';
 export type * from './settlement';
 export type * from './users';
