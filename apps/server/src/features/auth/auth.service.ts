@@ -88,12 +88,24 @@ export class AuthService {
   }
 
   async start(forceLogin = false): Promise<{ state: string; url: string }> {
-    this.origin();
-    this.crypto.validateKeys();
-    const state = randomBytes(32).toString('base64url');
-    const url = this.kakao.authorizationUrl(state, forceLogin);
-    await this.redis.setWithExpiry(`oauth:${createHash('sha256').update(state).digest('hex')}`, '1', 300);
-    return { state, url };
+    let stage: 'client-origin' | 'crypto-config' | 'kakao-config' | 'redis-state' = 'client-origin';
+    try {
+      this.origin();
+      stage = 'crypto-config';
+      this.crypto.validateKeys();
+      const state = randomBytes(32).toString('base64url');
+      stage = 'kakao-config';
+      const url = this.kakao.authorizationUrl(state, forceLogin);
+      stage = 'redis-state';
+      await this.redis.setWithExpiry(`oauth:${createHash('sha256').update(state).digest('hex')}`, '1', 300);
+      return { state, url };
+    } catch (error) {
+      console.error('[auth] Kakao login start failed', {
+        stage,
+        causeType: error instanceof Error ? error.name : 'unknown'
+      });
+      throw error;
+    }
   }
 
   async finish(state: string | undefined, cookie: string | undefined, code: string | undefined) {
