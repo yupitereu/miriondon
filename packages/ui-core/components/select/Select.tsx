@@ -98,13 +98,14 @@ const SelectScrollDownButton = ({ className, ...props }: ComponentProps<typeof S
   );
 };
 
-const SelectContent = ({ className, children, position = 'popper', onPointerDownOutside, ...props }: ComponentProps<typeof SelectPrimitive.Content>) => {
+const SelectContent = ({ className, children, position = 'popper', collisionPadding = 8, onPointerDownOutside, ...props }: ComponentProps<typeof SelectPrimitive.Content>) => {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         position={position}
+        collisionPadding={collisionPadding}
         className={cn(
-          'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border border-border-strong bg-surface-elevated text-popover-foreground shadow-md',
+          'relative z-50 flex max-h-[min(24rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1rem)] min-w-[8rem] flex-col overflow-hidden rounded-md border border-border-strong bg-surface-elevated text-popover-foreground shadow-md',
           position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className
         )}
@@ -123,7 +124,7 @@ const SelectContent = ({ className, children, position = 'popper', onPointerDown
         {...props}
       >
         <SelectScrollUpButton />
-        <SelectPrimitive.Viewport className={cn('p-1', position === 'popper' && 'h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]')}>
+        <SelectPrimitive.Viewport className={cn('min-h-0 flex-1 overflow-y-auto p-1', position === 'popper' && 'w-full min-w-[var(--radix-select-trigger-width)]')}>
           {children}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />

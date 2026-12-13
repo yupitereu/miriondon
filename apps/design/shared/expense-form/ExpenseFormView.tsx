@@ -307,7 +307,7 @@ export const ExpenseFormFields = ({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${idPrefix}-merchant`} className="text-xs font-semibold text-foreground">
-              사용처 <span className="text-primary">*</span>
+              사용처
             </label>
             <Input
               id={`${idPrefix}-merchant`}
@@ -328,9 +328,7 @@ export const ExpenseFormFields = ({
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-foreground">
-              거래일 <span className="text-primary">*</span>
-            </span>
+            <span className="text-xs font-semibold text-foreground">거래일</span>
             <DatePicker
               value={draft.transactionDate}
               invalid={Boolean(invalidFields?.transactionDate)}
@@ -348,9 +346,7 @@ export const ExpenseFormFields = ({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-foreground">
-              결제 수단 <span className="text-primary">*</span>
-            </span>
+            <span className="text-xs font-semibold text-foreground">결제 수단</span>
             <Select value={draft.paymentMethod} disabled={baseFieldsLocked || Boolean(draft.fixedPaymentMethod)} onValueChange={handlePaymentMethodChange}>
               <SelectTrigger aria-label="결제 수단" invalid={reviewFields.includes('card') && !draft.paymentMethod}>
                 <SelectValue>{draft.fixedPaymentMethod?.label}</SelectValue>
@@ -514,7 +510,7 @@ export const ExpenseFormFields = ({
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={`${idPrefix}-approved`} className="text-xs font-semibold text-foreground">
-                {discountVisible ? '결제 금액 (할인 전)' : '결제 금액'} <span className="text-primary">*</span>
+                {discountVisible ? '결제 금액 (할인 전)' : '결제 금액'}
               </label>
               {discountAllowed && !baseFieldsLocked && (!discountVisible || !pointsVisible) ? (
                 <div className="flex shrink-0 items-center gap-1">
@@ -774,9 +770,7 @@ export const ExpenseFormFields = ({
           return (
             <div className="mt-0.5 flex flex-col gap-2 border-t border-border pt-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 text-xs font-semibold text-foreground">
-                  분류별 금액 <span className="text-primary">*</span>
-                </span>
+                <span className="shrink-0 text-xs font-semibold text-foreground">분류별 금액</span>
                 <div className="flex items-center gap-1">
                   {hasSplitAdjColumn && hasMultiSplits ? (
                     <Button type="button" variant="secondary" size="sm" disabled={doneLocked || splitAdjTotal <= 0} onClick={handleDistributeAdjustment} className="px-2 text-xs">
@@ -1026,7 +1020,7 @@ export const ExpenseFormFields = ({
                   <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
                     <div className="flex flex-col gap-1">
                       <label htmlFor={`${idPrefix}-rec-target-${rec.id}`} className="text-xs font-semibold text-foreground">
-                        회수 대상 금액 <span className="text-primary">*</span>
+                        회수 대상 금액
                       </label>
                       <NumberInput
                         id={`${idPrefix}-rec-target-${rec.id}`}
@@ -1081,9 +1075,7 @@ export const ExpenseFormFields = ({
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs font-semibold text-foreground">
-                      입금 계좌 <span className="text-primary">*</span>
-                    </span>
+                    <span className="text-xs font-semibold text-foreground">입금 계좌</span>
                     <Select
                       value={rec.depositAccount}
                       onValueChange={(value) =>

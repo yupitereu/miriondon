@@ -2,7 +2,7 @@
 
 import { INCOME_TYPE_LABELS, type IncomeKind } from '@repo/domain';
 import { Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { sumIncomeLines, type IncomeLineDraft, type IncomeTaxClass } from '../model/income-templates';
@@ -169,7 +169,7 @@ export const IncomeLineItemsEditor = ({ kind, payments, deductions, taxEnabled, 
                             className="shrink-0 text-muted-foreground hover:text-destructive"
                             onClick={() => removeRow(row.id)}
                           >
-                            <Trash2 aria-hidden="true" className="size-3" />
+                            <X aria-hidden="true" className="size-3" />
                           </Button>
                         ) : null}
                       </div>

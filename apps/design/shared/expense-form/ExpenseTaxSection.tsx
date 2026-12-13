@@ -183,7 +183,7 @@ export const ExpenseTaxSection = ({
     <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
       <div className="flex flex-col gap-1 md:col-span-2">
         <label htmlFor={`${idPrefix}-tax-business`} className="text-xs font-semibold text-foreground">
-          사업자 <span className="text-primary">*</span>
+          사업자
         </label>
         <Select
           value={selectedBusinessId ?? ''}

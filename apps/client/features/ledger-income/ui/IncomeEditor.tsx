@@ -512,7 +512,23 @@ export const IncomeEditor = ({
 
           {entryMode === 'fixed' && !draft.existing ? (
             <section aria-label="고정 수입 적용" className="flex min-w-0 flex-col gap-2.5 overflow-x-hidden">
-              <p className="text-xs leading-relaxed text-muted-foreground">고정 수입을 선택해서 현재 선택한 월의 수입 내역에 간단히 추가하세요.</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs leading-relaxed text-muted-foreground">고정 수입을 선택해서 현재 선택한 월의 수입 내역에 간단히 추가하세요.</p>
+                {availableFixedIncomeRules.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      const allSelected = availableFixedIncomeRules.every((rule) => selectedFixedIncomeIds.has(rule.id));
+                      setSelectedFixedIncomeIds(allSelected ? new Set() : new Set(availableFixedIncomeRules.map((rule) => rule.id)));
+                    }}
+                  >
+                    {availableFixedIncomeRules.every((rule) => selectedFixedIncomeIds.has(rule.id)) ? '전체 해제' : '전체 선택'}
+                  </Button>
+                ) : null}
+              </div>
               {availableFixedIncomeRules.length ? (
                 <div className="grid max-h-72 gap-2 overflow-y-auto overscroll-contain">
                   {availableFixedIncomeRules.map((rule) => {
