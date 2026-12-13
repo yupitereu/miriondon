@@ -31,7 +31,7 @@ export const LandingFooter = () => {
             <Link href="/privacy" className="font-medium text-foreground transition-colors hover:text-primary">
               개인정보 처리방침
             </Link>
-            <a href="mailto:yupitereu@gmail.com" className="transition-colors hover:text-foreground">
+            <a href="mailto:miriondon.support@gmail.com" className="transition-colors hover:text-foreground">
               문의하기
             </a>
           </div>

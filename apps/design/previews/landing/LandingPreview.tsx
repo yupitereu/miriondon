@@ -626,14 +626,14 @@ export const LandingPreview = () => {
               <Link href={privacyHref} className="font-medium text-foreground transition-colors hover:text-primary">
                 개인정보 처리방침
               </Link>
-              <a href="mailto:yupitereu@gmail.com" className="transition-colors hover:text-foreground">
+              <a href="mailto:miriondon.support@gmail.com" className="transition-colors hover:text-foreground">
                 문의하기
               </a>
             </div>
           </div>
           <div className="space-y-1 leading-relaxed">
-            <p>대표자 [대표자 성명] · 사업자등록번호 [사업자등록번호]</p>
-            <p>주소 [사업장 주소] · 이메일 yupitereu@gmail.com</p>
+            <p>대표자 한민구 · 사업자등록번호 [사업자등록번호]</p>
+            <p>주소 [사업장 주소] · 이메일 miriondon.support@gmail.com</p>
             <p>통신판매업 신고번호 [신고번호]</p>
             <p>© 미리온돈</p>
           </div>

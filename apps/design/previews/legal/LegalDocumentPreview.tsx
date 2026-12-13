@@ -1,8 +1,9 @@
 'use client';
 
 import { Badge, cn } from '@repo/ui-core';
-import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Mail } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
 
 import { LEGAL_OPERATOR, PRIVACY_DOCUMENT, TERMS_DOCUMENT, type LegalDocKind } from '@/previews/legal/legal-content';
@@ -14,6 +15,7 @@ const getServerSearch = () => '';
 const buildPreservedHref = (path: string, search: string) => (search ? `${path}${search}` : path);
 
 export const LegalDocumentPreview = ({ kind }: { kind: LegalDocKind }) => {
+  const router = useRouter();
   const search = useSyncExternalStore(subscribeNoop, getClientSearch, getServerSearch);
   const doc = kind === 'terms' ? TERMS_DOCUMENT : PRIVACY_DOCUMENT;
 
@@ -21,13 +23,14 @@ export const LegalDocumentPreview = ({ kind }: { kind: LegalDocKind }) => {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 w-full max-w-[820px] items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            href={buildPreservedHref('/preview/auth', search)}
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="뒤로가기"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 -ml-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:text-sm"
           >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            <span>로그인으로</span>
-          </Link>
+            <ChevronLeft aria-hidden="true" className="size-5" />
+          </button>
 
           <Link href={buildPreservedHref('/preview/auth', search)} className="flex items-center gap-2">
             <MiriondonSymbol className="size-6 shrink-0" />

@@ -295,7 +295,7 @@ export const AppShell = ({
               <Link href="/privacy" className="inline-flex min-h-8 items-center font-medium text-foreground/85 transition-colors hover:text-primary">
                 개인정보 처리방침
               </Link>
-              <a href="mailto:yupitereu@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+              <a href="mailto:miriondon.support@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 문의하기
               </a>
             </nav>

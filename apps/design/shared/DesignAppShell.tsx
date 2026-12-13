@@ -686,7 +686,7 @@ export const DesignAppShell = ({
               >
                 개인정보 처리방침
               </a>
-              <a href="mailto:yupitereu@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+              <a href="mailto:miriondon.support@gmail.com" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 문의하기
               </a>
             </nav>
