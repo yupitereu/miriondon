@@ -1,0 +1,72 @@
+name: Deploy (DB Migrate -> Vercel)
+
+on:
+  push:
+    branches:
+      - deploy/dev
+      - deploy/prd
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 배포 대상 환경
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prd
+
+concurrency:
+  group: deploy-${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: DB 마이그레이션 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }})
+    runs-on: ubuntu-latest
+    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: pnpm 설정
+        uses: pnpm/action-setup@v4
+
+      - name: Node.js 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: pnpm
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: Drizzle 마이그레이션 실행
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::DATABASE_URL 시크릿이 설정되지 않았습니다."
+            exit 1
+          fi
+          pnpm --filter miriondon-server exec drizzle-kit migrate
+
+  deploy:
+    name: Vercel 배포 트리거 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }})
+    runs-on: ubuntu-latest
+    needs: migrate
+    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+    steps:
+      - name: Vercel Deploy Hooks 호출 (Server & Client)
+        env:
+          VERCEL_SERVER_DEPLOY_HOOK: ${{ secrets.VERCEL_SERVER_DEPLOY_HOOK }}
+          VERCEL_CLIENT_DEPLOY_HOOK: ${{ secrets.VERCEL_CLIENT_DEPLOY_HOOK }}
+        run: |
+          if [ -z "${VERCEL_SERVER_DEPLOY_HOOK:-}" ] || [ -z "${VERCEL_CLIENT_DEPLOY_HOOK:-}" ]; then
+            echo "::error::VERCEL_SERVER_DEPLOY_HOOK 또는 VERCEL_CLIENT_DEPLOY_HOOK 시크릿이 설정되지 않았습니다."
+            exit 1
+          fi
+          curl -fsS -X POST "$VERCEL_SERVER_DEPLOY_HOOK"
+          echo ""
+          curl -fsS -X POST "$VERCEL_CLIENT_DEPLOY_HOOK"
+          echo ""
