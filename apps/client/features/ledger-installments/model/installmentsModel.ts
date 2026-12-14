@@ -7,6 +7,8 @@ export type InstallmentTabKey = 'active' | 'completed';
 export type InstallmentPlanSummary = {
   rounds: InstallmentRoundDto[];
   remainingRounds: InstallmentRoundDto[];
+  remainingRegularRounds: InstallmentRoundDto[];
+  prepayableRounds: InstallmentRoundDto[];
   remainingAmount: number;
   remainingPrincipal: number;
   paidRounds: InstallmentRoundDto[];
@@ -82,11 +84,15 @@ export const formatDateRangeLabel = (range: DateRangeValue): string => {
 export const computeInstallmentPlanSummary = (plan: InstallmentPlanDto): InstallmentPlanSummary => {
   const rounds = [...plan.rounds].sort((a, b) => a.roundNumber - b.roundNumber || a.dueDate.localeCompare(b.dueDate));
   const remainingRounds = rounds.filter((r) => r.status !== 'paid');
+  const remainingRegularRounds = remainingRounds.filter((r) => !r.isPayoffRound);
+  const prepayableRounds = remainingRegularRounds.filter((r) => r.status === 'needs_preparation' && !r.hasRecovery && (Number(r.recoveryAmount) || 0) === 0);
   const paidRounds = rounds.filter((r) => r.status === 'paid');
 
   return {
     rounds,
     remainingRounds,
+    remainingRegularRounds,
+    prepayableRounds,
     remainingAmount: remainingRounds.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
     remainingPrincipal: remainingRounds.reduce((sum, r) => sum + (Number(r.basePrincipal) || 0), 0),
     paidRounds,
@@ -117,6 +123,7 @@ export const toExpenseOccurrenceRecord = (record: InstallmentRoundRecordDto): Ex
   memo: record.memo ?? null,
   approvedAmount: record.approvedAmount,
   cardDiscount: record.cardDiscount,
+  discountPerformanceRule: record.discountPerformanceRule ?? null,
   cardPoints: record.cardPoints ?? null,
   cardId: record.cardId ?? null,
   assetId: record.assetId ?? null,

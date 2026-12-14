@@ -1,10 +1,28 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
+import { assetsOverviewQueryKey, assetStatesQueryKey } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
 import type { CreateExpenseRequest, ExpenseDeleteResponseDto, ExpenseMutationResponseDto, ExpensesMonthlyResponseDto, UpdateExpenseRequest } from '@/shared/types';
 
 export const ledgerExpensesQueryKey = (ledgerId: string) => ['ledgers', ledgerId, 'expenses'] as const;
 export const monthlyExpensesQueryKey = (ledgerId: string, year: number, month: number) => [...ledgerExpensesQueryKey(ledgerId), year, month] as const;
+
+/** 지출 변경 시 지출·납부·할부·1/N·결산·자산 현황 캐시를 일괄 무효화한다. */
+export const invalidateExpenseRelatedQueries = async (queryClient: QueryClient, ledgerId: string) => {
+  const keys = [
+    ledgerExpensesQueryKey(ledgerId),
+    ...['funds', 'installments', 'receivables', 'settlement'].map((scope) => ['ledgers', ledgerId, scope]),
+    assetsOverviewQueryKey(ledgerId),
+    assetStatesQueryKey(ledgerId)
+  ];
+  // 비활성 목록은 재진입 시 변경 전 합계를 그리지 않도록 제거하고, 현재 화면만 다시 조회한다.
+  await Promise.all(
+    keys.map(async (queryKey) => {
+      queryClient.removeQueries({ queryKey, type: 'inactive' });
+      await queryClient.invalidateQueries({ queryKey });
+    })
+  );
+};
 
 export const fetchMonthlyExpenses = async (ledgerId: string, year: number, month: number): Promise<ExpensesMonthlyResponseDto> => {
   const { data } = await apiClient.get<ExpensesMonthlyResponseDto>(`/ledgers/${ledgerId}/expenses`, {

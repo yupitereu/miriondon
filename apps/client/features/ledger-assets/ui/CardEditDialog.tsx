@@ -70,7 +70,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
       }),
     onSuccess: async () => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
       toast({ title: '카드 정보를 저장했어요' });
     },
     onError: (error) => {
@@ -93,7 +93,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
       }),
     onSuccess: async (_data, nextInactive) => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
       toast({ title: nextInactive ? '카드를 사용 중지했어요' : '카드를 다시 사용해요' });
     },
     onError: (error) => {
@@ -106,7 +106,7 @@ export const CardEditDialog = ({ card, settings, onClose }: { card: LedgerCard; 
     mutationFn: () => apiClient.delete(`/ledgers/${ledgerId}/cards/${card.id}`),
     onSuccess: async () => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
       toast({ title: '카드를 삭제했어요' });
     },
     onError: (error) => {

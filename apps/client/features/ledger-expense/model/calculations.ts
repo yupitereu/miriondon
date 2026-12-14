@@ -1,4 +1,4 @@
-import { EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
+import { CARD_DISCOUNT_PERFORMANCE_RULES, EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import {
@@ -46,9 +46,10 @@ export const buildPaymentMethodOptions = (
       paymentAssetId: card.paymentAssetId,
       defaultFundingAssetId: card.fundingAssetId,
       label: `${card.displayName}${lastFour}`,
-      discountRule: card.discountRule,
       installmentRule: card.installmentRule,
-      performanceRuleConfirmed: card.performanceRuleConfirmed
+      performanceRuleConfirmed: card.performanceRuleConfirmed,
+      hasPerformanceCondition: card.hasPerformanceCondition,
+      exclusionText: card.exclusionText
     };
   });
 
@@ -131,10 +132,12 @@ export const computeRecommendedInstallmentPrincipal = (actualPaid: number, month
 
 const computeInstallmentBalanceMetrics = (draft: ExpenseFormDraft, actualPaid: number, months: number, round: number) => {
   if (draft.installmentFixedPrincipalSum !== undefined) {
-    const availablePrincipalBalance = Math.max(0, actualPaid - Math.max(0, Math.trunc(draft.installmentFixedPrincipalSum)));
+    const fixedPrincipal = Math.max(0, Math.trunc(draft.installmentFixedPrincipalSum));
+    const availablePrincipalBalance = Math.max(0, actualPaid - fixedPrincipal);
     const remainingEditableCount = Math.max(1, draft.installmentRemainingEditableCount ?? months - round + 1);
     const shares = distributeInstallmentRemainingPrincipal(availablePrincipalBalance, remainingEditableCount);
     return {
+      excludedPriorPrincipal: fixedPrincipal,
       availablePrincipalBalance,
       remainingEditableCount,
       recommendedPrincipal: shares[0] ?? 0
@@ -148,6 +151,7 @@ const computeInstallmentBalanceMetrics = (draft: ExpenseFormDraft, actualPaid: n
   const availablePrincipalBalance = Math.max(0, actualPaid - impliedPrior);
   const remainingEditableCount = Math.max(1, months - round + 1);
   return {
+    excludedPriorPrincipal: impliedPrior,
     availablePrincipalBalance,
     remainingEditableCount,
     recommendedPrincipal: computeRecommendedInstallmentPrincipal(actualPaid, months, round)
@@ -183,7 +187,7 @@ export const computeExpensePreview = (draft: ExpenseFormDraft, method: ResolvedP
 
   const months = Math.max(2, Math.min(120, Math.trunc(draft.installmentMonths ?? 3)));
   const round = Math.max(1, Math.min(months, Math.trunc(draft.installmentRound ?? 1)));
-  const { availablePrincipalBalance, remainingEditableCount, recommendedPrincipal } = computeInstallmentBalanceMetrics(draft, actualPaid, months, round);
+  const { excludedPriorPrincipal, availablePrincipalBalance, remainingEditableCount, recommendedPrincipal } = computeInstallmentBalanceMetrics(draft, actualPaid, months, round);
 
   const principal = Math.max(0, Math.trunc(draft.installmentPrincipal ?? 0));
   const fee = draft.installmentType === 'interest-free' ? 0 : Math.max(0, Math.trunc(draft.installmentFee ?? 0));
@@ -206,34 +210,50 @@ export const computeExpensePreview = (draft: ExpenseFormDraft, method: ResolvedP
   let cardPerformanceAmount: number | null = 0;
   let cardPerformanceNote = '';
   if (isCardMethod) {
-    if (!draft.includeInCardPerformance) {
+    if (method.hasPerformanceCondition === false) {
+      cardPerformanceAmount = 0;
+      cardPerformanceNote = '실적 조건 없음';
+    } else if (!draft.includeInCardPerformance || (discount > 0 && draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED)) {
       cardPerformanceAmount = 0;
       cardPerformanceNote = '제외 선택';
-    } else if (!method.performanceRuleConfirmed) {
-      cardPerformanceAmount = null;
-      cardPerformanceNote = '카드 조건 확인 필요';
     } else if (draft.paymentPlan === 'installment') {
-      if (method.installmentRule === 'monthly_payment') {
-        cardPerformanceAmount = installmentRoundTotal;
+      if (!method.performanceRuleConfirmed) {
+        cardPerformanceAmount = null;
+        cardPerformanceNote = '카드 조건 확인 필요';
+      } else if (method.installmentRule === 'monthly_payment') {
+        if (discount > 0 && draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) {
+          const base = Math.floor(approved / months);
+          const remainder = approved % months;
+          const grossPrincipal = base + (round <= remainder ? 1 : 0);
+          cardPerformanceAmount = grossPrincipal + Math.max(0, installmentRoundTotal - principal);
+        } else {
+          cardPerformanceAmount = installmentRoundTotal;
+        }
         cardPerformanceNote = `${round}/${months}회차 인정`;
+      } else if (method.installmentRule !== 'first_month_total' && method.installmentRule !== null) {
+        cardPerformanceAmount = null;
+        cardPerformanceNote = '할부 실적 인정 방식 확인 필요';
       } else if (round > 1) {
         cardPerformanceAmount = 0;
         cardPerformanceNote = '1회차 승인월 반영 완료';
       } else {
-        cardPerformanceAmount = actualPaid;
+        cardPerformanceAmount = discount > 0 && draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT ? approved : actualPaid;
         cardPerformanceNote = '첫 달 전액 인정';
       }
     } else if (discount > 0) {
-      if (method.discountRule === 'exclude_transaction') {
-        cardPerformanceAmount = 0;
-        cardPerformanceNote = '할인 거래 실적 제외';
-      } else if (method.discountRule === 'include_all') {
+      if (draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) {
         cardPerformanceAmount = approved;
-        cardPerformanceNote = '원승인 기준';
-      } else {
+        cardPerformanceNote = '승인액 전체 반영';
+      } else if (draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.ACTUAL_PAID) {
         cardPerformanceAmount = actualPaid;
-        cardPerformanceNote = '할인 제외 기준';
+        cardPerformanceNote = '할인 후 결제액 반영';
+      } else {
+        cardPerformanceAmount = null;
+        cardPerformanceNote = '할인 거래 기준 선택 필요';
       }
+    } else if (!method.performanceRuleConfirmed) {
+      cardPerformanceAmount = null;
+      cardPerformanceNote = '카드 조건 확인 필요';
     } else {
       cardPerformanceAmount = actualPaid;
     }
@@ -247,6 +267,7 @@ export const computeExpensePreview = (draft: ExpenseFormDraft, method: ResolvedP
     months,
     round,
     recommendedPrincipal,
+    excludedPriorPrincipal,
     availablePrincipalBalance,
     remainingAfterCurrentCount,
     remainingAfterCurrentBalance,
@@ -290,6 +311,10 @@ export const withAutoInstallmentPrincipal = (
   if (nextDraft.paymentPlan !== 'installment') {
     return syncSingleSplitDraft(nextDraft, methods, memberNamesById);
   }
+  // 회차 구조가 바뀌면 저장 당시의 고정 원금과 남은 회차 수를 재사용하지 않는다.
+  if (prevDraft.paymentPlan !== nextDraft.paymentPlan || prevDraft.installmentMonths !== nextDraft.installmentMonths || prevDraft.installmentRound !== nextDraft.installmentRound) {
+    nextDraft = { ...nextDraft, installmentFixedPrincipalSum: undefined, installmentRemainingEditableCount: undefined };
+  }
   const prevMethod = resolvePaymentMethodFromDraft(prevDraft, methods);
   const nextMethod = resolvePaymentMethodFromDraft(nextDraft, methods);
   const prevPreview = computeExpensePreview(prevDraft, prevMethod, memberNamesById);
@@ -317,6 +342,7 @@ export type ExpenseValidationFieldErrors = {
   paymentMethod: boolean;
   approvedAmount: boolean;
   cardDiscount: boolean;
+  discountPerformanceRule: boolean;
   cardPoints: boolean;
   installmentMonths: boolean;
   installmentRound: boolean;
@@ -354,7 +380,7 @@ export const validateExpenseDraftDetailed = (
   draft: ExpenseFormDraft,
   methods: readonly ResolvedPaymentMethod[],
   memberNamesById: ReadonlyMap<string, string>,
-  options?: { checkTaxInfo?: boolean }
+  options?: { checkTaxInfo?: boolean; createdMonthKeys?: ReadonlySet<string> }
 ): { errors: string[]; fieldErrors: ExpenseValidationFieldErrors } => {
   const checkTaxInfo = options?.checkTaxInfo ?? true;
   const errors: string[] = [];
@@ -364,6 +390,7 @@ export const validateExpenseDraftDetailed = (
     paymentMethod: false,
     approvedAmount: false,
     cardDiscount: false,
+    discountPerformanceRule: false,
     cardPoints: false,
     installmentMonths: false,
     installmentRound: false,
@@ -394,6 +421,14 @@ export const validateExpenseDraftDetailed = (
   if (!draft.transactionDate) {
     errors.push('거래일을 선택해 주세요.');
     fieldErrors.transactionDate = true;
+  } else {
+    if (draft.paymentStatus === '납부 완료' && isFutureTransactionDate(draft.transactionDate)) {
+      errors.push('미래 거래일은 납부 완료로 등록할 수 없어요.');
+    }
+    if (draft.paymentPlan === 'lump-sum' && options?.createdMonthKeys && options.createdMonthKeys.size > 0 && !options.createdMonthKeys.has(metrics.autoBudgetMonth.monthText.replace('.', '-'))) {
+      errors.push(`아직 가계부가 생성되지 않은 월(${metrics.autoBudgetMonth.monthText})에는 지출을 등록할 수 없어요.`);
+      fieldErrors.transactionDate = true;
+    }
   }
   if (metrics.approved <= 0) {
     errors.push('결제 금액을 0원보다 크게 입력해 주세요.');
@@ -402,6 +437,10 @@ export const validateExpenseDraftDetailed = (
   if (metrics.isCardMethod && metrics.discount > metrics.approved) {
     errors.push(`할인 금액(${formatWon(metrics.discount)})이 결제 금액(${formatWon(metrics.approved)})보다 클 수 없어요.`);
     fieldErrors.cardDiscount = true;
+  }
+  if (metrics.isCardMethod && method.hasPerformanceCondition !== false && metrics.discount > 0 && draft.includeInCardPerformance && !draft.discountPerformanceRule) {
+    errors.push('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    fieldErrors.discountPerformanceRule = true;
   }
   if (metrics.isCardMethod && (draft.cardPoints ?? 0) < 0) {
     errors.push('포인트 적립은 0 이상 정수로 입력해 주세요.');
@@ -428,6 +467,9 @@ export const validateExpenseDraftDetailed = (
     }
     if ((draft.installmentPrincipal ?? 0) > metrics.availablePrincipalBalance) {
       errors.push(`이번 회차 납부원금은 남은 원금 잔액(${formatWon(metrics.availablePrincipalBalance)})을 초과할 수 없어요.`);
+      fieldErrors.installmentPrincipal = true;
+    } else if (metrics.remainingAfterCurrentCount === 0 && (draft.installmentPrincipal ?? 0) !== metrics.availablePrincipalBalance) {
+      errors.push(`남은 할부 회차가 없어 이번 회차 납부원금은 남은 원금 잔액(${formatWon(metrics.availablePrincipalBalance)})과 일치해야 해요.`);
       fieldErrors.installmentPrincipal = true;
     }
     if (metrics.installmentRoundTotal <= 0) {
@@ -509,8 +551,8 @@ export const validateExpenseDraftDetailed = (
   if (Object.keys(fieldErrors.recoveryTargets).length > 0) errors.push('회수 대상 금액은 0원보다 커야 해요.');
   if (Object.keys(fieldErrors.recoveryReceived).length > 0) errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
   if (Object.keys(fieldErrors.recoveryDepositAccounts).length > 0) errors.push('회수한 금액을 반영할 입금 계좌를 선택해 주세요.');
-  if (metrics.livingBudgetExpense < 0) {
-    errors.push('회수 대상 금액 합계가 실결제 금액보다 커서 생활비 지출 반영 금액이 음수가 돼요.');
+  if (metrics.recoveryTarget > metrics.actualPaid) {
+    errors.push('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
     for (const rec of draft.recoveries) {
       if ((rec.targetAmount ?? 0) > 0) fieldErrors.recoveryTargets[rec.id] = true;
     }
@@ -524,6 +566,158 @@ export const validateExpenseDraftDetailed = (
   }
 
   return { errors, fieldErrors };
+};
+
+export type ExpenseBodyBalancePlan = {
+  detail: string;
+  amount: number;
+  signedAmount?: boolean;
+  defaultUnchecked?: boolean;
+  deltas: AccountBalanceDelta[];
+  adjustmentDeltas?: Array<{ assetId: string; amount: number }>;
+  editableTargetAccountId?: string;
+  editableAccountLabel?: string;
+  excludePaymentAccountId?: string | null;
+  syncFundingAssetOnSave?: boolean;
+};
+
+const resolveExpenseBalanceMeta = (draft: ExpenseFormDraft, methods: readonly ResolvedPaymentMethod[]) => {
+  const method = resolvePaymentMethodFromDraft(draft, methods);
+  const isCard = method.kind === 'card';
+  const isCash = method.kind === 'cash';
+  const approved = Math.max(0, Math.trunc(draft.approvedAmount ?? 0));
+  const discount = isCard ? Math.max(0, Math.trunc(draft.cardDiscount ?? 0)) : 0;
+  const actualPaid = Math.max(0, approved - discount);
+  const payable =
+    draft.paymentPlan === 'installment'
+      ? Math.max(0, Math.trunc(draft.installmentPrincipal ?? 0)) + (draft.installmentType === 'interest' ? Math.max(0, Math.trunc(draft.installmentFee ?? 0)) : 0)
+      : actualPaid;
+  const paymentAssetId = method.paymentAssetId;
+  const fundingAssetId = draft.fundingAssetId || method.defaultFundingAssetId || null;
+  const requiresTransfer = Boolean(paymentAssetId && fundingAssetId && (isCash || fundingAssetId !== paymentAssetId));
+  return { isCard, status: draft.paymentStatus, payable, paymentAssetId, fundingAssetId, requiresTransfer };
+};
+
+export const computeExpenseBodyBalanceDeltas = (
+  prevDraft: ExpenseFormDraft | undefined,
+  nextDraft: ExpenseFormDraft,
+  methods: readonly ResolvedPaymentMethod[],
+  options?: { fallbackFundingAssetId?: string | null }
+): ExpenseBodyBalancePlan | null => {
+  const prevMeta = prevDraft ? resolveExpenseBalanceMeta(prevDraft, methods) : null;
+  const nextMeta = resolveExpenseBalanceMeta(nextDraft, methods);
+  const prevStatus = prevMeta?.status ?? '납부 준비 필요';
+  const nextStatus = nextMeta.status;
+
+  const deltaByAccount = new Map<string, number>();
+  const addDelta = (accountId: string | null | undefined, amount: number) => {
+    if (!accountId || amount === 0) return;
+    deltaByAccount.set(accountId, (deltaByAccount.get(accountId) ?? 0) + amount);
+  };
+
+  let detail = '';
+  let displayAmount = -nextMeta.payable;
+  let signedAmount: boolean | undefined;
+  let defaultUnchecked = false;
+  let adjustmentDeltas: Array<{ assetId: string; amount: number }> | undefined;
+  let editableTargetAccountId: string | undefined;
+  let editableAccountLabel: string | undefined;
+  let excludePaymentAccountId: string | null | undefined;
+  let syncFundingAssetOnSave = false;
+
+  if (prevStatus !== '납부 완료' && nextStatus === '납부 완료') {
+    addDelta(nextMeta.paymentAssetId, -nextMeta.payable);
+    detail = prevDraft ? '납부 완료로 변경' : '납부 완료 지출 등록';
+    displayAmount = -nextMeta.payable;
+    editableTargetAccountId = nextMeta.paymentAssetId ?? undefined;
+    editableAccountLabel = '출금 계좌';
+  } else if (prevStatus === '납부 완료' && nextStatus !== '납부 완료' && prevMeta) {
+    const revertTargetId = nextStatus === '납부 준비 필요' ? nextMeta.fundingAssetId || prevMeta.fundingAssetId || prevMeta.paymentAssetId : prevMeta.paymentAssetId;
+    addDelta(revertTargetId, prevMeta.payable);
+    detail = '납부 완료 되돌림';
+    displayAmount = prevMeta.payable;
+    editableTargetAccountId = revertTargetId ?? undefined;
+    editableAccountLabel = '반환 계좌';
+    syncFundingAssetOnSave = nextStatus === '납부 준비 필요';
+  } else if (prevStatus === '납부 준비 필요' && nextStatus === '납부 대기') {
+    const rawFundingAssetId = !nextMeta.isCard && !nextDraft.fundingAssetId && prevMeta?.fundingAssetId ? prevMeta.fundingAssetId : nextMeta.fundingAssetId;
+    const isSameSourceAndPayment = Boolean(nextMeta.paymentAssetId && rawFundingAssetId === nextMeta.paymentAssetId);
+    const effectiveFundingAssetId = rawFundingAssetId && !isSameSourceAndPayment ? rawFundingAssetId : options?.fallbackFundingAssetId || null;
+    const shouldTransfer = Boolean(nextMeta.paymentAssetId && effectiveFundingAssetId && effectiveFundingAssetId !== nextMeta.paymentAssetId);
+    if (shouldTransfer) {
+      addDelta(effectiveFundingAssetId, -nextMeta.payable);
+      addDelta(nextMeta.paymentAssetId, nextMeta.payable);
+      detail = prevDraft ? '납부 대기로 변경 (자금 이동)' : '납부 대기 지출 등록 (자금 이동)';
+      displayAmount = nextMeta.payable;
+      editableTargetAccountId = effectiveFundingAssetId ?? undefined;
+      editableAccountLabel = '송금 계좌';
+      excludePaymentAccountId = nextMeta.paymentAssetId;
+      syncFundingAssetOnSave = true;
+      defaultUnchecked = isSameSourceAndPayment;
+    }
+  } else if (prevStatus === '납부 대기' && nextStatus === '납부 준비 필요' && prevMeta) {
+    const rawRestoreFundingAssetId = !nextMeta.isCard && nextMeta.fundingAssetId ? nextMeta.fundingAssetId : prevMeta.fundingAssetId;
+    const isSameSourceAndPayment = Boolean(prevMeta.paymentAssetId && rawRestoreFundingAssetId === prevMeta.paymentAssetId);
+    const restoreFundingAssetId = rawRestoreFundingAssetId && !isSameSourceAndPayment ? rawRestoreFundingAssetId : options?.fallbackFundingAssetId || null;
+    const shouldRestoreTransfer = Boolean(prevMeta.paymentAssetId && restoreFundingAssetId && (prevMeta.requiresTransfer || restoreFundingAssetId !== prevMeta.paymentAssetId));
+    if (shouldRestoreTransfer) {
+      addDelta(restoreFundingAssetId, prevMeta.payable);
+      addDelta(prevMeta.paymentAssetId, -prevMeta.payable);
+      if (prevMeta.paymentAssetId) {
+        adjustmentDeltas = [{ assetId: prevMeta.paymentAssetId, amount: -prevMeta.payable }];
+      }
+      detail = '납부 준비 필요로 되돌림';
+      displayAmount = prevMeta.payable;
+      editableTargetAccountId = restoreFundingAssetId ?? undefined;
+      editableAccountLabel = '반환 계좌';
+      excludePaymentAccountId = prevMeta.paymentAssetId;
+      syncFundingAssetOnSave = true;
+      defaultUnchecked = isSameSourceAndPayment;
+    }
+  } else if (prevStatus === '납부 대기' && nextStatus === '납부 대기' && prevMeta && (prevMeta.requiresTransfer || nextMeta.requiresTransfer)) {
+    if (prevMeta.requiresTransfer) {
+      addDelta(prevMeta.fundingAssetId, prevMeta.payable);
+      addDelta(prevMeta.paymentAssetId, -prevMeta.payable);
+    }
+    if (nextMeta.requiresTransfer) {
+      addDelta(nextMeta.fundingAssetId, -nextMeta.payable);
+      addDelta(nextMeta.paymentAssetId, nextMeta.payable);
+    }
+    if (nextMeta.paymentAssetId && nextMeta.payable !== prevMeta.payable) {
+      adjustmentDeltas = [{ assetId: nextMeta.paymentAssetId, amount: nextMeta.payable - prevMeta.payable }];
+    }
+    detail = '납부 대기 내역 변경 (자금 이동)';
+    const sameTransferRoute = prevMeta.requiresTransfer && nextMeta.requiresTransfer && prevMeta.fundingAssetId === nextMeta.fundingAssetId && prevMeta.paymentAssetId === nextMeta.paymentAssetId;
+    if (sameTransferRoute) {
+      displayAmount = nextMeta.payable - prevMeta.payable;
+      signedAmount = true;
+    } else {
+      displayAmount = nextMeta.payable;
+    }
+    if (nextMeta.requiresTransfer && nextMeta.fundingAssetId) {
+      editableTargetAccountId = nextMeta.fundingAssetId;
+      editableAccountLabel = '송금 계좌';
+      excludePaymentAccountId = nextMeta.paymentAssetId;
+      syncFundingAssetOnSave = true;
+    }
+  }
+
+  const deltas = Array.from(deltaByAccount.entries())
+    .filter(([, amount]) => amount !== 0)
+    .map(([accountId, amount]) => ({ accountId, amount }));
+  if (deltas.length === 0) return null;
+  return {
+    detail,
+    amount: displayAmount,
+    ...(signedAmount !== undefined ? { signedAmount } : {}),
+    ...(defaultUnchecked ? { defaultUnchecked } : {}),
+    deltas,
+    ...(adjustmentDeltas ? { adjustmentDeltas } : {}),
+    ...(editableTargetAccountId ? { editableTargetAccountId } : {}),
+    ...(editableAccountLabel ? { editableAccountLabel } : {}),
+    ...(excludePaymentAccountId !== undefined ? { excludePaymentAccountId } : {}),
+    ...(syncFundingAssetOnSave ? { syncFundingAssetOnSave } : {})
+  };
 };
 
 export const computeRecoveryBalanceDeltas = (prevRecoveries: readonly ExpenseRecoveryItem[], nextRecoveries: readonly ExpenseRecoveryItem[]): AccountBalanceDelta[] => {
@@ -559,6 +753,7 @@ export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: 
     viewedMonth,
     approvedAmount: null,
     cardDiscount: 0,
+    discountPerformanceRule: null,
     cardPoints: 0,
     splits: [{ id: 'split-1', categoryId: defaultCategoryId, amount: null, discount: 0, installmentFee: 0 }],
     merchant: '',
@@ -596,6 +791,7 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
     viewedMonth,
     approvedAmount: Number(record.approvedAmount),
     cardDiscount: Number(record.cardDiscount),
+    discountPerformanceRule: record.discountPerformanceRule,
     cardPoints: record.cardPoints !== null ? Number(record.cardPoints) : null,
     splits: record.splits.map((split) => ({
       id: split.id,
@@ -616,6 +812,7 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
     installmentPrincipal: isInstallment ? Number(record.installmentPrincipal) : null,
     installmentFee: Number(record.installmentFee),
     initialInstallmentRound: record.installmentNo ?? undefined,
+    installmentStartNo: record.installmentInitialNo ?? undefined,
     hasLockedSiblingRounds: record.hasLockedSiblingRounds,
     installmentFixedPrincipalSum: Number(record.installmentFixedPrincipalSum),
     installmentRemainingEditableCount: record.installmentRemainingEditableCount,
@@ -640,7 +837,8 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
 export const toExpenseMutationPayload = (
   draft: ExpenseFormDraft,
   methods: readonly ResolvedPaymentMethod[],
-  balanceReflections: readonly { accountId: string; delta: number; accountVersion: string }[]
+  balanceReflections: readonly { accountId: string; delta: number; accountVersion: string }[],
+  adjustmentReflections: readonly { assetId: string; sourceAssetId?: string | null; delta: number }[] = []
 ): CreateExpenseRequest | UpdateExpenseRequest => {
   const method = resolvePaymentMethodFromDraft(draft, methods);
   const isCard = method.kind === 'card';
@@ -660,6 +858,7 @@ export const toExpenseMutationPayload = (
     memo: draft.memo.trim() ? draft.memo.trim() : null,
     approvedAmount: String(Math.max(0, Math.trunc(draft.approvedAmount ?? 0))),
     cardDiscount: String(isCard ? Math.max(0, Math.trunc(draft.cardDiscount ?? 0)) : 0),
+    discountPerformanceRule: isCard && (draft.cardDiscount ?? 0) > 0 ? (draft.includeInCardPerformance ? draft.discountPerformanceRule : CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED) : null,
     cardPoints: isCard && draft.cardPoints != null ? String(Math.max(0, Math.trunc(draft.cardPoints))) : null,
     paymentPlan: isInstallment ? 'installment' : 'lump_sum',
     ...(isInstallment
@@ -672,7 +871,7 @@ export const toExpenseMutationPayload = (
         }
       : {}),
     status: statusCode,
-    fundingAssetId: !isCard && statusCode === 'needs_preparation' && draft.fundingAssetId ? draft.fundingAssetId : null,
+    fundingAssetId: draft.fundingAssetId || method.defaultFundingAssetId || null,
     includeInCardPerformance: isCard ? draft.includeInCardPerformance : false,
     sourceKind: draft.sourceKind,
     sourceRuleId: draft.sourceRuleId,
@@ -697,6 +896,15 @@ export const toExpenseMutationPayload = (
             accountId: item.accountId,
             delta: String(Math.trunc(item.delta)),
             accountVersion: item.accountVersion
+          }))
+        }
+      : {}),
+    ...(adjustmentReflections.length > 0
+      ? {
+          adjustmentReflections: adjustmentReflections.map((item) => ({
+            assetId: item.assetId,
+            ...(item.sourceAssetId !== undefined ? { sourceAssetId: item.sourceAssetId } : {}),
+            delta: String(Math.trunc(item.delta))
           }))
         }
       : {})

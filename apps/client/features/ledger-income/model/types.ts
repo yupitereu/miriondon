@@ -27,6 +27,8 @@ export const isPastTransactionDate = (date: Date): boolean => {
   return targetStr <= todayStr;
 };
 
+export const isFutureTransactionDate = (date: Date): boolean => !isPastTransactionDate(date);
+
 export type IncomeEditorDraft = {
   id: string | null;
   version: string | null;

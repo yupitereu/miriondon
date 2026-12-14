@@ -123,6 +123,28 @@ describe('IncomeView', () => {
     fireEvent.change(searchInput, { target: { value: '배당' } });
     expect(screen.queryByText('11월 급여')).toBeNull();
     expect(screen.getAllByText('분기 배당금').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('200,000원').length).toBeGreaterThan(0);
+  });
+
+  it('고정 수입 아이콘과 지급·공제 요약 수치를 함께 표시한다 (I1, I14, I15)', () => {
+    renderWithQuery(
+      <IncomeView
+        data={BASE_DATA}
+        memberProfiles={MEMBER_PROFILES}
+        periodMonth={{ year: 2026, month: 11 }}
+        onChangePeriodMonth={vi.fn()}
+        ledgers={SAMPLE_LEDGERS}
+        activeLedgerId="ledger-1"
+        onLedgerChange={vi.fn()}
+        onAddIncome={vi.fn()}
+        onEditIncome={vi.fn()}
+        onOpenFixedSettings={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByLabelText('고정 수입').length).toBeGreaterThan(0);
+    expect(screen.getByText('3,700,000원')).toBeTruthy();
+    expect(screen.getByText('300,000원')).toBeTruthy();
   });
 
   it('수입이 없으면 빈 상태를 표시하고 수입 추가 버튼을 호출한다', () => {

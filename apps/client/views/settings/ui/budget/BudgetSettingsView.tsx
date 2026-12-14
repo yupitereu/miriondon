@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { dialog } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -438,7 +439,7 @@ export const BudgetSettingsView = () => {
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
                       <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
-                        {category.type === 'saving_investment' ? '저축' : '소비'}
+                        {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                       </Badge>
                       <button
                         type="button"
@@ -576,7 +577,7 @@ export const BudgetSettingsView = () => {
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>
                             <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
-                              {category.type === 'saving_investment' ? '저축' : '소비'}
+                              {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                             </Badge>
                             <button
                               type="button"

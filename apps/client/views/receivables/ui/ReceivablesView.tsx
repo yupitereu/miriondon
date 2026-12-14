@@ -29,6 +29,7 @@ import {
   isDateWithinRecentRange,
   type ReceivableTabKey
 } from '@/features/ledger-receivables';
+import { apiAssetUrl } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableEntryDto, ReceivableRecordDto, ReceivablesResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
@@ -72,7 +73,7 @@ const PersonChip = ({
   const avatar = (
     <ProfileAvatar
       name={person.displayName}
-      src={person.profile?.avatarSrc ?? null}
+      src={apiAssetUrl(person.profile?.avatarSrc)}
       color={(person.profile?.avatarColor as ProfileAvatarColor | undefined) ?? undefined}
       variant={person.profile && !person.profile.isNonMember ? 'member' : 'non-member'}
       showNameOnHover={showNameOnHover}

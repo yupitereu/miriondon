@@ -23,6 +23,8 @@ type Asset = LedgerSettingsResponseDto['assets'][number];
 export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asset: Asset; assetState: AssetStateDto; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
   const ledgerId = settings.ledger.id;
   const queryClient = useQueryClient();
+  const canSwitchBankAccountKind = asset.subtype === 'bank_account' && (asset.kind === 'cash_account' || asset.kind === 'savings_investment');
+  const [kind, setKind] = useState(asset.kind);
   const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
   const [initialVersion] = useState(assetState.version);
   const [name, setName] = useState(asset.name);
@@ -32,14 +34,18 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const hasChanges = name.trim() !== asset.name || institution !== asset.institution || memo !== asset.memo || ownerMemberId !== asset.ownerMemberId;
+  const hasChanges = kind !== asset.kind || name.trim() !== asset.name || institution !== asset.institution || memo !== asset.memo || ownerMemberId !== asset.ownerMemberId;
   useUnsavedChanges(hasChanges);
   const owners = [...settings.members, ...settings.outsiders].map((owner) => {
     const profile = profileById.get(owner.id);
     return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
   });
   const refreshAssetDetails = () =>
-    Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) })]);
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }),
+      queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) }),
+      queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })
+    ]);
 
   const applyAssetSettings = async (version: string) => {
     await updateAssetState(queryClient, ledgerId, { id: asset.id, version });
@@ -57,7 +63,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       apiClient.patch<LedgerAssetUpdatedDto>(`/ledgers/${ledgerId}/assets/${asset.id}`, {
         name: name.trim(),
         institution,
-        kind: asset.kind,
+        kind,
         memo,
         ownerMemberId,
         subtype: asset.subtype,
@@ -208,16 +214,18 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
         ) : null}
         <AssetDetailsFields
           ledgerId={ledgerId}
-          value={{ kind: asset.kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
-          kindOptions={ASSET_GROUPS}
-          subtypeOptions={ASSET_SUBTYPES[asset.kind] ?? []}
+          value={{ kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
+          kindOptions={canSwitchBankAccountKind ? ASSET_GROUPS.filter((group) => group.value === 'cash_account' || group.value === 'savings_investment') : ASSET_GROUPS}
+          subtypeOptions={ASSET_SUBTYPES[kind] ?? []}
           ownerOptions={owners}
-          kindDisabled
+          kindDisabled={!canSwitchBankAccountKind}
           subtypeDisabled
           ownerDisabled={settings.ledger.role === 'member'}
           nameInvalid={nameInvalid}
           isEdit
-          onChangeKind={() => {}}
+          onChangeKind={(nextKind) => {
+            if (canSwitchBankAccountKind) setKind(nextKind);
+          }}
           onChangeSubtype={() => {}}
           onChangeOwner={setOwnerMemberId}
           onChangeName={(nextName) => {

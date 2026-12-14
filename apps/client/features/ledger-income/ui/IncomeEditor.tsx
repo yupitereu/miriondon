@@ -15,13 +15,6 @@ import {
 import {
   Button,
   Checkbox,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   FormField,
   Input,
   Popover,
@@ -35,10 +28,19 @@ import {
   cn,
   useIsMobileView
 } from '@repo/ui-core';
-import { CircleHelp, Info } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { INCOME_CODE_BY_KIND, INCOME_STATUS_LABELS, INCOME_STATUS_OPTIONS, isPastTransactionDate, toIncomeItemInputs, type IncomeEditorDraft, type IncomeStatusCode } from '../model/types';
+import {
+  INCOME_CODE_BY_KIND,
+  INCOME_STATUS_LABELS,
+  INCOME_STATUS_OPTIONS,
+  isFutureTransactionDate,
+  isPastTransactionDate,
+  toIncomeItemInputs,
+  type IncomeEditorDraft,
+  type IncomeStatusCode
+} from '../model/types';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
 import { MemberAvatar, MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
@@ -58,7 +60,7 @@ import {
 import { formatSignedWon, formatWon, showValidationAlert } from '@/shared/lib';
 import type { CreateIncomeRequest, IncomeDepositAccountDto, IncomeMemberDto, IncomeRelatedAssetDto } from '@/shared/types';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, useUnsavedChanges } from '@/shared/ui';
 
 const sectionClassName = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4';
 
@@ -129,20 +131,27 @@ export type IncomeEditorProps = {
   ledgerId: string;
   initialDraft: IncomeEditorDraft;
   members: readonly IncomeMemberDto[];
-  currentMemberId: string;
-  canReflectOtherMemberAccounts: boolean;
   depositAccounts: readonly IncomeDepositAccountDto[];
   assetStates: AssetStates;
   relatedAssets?: readonly IncomeRelatedAssetDto[];
   recurringIncome?: boolean;
   fixedIncomeRules?: readonly LedgerSettingsResponseDto['recurringRules'][number][];
   appliedFixedIncomeRuleIds?: readonly string[];
+  createdMonthKeys?: ReadonlySet<string>;
   taxRecordingEnabled: boolean;
   saving?: boolean;
   onClose: () => void;
   onSave: (
     payload: CreateIncomeRequest,
-    options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode; reflectAccountBalance?: boolean; balanceAccountVersion?: string }
+    options: {
+      existing: boolean;
+      id: string | null;
+      version: string | null;
+      previousStatus: IncomeStatusCode;
+      reflectAccountBalance?: boolean;
+      balanceAccountVersion?: string;
+      previousBalanceAccountVersion?: string;
+    }
   ) => Promise<void>;
   onDelete?: (draft: IncomeEditorDraft, options?: { confirmed?: boolean; reflectAccountBalance?: boolean; balanceAccountVersion?: string }) => Promise<void>;
   onApplyFixedIncomes?: (rules: readonly LedgerSettingsResponseDto['recurringRules'][number][], reflectRuleIds: readonly string[]) => Promise<void>;
@@ -157,14 +166,13 @@ export const IncomeEditor = ({
   ledgerId,
   initialDraft,
   members,
-  currentMemberId,
-  canReflectOtherMemberAccounts,
   depositAccounts,
   assetStates,
   relatedAssets = [],
   recurringIncome = false,
   fixedIncomeRules = [],
   appliedFixedIncomeRuleIds = [],
+  createdMonthKeys,
   taxRecordingEnabled,
   saving = false,
   onClose,
@@ -196,10 +204,8 @@ export const IncomeEditor = ({
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIncomeIds, setSelectedFixedIncomeIds] = useState<Set<string>>(() => new Set());
   const [pendingFixedIncomeRules, setPendingFixedIncomeRules] = useState<readonly LedgerSettingsResponseDto['recurringRules'][number][] | null>(null);
-  const [fixedReflectRuleIds, setFixedReflectRuleIds] = useState<Set<string>>(() => new Set());
   const [fixedIncomeSaving, setFixedIncomeSaving] = useState(false);
   const [pendingBalanceConfirmation, setPendingBalanceConfirmation] = useState<PendingBalanceConfirmation | null>(null);
-  const [reflectBalanceChecked, setReflectBalanceChecked] = useState(false);
   const [initialSnapshot] = useState(() => JSON.stringify(initialDraft));
   const statusManuallyChanged = useRef(false);
   const monthManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.month && initialDraft.date && initialDraft.month !== initialDraft.date.slice(0, 7)));
@@ -253,7 +259,7 @@ export const IncomeEditor = ({
     const state = rule.assetId ? assetStates[rule.assetId] : undefined;
     const balance = getAssetBalance(state);
     const amount = rule.items.reduce((total, item) => total + (item.amount ? Number(item.amount) * (item.itemType === 'payment' ? 1 : -1) : 0), 0);
-    const canReflect = received && account?.subtype === 'bank_account' && balance !== null && (canReflectOtherMemberAccounts || account.ownerMemberId === currentMemberId);
+    const canReflect = received && account?.subtype === 'bank_account' && balance !== null;
     return { rule, account, state, balance, amount, received, canReflect };
   });
   const fixedIncomeBalanceTransitions = new Map<string, { before: number; after: number }>();
@@ -262,7 +268,7 @@ export const IncomeEditor = ({
     const accountId = entry.account?.id;
     if (!accountId || entry.balance === null) continue;
     const before = projectedBalanceByAccount.get(accountId) ?? entry.balance;
-    const after = entry.canReflect && fixedReflectRuleIds.has(entry.rule.id) ? before + entry.amount : before;
+    const after = entry.canReflect ? before + entry.amount : before;
     fixedIncomeBalanceTransitions.set(entry.rule.id, { before, after });
     projectedBalanceByAccount.set(accountId, after);
   }
@@ -316,6 +322,8 @@ export const IncomeEditor = ({
     deductionAmountErrors
   };
   const invalidFields = showFieldErrors ? fieldErrors : null;
+  const parsedPaymentDate = parseDate(draft.date);
+  const isFuturePaymentDate = parsedPaymentDate ? isFutureTransactionDate(parsedPaymentDate) : false;
 
   const handleSave = async (confirmDeposit = false) => {
     if (draft.existing && !isDirty) return;
@@ -323,7 +331,11 @@ export const IncomeEditor = ({
     const errors: string[] = [];
     if (fieldErrors.payer) errors.push('지급처를 입력해 주세요.');
     if (fieldErrors.date) errors.push('입금일을 선택해 주세요.');
+    if (isFuturePaymentDate && (confirmDeposit || draft.status === 'received')) errors.push('미래 입금일은 입금 예정으로만 등록할 수 있어요.');
     if (fieldErrors.month) errors.push('예산 반영월을 선택해 주세요.');
+    else if (createdMonthKeys && createdMonthKeys.size > 0 && !createdMonthKeys.has(draft.month)) {
+      errors.push(`아직 가계부가 생성되지 않은 월(${draft.month.replace('-', '.')})에는 수입을 등록할 수 없어요.`);
+    }
     if (fieldErrors.attributionMonth) errors.push('귀속월을 선택해 주세요.');
     if (fieldErrors.accountId) errors.push('입금 계좌를 선택해 주세요.');
     if (fieldErrors.employment) errors.push('근로 구분을 선택해 주세요.');
@@ -340,7 +352,14 @@ export const IncomeEditor = ({
       } else {
         addLineMessage('지급 항목', fieldErrors.paymentNameErrors.size > 0, fieldErrors.paymentAmountErrors.size > 0 || !hasPositivePayment);
       }
-      addLineMessage('공제 항목', fieldErrors.deductionNameErrors.size > 0, fieldErrors.deductionAmountErrors.size > 0);
+      const hasDeductionRowError = draft.deductions.some(
+        (row) => (row.templateCode ? !validLineAmount(row.amount) : row.amount === null || row.amount <= 0 || !Number.isSafeInteger(row.amount)) || (deductionsOverflow && row.amount !== null)
+      );
+      if (net < 0) {
+        lineMessages.push('공제 합계가 지급 합계를 초과할 수 없어요.');
+      } else {
+        addLineMessage('공제 항목', fieldErrors.deductionNameErrors.size > 0, hasDeductionRowError);
+      }
       if (fieldErrors.paymentTaxErrors.size > 0) lineMessages.push('추가한 지급 항목의 과세 유형을 선택해 주세요.');
       errors.push(...lineMessages);
     }
@@ -395,11 +414,11 @@ export const IncomeEditor = ({
 
     const previousTakeHome = sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions);
     const nextTakeHome = sumIncomeLines(draft.payments) - sumIncomeLines(draft.deductions);
+    const receivedAccountChanged = draft.existing && draft.existingStatus === 'received' && finalStatus === 'received' && draft.accountId !== initialDraft.accountId;
     const receivedTakeHomeChanged =
       draft.existing && draft.existingStatus === 'received' && finalStatus === 'received' && draft.accountId === initialDraft.accountId && previousTakeHome !== nextTakeHome;
 
-    if ((!draft.existing && finalStatus === 'received') || (draft.existing && finalStatus !== draft.existingStatus) || receivedTakeHomeChanged) {
-      setReflectBalanceChecked(true);
+    if ((!draft.existing && finalStatus === 'received') || (draft.existing && finalStatus !== draft.existingStatus) || receivedTakeHomeChanged || receivedAccountChanged) {
       setPendingBalanceConfirmation({ kind: 'save', payload, options });
       return;
     }
@@ -413,60 +432,59 @@ export const IncomeEditor = ({
   const pendingSave = pendingBalanceConfirmation?.kind === 'save' ? pendingBalanceConfirmation : null;
   const pendingDelete = pendingBalanceConfirmation?.kind === 'delete' ? pendingBalanceConfirmation : null;
   const statusRevertsReceived = pendingSave?.options.previousStatus === 'received' && pendingSave.payload.status === 'pending';
-  const receivedTakeHomeChanged = pendingSave?.options.previousStatus === 'received' && pendingSave.payload.status === 'received';
+  const isAccountSwitch = Boolean(
+    pendingSave && pendingSave.options.previousStatus === 'received' && pendingSave.payload.status === 'received' && pendingSave.payload.assetId !== initialDraft.accountId
+  );
+  const receivedTakeHomeChanged = pendingSave?.options.previousStatus === 'received' && pendingSave.payload.status === 'received' && !isAccountSwitch;
+  const previousTakeHome = sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions);
+  const nextSaveTakeHome = pendingSave ? pendingSave.payload.items.reduce((total, item) => total + (item.amount ? Number(item.amount) * (item.itemType === 'payment' ? 1 : -1) : 0), 0) : 0;
   const balanceAdjustmentAmount = pendingDelete
-    ? sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions)
+    ? previousTakeHome
     : pendingSave
       ? statusRevertsReceived
-        ? sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions)
-        : receivedTakeHomeChanged
-          ? pendingSave.payload.items.reduce((total, item) => total + (item.amount ? Number(item.amount) * (item.itemType === 'payment' ? 1 : -1) : 0), 0) -
-            (sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions))
-          : pendingSave.payload.items.reduce((total, item) => total + (item.amount ? Number(item.amount) * (item.itemType === 'payment' ? 1 : -1) : 0), 0)
+        ? previousTakeHome
+        : isAccountSwitch
+          ? nextSaveTakeHome
+          : receivedTakeHomeChanged
+            ? nextSaveTakeHome - previousTakeHome
+            : nextSaveTakeHome
       : 0;
   const balanceAccountId = pendingDelete ? initialDraft.accountId : statusRevertsReceived ? initialDraft.accountId : pendingSave?.payload.assetId;
   const balanceAdjustmentAccount = balanceAccountId ? depositAccounts.find((account) => account.id === balanceAccountId) : undefined;
   const balanceAdjustmentState = balanceAdjustmentAccount ? assetStates[balanceAdjustmentAccount.id] : undefined;
   const currentBalance = getAssetBalance(balanceAdjustmentState);
-  const canReflectBalance =
-    balanceAdjustmentAccount?.subtype === 'bank_account' && currentBalance !== null && (canReflectOtherMemberAccounts || balanceAdjustmentAccount.ownerMemberId === currentMemberId);
+  const previousAccount = isAccountSwitch ? depositAccounts.find((account) => account.id === initialDraft.accountId) : undefined;
+  const previousAccountState = previousAccount ? assetStates[previousAccount.id] : undefined;
+  const previousAccountBalance = getAssetBalance(previousAccountState);
+  const canReflectSingleBalance = balanceAdjustmentAccount?.subtype === 'bank_account' && currentBalance !== null;
+  const canReflectPreviousAccount = previousAccount?.subtype === 'bank_account' && previousAccountBalance !== null;
+  const canReflectBalance = isAccountSwitch ? canReflectSingleBalance && canReflectPreviousAccount : canReflectSingleBalance;
   const balanceAdjustmentDelta = pendingDelete || statusRevertsReceived ? -balanceAdjustmentAmount : balanceAdjustmentAmount;
-  const balanceAfterAdjustment = (currentBalance ?? 0) + balanceAdjustmentDelta;
   const reflectionTitle = pendingDelete || statusRevertsReceived ? initialDraft.title.trim() || initialDraft.payer : pendingSave?.payload.title;
   const reflectionMemberId = pendingDelete || statusRevertsReceived ? initialDraft.ownerMemberId : pendingSave?.payload.ownerMemberId;
-  const confirmBalanceAction = () => {
+  const confirmBalanceAction = (shouldReflect: boolean) => {
     if (pendingDelete) {
       void onDelete?.(initialDraft, {
         confirmed: true,
-        ...(reflectBalanceChecked && canReflectBalance && balanceAdjustmentState ? { reflectAccountBalance: true, balanceAccountVersion: balanceAdjustmentState.version } : {})
+        ...(shouldReflect && canReflectBalance && balanceAdjustmentState ? { reflectAccountBalance: true, balanceAccountVersion: balanceAdjustmentState.version } : {})
       });
       return;
     }
     if (pendingSave) {
       void onSave(pendingSave.payload, {
         ...pendingSave.options,
-        ...(reflectBalanceChecked && canReflectBalance && balanceAdjustmentState ? { reflectAccountBalance: true, balanceAccountVersion: balanceAdjustmentState.version } : {})
+        ...(shouldReflect && canReflectBalance && balanceAdjustmentState
+          ? {
+              reflectAccountBalance: true,
+              balanceAccountVersion: balanceAdjustmentState.version,
+              ...(isAccountSwitch && previousAccountState ? { previousBalanceAccountVersion: previousAccountState.version } : {})
+            }
+          : {})
       });
     }
   };
 
   const beginFixedIncomeSave = () => {
-    const entries = selectedFixedIncomeRules.map((rule) => {
-      const budget = parseMonth(draft.month);
-      const paymentMonthDate = budget ? new Date(budget.year, budget.month - 1 - rule.monthOffset, 1) : null;
-      const paymentDay = paymentMonthDate ? Math.min(rule.day, new Date(paymentMonthDate.getFullYear(), paymentMonthDate.getMonth() + 1, 0).getDate()) : 1;
-      const paymentDate = paymentMonthDate ? new Date(paymentMonthDate.getFullYear(), paymentMonthDate.getMonth(), paymentDay) : null;
-      const account = rule.assetId ? depositAccounts.find((item) => item.id === rule.assetId) : undefined;
-      const balance = rule.assetId ? getAssetBalance(assetStates[rule.assetId]) : null;
-      return paymentDate &&
-        isPastTransactionDate(paymentDate) &&
-        account?.subtype === 'bank_account' &&
-        balance !== null &&
-        (canReflectOtherMemberAccounts || account.ownerMemberId === currentMemberId)
-        ? rule.id
-        : null;
-    });
-    setFixedReflectRuleIds(new Set(entries.filter((id): id is string => id !== null)));
     setPendingFixedIncomeRules(selectedFixedIncomeRules);
   };
 
@@ -652,7 +670,7 @@ export const IncomeEditor = ({
 
                   <Field label="상세내역 (선택)">{(id) => <Input id={id} maxLength={80} value={draft.title} onChange={(event) => update('title', event.target.value)} />}</Field>
 
-                  <Field label="입금 계좌">
+                  <Field label="입금 계좌" help={<p className="text-muted-foreground">구성원 본인이 소유한 계좌만 입금 계좌로 선택할 수 있어요.</p>}>
                     {(id) => (
                       <Select value={draft.accountId} disabled={!ownerAccounts.length} onValueChange={(value) => update('accountId', value)}>
                         <SelectTrigger id={id} invalid={Boolean(invalidFields?.accountId)} className="min-w-0">
@@ -671,25 +689,28 @@ export const IncomeEditor = ({
 
                   <Field label="입금 상태">
                     {(id) => (
-                      <Select
-                        value={INCOME_STATUS_LABELS[draft.status]}
-                        onValueChange={(label) => {
-                          const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
-                          statusManuallyChanged.current = true;
-                          setDraft((current) => ({ ...current, status: nextStatus }));
-                        }}
-                      >
-                        <SelectTrigger id={id} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {INCOME_STATUS_OPTIONS.map((option) => (
-                            <SelectItem key={option} value={option}>
-                              {option}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <div className="flex flex-col gap-1.5">
+                        <Select
+                          value={INCOME_STATUS_LABELS[draft.status]}
+                          onValueChange={(label) => {
+                            const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
+                            statusManuallyChanged.current = true;
+                            setDraft((current) => ({ ...current, status: nextStatus }));
+                          }}
+                        >
+                          <SelectTrigger id={id} className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {INCOME_STATUS_OPTIONS.map((option) => (
+                              <SelectItem key={option} value={option} disabled={option === '입금 완료' && isFuturePaymentDate}>
+                                {option}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {isFuturePaymentDate ? <p className="text-xs text-muted-foreground">미래 입금일은 입금 예정으로만 등록할 수 있어요.</p> : null}
+                      </div>
                     )}
                   </Field>
 
@@ -706,7 +727,7 @@ export const IncomeEditor = ({
                             date: formatDate(date),
                             month: nextMonth && !monthManuallyChanged.current ? nextMonth : current.month,
                             attributionMonth: nextMonth && !attributionManuallyChanged.current ? nextMonth : current.attributionMonth,
-                            status: date && !statusManuallyChanged.current ? (isPastTransactionDate(date) ? 'received' : 'pending') : current.status
+                            status: date && isFutureTransactionDate(date) ? 'pending' : date && !statusManuallyChanged.current ? (isPastTransactionDate(date) ? 'received' : 'pending') : current.status
                           }));
                         }}
                         presets={[]}
@@ -826,7 +847,6 @@ export const IncomeEditor = ({
                 className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive"
                 onClick={() => {
                   if (initialDraft.existingStatus === 'received') {
-                    setReflectBalanceChecked(true);
                     setPendingBalanceConfirmation({ kind: 'delete', draft: initialDraft });
                     return;
                   }
@@ -851,156 +871,118 @@ export const IncomeEditor = ({
           </div>
         </ResponsiveOverlayFooter>
         {pendingBalanceConfirmation ? (
-          <Dialog
-            open
-            onOpenChange={(nextOpen) => {
-              if (!nextOpen && !saving) setPendingBalanceConfirmation(null);
-            }}
-          >
-            <DialogContent size="md" className="gap-0" onEscapeKeyDown={(event) => saving && event.preventDefault()}>
-              <DialogHeader className="gap-2">
-                <DialogTitle>계좌 잔액에 반영할까요?</DialogTitle>
-                <DialogDescription>
-                  {pendingDelete
-                    ? recurringIncome
-                      ? '이 달의 수입 내역만 삭제되고 고정 수입 설정은 유지돼요. 잔액 조정 여부를 선택해 주세요.'
-                      : '수입 내역을 삭제할 때 계좌 잔액도 조정할지 선택해 주세요.'
-                    : '내역을 저장할 때 계좌 잔액에도 반영할 항목을 선택해 주세요.'}
-                </DialogDescription>
-              </DialogHeader>
-              <DialogBody className="mt-4 flex flex-col gap-2.5">
-                <section className="space-y-2">
-                  <div className="rounded-xl border border-border bg-card p-3 text-xs tabular-nums">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-foreground">{reflectionTitle}</p>
-                        <MemberAvatar ledgerId={ledgerId} memberId={reflectionMemberId ?? initialDraft.ownerMemberId} size="xs" variant="compact" className="mt-1" />
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <span className="block text-[10px] text-muted-foreground">{pendingDelete ? '잔액 차감 금액' : '잔액 반영 금액'}</span>
-                        <span className={cn('text-sm font-extrabold', balanceAdjustmentDelta < 0 ? 'text-expense' : 'text-income')}>{formatSignedWon(balanceAdjustmentDelta)}</span>
-                      </div>
-                    </div>
-                    <div className="mt-2 border-t border-border/70 pt-1.5">
-                      <Checkbox
-                        label="계좌 잔액에 반영"
-                        disabled={!canReflectBalance}
-                        checked={canReflectBalance && reflectBalanceChecked}
-                        onCheckedChange={(checked) => setReflectBalanceChecked(checked === true)}
-                      />
-                      {!canReflectBalance ? <p className="mt-1 text-xs text-muted-foreground">입출금 계좌가 아니거나 권한이 없어 잔액에 반영할 수 없어요.</p> : null}
-                      {canReflectBalance && reflectBalanceChecked ? (
-                        <div className="mt-1 rounded-md border border-border bg-muted/50 p-2.5">
-                          <p className="text-xs font-medium text-muted-foreground">{balanceAdjustmentAccount?.name}</p>
-                          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 tabular-nums">
-                            <span className="min-w-0 whitespace-normal break-all text-left text-sm font-semibold text-foreground">{formatWon(currentBalance ?? 0)}</span>
-                            <span aria-hidden="true" className="text-center text-muted-foreground">
-                              →
-                            </span>
-                            <span className={cn('min-w-0 whitespace-normal break-all text-right text-base font-extrabold', balanceAdjustmentDelta < 0 ? 'text-expense' : 'text-income')}>
-                              {formatWon(balanceAfterAdjustment)}
-                            </span>
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </section>
-                {pendingDelete && (!canReflectBalance || !reflectBalanceChecked) ? (
-                  <div className="flex items-start gap-2 rounded-lg border border-income/25 bg-income-tint/50 p-2.5 text-xs leading-relaxed text-income">
-                    <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <span>계좌 잔액 반영을 선택하지 않아도 수입 내역은 삭제돼요.</span>
-                  </div>
-                ) : null}
-              </DialogBody>
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" size="md" disabled={saving} onClick={() => setPendingBalanceConfirmation(null)}>
-                  취소
-                </Button>
-                <Button type="button" variant={pendingDelete ? 'destructive' : 'income'} size="md" disabled={saving} onClick={confirmBalanceAction}>
-                  {pendingDelete ? '삭제' : '저장'}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <BalanceReflectionDialog
+            items={[
+              {
+                id: 'income-balance',
+                title: reflectionTitle || '수입',
+                headerMeta: <MemberAvatar ledgerId={ledgerId} memberId={reflectionMemberId ?? initialDraft.ownerMemberId} size="xs" variant="compact" className="mt-1" />,
+                defaultChecked: canReflectBalance,
+                amount: balanceAdjustmentDelta,
+                signedAmount: true,
+                amountTone: 'auto',
+                unavailableReason: canReflectBalance ? undefined : '입출금 계좌가 아니어서 잔액에 반영할 수 없어요.',
+                previews: isAccountSwitch
+                  ? [
+                      ...(previousAccount
+                        ? [
+                            {
+                              accountId: previousAccount.id,
+                              accountName: `${previousAccount.name} (기존 계좌)`,
+                              badge: formatSignedWon(-previousTakeHome),
+                              before: previousAccountBalance ?? 0,
+                              delta: -previousTakeHome
+                            }
+                          ]
+                        : []),
+                      ...(balanceAdjustmentAccount
+                        ? [
+                            {
+                              accountId: balanceAdjustmentAccount.id,
+                              accountName: `${balanceAdjustmentAccount.name} (변경 계좌)`,
+                              badge: formatSignedWon(nextSaveTakeHome),
+                              before: currentBalance ?? 0,
+                              delta: nextSaveTakeHome
+                            }
+                          ]
+                        : [])
+                    ]
+                  : balanceAdjustmentAccount
+                    ? [
+                        {
+                          accountId: balanceAdjustmentAccount.id,
+                          accountName: balanceAdjustmentAccount.name,
+                          before: currentBalance ?? 0,
+                          delta: balanceAdjustmentDelta
+                        }
+                      ]
+                    : []
+              }
+            ]}
+            description={
+              pendingDelete
+                ? recurringIncome
+                  ? '이 달의 수입 내역만 삭제되고 고정 수입 설정은 유지돼요. 잔액 조정 여부를 선택해 주세요.'
+                  : '수입 내역을 삭제할 때 계좌 잔액도 조정할지 선택해 주세요.'
+                : statusRevertsReceived
+                  ? '입금을 취소하거나 되돌리는 경우 계좌 잔액에 반영해 주세요.'
+                  : isAccountSwitch || receivedTakeHomeChanged
+                    ? '변경된 금액이나 입금 계좌에 맞춰 계좌 잔액에 반영해 주세요.'
+                    : '실제 입금을 확인한 후 계좌 잔액에 반영해 주세요.'
+            }
+            confirmLabel={pendingDelete ? '삭제' : '저장'}
+            confirmVariant={pendingDelete ? 'destructive' : 'income'}
+            saving={saving}
+            unselectedNotice={
+              pendingDelete
+                ? '자산 현황의 계좌 잔액 반영을 선택하지 않아도 수입 내역은 삭제돼요.'
+                : pendingSave && pendingSave.options.previousStatus && pendingSave.options.previousStatus !== pendingSave.payload.status
+                  ? '입금 상태만 변경하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
+                  : '내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
+            }
+            onClose={() => setPendingBalanceConfirmation(null)}
+            onConfirm={(selectedIds) => confirmBalanceAction(selectedIds.includes('income-balance'))}
+          />
         ) : null}
         {pendingFixedIncomeRules ? (
-          <Dialog open onOpenChange={(nextOpen) => !nextOpen && !saving && setPendingFixedIncomeRules(null)}>
-            <DialogContent size="md" className="gap-0" onEscapeKeyDown={(event) => saving && event.preventDefault()}>
-              <DialogHeader className="gap-2">
-                <DialogTitle>계좌 잔액에 반영할까요?</DialogTitle>
-                <DialogDescription>선택한 고정 수입을 저장할 때 입금 완료 건의 계좌 잔액 반영 여부를 확인해 주세요.</DialogDescription>
-              </DialogHeader>
-              <DialogBody className="mt-4 flex max-h-[min(65vh,32rem)] flex-col gap-2 overflow-y-auto">
-                {fixedIncomeBalanceEntries.map((entry) => {
-                  const { rule, account, state, amount, received, canReflect } = entry;
-                  const transition = fixedIncomeBalanceTransitions.get(rule.id);
-                  return (
-                    <section key={rule.id} className="rounded-xl border border-border bg-card p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-foreground">{rule.title || rule.payer || '고정 수입'}</p>
-                          <MemberAvatar ledgerId={ledgerId} memberId={rule.ownerMemberId} size="xs" variant="compact" />
-                        </div>
-                        <p className="shrink-0 text-sm font-bold tabular-nums text-income">{formatWon(amount)}</p>
-                      </div>
-                      <div className="mt-2 border-t border-border/70 pt-1.5">
-                        <Checkbox
-                          label="계좌 잔액에 반영"
-                          disabled={!canReflect}
-                          checked={canReflect && fixedReflectRuleIds.has(rule.id)}
-                          onCheckedChange={(checked) =>
-                            setFixedReflectRuleIds((current) => {
-                              const next = new Set(current);
-                              if (checked === true) next.add(rule.id);
-                              else next.delete(rule.id);
-                              return next;
-                            })
-                          }
-                        />
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {account?.name ?? '입금 계좌 없음'}
-                          {!received ? ' · 입금 예정' : ''}
-                        </p>
-                        {canReflect && fixedReflectRuleIds.has(rule.id) && transition ? (
-                          <div className="mt-1 rounded-md border border-border bg-muted/50 p-2.5">
-                            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 tabular-nums">
-                              <span className="min-w-0 break-all text-left text-sm font-semibold">{formatWon(transition.before)}</span>
-                              <span aria-hidden="true" className="text-muted-foreground">
-                                →
-                              </span>
-                              <span className="min-w-0 break-all text-right text-base font-extrabold text-income">{formatWon(transition.after)}</span>
-                            </div>
-                          </div>
-                        ) : null}
-                        {!canReflect && received ? <p className="mt-1 text-xs text-muted-foreground">이 계좌에는 잔액을 반영할 수 없어요.</p> : null}
-                        {state && !canReflect && !received ? <p className="mt-1 text-xs text-muted-foreground">입금 예정 건은 내역만 저장돼요.</p> : null}
-                      </div>
-                    </section>
-                  );
-                })}
-              </DialogBody>
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" size="md" disabled={saving || fixedIncomeSaving} onClick={() => setPendingFixedIncomeRules(null)}>
-                  취소
-                </Button>
-                <Button
-                  type="button"
-                  variant="income"
-                  size="md"
-                  disabled={saving || fixedIncomeSaving}
-                  onClick={() => {
-                    setFixedIncomeSaving(true);
-                    void onApplyFixedIncomes?.(pendingFixedIncomeRules, [...fixedReflectRuleIds])
-                      .then(() => setPendingFixedIncomeRules(null))
-                      .finally(() => setFixedIncomeSaving(false));
-                  }}
-                >
-                  선택한 고정 수입 저장
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <BalanceReflectionDialog
+            items={fixedIncomeBalanceEntries.map((entry): BalanceReflectionItem => {
+              const { rule, account, state, amount, received, canReflect } = entry;
+              const transition = fixedIncomeBalanceTransitions.get(rule.id);
+              return {
+                id: rule.id,
+                title: rule.title || rule.payer || '고정 수입',
+                detail: `${account?.name ?? '입금 계좌 없음'}${!received ? ' · 입금 예정' : ''}`,
+                headerMeta: <MemberAvatar ledgerId={ledgerId} memberId={rule.ownerMemberId} size="xs" variant="compact" className="mt-1" />,
+                defaultChecked: canReflect,
+                amount,
+                amountTone: 'income',
+                unavailableReason: !canReflect && received ? '이 계좌에는 잔액을 반영할 수 없어요.' : state && !canReflect && !received ? '입금 예정 건은 내역만 저장돼요.' : undefined,
+                previews:
+                  account && transition
+                    ? [
+                        {
+                          accountId: account.id,
+                          accountName: account.name,
+                          before: transition.before,
+                          delta: amount
+                        }
+                      ]
+                    : []
+              };
+            })}
+            description="선택한 고정 수입을 저장할 때 입금 완료 건의 계좌 잔액 반영 여부를 확인해 주세요."
+            confirmLabel="선택한 고정 수입 저장"
+            confirmVariant="income"
+            saving={saving || fixedIncomeSaving}
+            onClose={() => setPendingFixedIncomeRules(null)}
+            onConfirm={(selectedIds) => {
+              setFixedIncomeSaving(true);
+              void onApplyFixedIncomes?.(pendingFixedIncomeRules, selectedIds)
+                .then(() => setPendingFixedIncomeRules(null))
+                .finally(() => setFixedIncomeSaving(false));
+            }}
+          />
         ) : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>

@@ -93,6 +93,7 @@ export const toReceivableOccurrenceRecord = (record: ReceivableOccurrenceRecordD
   memo: record.memo ?? null,
   approvedAmount: record.approvedAmount,
   cardDiscount: record.cardDiscount,
+  discountPerformanceRule: record.discountPerformanceRule ?? null,
   cardPoints: record.cardPoints ?? null,
   cardId: record.cardId ?? null,
   assetId: record.assetId ?? null,

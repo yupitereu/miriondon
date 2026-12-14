@@ -79,9 +79,10 @@ const makeData = (overrides?: Partial<ExpensesMonthlyResponseDto>): ExpensesMont
       paymentAssetId: 'acc-pay',
       fundingAssetId: 'acc-fund',
       status: 'active',
-      discountRule: 'exclude_discount',
       installmentRule: 'first_month_total',
-      performanceRuleConfirmed: true
+      performanceRuleConfirmed: true,
+      hasPerformanceCondition: true,
+      exclusionText: null
     }
   ],
   accounts: [{ id: 'acc-fund', name: '생활비 통장', ownerMemberId: 'm-1', kind: 'asset', subtype: 'bank_account', valuationMode: 'manual', status: 'active' }],
@@ -98,6 +99,7 @@ const makeData = (overrides?: Partial<ExpensesMonthlyResponseDto>): ExpensesMont
       memo: '팀 회식',
       approvedAmount: '96000',
       cardDiscount: '0',
+      discountPerformanceRule: null,
       cardPoints: null,
       cardId: 'card-1',
       assetId: null,
@@ -134,6 +136,7 @@ const makeData = (overrides?: Partial<ExpensesMonthlyResponseDto>): ExpensesMont
       memo: null,
       approvedAmount: '300000',
       cardDiscount: '0',
+      discountPerformanceRule: null,
       cardPoints: null,
       cardId: 'card-1',
       assetId: null,
@@ -170,6 +173,7 @@ const makeData = (overrides?: Partial<ExpensesMonthlyResponseDto>): ExpensesMont
       memo: '자동이체',
       approvedAmount: '50000',
       cardDiscount: '0',
+      discountPerformanceRule: null,
       cardPoints: null,
       cardId: null,
       assetId: 'acc-fund',
@@ -217,9 +221,9 @@ describe('ExpensesView', () => {
       />
     );
 
-    // 생활비 지출 합계: (96000 - 48000) + 100000 + 50000 = 198,000원 (소비 148,000원 · 저축·투자 50,000원)
+    // 생활비 지출 합계: (96000 - 48000) + 100000 + 50000 = 198,000원 (소비 148,000원 · 저축 50,000원)
     expect(screen.getByText('198,000원')).toBeTruthy();
-    expect(screen.getByText('소비 148,000원 · 저축·투자 50,000원')).toBeTruthy();
+    expect(screen.getByText('소비 148,000원 · 저축 50,000원')).toBeTruthy();
 
     // 상단 관리 카드 링크 및 요약 수치 확인
     expect(screen.getByRole('link', { name: /납부 관리/ }).getAttribute('href')).toBe('/funds');

@@ -55,7 +55,7 @@ it('잔액 저장 후 다른 구독 화면과 자산 현황을 한 번에 갱신
   expect(screen.getByRole('button', { name: '잔액 저장 25000원' })).toBeTruthy();
   expect(patch).toHaveBeenCalledWith('/ledgers/ledger-1/assets/account-1/balance', { balance: '25000', version: '1' });
   expect(queryClient.getQueryData(assetStatesQueryKey('ledger-2'))).toEqual({ [account.id]: account });
-  expect(get.mock.calls.map(([path]) => path).sort()).toEqual(['/ledgers/ledger-1/assets', '/ledgers/ledger-1/assets/state', '/profile']);
+  expect(get.mock.calls.map(([path]) => path).sort()).toEqual(['/ledgers/ledger-1/assets', '/ledgers/ledger-1/assets/state', '/ledgers/ledger-1/member-profiles', '/profile']);
 });
 
 it('이미 반영된 최신 버전을 늦게 도착한 저장 결과가 덮어쓰지 않는다', async () => {

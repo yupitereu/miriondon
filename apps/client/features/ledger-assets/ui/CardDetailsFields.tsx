@@ -74,6 +74,26 @@ export const CardDetailsFields = ({
           invalid={invalid.includes('lastFour')}
           onChange={(event) => onChange('lastFour', event.target.value.replace(/\D/g, '').slice(0, 4))}
         />
+        {!isDebit ? (
+          <SettingsSelectField
+            label="결제일"
+            value={value.paymentDay}
+            options={paymentDayOptions}
+            placeholder={showSelectPlaceholders ? '결제일 선택' : undefined}
+            invalid={invalid.includes('paymentDay')}
+            onChange={(nextValue) => onChange('paymentDay', nextValue)}
+          />
+        ) : null}
+        {!isDebit ? (
+          <SettingsSelectField
+            label="송금 계좌"
+            value={value.fundingAssetId}
+            options={accountOptions}
+            placeholder={accountPlaceholder}
+            invalid={invalid.includes('fundingAssetId')}
+            onChange={(nextValue) => onChange('fundingAssetId', nextValue)}
+          />
+        ) : null}
         <SettingsSelectField
           label={isDebit ? '출금 계좌' : '결제 계좌'}
           value={value.paymentAssetId}
@@ -82,26 +102,6 @@ export const CardDetailsFields = ({
           invalid={invalid.includes('paymentAssetId')}
           onChange={(nextValue) => onChange('paymentAssetId', nextValue)}
         />
-        {!isDebit ? (
-          <>
-            <SettingsSelectField
-              label="송금 계좌"
-              value={value.fundingAssetId}
-              options={accountOptions}
-              placeholder={accountPlaceholder}
-              invalid={invalid.includes('fundingAssetId')}
-              onChange={(nextValue) => onChange('fundingAssetId', nextValue)}
-            />
-            <SettingsSelectField
-              label="결제일"
-              value={value.paymentDay}
-              options={paymentDayOptions}
-              placeholder={showSelectPlaceholders ? '결제일 선택' : undefined}
-              invalid={invalid.includes('paymentDay')}
-              onChange={(nextValue) => onChange('paymentDay', nextValue)}
-            />
-          </>
-        ) : null}
       </div>
     </div>
   );

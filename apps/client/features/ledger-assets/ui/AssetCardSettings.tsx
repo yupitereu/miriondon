@@ -1,6 +1,16 @@
 'use client';
 
-import { ASSET_KIND_OPTIONS, ASSET_SUBTYPES_BY_KIND, CARD_NO_PERFORMANCE_PERIOD, CARD_RULE_PERIODS, CARD_TYPE_OPTIONS, getCardTypeLabel, type AssetKind, type CardType } from '@repo/domain';
+import {
+  ASSET_KIND_OPTIONS,
+  ASSET_SUBTYPES_BY_KIND,
+  CARD_INSTALLMENT_RULE_OPTIONS,
+  CARD_NO_PERFORMANCE_PERIOD,
+  CARD_RULE_PERIODS,
+  CARD_TYPE_OPTIONS,
+  getCardTypeLabel,
+  type AssetKind,
+  type CardType
+} from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -168,7 +178,10 @@ export const AssetCardSettings = ({
   const reorderCardsMutation = useMutation({
     mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })
+      ]);
       setIsReorderingCards(false);
       setCardOrderDraftByGroup({});
     },
@@ -462,6 +475,7 @@ export const AssetCardSettings = ({
                       ['카드 상품명', card.productName ?? card.name],
                       ['소유자', owners.get(card.ownerMemberId)?.name ?? '소유자 확인 필요'],
                       ['마지막 4자리', card.lastFour],
+                      ...(card.cardType === 'credit' ? [['할부 이용 실적', CARD_INSTALLMENT_RULE_OPTIONS.find((rule) => rule.value === card.installmentRule)?.label ?? '승인월 전액 반영']] : []),
                       ...(card.cardType !== 'debit'
                         ? [
                             ['결제일', card.paymentDay ? (card.paymentDay === 31 ? '매월 말일 (31일)' : `매월 ${card.paymentDay}일`) : '미설정'],

@@ -8,6 +8,7 @@ import type { ReactNode, RefObject } from 'react';
 import { MemberTaxBadges } from './MemberTaxFields';
 
 import { MemberAvatar, type LedgerMember, type LedgerOutsider, type MemberTaxProfile } from '@/entities/ledger';
+import { apiAssetUrl } from '@/shared/api';
 
 type LedgerMembersSectionProps = {
   ledgerId?: string;
@@ -68,7 +69,7 @@ const MemberIdentity = ({
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <ProfileAvatar
         name={name}
-        src={avatarSrc}
+        src={apiAssetUrl(avatarSrc)}
         color={avatarColor}
         variant={isNonMember ? 'non-member' : 'member'}
         className={cn(AVATAR_SIZE_CLASS[size], className, 'cursor-default')}

@@ -5,7 +5,7 @@ import { NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { addMonthsToPeriod, fetchMonthlySettlement, getSeoulCurrentPeriod, monthlySettlementQueryKey, toSettlementIncomeEntry, type CategoryBudgetItem } from '../../model/monthly-settlement-data';
 import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
@@ -14,8 +14,16 @@ import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShel
 import { MonthlySettlementView } from './MonthlySettlementView';
 
 import { ledgerMonthKeysQueryKey, MemberAvatar, useLedgerMemberProfiles, useLedgerMonthKeys } from '@/entities/ledger';
+import { invalidateExpenseRelatedQueries } from '@/features/ledger-expense';
 import { ledgerIncomesQueryKey, monthlyIncomesQueryOptions } from '@/features/ledger-income';
-import { BudgetEditOverlay, canSelectLedgerMonth, getLedgerMonthCellStatus, START_MONTH_CHANGED_NOTICE } from '@/features/settlement-budget';
+import {
+  BudgetEditOverlay,
+  canSelectLedgerMonth,
+  getMonthCreationDescription,
+  getLedgerMonthCellStatus,
+  resolveAccessibleLedgerPeriod,
+  START_MONTH_CHANGED_NOTICE
+} from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
 import type { SettlementMonthSaveDto } from '@/shared/types';
@@ -39,6 +47,10 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
   const [budgetError, setBudgetError] = useState('');
   const [budgetConfirming, setBudgetConfirming] = useState(false);
 
+  useEffect(() => {
+    if (profile.isSuccess && profile.data.ledgers.length === 0) router.replace('/onboarding');
+  }, [profile.data?.ledgers.length, profile.isSuccess, router]);
+
   const settlementQuery = useQuery({
     queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month),
     enabled: Boolean(activeLedgerId),
@@ -50,12 +62,32 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
   });
   const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
 
+  useEffect(() => {
+    const keys = ledgerMonthKeysQuery.data?.createdMonthKeys;
+    if (!keys?.length) return;
+    const fallback = resolveAccessibleLedgerPeriod(periodMonth, new Set(keys));
+    if (!fallback) return;
+    toast({ title: `${periodMonth.year}년 ${periodMonth.month}월 장부가 아직 생성되지 않았어요`, description: `${fallback.year}년 ${fallback.month}월로 이동했어요.` });
+    setPeriodMonth(fallback);
+    const params = new URLSearchParams(window.location.search);
+    params.set('month', `${fallback.year}-${String(fallback.month).padStart(2, '0')}`);
+    params.delete('year');
+    router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  }, [ledgerMonthKeysQuery.data?.createdMonthKeys, periodMonth, router]);
+
   const refreshAfterBudgetSave = async (ledgerId: string) => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })]);
   };
   const createMonthMutation = useMutation({
     mutationFn: async ({ ledgerId, period }: { ledgerId: string; period: PeriodMonthValue }) => (await apiClient.post<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/months`, period)).data,
     onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
+      queryClient.removeQueries({ queryKey: ledgerIncomesQueryKey(ledgerId), type: 'inactive' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ledgerMonthKeysQueryKey(ledgerId) }),
+        invalidateExpenseRelatedQueries(queryClient, ledgerId),
+        queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })
+      ]);
       if (activeLedgerId === ledgerId) {
         setPeriodMonth(period);
         const params = new URLSearchParams(window.location.search);
@@ -64,12 +96,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
       }
       if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ledgerMonthKeysQueryKey(ledgerId) }),
-        queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
-        queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }),
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })
-      ]);
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -177,7 +203,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
   const ownerCards = data.cards.filter((card) => isAllOwners || selectedOwnerIds.has(card.ownerMemberId));
   const cardCompanyOptions = [...new Set(ownerCards.map((card) => card.issuer).filter(Boolean))];
-  const visibleCards = ownerCards.filter((card) => cardCompanies.size === 0 || cardCompanies.has(card.issuer)).sort((a, b) => (b.currentPerformance ?? 0) - (a.currentPerformance ?? 0));
+  const visibleCards = ownerCards.filter((card) => cardCompanies.size === 0 || cardCompanies.has(card.issuer));
 
   const draftValues = categoryBudgets.map((item) => budgetDraft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
@@ -200,7 +226,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
       if (!canSelectLedgerMonth(next, createdMonthKeys)) return;
       const ok = await dialog.confirm({
         title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
-        description: '이전월은 바로 다음월의 분류와 예산을 복사하고, 미래월은 현재 활성 분류와 기본 예산을 적용해요.',
+        description: await getMonthCreationDescription(activeLedgerId, next),
         confirmText: '만들기'
       });
       if (!ok) return;

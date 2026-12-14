@@ -1,4 +1,13 @@
-import type { ExpenseCashReceiptType, ExpensePaymentStatusCode, ExpensePaymentStatusLabel, ExpenseProofType, ExpenseSourceKind, ExpenseYearEndTaxType, InstallmentKindCode } from '@repo/domain';
+import type {
+  CardDiscountPerformanceRule,
+  ExpenseCashReceiptType,
+  ExpensePaymentStatusCode,
+  ExpensePaymentStatusLabel,
+  ExpenseProofType,
+  ExpenseSourceKind,
+  ExpenseYearEndTaxType,
+  InstallmentKindCode
+} from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, ExpenseOccurrenceRecordDto, ExpenseTaxFactsDto } from '@/shared/types';
@@ -52,6 +61,7 @@ export type ExpenseFormDraft = {
   viewedMonth: PeriodMonthValue;
   approvedAmount: number | null;
   cardDiscount: number | null;
+  discountPerformanceRule: CardDiscountPerformanceRule | null;
   cardPoints: number | null;
   splits: ExpenseCategorySplit[];
   merchant: string;
@@ -66,6 +76,7 @@ export type ExpenseFormDraft = {
   installmentPrincipal: number | null;
   installmentFee: number | null;
   initialInstallmentRound?: number;
+  installmentStartNo?: number;
   hasLockedSiblingRounds?: boolean;
   installmentFixedPrincipalSum?: number;
   installmentRemainingEditableCount?: number;
@@ -88,9 +99,10 @@ export type ResolvedPaymentMethod = {
   paymentAssetId: string;
   defaultFundingAssetId: string;
   label: string;
-  discountRule?: string;
   installmentRule?: string | null;
   performanceRuleConfirmed?: boolean;
+  hasPerformanceCondition?: boolean;
+  exclusionText?: string | null;
 };
 
 export type ExpenseFormContext = {
@@ -104,18 +116,6 @@ export type ExpenseFormContext = {
 export type AccountBalanceDelta = {
   accountId: string;
   amount: number;
-};
-
-export type BalanceReflectionItem = {
-  id: string;
-  kind: 'status' | 'recovery';
-  title: string;
-  detail?: string;
-  defaultChecked: boolean;
-  amount: number;
-  amountLabel: string;
-  unavailableReason?: string;
-  preview?: { accountId: string; accountName: string; before: number; delta: number };
 };
 
 export const toPaymentStatusCode = (label: PaymentStatus): ExpensePaymentStatusCode => {

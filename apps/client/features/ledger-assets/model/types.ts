@@ -1,6 +1,6 @@
-import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod } from '@repo/domain';
+import { CARD_RULE_PERIOD_OPTIONS, type CardInstallmentRule, type CardRulePeriod } from '@repo/domain';
 
-export { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod };
+export { CARD_RULE_PERIOD_OPTIONS, type CardInstallmentRule, type CardRulePeriod };
 
 export type CardDetailsFormValue = {
   name: string;
@@ -50,6 +50,7 @@ export type ManualDraftState = {
   issuer: string;
   customIssuer: string;
   cardType: '' | 'credit' | 'debit';
+  installmentRule: CardInstallmentRule;
   rules: DraftPerformanceRule[];
   exclusionText: string;
   benefitDescription: string;

@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { apiClient } from '@/shared/api';
-import type { DeleteInstallmentResponseDto, EarlyPayoffInstallmentRequest, EarlyPayoffResponseDto, InstallmentsResponseDto } from '@/shared/types';
+import type { DeleteInstallmentResponseDto, InstallmentsResponseDto, PrepayInstallmentRequest, PrepayInstallmentResponseDto } from '@/shared/types';
 
 export const ledgerInstallmentsQueryKey = (ledgerId: string) => ['ledgers', ledgerId, 'installments'] as const;
 
@@ -16,8 +16,8 @@ export const installmentsQueryOptions = (ledgerId: string) =>
     queryFn: () => fetchInstallments(ledgerId)
   });
 
-export const earlyPayoffInstallmentRequest = async (ledgerId: string, installmentId: string, payload: EarlyPayoffInstallmentRequest): Promise<EarlyPayoffResponseDto> => {
-  const { data } = await apiClient.post<EarlyPayoffResponseDto>(`/ledgers/${ledgerId}/installments/${installmentId}/early-payoff`, payload);
+export const prepayInstallmentRequest = async (ledgerId: string, installmentId: string, payload: PrepayInstallmentRequest): Promise<PrepayInstallmentResponseDto> => {
+  const { data } = await apiClient.post<PrepayInstallmentResponseDto>(`/ledgers/${ledgerId}/installments/${installmentId}/prepay`, payload);
   return data;
 };
 

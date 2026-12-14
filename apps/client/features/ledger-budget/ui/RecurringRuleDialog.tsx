@@ -60,9 +60,9 @@ export const RecurringRuleDialog = ({
   const assetStates = useAssetStates(ledgerId);
 
   const personalTaxProfile = useQuery({
-    queryKey: ['onboarding', 'tax-profile'],
+    queryKey: ['profile', 'tax'],
     enabled: taxEnabled,
-    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
 
   const ledgerMonthKeysQuery = useLedgerMonthKeys(ledgerId);

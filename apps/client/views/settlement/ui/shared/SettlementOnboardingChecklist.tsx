@@ -1,7 +1,7 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
-import { Badge, Button, cn } from '@repo/ui-core';
+import { Badge, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, CreditCard, Repeat, Sparkles, Tags, Users } from 'lucide-react';
 import Link from 'next/link';
@@ -24,11 +24,12 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
   const queryClient = useQueryClient();
   // 네트워크 응답 전에도 즉각적인 UI 반응을 유지하기 위해 가계부별 낙관적 상태를 함께 보관한다.
   const [checkedByLedger, setCheckedByLedger] = useState<Record<string, string[]>>({});
+  const [celebratingLedgerId, setCelebratingLedgerId] = useState<string | null>(null);
 
   const updateMutation = useMutation({
     mutationFn: async (payload: { checkedSteps?: string[]; dismissed?: boolean }) => (await apiClient.patch(`/ledgers/${ledgerId}/settlement/onboarding`, payload)).data,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['settlement'] });
+      await queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] });
     }
   });
 
@@ -38,7 +39,7 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
   const completedIds = new Set(currentList);
   const doneCount = CHECKLIST_ITEMS.filter((item) => completedIds.has(item.id)).length;
 
-  if (doneCount === CHECKLIST_ITEMS.length) return null;
+  if (doneCount === CHECKLIST_ITEMS.length && celebratingLedgerId !== ledgerId) return null;
 
   const toggleItem = async (id: string) => {
     const next = new Set(completedIds);
@@ -47,15 +48,21 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
     } else {
       next.add(id);
     }
-    const nextList = [...next];
+    const nextList = CHECKLIST_ITEMS.map((item) => item.id).filter((stepId) => next.has(stepId));
+    const isAllCompleted = nextList.length === CHECKLIST_ITEMS.length;
     setCheckedByLedger((prev) => ({ ...prev, [ledgerId]: nextList }));
 
-    if (nextList.length === CHECKLIST_ITEMS.length) {
+    if (isAllCompleted) {
+      setCelebratingLedgerId(ledgerId);
       updateMutation.mutate({ checkedSteps: nextList, dismissed: true });
-      await dialog.alert({
-        title: '가계부 설정이 끝났어요',
-        description: '이제 본격적으로 가계부를 활용해 보세요.\n필요한 항목은 언제든 가계부 설정에서 바꿀 수 있어요.'
-      });
+      try {
+        await dialog.alert({
+          title: '가계부 설정이 끝났어요',
+          description: '이제 본격적으로 가계부를 활용해 보세요.\n필요한 항목은 언제든 가계부 설정에서 바꿀 수 있어요.'
+        });
+      } finally {
+        setCelebratingLedgerId((prev) => (prev === ledgerId ? null : prev));
+      }
       return;
     }
 

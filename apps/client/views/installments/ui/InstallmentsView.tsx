@@ -1,6 +1,6 @@
 'use client';
 
-import { EXPENSE_PAYMENT_STATUS_LABELS, type ExpensePaymentStatusCode, type ExpensePaymentStatusLabel, type InstallmentKindCode } from '@repo/domain';
+import { EXPENSE_PAYMENT_STATUS_LABELS, type ExpensePaymentStatusLabel, type InstallmentKindCode } from '@repo/domain';
 import {
   DatePicker,
   EmptyState,
@@ -41,7 +41,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import type { LedgerSummary } from '@/entities/ledger';
 import {
-  EarlyPayoffDialog,
+  PrepayInstallmentDialog,
   computeInstallmentPlanSummary,
   formatDateRangeLabel,
   getInstallmentCompletedDate,
@@ -51,7 +51,8 @@ import {
   shiftDateByMonths,
   toLocalDayStart,
   type DateRangeValue,
-  type InstallmentTabKey
+  type InstallmentTabKey,
+  type PrepayInstallmentSubmitPayload
 } from '@/features/ledger-installments';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { InstallmentPlanDto, InstallmentRoundDto, InstallmentsResponseDto } from '@/shared/types';
@@ -64,7 +65,7 @@ const INSTALLMENT_KIND_LABELS: Record<InstallmentKindCode, string> = {
 
 const TAB_ITEMS: ReadonlyArray<{ key: InstallmentTabKey; label: string }> = [
   { key: 'active', label: '진행 중' },
-  { key: 'completed', label: '완료 · 조기 완납' }
+  { key: 'completed', label: '완료 · 선결제' }
 ];
 
 const STATUS_BADGE_PROPS: Record<ExpensePaymentStatusLabel, { variant: 'wine' | 'neutral' | 'positive'; className?: string }> = {
@@ -82,14 +83,14 @@ export type InstallmentsViewProps = {
   onLedgerChange: (ledgerId: string) => void;
   onAddExpense: () => void;
   onEditRound: (plan: InstallmentPlanDto, round: InstallmentRoundDto) => void;
-  onConfirmEarlyPayoff: (payload: { installmentId: string; payoffAmount: number; budgetMonth: string; payoffDate: Date; status: ExpensePaymentStatusCode }) => Promise<void> | void;
+  onConfirmPrepay: (payload: PrepayInstallmentSubmitPayload) => Promise<void> | void;
   onDeletePlan: (installmentId: string) => Promise<void> | void;
-  isEarlyPayoffPending?: boolean;
+  isPrepayPending?: boolean;
   isDeletePending?: boolean;
   overlays?: ReactNode;
 };
 
-/** 할부 현황 화면의 요약, 월별 청구 예정, 진행/완료 탭 및 조기 완납·삭제 기능을 렌더링한다. */
+/** 할부 현황 화면의 요약, 월별 청구 예정, 진행/완료 탭 및 선결제·삭제 기능을 렌더링한다. */
 export const InstallmentsView = ({
   data,
   initialTab,
@@ -99,9 +100,9 @@ export const InstallmentsView = ({
   onLedgerChange,
   onAddExpense,
   onEditRound,
-  onConfirmEarlyPayoff,
+  onConfirmPrepay,
   onDeletePlan,
-  isEarlyPayoffPending = false,
+  isPrepayPending = false,
   isDeletePending = false,
   overlays
 }: InstallmentsViewProps) => {
@@ -123,7 +124,7 @@ export const InstallmentsView = ({
   const [showAllTimelineMonths, setShowAllTimelineMonths] = useState(false);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Set<string>>(() => new Set());
 
-  const [earlyPayoffState, setEarlyPayoffState] = useState<{ open: boolean; planId: string; nonce: number }>({
+  const [prepayState, setPrepayState] = useState<{ open: boolean; planId: string; nonce: number }>({
     open: false,
     planId: '',
     nonce: 0
@@ -293,35 +294,35 @@ export const InstallmentsView = ({
     });
   };
 
-  const handleOpenEarlyPayoff = async (plan: InstallmentPlanDto) => {
+  const handleOpenPrepay = async (plan: InstallmentPlanDto) => {
     const summary = computeInstallmentPlanSummary(plan);
-    if (summary.remainingRounds.length === 0) {
-      await dialog.alert({ title: '조기 완납 대상 없음', description: '남은 미납부 회차가 없어요.' });
+    if (summary.remainingRegularRounds.length === 0) {
+      await dialog.alert({ title: '선결제 대상 없음', description: '남은 미납부 회차가 없어요.' });
       return;
     }
-    if (summary.hasWaitingRound) {
+    if (summary.prepayableRounds.length === 0) {
+      if (summary.hasWaitingRound) {
+        await dialog.alert({
+          title: '선결제 불가',
+          description: '선결제할 수 있는 납부 준비 필요 회차가 없어요. 납부 대기 회차는 납부 관리에서 정리한 뒤 다시 시도해 주세요.'
+        });
+        return;
+      }
       await dialog.alert({
-        title: '조기 완납 불가',
-        description: '남은 회차 중 납부 대기 상태가 있어요. 납부 관리에서 납부 준비 필요 또는 납부 완료로 정리한 뒤 다시 시도해 주세요.'
-      });
-      return;
-    }
-    if (summary.hasRecoveryOnUnpaid) {
-      await dialog.alert({
-        title: '조기 완납 불가',
+        title: '선결제 불가',
         description: '남은 회차에 지출금 회수 내역이 연결되어 있어요. 해당 회차의 회수 설정을 먼저 정리해 주세요.'
       });
       return;
     }
-    setEarlyPayoffState((prev) => ({ open: true, planId: plan.id, nonce: prev.nonce + 1 }));
+    setPrepayState((prev) => ({ open: true, planId: plan.id, nonce: prev.nonce + 1 }));
   };
 
-  const handleConfirmEarlyPayoffSubmit = async (payload: { installmentId: string; payoffAmount: number; budgetMonth: string; payoffDate: Date; status: ExpensePaymentStatusCode }) => {
+  const handleConfirmPrepaySubmit = async (payload: PrepayInstallmentSubmitPayload) => {
     try {
-      await onConfirmEarlyPayoff(payload);
-      setEarlyPayoffState((prev) => ({ ...prev, open: false }));
+      await onConfirmPrepay(payload);
+      setPrepayState((prev) => ({ ...prev, open: false }));
     } catch {
-      setEarlyPayoffState((prev) => ({ ...prev, open: false }));
+      setPrepayState((prev) => ({ ...prev, open: false }));
     }
   };
 
@@ -359,21 +360,21 @@ export const InstallmentsView = ({
     await onDeletePlan(plan.id);
   };
 
-  const activeEarlyPayoffPlan = data.plans.find((plan) => plan.id === earlyPayoffState.planId) ?? null;
-  const activeEarlyPayoffSummary = activeEarlyPayoffPlan ? computeInstallmentPlanSummary(activeEarlyPayoffPlan) : null;
+  const activePrepayPlan = data.plans.find((plan) => plan.id === prepayState.planId) ?? null;
+  const activePrepaySummary = activePrepayPlan ? computeInstallmentPlanSummary(activePrepayPlan) : null;
 
   const renderPlanCard = (plan: InstallmentPlanDto) => {
     const summary = computeInstallmentPlanSummary(plan);
     const isExpanded = expandedPlanIds.has(plan.id);
     const hasLockedRounds = summary.rounds.some((round) => round.status !== 'needs_preparation');
     const payoffDisabledReason =
-      summary.remainingRounds.length === 0
+      summary.remainingRegularRounds.length === 0
         ? '남은 미납부 회차가 없어요.'
-        : summary.hasWaitingRound
-          ? '남은 회차 중 납부 대기 상태가 있어요. 납부 관리에서 납부 준비 필요 또는 납부 완료로 정리한 뒤 완납할 수 있어요.'
-          : summary.hasRecoveryOnUnpaid
-            ? '남은 회차에 지출금 회수 내역이 연결되어 있어요. 회수 설정을 먼저 해제해 주세요.'
-            : null;
+        : summary.prepayableRounds.length === 0
+          ? summary.hasWaitingRound
+            ? '선결제할 수 있는 납부 준비 필요 회차가 없어요. 납부 대기 회차는 납부 관리에서 정리해 주세요.'
+            : '남은 회차에 지출금 회수 내역이 연결되어 있어요. 회수 설정을 먼저 해제해 주세요.'
+          : null;
     const deleteDisabledReason =
       summary.rounds.length === 0
         ? '삭제할 할부 회차가 없어요.'
@@ -384,17 +385,17 @@ export const InstallmentsView = ({
             : null;
     const disabledFooterHint =
       payoffDisabledReason && deleteDisabledReason
-        ? '납부 대기·완료 회차가 있어 조기 완납 및 삭제가 잠겨 있어요.'
+        ? '납부 대기·완료 회차가 있어 선결제 및 삭제가 잠겨 있어요.'
         : deleteDisabledReason
           ? '진행된 회차가 있어 할부 삭제가 잠겨 있어요.'
           : payoffDisabledReason
-            ? '납부 대기·회수 연결 회차가 있어 조기 완납이 잠겨 있어요.'
+            ? '납부 대기·회수 연결 회차가 있어 선결제가 잠겨 있어요.'
             : null;
 
     const interestLabel = INSTALLMENT_KIND_LABELS[plan.installmentKind];
     const nextUnpaidRound = summary.remainingRounds[0] ?? null;
     const progressPercent = plan.totalMonths > 0 ? Math.min(100, Math.round((summary.paidRounds.length / plan.totalMonths) * 100)) : 0;
-    const completedBadgeLabel = plan.isEarlyPaid ? '조기 완납' : '완납 완료';
+    const completedBadgeLabel = plan.isEarlyPaid ? '선결제 완료' : '완납 완료';
 
     return (
       <Card key={plan.id} padding="none" className="gap-0 overflow-hidden">
@@ -557,18 +558,18 @@ export const InstallmentsView = ({
                   {(
                     [
                       {
-                        label: '조기 완납',
+                        label: '선결제',
                         variant: 'secondary' as const,
                         disabledReason: payoffDisabledReason,
-                        disabled: isEarlyPayoffPending || isDeletePending,
-                        onClick: () => void handleOpenEarlyPayoff(plan),
+                        disabled: isPrepayPending || isDeletePending,
+                        onClick: () => void handleOpenPrepay(plan),
                         className: 'w-full sm:w-auto'
                       },
                       {
                         label: '할부 삭제',
                         variant: 'outline' as const,
                         disabledReason: deleteDisabledReason,
-                        disabled: isDeletePending || isEarlyPayoffPending,
+                        disabled: isDeletePending || isPrepayPending,
                         onClick: () => void handleDeletePlanClick(plan),
                         className: 'w-full border-destructive/35 text-destructive hover:bg-destructive-tint hover:text-destructive sm:w-auto'
                       }
@@ -761,6 +762,11 @@ export const InstallmentsView = ({
       <section aria-label="할부 내역 및 필터" className="flex flex-col gap-2.5 pt-1">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-bold tracking-tight text-foreground md:text-base">할부 내역</h2>
+          {visiblePlans.length > 0 && (
+            <Button type="button" variant="expense" size="sm" onClick={onAddExpense}>
+              지출 추가
+            </Button>
+          )}
         </div>
 
         <div role="tablist" aria-label="할부 상태 탭" className="grid grid-cols-2 rounded-xl bg-muted p-1">
@@ -885,7 +891,7 @@ export const InstallmentsView = ({
                   ? hasActiveFilters
                     ? '검색어나 결제 수단 필터를 바꾸거나 지출 추가에서 할부를 등록할 수 있어요.'
                     : '지출 추가에서 납부방식을 할부로 선택하면 여기에서 일정을 관리할 수 있어요.'
-                  : '완료 기간을 넓혀 이전 완료 · 조기 완납 내역을 확인할 수 있어요.'
+                  : '완료 기간을 넓혀 이전 완료 · 선결제 내역을 확인할 수 있어요.'
               }
               actions={
                 <>
@@ -905,7 +911,7 @@ export const InstallmentsView = ({
           </CardContent>
         </Card>
       ) : (
-        <section aria-label={!isCompletedTab ? '진행 중인 할부 목록' : '완료 및 조기 완납 목록'} className="flex flex-col gap-3">
+        <section aria-label={!isCompletedTab ? '진행 중인 할부 목록' : '완료 및 선결제 목록'} className="flex flex-col gap-3">
           {visiblePlans.map(renderPlanCard)}
         </section>
       )}
@@ -961,17 +967,17 @@ export const InstallmentsView = ({
         </SheetContent>
       </Sheet>
 
-      {/* Early Payoff Dialog */}
-      {activeEarlyPayoffPlan && activeEarlyPayoffSummary ? (
-        <EarlyPayoffDialog
-          key={`${activeEarlyPayoffPlan.id}-${earlyPayoffState.nonce}`}
-          open={earlyPayoffState.open}
-          onOpenChange={(open) => setEarlyPayoffState((prev) => ({ ...prev, open }))}
-          plan={activeEarlyPayoffPlan}
-          remainingRounds={activeEarlyPayoffSummary.remainingRounds}
+      {/* Prepay Installment Dialog */}
+      {activePrepayPlan && activePrepaySummary ? (
+        <PrepayInstallmentDialog
+          key={`${activePrepayPlan.id}-${prepayState.nonce}`}
+          open={prepayState.open}
+          onOpenChange={(open) => setPrepayState((prev) => ({ ...prev, open }))}
+          plan={activePrepayPlan}
+          remainingRegularRounds={activePrepaySummary.remainingRegularRounds}
           defaultPeriod={currentPeriod}
-          isPending={isEarlyPayoffPending}
-          onConfirm={(payload) => void handleConfirmEarlyPayoffSubmit(payload)}
+          isPending={isPrepayPending}
+          onConfirm={(payload) => void handleConfirmPrepaySubmit(payload)}
         />
       ) : null}
     </AppShell>

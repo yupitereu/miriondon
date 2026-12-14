@@ -1,6 +1,6 @@
 'use client';
 
-import { EXPENSE_PAYMENT_STATUS_LABELS, EXPENSE_PAYMENT_STATUS_OPTIONS, type ExpensePaymentStatusLabel } from '@repo/domain';
+import { CATEGORY_NATURE_LABELS, EXPENSE_PAYMENT_STATUS_LABELS, EXPENSE_PAYMENT_STATUS_OPTIONS, type ExpensePaymentStatusLabel } from '@repo/domain';
 import {
   EmptyState,
   FilterChipGroup,
@@ -46,7 +46,7 @@ type ExpenseRowViewModel = {
   kind: ExpenseKind;
   dateLabel: string;
   categories: string[];
-  hasSavingsCategory: boolean;
+  savingLivingAmount: number;
   installmentLabel?: string;
   paymentMethodLabel: string;
   userMemberId: string;
@@ -129,7 +129,6 @@ export const ExpensesView = ({
       const installmentLabel = isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}회차` : undefined;
       const categoryItems = record.splits.map((s) => categoryById.get(s.categoryId)).filter((c): c is NonNullable<typeof c> => Boolean(c));
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
-      const hasSavingsCategory = categoryItems.some((c) => c.isSavings);
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
       const asset = record.assetId ? accountById.get(record.assetId) : undefined;
       const paymentMethodLabel = card ? card.displayName : (asset?.name ?? '결제 수단');
@@ -145,6 +144,17 @@ export const ExpensesView = ({
       const recoveryTargetTotal = record.recoveries.reduce((sum, rec) => sum + (Number(rec.targetAmount) || 0), 0);
       const uncollectedAmount = record.recoveries.reduce((sum, rec) => sum + Math.max(0, (Number(rec.targetAmount) || 0) - (Number(rec.receivedAmount) || 0)), 0);
       const livingAmount = payable - recoveryTargetTotal;
+      const rawSavingSplitTotal = record.splits.reduce((sum, split) => {
+        if (!categoryById.get(split.categoryId)?.isSavings) return sum;
+        const splitNet = (Number(split.grossAmount) || 0) - (Number(split.discountAmount) || 0) + (Number(split.feeAmount) || 0);
+        return sum + splitNet;
+      }, 0);
+      const savingLivingAmount =
+        livingAmount <= 0 || rawSavingSplitTotal <= 0
+          ? 0
+          : recoveryTargetTotal > 0 && payable > 0
+            ? Math.min(livingAmount, Math.round((rawSavingSplitTotal * livingAmount) / payable))
+            : Math.min(livingAmount, rawSavingSplitTotal);
       const isApprovalMonth = record.transactionDate.startsWith(viewedMonthPrefix);
 
       return {
@@ -152,7 +162,7 @@ export const ExpensesView = ({
         kind,
         dateLabel: formatDateLabel(record.transactionDate),
         categories: categoryNames.length > 0 ? categoryNames : ['기타'],
-        hasSavingsCategory,
+        savingLivingAmount,
         installmentLabel,
         paymentMethodLabel,
         userMemberId: record.userMemberId,
@@ -245,7 +255,7 @@ export const ExpensesView = ({
   }, [rows, selectedKinds, selectedCategories, selectedMethods, selectedUsers, selectedStatuses, searchQuery]);
 
   const livingExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
-  const savingLivingTotal = filteredExpenses.reduce((sum, item) => (item.hasSavingsCategory ? sum + item.livingAmount : sum), 0);
+  const savingLivingTotal = filteredExpenses.reduce((sum, item) => sum + item.savingLivingAmount, 0);
   const consumptionLivingTotal = Math.max(0, livingExpenseTotal - savingLivingTotal);
   const paidExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.actualPaidAmount, 0);
   const expenseDetails = filteredExpenses.reduce(
@@ -312,7 +322,7 @@ export const ExpensesView = ({
         subContent={
           filteredExpenses.length && savingLivingTotal > 0 ? (
             <p className="text-xs text-hero-foreground/85 tabular-nums">
-              소비 {formatWon(consumptionLivingTotal)} · 저축·투자 {formatWon(savingLivingTotal)}
+              {CATEGORY_NATURE_LABELS.consumption} {formatWon(consumptionLivingTotal)} · {CATEGORY_NATURE_LABELS.saving_investment} {formatWon(savingLivingTotal)}
             </p>
           ) : null
         }

@@ -1,4 +1,4 @@
-export { deleteInstallmentRequest, earlyPayoffInstallmentRequest, fetchInstallments, installmentsQueryOptions, ledgerInstallmentsQueryKey } from './api/installmentsQueries';
+export { deleteInstallmentRequest, fetchInstallments, installmentsQueryOptions, ledgerInstallmentsQueryKey, prepayInstallmentRequest } from './api/installmentsQueries';
 export {
   addMonthsToPeriod,
   computeInstallmentPlanSummary,
@@ -15,4 +15,5 @@ export {
   type InstallmentPlanSummary,
   type InstallmentTabKey
 } from './model/installmentsModel';
-export { EarlyPayoffDialog } from './ui/EarlyPayoffDialog';
+export { buildPrepayReflectionPlan, type PrepayBalanceReflection, type PrepayReflectionPlan } from './model/prepayReflection';
+export { PrepayInstallmentDialog, type PrepayInstallmentSubmitPayload } from './ui/PrepayInstallmentDialog';

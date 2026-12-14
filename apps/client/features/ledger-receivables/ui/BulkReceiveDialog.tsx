@@ -23,6 +23,7 @@ import { useMemo, useState, type SubmitEvent } from 'react';
 
 import { UNREGISTERED_SOURCE_ACCOUNT_ID, UNREGISTERED_SOURCE_ACCOUNT_LABEL, formatCompactYearMonthDate, getEntryDisplayName, getEntryPersonKey } from '../model/receivablesModel';
 
+import { apiAssetUrl } from '@/shared/api';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableAccountOptionDto, ReceivableRecordDto } from '@/shared/types';
 
@@ -234,7 +235,7 @@ export const BulkReceiveDialog = ({
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           <ProfileAvatar
                             name={group.displayName}
-                            src={group.profile?.avatarSrc ?? null}
+                            src={apiAssetUrl(group.profile?.avatarSrc)}
                             color={(group.profile?.avatarColor as ProfileAvatarColor | undefined) ?? undefined}
                             variant={group.profile && !group.profile.isNonMember ? 'member' : 'non-member'}
                             className="size-5 text-[10px]"

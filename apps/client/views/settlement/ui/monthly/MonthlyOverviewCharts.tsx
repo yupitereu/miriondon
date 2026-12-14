@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { Badge, Card, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 
@@ -28,8 +29,8 @@ export const MonthlyOverviewCharts = ({
   const expenseAmount = totalSpent;
   const maxFlow = Math.max(incomeAmount, expenseAmount, 1);
   const incomePct = Math.round((incomeAmount / maxFlow) * 100);
-  const expensePct = Math.round((expenseAmount / maxFlow) * 100);
-  const consumptionPct = Math.round((totalConsumptionSpent / maxFlow) * 100);
+  const expensePct = Math.max(0, Math.round((expenseAmount / maxFlow) * 100));
+  const consumptionPct = Math.max(0, Math.round((totalConsumptionSpent / maxFlow) * 100));
   const savingPct = Math.max(0, expensePct - consumptionPct);
   const spendToIncomePct = incomeAmount > 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
   const savingToIncomePct = incomeAmount > 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
@@ -114,7 +115,9 @@ export const MonthlyOverviewCharts = ({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
-                  <span>저축·투자 {formatWon(savingSpent)}</span>
+                  <span>
+                    {CATEGORY_NATURE_LABELS.saving_investment} {formatWon(savingSpent)}
+                  </span>
                 </span>
               </div>
             ) : null}
@@ -180,7 +183,7 @@ export const MonthlyOverviewCharts = ({
                       <span className="truncate text-muted-foreground">{item.name}</span>
                       {item.nature === 'saving' ? (
                         <Badge size="sm" variant="income" className="shrink-0">
-                          저축·투자
+                          {CATEGORY_NATURE_LABELS.saving_investment}
                         </Badge>
                       ) : null}
                     </dt>

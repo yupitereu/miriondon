@@ -109,7 +109,8 @@ export const AssetRegistrationDialog = ({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }),
         queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(ledgerId) }),
-        queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) })
+        queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })
       ]);
       onClose();
       toast({ title: isDebt ? '부채를 등록했어요' : '자산을 등록했어요' });

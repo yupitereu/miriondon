@@ -2,6 +2,7 @@ export {
   createExpenseRequest,
   deleteExpenseRequest,
   fetchMonthlyExpenses,
+  invalidateExpenseRelatedQueries,
   ledgerExpensesQueryKey,
   monthlyExpensesQueryKey,
   monthlyExpensesQueryOptions,
@@ -9,6 +10,7 @@ export {
 } from './api/expenseQueries';
 export {
   buildPaymentMethodOptions,
+  computeExpenseBodyBalanceDeltas,
   computeExpensePreview,
   computeRecoveryBalanceDeltas,
   createEmptyExpenseDraft,
@@ -31,7 +33,6 @@ export {
   toPaymentStatusCode,
   toRecordMethodKey,
   type AccountBalanceDelta,
-  type BalanceReflectionItem,
   type ExpenseCategorySplit,
   type ExpenseFormContext,
   type ExpenseFormDraft,
@@ -43,5 +44,12 @@ export {
   type PaymentStatus,
   type ResolvedPaymentMethod
 } from './model/types';
-export { BalanceReflectionDialog } from './ui/BalanceReflectionDialog';
+export {
+  prepareExpenseSaveReflectionPlan,
+  type ExpenseSaveAdjustmentItem,
+  type ExpenseSaveReflectionPlan,
+  type PendingBalanceSelection
+} from './model/expenseSaveReflection';
+export { useExpenseEditorController, type UseExpenseEditorControllerParams } from './model/useExpenseEditorController';
+export { BalanceReflectionDialog, type BalanceReflectionItem } from '@/shared/ui';
 export { ExpenseFormOverlay, type ExpenseFormOverlayProps } from './ui/ExpenseFormOverlay';

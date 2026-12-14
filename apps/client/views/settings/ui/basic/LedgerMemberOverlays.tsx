@@ -20,6 +20,7 @@ import { useId, useState } from 'react';
 import type { LedgerMember, LedgerOutsider, LedgerRole, LedgerTaxStatus, MemberBusinessRecord, MemberTaxProfile } from '@/entities/ledger';
 import { MemberTaxFields, useMemberBusinessSubView } from '@/features/ledger-members';
 import { parseProfileAvatarColor, useProfileEditorSubView } from '@/features/personal-profile';
+import { apiAssetUrl } from '@/shared/api';
 import { useUnsavedChanges } from '@/shared/ui';
 
 /**
@@ -127,27 +128,29 @@ export const LedgerMemberEditOverlay = ({
               profileEditor.bodyContent
             ) : resending ? (
               <FormField label="초대 이메일" id={resendEmailId}>
-                {(id) => <>
-                  <Input
-                    id={id}
-                    type="email"
-                    value={memberEmail}
-                    disabled={resendPending}
-                    invalid={memberEmailInvalid}
-                    placeholder="이메일 주소를 입력해 주세요"
-                    onChange={(event) => {
-                      onMemberEmailChange(event.target.value);
-                      onClearMemberEmailInvalid();
-                    }}
-                  />
-                <p className="text-xs text-muted-foreground">새 초대 링크는 발송 후 7일 동안 유효해요.</p>
-                </>}
+                {(id) => (
+                  <>
+                    <Input
+                      id={id}
+                      type="email"
+                      value={memberEmail}
+                      disabled={resendPending}
+                      invalid={memberEmailInvalid}
+                      placeholder="이메일 주소를 입력해 주세요"
+                      onChange={(event) => {
+                        onMemberEmailChange(event.target.value);
+                        onClearMemberEmailInvalid();
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground">새 초대 링크는 발송 후 7일 동안 유효해요.</p>
+                  </>
+                )}
               </FormField>
             ) : (
               <>
                 <ProfileSummary
                   name={memberEditor.name}
-                  avatarSrc={memberEditor.avatarSrc}
+                  avatarSrc={apiAssetUrl(memberEditor.avatarSrc)}
                   avatarColor={memberEditor.avatarColor}
                   badge={memberEditor.pending ? <Badge variant="warning">{memberEditor.invitationExpired ? '초대 만료' : '초대중'}</Badge> : null}
                   subtitle={memberEditor.invitationExpired ? '만료된 초대예요.' : memberEditor.email || (memberEditor.pending ? '이메일 확인 필요' : undefined)}

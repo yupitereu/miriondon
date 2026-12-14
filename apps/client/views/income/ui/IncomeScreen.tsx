@@ -28,7 +28,7 @@ import {
   type IncomeEditorProps,
   type IncomeStatusCode
 } from '@/features/ledger-income';
-import { BudgetEditOverlay, canSelectLedgerMonth, getLedgerMonthCellStatus, START_MONTH_CHANGED_NOTICE, type BudgetEditCategoryItem, type BudgetEditPeriodTab } from '@/features/settlement-budget';
+import { BudgetEditOverlay, canSelectLedgerMonth, getMonthCreationDescription, getLedgerMonthCellStatus, resolveAccessibleLedgerPeriod, START_MONTH_CHANGED_NOTICE, type BudgetEditCategoryItem, type BudgetEditPeriodTab } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
 import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, ProfileSettingsDto, SettlementMonthSaveDto } from '@/shared/types';
@@ -109,21 +109,33 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   });
   const ledgerSettingsQuery = useQuery(ledgerSettingsQueryOptions(activeLedgerId));
   const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
+
+  useEffect(() => {
+    const keys = ledgerMonthKeysQuery.data?.createdMonthKeys;
+    if (!keys?.length) return;
+    const fallback = resolveAccessibleLedgerPeriod(periodMonth, new Set(keys));
+    if (!fallback) return;
+    toast({ title: `${periodMonth.year}년 ${periodMonth.month}월 장부가 아직 생성되지 않았어요`, description: `${fallback.year}년 ${fallback.month}월로 이동했어요.` });
+    setPeriodMonth(fallback);
+    const params = new URLSearchParams(window.location.search);
+    params.set('month', formatMonth(fallback));
+    router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  }, [ledgerMonthKeysQuery.data?.createdMonthKeys, periodMonth, router]);
   const assetStates = useAssetStates(activeLedgerId);
 
   const createMonthMutation = useMutation({
     mutationFn: async ({ ledgerId, period }: { ledgerId: string; period: PeriodMonthValue }) => (await apiClient.post<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/months`, period)).data,
     onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      if (activeLedgerId === ledgerId) {
-        setPeriodMonth(period);
-        pushPeriodQuery(period);
-      }
-      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ledgerMonthKeysQueryKey(ledgerId) }),
         queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })
       ]);
+      if (activeLedgerId === ledgerId) {
+        setPeriodMonth(period);
+        pushPeriodQuery(period);
+      }
+      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -205,13 +217,19 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     }: {
       ledgerId: string;
       payload: CreateIncomeRequest;
-      options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode; reflectAccountBalance?: boolean; balanceAccountVersion?: string };
+      options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode; reflectAccountBalance?: boolean; balanceAccountVersion?: string; previousBalanceAccountVersion?: string };
     }) => {
       if (options.existing && options.id && options.version) {
         return updateIncomeRequest(ledgerId, options.id, {
           ...payload,
           version: options.version,
-          ...(options.reflectAccountBalance ? { reflectAccountBalance: true, balanceAccountVersion: options.balanceAccountVersion } : {})
+          ...(options.reflectAccountBalance
+            ? {
+                reflectAccountBalance: true,
+                balanceAccountVersion: options.balanceAccountVersion,
+                ...(options.previousBalanceAccountVersion ? { previousBalanceAccountVersion: options.previousBalanceAccountVersion } : {})
+              }
+            : {})
         });
       }
       return createIncomeRequest(ledgerId, {
@@ -221,6 +239,12 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     },
     onSuccess: async (result, variables) => {
       if (result.adjustedAccount) await updateAssetState(queryClient, variables.ledgerId, result.adjustedAccount);
+      if (variables.options.previousBalanceAccountVersion) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(variables.ledgerId) }),
+          queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(variables.ledgerId) })
+        ]);
+      }
       const affectsExpectedIncome = variables.payload.status === 'pending' || (variables.options.existing && variables.options.previousStatus === 'pending');
       if (variables.ledgerId !== activeLedgerId) {
         await invalidateIncomeAndSettlement(variables.ledgerId, affectsExpectedIncome);
@@ -385,7 +409,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     if (!canSelectLedgerMonth(next, createdMonthKeys) || createMonthMutation.isPending) return;
     const confirmed = await dialog.confirm({
       title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
-      description: '이전월은 바로 다음월의 분류와 예산을 복사하고, 미래월은 현재 활성 분류와 기본 예산을 적용해요.',
+      description: await getMonthCreationDescription(activeLedgerId, next),
       confirmText: '만들기'
     });
     if (confirmed) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next });
@@ -585,14 +609,13 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
           ledgerId={activeLedgerId}
           initialDraft={editingDraft}
           members={data.members}
-          currentMemberId={data.myMemberId}
-          canReflectOtherMemberAccounts={data.role === 'owner' || data.role === 'admin'}
           depositAccounts={data.depositAccounts}
           assetStates={assetStates.data}
           relatedAssets={data.relatedAssets}
           recurringIncome={Boolean(data.incomes.find((income) => income.id === editingDraft.id)?.recurring)}
-          fixedIncomeRules={ledgerSettingsQuery.data.recurringRules.filter((rule) => rule.kind === 'income')}
+          fixedIncomeRules={(ledgerSettingsQuery.data?.recurringRules ?? []).filter((rule) => rule.kind === 'income')}
           appliedFixedIncomeRuleIds={data.incomes.flatMap((income) => (income.sourceRuleId ? [income.sourceRuleId] : []))}
+          createdMonthKeys={createdMonthKeys}
           taxRecordingEnabled={data.taxRecordingEnabled}
           saving={saveIncomeMutation.isPending || deleteIncomeMutation.isPending}
           onClose={() => setEditingDraft(null)}

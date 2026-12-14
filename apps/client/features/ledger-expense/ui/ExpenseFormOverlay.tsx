@@ -40,6 +40,7 @@ export type ExpenseFormOverlayProps = {
   taxRecordingEnabled: boolean;
   fixedExpenseRules?: readonly FixedExpenseRule[];
   appliedFixedExpenseRuleIds?: readonly string[];
+  createdMonthKeys?: ReadonlySet<string>;
   saving?: boolean;
   onSave: (draft: ExpenseFormDraft) => Promise<void>;
   onDelete?: (draft: ExpenseFormDraft) => Promise<void>;
@@ -62,6 +63,7 @@ export const ExpenseFormOverlay = ({
   taxRecordingEnabled,
   fixedExpenseRules = [],
   appliedFixedExpenseRuleIds = [],
+  createdMonthKeys,
   saving = false,
   onSave,
   onDelete,
@@ -97,8 +99,8 @@ export const ExpenseFormOverlay = ({
   const deleteDisabledReason =
     currentInitialStatus !== '납부 준비 필요'
       ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
-      : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2
-        ? '2회차 이후 할부 거래는 삭제할 수 없어요.'
+      : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) > (draft.installmentStartNo ?? 1)
+        ? '첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.'
         : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds
           ? '납부 대기·납부 완료 상태의 다른 회차가 있어 삭제할 수 없어요.'
           : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
@@ -152,7 +154,7 @@ export const ExpenseFormOverlay = ({
     event.preventDefault();
     if (saving) return;
 
-    const { errors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax });
+    const { errors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
     if (errors.length > 0) {
       setShowFieldErrors(true);
       await showValidationAlert(errors);

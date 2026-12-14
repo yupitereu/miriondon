@@ -174,7 +174,7 @@ const makeInstallmentsData = (): InstallmentsResponseDto => ({
       includeInCardPerformance: true,
       status: 'completed',
       isEarlyPaid: true,
-      settledNote: '2026.10 조기 완납 · 300,000원',
+      settledNote: '2026.10 선결제 · 300,000원',
       completedDate: '2026-10-12',
       rounds: [
         {
@@ -206,7 +206,7 @@ const baseProps = {
   onLedgerChange: vi.fn(),
   onAddExpense: vi.fn(),
   onEditRound: vi.fn(),
-  onConfirmEarlyPayoff: vi.fn().mockResolvedValue(undefined),
+  onConfirmPrepay: vi.fn().mockResolvedValue(undefined),
   onDeletePlan: vi.fn().mockResolvedValue(undefined)
 };
 
@@ -217,26 +217,33 @@ describe('InstallmentsView', () => {
     expect(screen.getAllByText('300,000원').length).toBeGreaterThan(0);
     expect(screen.getAllByText('가을 외투').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('tab', { name: /완료 · 조기 완납/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /완료 · 선결제/ }));
     expect(screen.getByText('스탠딩 데스크')).toBeTruthy();
-    expect(screen.getByText('조기 완납')).toBeTruthy();
+    expect(screen.getAllByText('선결제 완료').length).toBeGreaterThan(0);
   });
 
-  it('expands active plan card and submits early payoff dialog', () => {
-    const onConfirmEarlyPayoff = vi.fn().mockResolvedValue(undefined);
-    render(<InstallmentsView {...baseProps} data={makeInstallmentsData()} onConfirmEarlyPayoff={onConfirmEarlyPayoff} />);
+  it('expands active plan card and submits partial and full prepay dialog', () => {
+    const onConfirmPrepay = vi.fn().mockResolvedValue(undefined);
+    render(<InstallmentsView {...baseProps} data={makeInstallmentsData()} onConfirmPrepay={onConfirmPrepay} />);
 
     const activeList = screen.getByRole('region', { name: '진행 중인 할부 목록' });
     fireEvent.click(within(activeList).getByRole('button', { name: /가을 외투/ }));
-    fireEvent.click(within(activeList).getByRole('button', { name: '조기 완납' }));
+    fireEvent.click(within(activeList).getByRole('button', { name: '선결제' }));
 
     const dialogEl = screen.getByRole('dialog');
-    fireEvent.click(within(dialogEl).getByRole('button', { name: '조기 완납' }));
+    // Uncheck 3rd round to test partial prepayment
+    const checkboxes = within(dialogEl).getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(3);
+    fireEvent.click(checkboxes[2]!);
+    expect(within(dialogEl).getByText(/부분 선결제/)).toBeTruthy();
 
-    expect(onConfirmEarlyPayoff).toHaveBeenCalledTimes(1);
-    expect(onConfirmEarlyPayoff.mock.calls[0]?.[0]).toMatchObject({
+    fireEvent.click(within(dialogEl).getByRole('button', { name: '선결제' }));
+
+    expect(onConfirmPrepay).toHaveBeenCalledTimes(1);
+    expect(onConfirmPrepay.mock.calls[0]?.[0]).toMatchObject({
       installmentId: 'inst-1',
-      payoffAmount: 300000,
+      occurrenceIds: ['occ-1', 'occ-2'],
+      payoffAmount: 200000,
       budgetMonth: '2026-11',
       status: 'paid'
     });

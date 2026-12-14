@@ -55,7 +55,10 @@ export const AssetListSection = ({
   const reorderMutation = useMutation({
     mutationFn: async (assetIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/assets/reorder`, { assetIds })).data,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })
+      ]);
       setIsReordering(false);
       setOrderDraftByGroup({});
     },

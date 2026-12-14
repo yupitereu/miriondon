@@ -5,6 +5,7 @@ export {
   INCOME_STATUS_OPTIONS,
   createEmptyIncomeDraft,
   getIncomeKindLabel,
+  isFutureTransactionDate,
   isPastTransactionDate,
   netIncomeRecord,
   sumIncomeItemDtos,

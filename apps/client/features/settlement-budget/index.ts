@@ -1,5 +1,6 @@
+export { getMonthCreationDescription } from './model/month-preview';
 export type { BudgetEditCategoryItem, BudgetEditPeriodTab } from './model/types';
-export { canSelectLedgerMonth, getLedgerMonthCellStatus } from './model/month-selection';
+export { canSelectLedgerMonth, getLedgerMonthCellStatus, resolveAccessibleLedgerPeriod } from './model/month-selection';
 export { BudgetEditOverlay } from './ui/BudgetEditOverlay';
 
 export const START_MONTH_CHANGED_NOTICE = {

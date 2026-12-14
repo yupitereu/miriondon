@@ -98,6 +98,7 @@ const makeFundsData = (): FundsMonthlyResponseDto => ({
     { id: 'acc-kb', name: 'KB 국민ONE 통장', kind: 'cash_account', subtype: 'bank_account', isCash: false, balance: '85000', version: '2' },
     { id: 'acc-cash', name: '현금', kind: 'cash_account', subtype: 'cash', isCash: true, balance: '50000', version: '1' }
   ],
+  adjustments: [{ assetId: 'acc-kb', sourceAssetId: 'acc-living', amount: '-15000' }],
   items: [
     {
       id: 'occ-1',
@@ -214,7 +215,7 @@ describe('FundsView', () => {
     const onSaveAdjustment = vi.fn().mockResolvedValue(undefined);
     render(<FundsView {...baseProps} data={makeFundsData()} onSaveAdjustment={onSaveAdjustment} />);
 
-    const adjustButtons = screen.getAllByRole('button', { name: 'KB 국민ONE 통장 금액 조정' });
+    const adjustButtons = screen.getAllByRole('button', { name: '신한 쏠편한 입출금 → KB 국민ONE 통장 상세 거래내역 및 조정 금액 수정' });
     fireEvent.click(adjustButtons[0]!);
 
     const dialogEl = screen.getByRole('dialog');
@@ -223,7 +224,7 @@ describe('FundsView', () => {
     fireEvent.change(within(dialogEl).getByLabelText('메모 (선택)'), { target: { value: '취소 환급 반영' } });
     fireEvent.click(within(dialogEl).getByRole('button', { name: '저장' }));
 
-    expect(onSaveAdjustment).toHaveBeenCalledWith('acc-kb', -20000, '취소 환급 반영');
+    expect(onSaveAdjustment).toHaveBeenCalledWith('acc-kb', 'acc-living', -20000, '취소 환급 반영');
   });
 
   it('opens prepare confirm dialog and submits selected items with balance reflections', async () => {
@@ -245,7 +246,7 @@ describe('FundsView', () => {
       { occurrenceId: 'occ-2', version: '1' },
       { occurrenceId: 'occ-3', version: '2' }
     ]);
-    expect(balanceReflections.length).toBe(6);
+    expect(balanceReflections.length).toBe(4);
   });
 
   it('filters past-only items and updates selection count badge when unchecking a transaction', () => {

@@ -12,7 +12,7 @@ const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 
 vi.mock('@/shared/api', () => ({ apiClient: { get, patch } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/widgets/app-shell', () => ({ AppShell: () => null, AppShellSpinner: () => null }));
+vi.mock('@/widgets/app-shell', () => ({ AppShell: () => null, AppShellSpinner: () => null, useOpenAssistant: () => null }));
 vi.mock('@/features/settlement-budget', () => ({ BudgetEditOverlay: () => null }));
 vi.mock('./IncomeView', () => ({
   IncomeView: ({ data, onEditIncome, overlays }: { data: IncomesMonthlyResponseDto; onEditIncome: (item: IncomeRecordDto) => void; overlays: React.ReactNode }) => (
@@ -86,7 +86,7 @@ it('입금 상태 저장 응답의 계좌 잔액을 공통 자산 캐시에 기�
   get.mockImplementation(async (path: string) => {
     if (path === '/profile') return { data: { ledgers: [{ id: ledgerId, name: '테스트 가계부', icon: 'home' }] } };
     if (path.endsWith('/assets/state')) return { data: [account] };
-    return { data: { incomes: [income], members: [], depositAccounts: [], relatedAssets: [], role: 'owner' } };
+    return { data: { incomes: [income], members: [], depositAccounts: [], relatedAssets: [], recurringRules: [], role: 'owner' } };
   });
   patch.mockResolvedValue({ data: { ok: true, id: income.id, version: '2', affectedMonths: [], adjustedAccount } });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_OPTIONS } from '@repo/domain';
 import { dialog } from '@repo/ui-composition';
 import { NumberInput } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -11,10 +12,7 @@ import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { SettingsEditDialog, SettingsSelectField, SettingsTextField, useUnsavedChanges } from '@/shared/ui';
 
 type Category = LedgerSettingsResponseDto['categories'][number];
-const categoryTypes = [
-  { value: 'consumption', label: '소비' },
-  { value: 'saving_investment', label: '저축·투자' }
-];
+const categoryTypes = CATEGORY_NATURE_OPTIONS;
 
 export const CategoryEditDialog = ({ ledgerId, category, onClose }: { ledgerId: string; category?: Category; onClose: () => void }) => {
   const queryClient = useQueryClient();
@@ -41,7 +39,7 @@ export const CategoryEditDialog = ({ ledgerId, category, onClose }: { ledgerId: 
     },
     onSuccess: async () => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
       void dialog.alert({ title: '저장했어요' });
     },
     onError: (error) => {

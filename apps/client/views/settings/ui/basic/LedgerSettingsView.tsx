@@ -37,9 +37,9 @@ export const LedgerSettingsView = () => {
   const activeLedgerId = settings.ledger.id;
   const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
   const personalTaxProfile = useQuery({
-    queryKey: ['onboarding', 'tax-profile'],
+    queryKey: ['profile', 'tax'],
     enabled: settings.ledger.taxEnabled,
-    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
   const membersSectionRef = useRef<HTMLElement>(null);
   const [editBasicOpen, setEditBasicOpen] = useState(false);
@@ -200,7 +200,7 @@ export const LedgerSettingsView = () => {
     },
     onSuccess: async (_response, { target, profile }) => {
       if (target.kind === 'profile') {
-        queryClient.setQueryData<OnboardingTaxProfileResponseDto>(['onboarding', 'tax-profile'], { profile });
+        queryClient.setQueryData<OnboardingTaxProfileResponseDto>(['profile', 'tax'], { profile });
       } else {
         await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
       }
@@ -354,8 +354,8 @@ export const LedgerSettingsView = () => {
                         personalTaxProfile.data?.profile ??
                         (
                           await queryClient.fetchQuery({
-                            queryKey: ['onboarding', 'tax-profile'],
-                            queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+                            queryKey: ['profile', 'tax'],
+                            queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
                           })
                         ).profile;
                       const hasUnsetMember =

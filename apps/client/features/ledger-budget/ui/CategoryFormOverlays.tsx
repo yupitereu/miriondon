@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -34,19 +35,14 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
   <div role="group" aria-label="분류 유형" className="flex flex-col gap-1.5">
     <span className="text-xs font-semibold text-foreground">분류 유형</span>
     <div className="grid grid-cols-2 gap-1.5">
-      {(
-        [
-          { id: 'consumption', label: '소비' },
-          { id: 'saving_investment', label: '저축' }
-        ] as const
-      ).map((option) => {
-        const active = value === option.id;
+      {CATEGORY_NATURE_OPTIONS.map((option) => {
+        const active = value === option.value;
         return (
           <button
-            key={option.id}
+            key={option.value}
             type="button"
             aria-pressed={active}
-            onClick={() => onChange(option.id)}
+            onClick={() => onChange(option.value)}
             className={cn(
               'min-h-control-md cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors',
               active ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground'

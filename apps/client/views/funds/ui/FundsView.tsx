@@ -12,6 +12,7 @@ import {
   SummaryHeroCard,
   TransactionListHeader,
   TransactionMobileRow,
+  dialog,
   mergeFilterOptions,
   type PeriodCellStatus,
   type PeriodMonthValue
@@ -34,7 +35,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, HelpCircle, Landmark, Pencil, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, HelpCircle, Landmark, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -42,20 +43,28 @@ import type { LedgerSummary } from '@/entities/ledger';
 import { toPaymentStatusCode } from '@/features/ledger-expense';
 import {
   AdjustmentEditDialog,
-  CompleteConfirmDialog,
   FUND_STATUS_ORDER,
-  PrepareConfirmDialog,
-  ReleaseToPrepareDialog,
+  buildFundsReflectionDialogConfig,
   computeFundAccountGroups,
-  requiresAccountTransfer,
+  getFundAccountGroupKey,
+  requiresGroupTransfer,
+  type FundAdjustmentReflection,
   type FundBalanceReflection,
+  type FundAccountGroupSummary,
   type FundPeriodScope
 } from '@/features/ledger-funds';
 import { formatSignedWon, formatWon } from '@/shared/lib';
-import type { FundAccountMetaDto, FundsMonthlyResponseDto } from '@/shared/types';
+import type { FundAccountMetaDto, FundTransactionItemDto, FundsMonthlyResponseDto } from '@/shared/types';
+import { BalanceReflectionDialog } from '@/shared/ui';
 import { AppShell } from '@/widgets/app-shell';
 
 const getAdjustmentTextClass = (adjustment: number) => (adjustment !== 0 ? 'font-semibold text-foreground' : 'text-muted-foreground');
+
+const isFutureIsoDate = (isoDate: string): boolean => {
+  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  return isoDate > todayIso;
+};
 
 const ColumnHelpPopover = ({ label, description }: { label: string; description: string }) => (
   <Popover>
@@ -110,8 +119,13 @@ export type FundsViewProps = {
   onLedgerChange: (ledgerId: string) => void;
   backHref: string;
   onAddExpense?: () => void;
-  onSaveAdjustment: (assetId: string, amount: number, memo: string) => Promise<void> | void;
-  onTransitionStatus: (targetStatus: ExpensePaymentStatusCode, items: Array<{ occurrenceId: string; version: string }>, balanceReflections: FundBalanceReflection[]) => Promise<void> | void;
+  onSaveAdjustment: (assetId: string, sourceAssetId: string | null, amount: number, memo: string) => Promise<void> | void;
+  onTransitionStatus: (
+    targetStatus: ExpensePaymentStatusCode,
+    items: Array<{ occurrenceId: string; version: string }>,
+    balanceReflections: FundBalanceReflection[],
+    adjustmentReflections?: FundAdjustmentReflection[]
+  ) => Promise<void> | void;
   isAdjustmentPending?: boolean;
   isTransitionPending?: boolean;
   overlays?: ReactNode;
@@ -151,9 +165,10 @@ export const FundsView = ({
   });
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
-  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: string }>({
+  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: string; sourceAssetId: string | null }>({
     open: false,
-    accountId: ''
+    accountId: '',
+    sourceAssetId: null
   });
   const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
@@ -167,6 +182,9 @@ export const FundsView = ({
   }
 
   const accountById = useMemo(() => new Map(data.accounts.map((acc) => [acc.id, acc])), [data.accounts]);
+  const sourceAccountById = useMemo(() => new Map(data.sourceAccounts.map((account) => [account.id, account])), [data.sourceAccounts]);
+  const getFundingAccountName = (assetId: string | null | undefined) => (assetId ? (sourceAccountById.get(assetId)?.name ?? '계좌 정보 없음') : '미지정');
+  const getAccountFlowLabel = (group: { account: FundAccountMetaDto; sourceAssetId: string | null }) => `${getFundingAccountName(group.sourceAssetId)} → ${group.account.name}`;
 
   const accountOptions = useMemo(
     () =>
@@ -242,27 +260,39 @@ export const FundsView = ({
 
   const allPrepareNeededTotal = useMemo(() => {
     const prepareItems = scopedTransactions.filter((item) => item.status === 'needs_preparation');
-    return computeFundAccountGroups(prepareItems, accountById, data.accounts)
-      .filter((group) => requiresAccountTransfer(group.account))
+    return computeFundAccountGroups(prepareItems, accountById, data.accounts, data.adjustments, sourceAccountById)
+      .filter(requiresGroupTransfer)
       .reduce((sum, g) => sum + g.needed, 0);
-  }, [scopedTransactions, accountById, data.accounts]);
+  }, [scopedTransactions, accountById, data.accounts, data.adjustments, sourceAccountById]);
 
   const activeStatusCode = toPaymentStatusCode(activeStatus);
   const visibleItems = useMemo(() => scopedTransactions.filter((item) => item.status === activeStatusCode), [scopedTransactions, activeStatusCode]);
   const selectedItems = useMemo(() => visibleItems.filter((item) => !excludedIds.has(item.id)), [visibleItems, excludedIds]);
 
-  const selectedGroups = useMemo(() => computeFundAccountGroups(selectedItems, accountById, data.accounts), [selectedItems, accountById, data.accounts]);
-  const summaryGroups = useMemo(() => (activeStatus === '납부 준비 필요' ? selectedGroups.filter((group) => requiresAccountTransfer(group.account)) : selectedGroups), [activeStatus, selectedGroups]);
+  const selectedGroups = useMemo(
+    () => computeFundAccountGroups(selectedItems, accountById, data.accounts, activeStatus === '납부 준비 필요' ? data.adjustments : [], sourceAccountById),
+    [selectedItems, accountById, data.accounts, data.adjustments, activeStatus, sourceAccountById]
+  );
+  const summaryGroups = useMemo(() => {
+    if (activeStatus === '납부 준비 필요') {
+      return selectedGroups.filter(requiresGroupTransfer);
+    }
+    const mergedByAccount = new Map<string, FundAccountGroupSummary>();
+    for (const group of selectedGroups) {
+      const existing = mergedByAccount.get(group.account.id);
+      if (existing) {
+        existing.count += group.count;
+        existing.total += group.total;
+        existing.needed += group.needed;
+      } else {
+        mergedByAccount.set(group.account.id, { ...group });
+      }
+    }
+    return Array.from(mergedByAccount.values());
+  }, [activeStatus, selectedGroups]);
+  const dialogGroups = useMemo(() => selectedGroups.filter((group) => group.count > 0), [selectedGroups]);
   const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
   const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
-
-  const groupTotalsMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const g of summaryGroups) {
-      map.set(g.account.id, g.total);
-    }
-    return map;
-  }, [summaryGroups]);
 
   const filterGroups = [
     { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames },
@@ -296,10 +326,10 @@ export const FundsView = ({
 
   const toTransitionPayloadItems = () => selectedItems.map((item) => ({ occurrenceId: item.id, version: item.version }));
 
-  const handleConfirmPrepare = async (balanceReflections: FundBalanceReflection[]) => {
+  const handleConfirmPrepare = async (balanceReflections: FundBalanceReflection[], adjustmentReflections: FundAdjustmentReflection[]) => {
     if (selectedItems.length === 0) return;
     try {
-      await onTransitionStatus('pending', toTransitionPayloadItems(), balanceReflections);
+      await onTransitionStatus('pending', toTransitionPayloadItems(), balanceReflections, adjustmentReflections);
       setExcludedIds(new Set());
       setPrepareConfirmOpen(false);
     } catch {
@@ -318,10 +348,10 @@ export const FundsView = ({
     }
   };
 
-  const handleConfirmReleaseToPrepare = async (balanceReflections: FundBalanceReflection[]) => {
+  const handleConfirmReleaseToPrepare = async (balanceReflections: FundBalanceReflection[], adjustmentReflections: FundAdjustmentReflection[]) => {
     if (selectedItems.length === 0) return;
     try {
-      await onTransitionStatus(toPaymentStatusCode(releaseTargetStatus), toTransitionPayloadItems(), balanceReflections);
+      await onTransitionStatus(toPaymentStatusCode(releaseTargetStatus), toTransitionPayloadItems(), balanceReflections, adjustmentReflections);
       setExcludedIds(new Set());
       setReleaseDialogOpen(false);
     } catch {
@@ -329,9 +359,9 @@ export const FundsView = ({
     }
   };
 
-  const handleSaveAdjustment = async (assetId: string, nextAmount: number, memo: string) => {
+  const handleSaveAdjustment = async (assetId: string, sourceAssetId: string | null, nextAmount: number, memo: string) => {
     try {
-      await onSaveAdjustment(assetId, nextAmount, memo);
+      await onSaveAdjustment(assetId, sourceAssetId, nextAmount, memo);
       setAdjustDialogState((prev) => ({ ...prev, open: false }));
     } catch {
       setAdjustDialogState((prev) => ({ ...prev, open: false }));
@@ -349,6 +379,13 @@ export const FundsView = ({
     }
 
     if (targetStatus === '납부 완료') {
+      if (selectedItems.some((item) => isFutureIsoDate(item.transactionDate))) {
+        void dialog.alert({
+          title: '납부 완료로 변경할 수 없어요',
+          description: '미래 거래일이 포함된 내역은 납부 완료로 변경할 수 없어요.'
+        });
+        return;
+      }
       setCompleteConfirmOpen(true);
       return;
     }
@@ -396,22 +433,55 @@ export const FundsView = ({
     );
   };
 
-  const renderAdjustmentEditButton = (account: FundAccountMetaDto) => (
-    <button
-      type="button"
-      aria-label={`${account.name} 금액 조정`}
-      title="계좌별 금액 조정"
-      onClick={() => setAdjustDialogState({ open: true, accountId: account.id })}
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border-strong bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-    >
-      <Pencil className="size-3.5" />
-    </button>
-  );
+  const openAccountDetails = (group: FundAccountGroupSummary) => setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
+
+  const activeReflectionConfig = useMemo(() => {
+    if (prepareConfirmOpen) {
+      return {
+        mode: 'prepare' as const,
+        config: buildFundsReflectionDialogConfig({
+          mode: 'prepare',
+          fromStatus: '납부 준비 필요',
+          groups: dialogGroups,
+          sourceAccounts: data.sourceAccounts
+        })
+      };
+    }
+    if (completeConfirmOpen) {
+      return {
+        mode: 'complete' as const,
+        config: buildFundsReflectionDialogConfig({
+          mode: 'complete',
+          fromStatus: activeStatus,
+          groups: dialogGroups,
+          sourceAccounts: data.sourceAccounts
+        })
+      };
+    }
+    if (releaseDialogOpen) {
+      return {
+        mode: 'release' as const,
+        config: buildFundsReflectionDialogConfig({
+          mode: 'release',
+          fromStatus: activeStatus === '납부 완료' ? '납부 완료' : '납부 대기',
+          groups: dialogGroups,
+          sourceAccounts: data.sourceAccounts,
+          adjustments: data.adjustments
+        })
+      };
+    }
+    return null;
+  }, [prepareConfirmOpen, completeConfirmOpen, releaseDialogOpen, dialogGroups, data.sourceAccounts, data.adjustments, activeStatus]);
 
   const accountSummaryTitle = '계좌별 현황';
   const accountSummaryTotal = activeStatus === '납부 준비 필요' ? summaryNeededTotal : summaryRawTotal;
   const isSummaryOpen = summaryOpenByTab[activeStatus];
   const adjustingAccount = adjustDialogState.accountId ? (accountById.get(adjustDialogState.accountId) ?? null) : null;
+  const adjustingGroup = selectedGroups.find((group) => group.account.id === adjustDialogState.accountId && group.sourceAssetId === adjustDialogState.sourceAssetId);
+  const adjustingTransactions: FundTransactionItemDto[] = selectedItems.filter(
+    (item) => item.paymentAssetId === adjustDialogState.accountId && (item.fundingAssetId ?? null) === adjustDialogState.sourceAssetId
+  );
+  const adjustingMemo = data.adjustments.find((adjustment) => adjustment.assetId === adjustDialogState.accountId && (adjustment.sourceAssetId ?? null) === adjustDialogState.sourceAssetId)?.memo ?? '';
 
   return (
     <AppShell
@@ -573,18 +643,27 @@ export const FundsView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {summaryGroups.map((group) => (
-                      <li key={group.account.id} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs tabular-nums">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 font-bold text-foreground break-keep">{group.account.name}</span>
-                          <span className="shrink-0 text-sm font-extrabold text-primary">{formatWon(group.needed)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                          <span>거래 합계 {formatWon(group.total)}</span>
-                          <div className="flex items-center gap-1.5">
-                            <span className={getAdjustmentTextClass(group.adjustment)}>조정 {formatSignedWon(group.adjustment)}</span>
-                            {renderAdjustmentEditButton(group.account)}
-                          </div>
-                        </div>
+                      <li key={getFundAccountGroupKey(group)}>
+                        <button
+                          type="button"
+                          aria-label={`${getAccountFlowLabel(group)} 상세 거래내역 및 조정 금액 수정`}
+                          onClick={() => openAccountDetails(group)}
+                          className="flex w-full cursor-pointer flex-col gap-1.5 px-3.5 py-2.5 text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
+                            <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-primary">
+                              {formatWon(group.needed)}
+                              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                            </span>
+                          </span>
+                          <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>거래 합계 {formatWon(group.total)}</span>
+                            <span className={cn(getAdjustmentTextClass(group.adjustment), 'text-right')}>
+                              조정 금액 {formatSignedWon(group.adjustment)}
+                            </span>
+                          </span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -609,15 +688,22 @@ export const FundsView = ({
                     </thead>
                     <tbody className="divide-y divide-border tabular-nums">
                       {summaryGroups.map((group) => (
-                        <tr key={group.account.id}>
-                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                        <tr
+                          key={getFundAccountGroupKey(group)}
+                          tabIndex={0}
+                          aria-label={`${getAccountFlowLabel(group)} 상세 거래내역 및 조정 금액 수정`}
+                          onClick={() => openAccountDetails(group)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              openAccountDetails(group);
+                            }
+                          }}
+                          className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
                           <td className="px-3 py-2.5 text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              <span className={getAdjustmentTextClass(group.adjustment)}>{formatSignedWon(group.adjustment)}</span>
-                              {renderAdjustmentEditButton(group.account)}
-                            </div>
-                          </td>
+                          <td className={cn('px-3 py-2.5 text-right whitespace-nowrap', getAdjustmentTextClass(group.adjustment))}>{formatSignedWon(group.adjustment)}</td>
                           <td className="px-4 py-2.5 text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
                         </tr>
                       ))}
@@ -629,9 +715,9 @@ export const FundsView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {summaryGroups.map((group) => (
-                      <li key={group.account.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
+                      <li key={getFundAccountGroupKey(group)} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="font-bold text-foreground break-keep">{group.account.name}</span>
+                          <span className="font-bold leading-relaxed text-foreground break-words">{group.account.name}</span>
                           <span className="shrink-0 text-[11px] text-muted-foreground">{group.count}건</span>
                         </div>
                         <span className="shrink-0 font-extrabold text-foreground">{formatWon(group.total)}</span>
@@ -656,8 +742,8 @@ export const FundsView = ({
                     </thead>
                     <tbody className="divide-y divide-border tabular-nums">
                       {summaryGroups.map((group) => (
-                        <tr key={group.account.id}>
-                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                        <tr key={getFundAccountGroupKey(group)}>
+                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{group.account.name}</td>
                           <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{group.count}건</td>
                           <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                         </tr>
@@ -773,16 +859,17 @@ export const FundsView = ({
             <div className="divide-y divide-border md:hidden">
               {visibleItems.map((item) => {
                 const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                const fundingAccountName = getFundingAccountName(item.fundingAssetId);
                 const checked = !excludedIds.has(item.id);
                 const amount = Number(item.amount) || 0;
 
                 return (
                   <TransactionMobileRow
                     key={item.id}
+                    showChevron={false}
                     onClick={() => handleToggleItem(item.id)}
                     leading={<Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />}
                     date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                    category={<span className="truncate text-xs font-medium text-muted-foreground">{accountName}</span>}
                     content={
                       <div className="min-w-0 flex flex-col gap-0.5">
                         <span className="truncate text-sm font-bold text-foreground">{item.merchant}</span>
@@ -790,6 +877,13 @@ export const FundsView = ({
                       </div>
                     }
                     amount={<span className="shrink-0 text-sm font-extrabold text-foreground tabular-nums">{formatWon(amount)}</span>}
+                    metadata={
+                      <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+                        <span className="truncate">결제 수단 · {item.paymentMethod}</span>
+                        <span className="truncate">송금 계좌 · {fundingAccountName}</span>
+                        <span className="truncate">결제 계좌 · {accountName}</span>
+                      </div>
+                    }
                   />
                 );
               })}
@@ -811,6 +905,7 @@ export const FundsView = ({
                     <th className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
                     <th className="px-3 py-3 text-left font-medium">내역</th>
                     <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">결제 수단</th>
+                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">송금 계좌</th>
                     <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">결제 계좌 · 현금</th>
                     <th className="w-24 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap lg:w-28">금액</th>
                   </tr>
@@ -818,6 +913,7 @@ export const FundsView = ({
                 <tbody className="divide-y divide-border">
                   {visibleItems.map((item) => {
                     const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                    const fundingAccountName = getFundingAccountName(item.fundingAssetId);
                     const checked = !excludedIds.has(item.id);
                     const amount = Number(item.amount) || 0;
 
@@ -834,6 +930,7 @@ export const FundsView = ({
                           </div>
                         </td>
                         <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
+                        <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{fundingAccountName}</td>
                         <td className="truncate px-3 py-3.5 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
                         <td className="py-3.5 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
                       </tr>
@@ -855,46 +952,49 @@ export const FundsView = ({
 
       {/* Dialogs */}
       <AdjustmentEditDialog
-        key={`adj-${adjustDialogState.accountId}-${adjustDialogState.open}`}
+        key={`adj-${adjustDialogState.accountId}-${adjustDialogState.sourceAssetId ?? 'none'}-${adjustDialogState.open}`}
         open={adjustDialogState.open}
         onOpenChange={(open) => setAdjustDialogState((prev) => ({ ...prev, open }))}
         account={adjustingAccount}
-        groupTotal={adjustingAccount ? (groupTotalsMap.get(adjustingAccount.id) ?? 0) : 0}
+        sourceAssetId={adjustDialogState.sourceAssetId}
+        sourceAccountName={getFundingAccountName(adjustDialogState.sourceAssetId)}
+        initialAdjustment={adjustingGroup?.adjustment ?? 0}
+        adjustmentMemo={adjustingMemo}
+        groupTotal={adjustingGroup?.total ?? 0}
+        transactions={adjustingTransactions}
         isPending={isAdjustmentPending}
-        onSave={(assetId, nextAdj, memo) => void handleSaveAdjustment(assetId, nextAdj, memo)}
+        onSave={(assetId, sourceAssetId, nextAdj, memo) => void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo)}
       />
 
-      <PrepareConfirmDialog
-        key={`prep-${prepareConfirmOpen}-${selectedItems.length}`}
-        open={prepareConfirmOpen}
-        onOpenChange={setPrepareConfirmOpen}
-        groups={selectedGroups}
-        sourceAccounts={data.sourceAccounts}
-        isPending={isTransitionPending}
-        onConfirm={(reflections) => void handleConfirmPrepare(reflections)}
-      />
-
-      <CompleteConfirmDialog
-        key={`comp-${completeConfirmOpen}-${selectedItems.length}`}
-        open={completeConfirmOpen}
-        onOpenChange={setCompleteConfirmOpen}
-        groups={selectedGroups}
-        sourceAccounts={data.sourceAccounts}
-        isPending={isTransitionPending}
-        onConfirm={(reflections) => void handleConfirmComplete(reflections)}
-      />
-
-      <ReleaseToPrepareDialog
-        key={`rel-${releaseDialogOpen}-${activeStatus}-${releaseTargetStatus}-${selectedItems.length}`}
-        open={releaseDialogOpen}
-        onOpenChange={setReleaseDialogOpen}
-        fromStatus={activeStatus === '납부 완료' ? '납부 완료' : '납부 대기'}
-        targetStatus={releaseTargetStatus}
-        groups={selectedGroups}
-        sourceAccounts={data.sourceAccounts}
-        isPending={isTransitionPending}
-        onConfirm={(reflections) => void handleConfirmReleaseToPrepare(reflections)}
-      />
+      {activeReflectionConfig ? (
+        <BalanceReflectionDialog
+          key={`${activeReflectionConfig.mode}-${activeStatus}-${releaseTargetStatus}-${selectedItems.length}`}
+          description={activeReflectionConfig.config.description}
+          confirmLabel={activeReflectionConfig.config.confirmLabel}
+          saving={isTransitionPending}
+          showCombinedSummary
+          items={activeReflectionConfig.config.items}
+          onClose={() => {
+            setPrepareConfirmOpen(false);
+            setCompleteConfirmOpen(false);
+            setReleaseDialogOpen(false);
+          }}
+          onConfirm={(selectedIds, selectedAdjustmentIds, selectedAccountOverrides) => {
+            const { balanceReflections, adjustmentReflections } = activeReflectionConfig.config.resolveResult(
+              selectedIds,
+              selectedAdjustmentIds,
+              selectedAccountOverrides
+            );
+            if (activeReflectionConfig.mode === 'prepare') {
+              void handleConfirmPrepare(balanceReflections, adjustmentReflections);
+            } else if (activeReflectionConfig.mode === 'complete') {
+              void handleConfirmComplete(balanceReflections);
+            } else {
+              void handleConfirmReleaseToPrepare(balanceReflections, adjustmentReflections);
+            }
+          }}
+        />
+      ) : null}
 
       {/* Mobile Detail Search Sheet */}
       <Sheet open={mobileFilterOpen} onOpenChange={setMobileFilterOpen}>

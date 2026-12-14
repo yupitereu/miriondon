@@ -110,7 +110,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
     },
     onSuccess: async () => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
       toast({ title: '카드를 등록했어요' });
     },
     onError: (reason: unknown) => {
@@ -264,6 +264,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
           name: manualDraft.name.trim(),
           issuer: resolvedIssuer,
           cardType: manualDraft.cardType as 'credit' | 'debit',
+          installmentRule: manualDraft.installmentRule,
           performanceRules: manualDraft.rules.map((rule) => ({
             period: rule.period,
             anchorMonth: rule.period === CARD_RULE_PERIODS.ANCHOR_YEAR ? (rule.anchorMonth ?? 1) : null,

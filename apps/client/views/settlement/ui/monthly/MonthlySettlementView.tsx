@@ -88,7 +88,7 @@ export const MonthlySettlementView = ({
   creatingMonth: boolean;
 }) => {
   const router = useRouter();
-  const totalConsumptionSpent = Math.max(0, totals.spent - totals.savingSpent);
+  const totalConsumptionSpent = totals.spent - totals.savingSpent;
   const remainingTotal = totals.budget + totals.carryOver - totals.spent;
   const totalAvailable = totals.budget + totals.carryOver;
   const incomeSection = (

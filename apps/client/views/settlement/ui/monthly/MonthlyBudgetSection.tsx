@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
@@ -71,16 +72,20 @@ export const MonthlyBudgetSection = ({
       ? (dailyCumulativePrevious.find((pt) => pt.day === prevReferenceDay)?.amount ?? dailyCumulativePrevious[dailyCumulativePrevious.length - 1]?.amount ?? 0)
       : filteredPrevExpenseTotal;
   const expenseSameDayDiff =
-    isAllOwners && budgetNatureFilter === 'all' && dailyCumulativePrevious.length > 0 && sectionTotals.filteredSpent > 0 ? sectionTotals.filteredSpent - prevCompareAmount : null;
+    isAllOwners && budgetNatureFilter === 'all' && dailyCumulativePrevious.length > 0 && sectionTotals.filteredSpent !== 0 ? sectionTotals.filteredSpent - prevCompareAmount : null;
 
-  const maxLineVal = Math.max(dailyCumulativePrevious[dailyCumulativePrevious.length - 1]?.amount ?? 0, dailyCumulativeCurrent[dailyCumulativeCurrent.length - 1]?.amount ?? 0, 1);
+  const lineAmounts = [...dailyCumulativePrevious, ...dailyCumulativeCurrent].map((point) => point.amount);
+  const minLineVal = Math.min(0, ...lineAmounts);
+  const maxLineVal = Math.max(0, ...lineAmounts);
+  const lineRange = maxLineVal - minLineVal || 1;
   const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
   const padTop = 18;
   const padBottom = 10;
   const plotH = 100 - padTop - padBottom;
   const toXPct = (day: number) => 2 + ((day - 1) / Math.max(1, currMonthLastDay - 1)) * 96;
   const toX = (day: number) => toXPct(day) * 12;
-  const toY = (val: number) => padTop + plotH - (val / maxLineVal) * plotH;
+  const toY = (val: number) => padTop + plotH - ((val - minLineVal) / lineRange) * plotH;
+  const zeroLineY = toY(0);
 
   const prevPoints = dailyCumulativePrevious.map((pt) => ({
     day: pt.day,
@@ -136,8 +141,8 @@ export const MonthlyBudgetSection = ({
           {(
             [
               { id: 'all', label: '전체' },
-              { id: 'consumption', label: '소비' },
-              { id: 'saving', label: '저축' }
+              { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
+              { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
             ] as const
           ).map((tab) => {
             const active = budgetNatureFilter === tab.id;
@@ -191,7 +196,7 @@ export const MonthlyBudgetSection = ({
                   <div className="relative h-24 w-full md:h-28" role="img" aria-label={prevPoints.length > 0 ? '전월 대비 누적 지출 추이 그래프' : '이번 달 누적 지출 추이 그래프'}>
                     <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
                       <line x1="0" y1={padTop + plotH / 2} x2="1200" y2={padTop + plotH / 2} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-                      <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                      <line x1="0" y1={zeroLineY} x2="1200" y2={zeroLineY} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                       {prevPoints.length > 0 ? (
                         <polyline
                           fill="none"
@@ -355,7 +360,7 @@ export const MonthlyBudgetSection = ({
                             <span className="truncate">{item.name}</span>
                             {item.nature === 'saving' ? (
                               <Badge size="sm" variant="income" className="shrink-0">
-                                저축
+                                {CATEGORY_NATURE_LABELS.saving_investment}
                               </Badge>
                             ) : null}
                           </span>
@@ -425,7 +430,7 @@ export const MonthlyBudgetSection = ({
                                 <span>{item.name}</span>
                                 {item.nature === 'saving' ? (
                                   <Badge size="sm" variant="income" className="shrink-0">
-                                    저축
+                                    {CATEGORY_NATURE_LABELS.saving_investment}
                                   </Badge>
                                 ) : null}
                               </span>

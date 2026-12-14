@@ -1,6 +1,6 @@
 'use client';
 
-import { CARD_NO_PERFORMANCE_PERIOD, CARD_TYPE_OPTIONS } from '@repo/domain';
+import { CARD_INSTALLMENT_RULE_OPTIONS, CARD_INSTALLMENT_RULES, CARD_NO_PERFORMANCE_PERIOD, CARD_TYPE_OPTIONS, type CardInstallmentRule } from '@repo/domain';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { FileText, Loader2, Trash2, Upload } from 'lucide-react';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
@@ -26,6 +26,7 @@ export const INITIAL_MANUAL_DRAFT: ManualDraftState = {
   issuer: '',
   customIssuer: '',
   cardType: '',
+  installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
   rules: [{ id: 'rule-0', period: CARD_NO_PERFORMANCE_PERIOD, anchorMonth: null, tiers: [] }],
   exclusionText: '',
   benefitDescription: ''
@@ -48,6 +49,7 @@ export const applyAnalysisToDraft = (analysis: ManualCardAnalysisDto): Partial<M
     issuer: matchedIssuer ?? (analysis.issuer ? '기타' : ''),
     customIssuer: matchedIssuer ? '' : (analysis.issuer ?? ''),
     cardType: analysis.cardType,
+    installmentRule: analysis.installmentRule,
     rules,
     exclusionText: analysis.exclusionText ?? '',
     benefitDescription: analysis.benefitDescription ?? ''
@@ -241,7 +243,7 @@ export const ManualCardRegistrationStep = ({
           <Select
             value={draft.cardType}
             onValueChange={(value) => {
-              setDraft((prev) => ({ ...prev, cardType: value === 'debit' ? 'debit' : 'credit' }));
+              setDraft((prev) => ({ ...prev, cardType: value === 'debit' ? 'debit' : 'credit', installmentRule: value === 'debit' ? CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL : prev.installmentRule }));
               onClearInvalid('draftKind');
             }}
           >
@@ -277,6 +279,27 @@ export const ManualCardRegistrationStep = ({
           </div>
         ) : null}
 
+        {draft.cardType === 'credit' ? (
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <label htmlFor="manual-card-installment-rule" className="text-xs font-semibold text-foreground">
+              할부 이용 실적 인정 방식
+            </label>
+            <Select value={draft.installmentRule} onValueChange={(value) => setDraft((prev) => ({ ...prev, installmentRule: value as CardInstallmentRule }))}>
+              <SelectTrigger id="manual-card-installment-rule">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CARD_INSTALLMENT_RULE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">기본값은 승인월 전액 반영이에요.</p>
+          </div>
+        ) : null}
+
         <div className="sm:col-span-2">
           <CardPerformanceRulesEditor rules={draft.rules} onChange={(rules) => setDraft((prev) => ({ ...prev, rules }))} invalidFields={invalidFields} onClearInvalid={onClearInvalid} />
         </div>
@@ -305,7 +328,7 @@ export const ManualCardRegistrationStep = ({
           rows={5}
           value={draft.benefitDescription}
           onChange={(event) => setDraft((prev) => ({ ...prev, benefitDescription: event.target.value }))}
-          placeholder="예: [온라인 쇼핑] 전월 실적 30만원 이상 시 5% 할인"
+          placeholder="예: [편의점] 5% 할인 · 월 최대 5천 원 · 전월 실적 조건 없음"
           className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </div>
