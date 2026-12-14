@@ -1,7 +1,7 @@
 'use client';
 
-import { Badge, Button, Input, NoticeBox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { ProfileAvatar } from '@repo/ui-composition';
+import { Badge, Button, Input, NoticeBox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { Landmark, Plus, Trash2 } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 

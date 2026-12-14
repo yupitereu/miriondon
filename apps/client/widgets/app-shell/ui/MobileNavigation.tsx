@@ -122,7 +122,7 @@ export const MobileHeader = ({ title, back, periodControl, mobilePeriodInTitle, 
               onClick={onOpenProfile}
               className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-7 text-[11px]" />
+              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-7 text-[11px]" />
             </button>
           ) : null}
         </div>
@@ -357,7 +357,7 @@ export const MobileBottomNav = ({
                 }}
                 className="flex min-h-control-lg cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-8 shrink-0 text-xs" />
+                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-8 shrink-0 text-xs" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-semibold">{profile.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{profile.email}</span>

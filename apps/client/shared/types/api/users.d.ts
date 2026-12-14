@@ -21,15 +21,38 @@ export interface ProfileUpdateDto {
   name: string;
   email: string;
   avatarColor: string;
+  avatarMode: "color" | "image";
+  avatar?: string;
+}
+
+export interface ProfileUpdatedDto {
+  ok: boolean;
   avatarSrc: string | null;
+}
+
+export interface DefaultLedgerDto {
+  defaultLedgerId: string | null;
 }
 
 export interface SavedDto {
   ok: boolean;
 }
 
-export interface DefaultLedgerDto {
-  defaultLedgerId: string | null;
+export interface BusinessDto {
+  id: string;
+  name: string;
+  businessNumber?: string;
+  vatType?: "간이과세자" | "일반과세자" | "면세사업자";
+  active: boolean;
+}
+
+export interface TaxProfileDto {
+  taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  businesses: BusinessDto[];
+}
+
+export interface OnboardingTaxProfileResponseDto {
+  profile: TaxProfileDto | null;
 }
 
 /** PATCH /profile/tax — request body */

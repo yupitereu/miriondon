@@ -99,6 +99,7 @@ export type AppShellUserProfile = {
   email: string;
   avatarSrc?: string | null;
   avatarColor?: ProfileAvatarColor;
+  avatarPriority?: boolean;
 };
 
 export type AppShellProps = {

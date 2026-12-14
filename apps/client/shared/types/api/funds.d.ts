@@ -29,6 +29,7 @@ export interface FundAccountMetaDto {
   balance: string;
   version: string;
   adjustment: string;
+  adjustmentMemo?: string;
 }
 
 export interface FundSourceAccountDto {
@@ -41,18 +42,27 @@ export interface FundSourceAccountDto {
   version: string;
 }
 
+export interface FundAdjustmentSummaryDto {
+  assetId: string;
+  sourceAssetId?: string | null;
+  amount: string;
+  memo?: string;
+}
+
 export interface FundsMonthlyResponseDto {
   year: number;
   month: number;
   items: FundTransactionItemDto[];
   accounts: FundAccountMetaDto[];
   sourceAccounts: FundSourceAccountDto[];
+  adjustments: FundAdjustmentSummaryDto[];
   paymentMethodOptions: string[];
 }
 
 export interface FundAdjustmentResponseDto {
   ok: boolean;
   assetId: string;
+  sourceAssetId?: string | null;
   adjustment: string;
 }
 
@@ -77,6 +87,7 @@ export interface GetMonthlyFundsQuery {
 /** PUT /ledgers/{ledgerId}/funds/adjustments — request body */
 export interface SaveFundAdjustmentRequest {
   assetId: string;
+  sourceAssetId?: string | null;
   amount: string;
   memo?: string;
 }
@@ -91,6 +102,11 @@ export interface TransitionFundStatusRequest {
   balanceReflections?: {
     accountId: string;
     accountVersion: string;
+    delta: string;
+  }[];
+  adjustmentReflections?: {
+    assetId: string;
+    sourceAssetId?: string;
     delta: string;
   }[];
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { ProfileAvatar, dialog, type ProfileAvatarColor } from '@repo/ui-composition';
+import { PROFILE_AVATAR_COLORS, ProfileAvatar, dialog, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button } from '@repo/ui-core';
 import axios from 'axios';
 import Link from 'next/link';
@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 
 import { useLedgerProfile, useLogout, useSession } from '@/features/auth-session';
 import { PersonalProfileOverlay } from '@/features/personal-profile';
+import { apiAssetUrl } from '@/shared/api';
+import type { ProfileHint } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const NAV_ITEMS = [
@@ -17,10 +19,14 @@ const NAV_ITEMS = [
   { href: '#faq', label: '자주 묻는 질문' }
 ];
 
-export const LandingHeader = () => {
+export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessionHint?: boolean; profileHint?: ProfileHint }) => {
   const [profileOpen, setProfileOpen] = useState(false);
-  const session = useSession();
+  const session = useSession({ enabled: hasSessionHint });
   const profile = useLedgerProfile(session.isSuccess && !session.isFetching);
+  const initialAvatarSrc = profileHint?.avatarSrc ? apiAssetUrl(profileHint.avatarSrc) : undefined;
+  const cachedAvatarColor = PROFILE_AVATAR_COLORS.find(({ id }) => id === profileHint?.avatarColor)?.id;
+  const hasAvatarImageHint = profileHint?.hasAvatarImage ?? Boolean(initialAvatarSrc);
+  const showCachedProfile = hasSessionHint && session.isFetching && Boolean(profileHint?.name && profileHint.email !== undefined);
   useEffect(() => {
     if (axios.isAxiosError(session.error) && (session.error.response?.status ?? 0) >= 500) {
       void dialog.alert({ title: '로그인 상태를 확인하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
@@ -51,16 +57,32 @@ export const LandingHeader = () => {
               type="button"
               aria-label="내 정보"
               onClick={() => setProfileOpen(true)}
-              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className={`inline-flex size-11 cursor-pointer items-center justify-center rounded-full ${hasAvatarImageHint && !profile.data ? '' : 'hover:bg-accent'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
             >
-              <ProfileAvatar name={session.data.displayName ?? ''} src={profile.data?.avatarSrc} color={profile.data?.avatarColor as ProfileAvatarColor | undefined} className="size-9 text-sm" />
+              {profile.data || initialAvatarSrc || cachedAvatarColor ? (
+                <ProfileAvatar
+                  name={session.data.displayName ?? ''}
+                  src={profile.data ? apiAssetUrl(profile.data.avatarSrc) : initialAvatarSrc}
+                  color={(profile.data?.avatarColor as ProfileAvatarColor | undefined) ?? cachedAvatarColor}
+                  fetchPriority="high"
+                  className="size-9 text-sm"
+                />
+              ) : !hasAvatarImageHint ? (
+                <span aria-hidden="true" className="size-9 rounded-full bg-muted" />
+              ) : null}
             </button>
             <PersonalProfileOverlay open={profileOpen} onOpenChange={setProfileOpen} user={session.data} onLogout={() => void confirmAndLogout()} logoutPending={logout.isPending} />
           </>
-        ) : session.isFetching ? (
-          <Button type="button" variant="ghost" size="sm" disabled>
-            로그인
-          </Button>
+        ) : showCachedProfile ? (
+          <button type="button" aria-label="내 정보 불러오는 중" disabled className="inline-flex size-11 items-center justify-center rounded-full">
+            {initialAvatarSrc || cachedAvatarColor ? (
+              <ProfileAvatar name={profileHint?.name ?? ''} src={initialAvatarSrc} color={cachedAvatarColor} fetchPriority="high" className="size-9 text-sm" />
+            ) : (
+              <span aria-hidden="true" className="size-9 rounded-full bg-muted" />
+            )}
+          </button>
+        ) : hasSessionHint && session.isFetching ? (
+          <span aria-hidden="true" className="size-11" />
         ) : (
           <Button asChild variant="ghost" size="sm">
             <Link href="/auth">로그인</Link>

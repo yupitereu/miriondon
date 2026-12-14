@@ -15,3 +15,4 @@ export {
 } from './model/navigation';
 export { AppShell, useOpenAssistant } from './ui/AppShell';
 export { AppShellLoading, AppShellSpinner } from './ui/AppShellLoading';
+export { ExpenseFormOverlayWithAssistant } from './ui/ExpenseFormOverlayWithAssistant';

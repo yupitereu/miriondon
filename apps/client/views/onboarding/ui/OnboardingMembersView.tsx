@@ -1,6 +1,16 @@
 'use client';
 
-import { ProfileAvatar, ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle, dialog } from '@repo/ui-composition';
+import {
+  ProfileAvatar,
+  ProfileSummary,
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle,
+  dialog
+} from '@repo/ui-composition';
 import { Button, NoticeBox } from '@repo/ui-core';
 import { useState } from 'react';
 
@@ -8,14 +18,17 @@ import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
 import { type LedgerMember, type MemberBusinessRecord, type MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberTaxFields, OutsiderAddDialog, useMemberBusinessSubView } from '@/features/ledger-members';
+import { parseProfileAvatarColor, useProfileEditorSubView } from '@/features/personal-profile';
+import { apiAssetUrl } from '@/shared/api';
 
 const EMPTY_TAX_PROFILE: MemberTaxProfile = { businesses: [] };
 
 export const OnboardingMembersView = () => {
-  const { members, setMembers, outsiders, setOutsiders, removeOutsider, livingAssets, taxEnabled, taxProfilesByKey, setTaxProfilesByKey, unsetTaxMembers } = useOnboardingDraft();
+  const { members, setMembers, setAccountProfile, outsiders, setOutsiders, removeOutsider, livingAssets, taxEnabled, taxProfilesByKey, setTaxProfilesByKey, unsetTaxMembers } = useOnboardingDraft();
   const [outsiderOpen, setOutsiderOpen] = useState(false);
-  const [editMember, setEditMember] = useState<LedgerMember | null>(null);
+  const [editMemberId, setEditMemberId] = useState<string | null>(null);
   const [editOutsider, setEditOutsider] = useState<string | null>(null);
+  const editMember = editMemberId ? (members.find((member) => member.id === editMemberId) ?? null) : null;
   const currentOutsider = outsiders.find((person) => person.id === editOutsider);
 
   const manageTaxKey = editMember ? editMember.id : editOutsider ? `outsider:${editOutsider}` : null;
@@ -47,6 +60,17 @@ export const OnboardingMembersView = () => {
         ...prev,
         businesses: prev.businesses.filter((item) => item.id !== businessId)
       }));
+    }
+  });
+
+  const profileEditor = useProfileEditorSubView({
+    onSaved: (profile) => {
+      setAccountProfile({
+        name: profile.name.trim(),
+        email: profile.email.trim(),
+        avatarColor: profile.avatarColor,
+        avatarSrc: profile.avatarSrc
+      });
     }
   });
 
@@ -107,10 +131,10 @@ export const OnboardingMembersView = () => {
         onOpenAddOutsider={() => setOutsiderOpen(true)}
         onManageMember={(member) => {
           setEditOutsider(null);
-          setEditMember(member);
+          setEditMemberId(member.id);
         }}
         onManageOutsider={(person) => {
-          setEditMember(null);
+          setEditMemberId(null);
           setEditOutsider(person.id);
         }}
       />
@@ -128,37 +152,61 @@ export const OnboardingMembersView = () => {
         open={Boolean(editMember || editOutsider)}
         onOpenChange={(open) => {
           if (!open) {
+            if (profileEditor.saving) return;
             taxSubView.reset();
-            setEditMember(null);
+            profileEditor.reset();
+            setEditMemberId(null);
             setEditOutsider(null);
           }
         }}
       >
         {editMember || editOutsider ? (
-          <ResponsiveOverlayContent preventOutsideDismiss>
-            {taxSubView.editing ? (
-              <>
-                <ResponsiveOverlayHeader>
-                  <ResponsiveOverlayTitle>{taxSubView.titleContent}</ResponsiveOverlayTitle>
-                </ResponsiveOverlayHeader>
-                <ResponsiveOverlayBody>{taxSubView.bodyContent}</ResponsiveOverlayBody>
-                <ResponsiveOverlayFooter>{taxSubView.footerContent}</ResponsiveOverlayFooter>
-              </>
-            ) : editMember ? (
-              <>
-                <ResponsiveOverlayHeader>
-                  <ResponsiveOverlayTitle>{editMember.name} 관리</ResponsiveOverlayTitle>
-                </ResponsiveOverlayHeader>
-                <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
-                  <div className="flex items-center gap-3">
-                    <ProfileAvatar name={editMember.name} src={editMember.avatarSrc} color={editMember.avatarColor} variant="member" className="size-9 cursor-default text-sm" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-bold">{editMember.name}</p>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{editMember.email}</p>
-                    </div>
-                  </div>
+          <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss>
+            <ResponsiveOverlayHeader>
+              <ResponsiveOverlayTitle>
+                {taxSubView.editing
+                  ? taxSubView.titleContent
+                  : profileEditor.editing
+                    ? profileEditor.titleContent
+                    : editMember
+                      ? `${editMember.name} 관리`
+                      : currentOutsider
+                        ? `${currentOutsider.name} 관리`
+                        : null}
+              </ResponsiveOverlayTitle>
+            </ResponsiveOverlayHeader>
+            <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+              {taxSubView.editing ? (
+                taxSubView.bodyContent
+              ) : profileEditor.editing ? (
+                profileEditor.bodyContent
+              ) : editMember ? (
+                <>
+                  <ProfileSummary
+                    name={editMember.name}
+                    subtitle={editMember.email || undefined}
+                    avatarSrc={apiAssetUrl(editMember.avatarSrc)}
+                    avatarColor={editMember.avatarColor}
+                    action={
+                      editMember.id === 'me' ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            profileEditor.openEdit({
+                              name: editMember.name,
+                              email: editMember.email,
+                              avatarColor: parseProfileAvatarColor(editMember.avatarColor),
+                              avatarSrc: editMember.avatarSrc ?? null
+                            })
+                          }
+                        >
+                          수정
+                        </Button>
+                      ) : null
+                    }
+                  />
                   {taxEnabled && manageTaxKey ? (
                     <MemberTaxFields
                       taxProfile={activeTaxProfile}
@@ -167,19 +215,9 @@ export const OnboardingMembersView = () => {
                       onEditBusiness={taxSubView.openEdit}
                     />
                   ) : null}
-                </ResponsiveOverlayBody>
-                <ResponsiveOverlayFooter>
-                  <Button type="button" variant="outline" onClick={() => setEditMember(null)}>
-                    닫기
-                  </Button>
-                </ResponsiveOverlayFooter>
-              </>
-            ) : editOutsider && currentOutsider ? (
-              <>
-                <ResponsiveOverlayHeader>
-                  <ResponsiveOverlayTitle>{currentOutsider.name} 관리</ResponsiveOverlayTitle>
-                </ResponsiveOverlayHeader>
-                <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+                </>
+              ) : editOutsider && currentOutsider ? (
+                <>
                   <div className="flex items-center gap-3">
                     <ProfileAvatar name={currentOutsider.name} variant="non-member" className="size-9 cursor-default text-sm" />
                     <p className="text-sm font-bold">{currentOutsider.name}</p>
@@ -192,28 +230,40 @@ export const OnboardingMembersView = () => {
                       onEditBusiness={taxSubView.openEdit}
                     />
                   ) : null}
-                </ResponsiveOverlayBody>
-                <ResponsiveOverlayFooter>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mr-auto text-destructive"
-                    onClick={() => {
-                      if (livingAssets.some((asset) => asset.ownerMemberId === editOutsider)) {
-                        void dialog.alert({ title: '미참여 구성원을 삭제할 수 없어요', description: '연결된 생활비 자산을 먼저 삭제해 주세요.' });
-                        return;
-                      }
-                      removeOutsider(editOutsider);
-                      setEditOutsider(null);
-                    }}
-                  >
-                    삭제
-                  </Button>
-                  <Button type="button" variant="primary" onClick={() => setEditOutsider(null)}>
-                    닫기
-                  </Button>
-                </ResponsiveOverlayFooter>
-              </>
+                </>
+              ) : null}
+            </ResponsiveOverlayBody>
+            {taxSubView.editing ? (
+              <ResponsiveOverlayFooter>{taxSubView.footerContent}</ResponsiveOverlayFooter>
+            ) : profileEditor.editing ? (
+              <ResponsiveOverlayFooter>{profileEditor.footerContent}</ResponsiveOverlayFooter>
+            ) : editMember ? (
+              <ResponsiveOverlayFooter>
+                <Button type="button" variant="outline" onClick={() => setEditMemberId(null)}>
+                  닫기
+                </Button>
+              </ResponsiveOverlayFooter>
+            ) : editOutsider && currentOutsider ? (
+              <ResponsiveOverlayFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mr-auto text-destructive"
+                  onClick={() => {
+                    if (livingAssets.some((asset) => asset.ownerMemberId === editOutsider)) {
+                      void dialog.alert({ title: '미참여 구성원을 삭제할 수 없어요', description: '연결된 생활비 자산을 먼저 삭제해 주세요.' });
+                      return;
+                    }
+                    removeOutsider(editOutsider);
+                    setEditOutsider(null);
+                  }}
+                >
+                  삭제
+                </Button>
+                <Button type="button" variant="primary" onClick={() => setEditOutsider(null)}>
+                  닫기
+                </Button>
+              </ResponsiveOverlayFooter>
             ) : null}
           </ResponsiveOverlayContent>
         ) : null}

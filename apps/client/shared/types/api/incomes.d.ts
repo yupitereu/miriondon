@@ -164,6 +164,7 @@ export interface UpdateIncomeRequest {
   details?: Record<string, unknown>;
   reflectAccountBalance?: boolean;
   balanceAccountVersion?: string;
+  previousBalanceAccountVersion?: string;
   version: string;
 }
 

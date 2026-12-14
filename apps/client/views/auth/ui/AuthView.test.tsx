@@ -70,7 +70,7 @@ describe('AuthView session check', () => {
     );
 
     await waitFor(() => expect(get).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: /카카오 로그인/ })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: /카카오 로그인/ })).toHaveProperty('disabled', false);
     expect(replace).not.toHaveBeenCalled();
 
     rejectRequest(new Error('session expired'));

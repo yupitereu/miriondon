@@ -16,8 +16,8 @@ describe('content security policy', () => {
     expect(policy).toContain("object-src 'none'");
     expect(policy).toContain("base-uri 'none'");
     expect(policy).toContain("frame-ancestors 'none'");
-    expect(policy).toContain("img-src 'self' blob: data:");
     const apiOrigin = new URL(process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000').origin;
+    expect(policy).toContain("img-src 'self' https://*.storage.supabase.co blob: data:");
     expect(policy).toContain(`connect-src 'self' ${apiOrigin}`);
     expect(first.headers.get('x-middleware-request-content-security-policy')).toBe(policy);
     expect(second.headers.get('content-security-policy')).not.toBe(policy);

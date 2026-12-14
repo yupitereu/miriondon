@@ -60,6 +60,7 @@ export interface ReceivableOccurrenceRecordDto {
   memo?: string | null;
   approvedAmount: string;
   cardDiscount: string;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
   cardId?: string | null;
   assetId?: string | null;

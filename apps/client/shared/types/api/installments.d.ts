@@ -45,6 +45,7 @@ export interface InstallmentRoundRecordDto {
   memo?: string | null;
   approvedAmount: string;
   cardDiscount: string;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
   cardId?: string | null;
   assetId?: string | null;
@@ -115,10 +116,19 @@ export interface InstallmentsResponseDto {
   cardOptions: string[];
 }
 
-export interface EarlyPayoffResponseDto {
+export interface PrepayAdjustedAccountDto {
+  id: string;
+  balance: string;
+  version: string;
+}
+
+export interface PrepayInstallmentResponseDto {
   ok: boolean;
   installmentId: string;
   payoffOccurrenceId: string;
+  isFullySettled: boolean;
+  closedOccurrenceIds: string[];
+  adjustedAccounts?: PrepayAdjustedAccountDto[];
 }
 
 export interface DeleteInstallmentResponseDto {
@@ -127,10 +137,16 @@ export interface DeleteInstallmentResponseDto {
   deletedOccurrenceIds: string[];
 }
 
-/** POST /ledgers/{ledgerId}/installments/{installmentId}/early-payoff — request body */
-export interface EarlyPayoffInstallmentRequest {
+/** POST /ledgers/{ledgerId}/installments/{installmentId}/prepay — request body */
+export interface PrepayInstallmentRequest {
+  occurrenceIds: string[];
   payoffAmount: string;
   budgetMonth: string;
   payoffDate: string;
   status: "needs_preparation" | "pending" | "paid";
+  balanceReflections?: {
+    accountId: string;
+    delta: string;
+    accountVersion: string;
+  }[];
 }

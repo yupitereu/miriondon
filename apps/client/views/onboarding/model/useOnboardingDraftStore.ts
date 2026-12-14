@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProfileAvatarColor } from '@repo/ui-composition';
 import type { SetStateAction } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -7,6 +8,13 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { LedgerIconKey, LedgerMember, LedgerOutsider, MemberTaxProfile, QuickLivingAsset } from '@/entities/ledger';
 
 const INITIAL_MEMBERS: LedgerMember[] = [{ id: 'me', name: '나', email: '', role: '소유자' }];
+
+type AccountProfilePatch = {
+  name?: string | null;
+  email?: string | null;
+  avatarColor?: ProfileAvatarColor;
+  avatarSrc?: string | null;
+};
 
 type OnboardingDraftState = {
   ledgerId: string | null;
@@ -24,6 +32,7 @@ type OnboardingDraftState = {
   setTaxEnabled: (next: SetStateAction<boolean>) => void;
   setMembers: (next: SetStateAction<LedgerMember[]>) => void;
   setAccountName: (name: string | null) => void;
+  setAccountProfile: (profile: AccountProfilePatch) => void;
   setOutsiders: (next: SetStateAction<LedgerOutsider[]>) => void;
   removeOutsider: (id: string) => void;
   setTaxProfilesByKey: (next: SetStateAction<Record<string, MemberTaxProfile>>) => void;
@@ -68,6 +77,24 @@ export const useOnboardingDraftStore = create<OnboardingDraftState>()(
           const prefix = accountName?.slice(0, 25).replace(/[\uD800-\uDBFF]$/, '');
           return {
             members: owner && owner.name !== displayName ? state.members.map((member) => (member.id === 'me' ? { ...member, name: displayName } : member)) : state.members,
+            ...(!state.ledgerNameEdited && !state.ledgerId && prefix ? { ledgerName: `${prefix}의 가계부` } : {})
+          };
+        }),
+      setAccountProfile: (profile) =>
+        set((state) => {
+          const owner = state.members.find((member) => member.id === 'me');
+          if (!owner) return {};
+          const nextName = profile.name !== undefined ? profile.name?.trim() || '나' : owner.name;
+          const nextEmail = profile.email !== undefined ? profile.email?.trim() || '' : owner.email;
+          const nextAvatarColor = profile.avatarColor !== undefined ? profile.avatarColor : owner.avatarColor;
+          const nextAvatarSrc = profile.avatarSrc !== undefined ? profile.avatarSrc : owner.avatarSrc;
+          const changed = owner.name !== nextName || owner.email !== nextEmail || owner.avatarColor !== nextAvatarColor || owner.avatarSrc !== nextAvatarSrc;
+          const accountName = profile.name?.trim();
+          const prefix = accountName?.slice(0, 25).replace(/[\uD800-\uDBFF]$/, '');
+          return {
+            members: changed
+              ? state.members.map((member) => (member.id === 'me' ? { ...member, name: nextName, email: nextEmail, avatarColor: nextAvatarColor, avatarSrc: nextAvatarSrc } : member))
+              : state.members,
             ...(!state.ledgerNameEdited && !state.ledgerId && prefix ? { ledgerName: `${prefix}의 가계부` } : {})
           };
         }),

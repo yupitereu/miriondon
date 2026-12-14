@@ -19,7 +19,7 @@ mock.module('@repo/ui-composition', { exports: { dialog } });
 const { apiClient } = await import('./apiClient.ts');
 globalThis.window = { location: { pathname: '/expenses', assign: (url) => redirects.push(url), reload: () => redirects.push('reload') } };
 
-const fail = (status, config = {}) =>
+const fail = (status, config = {}, data = {}) =>
   apiClient.get('/protected', {
     ...config,
     adapter: (request) =>
@@ -29,7 +29,7 @@ const fail = (status, config = {}) =>
           status === undefined ? 'ERR_NETWORK' : 'ERR_BAD_RESPONSE',
           request,
           undefined,
-          status === undefined ? undefined : { status, data: {}, headers: {}, config: request }
+          status === undefined ? undefined : { status, data, headers: {}, config: request }
         )
       )
   });
@@ -54,6 +54,17 @@ test('only a network error shows a connection notice without redirecting', async
   assert.deepEqual(redirects, []);
   resolveNotice();
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('concurrent KMS failures show one notice and preserve the session', async () => {
+  notices.length = 0;
+  const unavailable = () => fail(503, {}, { code: 'KMS_UNAVAILABLE' });
+  await Promise.all([assert.rejects(unavailable()), assert.rejects(unavailable())]);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].title, /일시적으로/);
+  resolveNotice();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(redirects, []);
 });
 
 test('cleanup failure keeps the user on the current page and shows a server error', async () => {

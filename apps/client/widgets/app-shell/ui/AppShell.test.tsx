@@ -251,7 +251,7 @@ describe('AppShell', () => {
     });
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user-1', displayName: '세션사용자', email: 'session@example.com' } });
     });
     post.mockResolvedValue({});

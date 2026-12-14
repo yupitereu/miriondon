@@ -28,11 +28,10 @@ describe('landing CTA', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it('does not send the user to login when session verification fails with a server error', async () => {
+  it('keeps the start action available when session verification fails with a server error', async () => {
     get.mockRejectedValue(new AxiosError('unavailable', undefined, undefined, undefined, { status: 503, statusText: '', data: {}, headers: {}, config: {} as never }));
     renderFooter();
-    expect(await screen.findByRole('button', { name: /무료로 시작하기/ })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /무료로 시작하기/ })).toBeNull();
+    expect((await screen.findByRole('link', { name: /무료로 시작하기/ })).getAttribute('href')).toBe('/auth');
   });
 
   it.each([

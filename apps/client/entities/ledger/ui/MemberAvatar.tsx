@@ -5,6 +5,8 @@ import { cn } from '@repo/ui-core';
 
 import { useLedgerMemberProfile } from '../model/member-profile';
 
+import { apiAssetUrl } from '@/shared/api';
+
 const AVATAR_SIZE_CLASS = {
   xs: 'size-4 text-[9px]',
   sm: 'size-5 text-[10px]',
@@ -43,7 +45,7 @@ export const MemberAvatar = ({
   const avatarVariant = profile.isNonMember ? 'non-member' : 'member';
   const avatarColor = profile.avatarColor as ProfileAvatarColor | undefined;
 
-  const avatar = <ProfileAvatar name={name} src={profile.avatarSrc} color={avatarColor} variant={avatarVariant} className={cn(sizeClass, className, 'cursor-default')} />;
+  const avatar = <ProfileAvatar name={name} src={apiAssetUrl(profile.avatarSrc)} color={avatarColor} variant={avatarVariant} className={cn(sizeClass, className, 'cursor-default')} />;
 
   if (variant === 'avatar') return avatar;
 

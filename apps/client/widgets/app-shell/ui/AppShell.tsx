@@ -1,6 +1,6 @@
 'use client';
 
-import type { ProfileAvatarColor } from '@repo/ui-composition';
+import { PROFILE_AVATAR_COLORS, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button, cn } from '@repo/ui-core';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -21,8 +21,9 @@ import { AiChatPanel } from './AiChatPanel';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 
-import { useCachedLedgerProfile, useCachedSession, useLogout } from '@/features/auth-session';
+import { useCachedLedgerProfile, useCachedSession, useLogout, useProfileAvatarHints } from '@/features/auth-session';
 import { PersonalProfileOverlay } from '@/features/personal-profile';
+import { apiAssetUrl } from '@/shared/api';
 import type { AiChatEntrySource } from '@/shared/ui';
 
 const OpenAssistantContext = createContext<((source?: AiChatEntrySource) => void) | null>(null);
@@ -103,6 +104,9 @@ export const AppShell = ({
   const [profileOpen, setProfileOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantSource, setAssistantSource] = useState<AiChatEntrySource | null>(null);
+  const avatarHints = useProfileAvatarHints();
+  const cachedAvatarSrc = avatarHints.profileHint?.avatarSrc ? apiAssetUrl(avatarHints.profileHint.avatarSrc) : undefined;
+  const initialAvatarColor = PROFILE_AVATAR_COLORS.find(({ id }) => id === avatarHints.profileHint?.avatarColor)?.id;
 
   const openAssistant = (source?: AiChatEntrySource) => {
     setAssistantSource(source ?? null);
@@ -134,8 +138,9 @@ export const AppShell = ({
         ? {
             name: session.data.displayName?.trim() || '내 정보',
             email: session.data.email ?? '',
-            avatarSrc: ledgerProfile.data?.avatarSrc ?? null,
-            avatarColor: ledgerProfile.data?.avatarColor as ProfileAvatarColor | undefined
+            avatarSrc: ledgerProfile.isSuccess ? (apiAssetUrl(ledgerProfile.data.avatarSrc) ?? null) : (cachedAvatarSrc ?? null),
+            avatarColor: (ledgerProfile.data?.avatarColor as ProfileAvatarColor | undefined) ?? initialAvatarColor,
+            avatarPriority: true
           }
         : null;
   const resolvedOnOpenProfile = onOpenProfile ?? (useSessionProfile && session.data ? () => setProfileOpen(true) : undefined);

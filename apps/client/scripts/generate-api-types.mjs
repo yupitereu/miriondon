@@ -11,10 +11,7 @@ const HEADER = `/**
  */
 `;
 
-const toPascalCase = (value) =>
-  value
-    .replace(/[^a-zA-Z0-9]+(.)/g, (_, ch) => ch.toUpperCase())
-    .replace(/^[a-z]/, (ch) => ch.toUpperCase());
+const toPascalCase = (value) => value.replace(/[^a-zA-Z0-9]+(.)/g, (_, ch) => ch.toUpperCase()).replace(/^[a-z]/, (ch) => ch.toUpperCase());
 
 const isValidIdentifier = (name) => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name);
 const formatKey = (name) => (isValidIdentifier(name) ? name : JSON.stringify(name));
@@ -145,6 +142,7 @@ const specFiles = readdirSync(inputDir)
   .sort();
 
 const generatedDomains = [];
+const generatedTypeNamesByDomain = new Map();
 
 for (const specFile of specFiles) {
   const domain = specFile.replace(/\.json$/, '');
@@ -156,9 +154,21 @@ for (const specFile of specFiles) {
   const outputPath = path.join(outputDir, `${domain}.d.ts`);
   writeFileSync(outputPath, content, 'utf8');
   generatedDomains.push(domain);
+  generatedTypeNamesByDomain.set(
+    domain,
+    Array.from(content.matchAll(/^export (?:interface|type) ([A-Za-z_$][A-Za-z0-9_$]*)/gm), (match) => match[1])
+  );
   console.log(`Generated ${path.relative(clientRoot, outputPath)}`);
 }
 
-const indexContent =
-  generatedDomains.length > 0 ? `${generatedDomains.map((domain) => `export type * from './${domain}';`).join('\n')}\n` : 'export {};\n';
+const exportedTypeNames = new Set();
+const indexExports = generatedDomains.flatMap((domain) => {
+  const names = (generatedTypeNamesByDomain.get(domain) ?? []).filter((name) => {
+    if (exportedTypeNames.has(name)) return false;
+    exportedTypeNames.add(name);
+    return true;
+  });
+  return names.length > 0 ? [`export type { ${names.join(', ')} } from './${domain}';`] : [];
+});
+const indexContent = indexExports.length > 0 ? `${indexExports.join('\n')}\n` : 'export {};\n';
 writeFileSync(path.join(outputDir, 'index.ts'), indexContent, 'utf8');

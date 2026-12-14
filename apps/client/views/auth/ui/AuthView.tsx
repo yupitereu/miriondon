@@ -2,7 +2,7 @@
 
 import { dialog } from '@repo/ui-composition';
 import axios from 'axios';
-import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -13,9 +13,9 @@ import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
 
-export const AuthView = () => {
+export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: boolean }) => {
   const router = useRouter();
-  const { isSuccess, isError, isFetching, error } = useSession();
+  const { isSuccess, isFetching, error } = useSession({ enabled: shouldCheckSession });
   const profile = useLedgerProfile(isSuccess && !isFetching);
 
   useEffect(() => {
@@ -42,8 +42,6 @@ export const AuthView = () => {
     if (isSuccess && !isFetching && profile.isSuccess && !profile.isFetching) router.replace(profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding');
   }, [isSuccess, isFetching, profile.data, profile.isFetching, profile.isSuccess, router]);
 
-  const loading = isFetching || (!isSuccess && !isError) || (isSuccess && (profile.isPending || profile.isFetching));
-
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-10 text-foreground">
       <div
@@ -69,16 +67,13 @@ export const AuthView = () => {
             </p>
             <button
               type="button"
-              disabled={loading || isSuccess}
-              aria-busy={loading}
               onClick={() => window.location.assign(`${apiUrl}/auth/kakao/start${new URLSearchParams(window.location.search).get('switch') === '1' ? '?prompt=login' : ''}`)}
-              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000]"
             >
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-[18px] shrink-0 text-black">
                 <path d="M12 3C6.477 3 2 6.463 2 10.736c0 2.742 1.823 5.15 4.568 6.517-.154.56-.991 3.606-1.023 3.84 0 0-.02.172.091.238.111.066.242.015.242.015.32-.045 3.708-2.423 4.294-2.838.59.084 1.2.128 1.828.128 5.523 0 10-3.463 10-7.736S17.523 3 12 3Z" />
               </svg>
               카카오 로그인
-              {loading && <Loader2 aria-label="로그인 상태 확인 중" className="size-4 shrink-0 animate-spin" />}
             </button>
             {isSuccess && profile.isError && (
               <button type="button" className="w-full text-center text-sm text-primary underline" onClick={() => void profile.refetch()}>

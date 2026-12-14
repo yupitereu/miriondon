@@ -40,7 +40,7 @@ const DEFAULT_PLATE_STYLE: Pick<IssuerPlateRule, 'gradientClass' | 'brandShort'>
   brandShort: 'CD'
 };
 
-const getIssuerPlateStyle = (issuer?: string): Pick<IssuerPlateRule, 'gradientClass' | 'brandShort'> => {
+export const getIssuerPlateStyle = (issuer?: string): Pick<IssuerPlateRule, 'gradientClass' | 'brandShort'> => {
   const normalized = (issuer ?? '').trim();
   if (!normalized) return DEFAULT_PLATE_STYLE;
   return ISSUER_PLATE_RULES.find((rule) => rule.keywords.some((keyword) => normalized.includes(keyword))) ?? DEFAULT_PLATE_STYLE;

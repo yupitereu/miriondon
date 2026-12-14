@@ -38,9 +38,10 @@ export interface ExpenseCardOptionDto {
   paymentAssetId: string;
   fundingAssetId: string;
   status: string;
-  discountRule: string;
   installmentRule: string | null;
   performanceRuleConfirmed: boolean;
+  hasPerformanceCondition: boolean;
+  exclusionText: string | null;
 }
 
 export interface ExpenseAccountOptionDto {
@@ -95,6 +96,7 @@ export interface ExpenseOccurrenceRecordDto {
   memo: string | null;
   approvedAmount: string;
   cardDiscount: string;
+  discountPerformanceRule: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints: string | null;
   cardId: string | null;
   assetId: string | null;
@@ -171,6 +173,7 @@ export interface CreateExpenseRequest {
   memo?: string | null;
   approvedAmount: string;
   cardDiscount: string;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
   paymentPlan: "lump_sum" | "installment";
   installmentKind?: "interest_free" | "interest_bearing";
@@ -199,6 +202,7 @@ export interface UpdateExpenseRequest {
   memo?: string | null;
   approvedAmount: string;
   cardDiscount: string;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
   paymentPlan: "lump_sum" | "installment";
   installmentKind?: "interest_free" | "interest_bearing";

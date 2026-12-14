@@ -1,19 +1,16 @@
 'use client';
 
 import { Button } from '@repo/ui-core';
-import axios from 'axios';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
-export const LandingFooter = () => {
-  const session = useSession();
+export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: boolean }) => {
+  const session = useSession({ enabled: hasSessionHint });
   const profile = useLedgerProfile(session.isSuccess && !session.isFetching);
-  const guest = axios.isAxiosError(session.error) && session.error.response?.status === 401;
-  const ready = !session.isFetching && (guest || (session.isSuccess && profile.isSuccess && !profile.isFetching));
-  const destination = guest ? '/auth' : profile.data?.ledgers.length ? '/settlement/monthly' : '/onboarding';
+  const destination = session.isSuccess && !session.isFetching && profile.isSuccess && !profile.isFetching ? (profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding') : '/auth';
 
   return (
     <>
@@ -46,24 +43,12 @@ export const LandingFooter = () => {
             </p>
             <p className="mt-0.5 hidden text-xs text-muted-foreground md:block">계좌 1개만 등록하면 1분 만에 바로 시작할 수 있어요.</p>
           </div>
-          {ready ? (
-            <Button asChild size="lg" className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.6)] md:w-auto md:px-8">
-              <Link href={destination}>
-                무료로 시작하기
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              size="lg"
-              className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold md:w-auto md:px-8"
-              disabled={session.isFetching || profile.isFetching || (!session.isError && !profile.isError)}
-              onClick={() => void (session.isError ? session.refetch() : profile.refetch())}
-            >
+          <Button asChild size="lg" className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.6)] md:w-auto md:px-8">
+            <Link href={destination}>
               무료로 시작하기
               <ArrowRight aria-hidden="true" className="size-4" />
-            </Button>
-          )}
+            </Link>
+          </Button>
         </div>
       </aside>
     </>

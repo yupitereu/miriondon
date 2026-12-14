@@ -131,7 +131,7 @@ export const DesktopSidebar = ({
               onClick={onOpenProfile}
               className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-9 text-sm" />
+              <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-9 text-sm" />
             </button>
           ) : null}
         </div>
@@ -240,7 +240,7 @@ export const DesktopSidebar = ({
                 onClick={onOpenProfile}
                 className="flex min-h-control-lg w-full cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-8 shrink-0 text-xs" />
+                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-8 shrink-0 text-xs" />
                 <span className="min-w-0 flex flex-1 flex-col">
                   <span className="truncate text-xs font-bold text-sidebar-foreground">{profile.name}</span>
                   <span className="truncate text-[11px] text-muted-foreground">{profile.email}</span>

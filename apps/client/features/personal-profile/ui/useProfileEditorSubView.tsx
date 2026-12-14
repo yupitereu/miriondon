@@ -7,8 +7,8 @@ import axios from 'axios';
 import { ArrowLeft, ImagePlus, X } from 'lucide-react';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 
-import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
-import { apiClient } from '@/shared/api';
+import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY, setProfileHint } from '@/features/auth-session';
+import { apiAssetUrl, apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 
@@ -19,6 +19,7 @@ export type ProfileEditorInput = {
   email: string;
   avatarColor: ProfileAvatarColor;
   avatarSrc: string | null;
+  avatarFile?: File | null;
 };
 
 /**
@@ -39,26 +40,49 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
     (editor.name.trim() !== initialEditor.name.trim() ||
       editor.email.trim() !== initialEditor.email.trim() ||
       editor.avatarColor !== initialEditor.avatarColor ||
-      editor.avatarSrc !== initialEditor.avatarSrc)
+      editor.avatarSrc !== initialEditor.avatarSrc ||
+      Boolean(editor.avatarFile))
   );
   useUnsavedChanges(hasChanges);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
   const formId = useId();
   const nameId = useId();
   const emailId = useId();
 
+  const clearPreview = () => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+  };
+
+  const resetEditor = () => {
+    clearPreview();
+    setEditor(null);
+    setInitialEditor(null);
+  };
+
   const save = useMutation({
     scope: { id: 'personal-profile-settings' },
     mutationFn: async (body: ProfileEditorInput) => {
-      await apiClient.patch('/profile', body, { errorNotice: 'handled' });
+      const form = new FormData();
+      form.set('name', body.name);
+      form.set('email', body.email);
+      form.set('avatarColor', body.avatarColor);
+      form.set('avatarMode', body.avatarSrc ? 'image' : 'color');
+      if (body.avatarFile) form.set('avatar', body.avatarFile);
+      const { data } = await apiClient.patch<{ ok: boolean; avatarSrc: string | null }>('/profile', form, { errorNotice: 'handled' });
+      return data;
     },
-    onSuccess: (_data, profile) => {
-      queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, avatarColor: profile.avatarColor, avatarSrc: profile.avatarSrc } : current));
+    onSuccess: (result, profile) => {
+      clearPreview();
+      const savedProfile = { ...profile, avatarSrc: result.avatarSrc, avatarFile: null };
+      setProfileHint(result.avatarSrc, profile.avatarColor, profile.name, profile.email);
+      queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, avatarColor: profile.avatarColor, avatarSrc: result.avatarSrc } : current));
       queryClient.setQueryData<AuthMeResponseDto>(AUTH_ME_QUERY_KEY, (current) => (current ? { ...current, displayName: profile.name.trim(), email: profile.email } : current));
       void queryClient.invalidateQueries({ queryKey: ['member-profiles'] });
       setEditor(null);
       setInitialEditor(null);
-      options?.onSaved?.(profile);
+      options?.onSaved?.(savedProfile);
     },
     onError: (error: unknown) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -84,7 +108,21 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
       if (context) {
         const size = Math.min(image.width, image.height);
         context.drawImage(image, (image.width - size) / 2, (image.height - size) / 2, size, size, 0, 0, 160, 160);
-        setEditor((prev) => (prev ? { ...prev, avatarSrc: canvas.toDataURL('image/webp', 0.8) } : prev));
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              void dialog.alert({ title: '사진을 처리하지 못했어요' });
+              return;
+            }
+            const avatarFile = new File([blob], 'profile.webp', { type: 'image/webp' });
+            const previewUrl = URL.createObjectURL(avatarFile);
+            clearPreview();
+            previewUrlRef.current = previewUrl;
+            setEditor((prev) => (prev ? { ...prev, avatarSrc: previewUrl, avatarFile } : prev));
+          },
+          'image/webp',
+          0.8
+        );
       }
       URL.revokeObjectURL(url);
     };
@@ -97,7 +135,7 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
 
   const titleContent = (
     <span className="flex items-center gap-1.5">
-      <button type="button" aria-label="돌아가기" onClick={() => setEditor(null)} className="-ml-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
+      <button type="button" aria-label="돌아가기" onClick={resetEditor} className="-ml-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
         <ArrowLeft className="size-4" />
       </button>
       프로필 수정
@@ -123,7 +161,7 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
             onClick={() => fileRef.current?.click()}
             className="relative inline-flex cursor-pointer rounded-full"
           >
-            <ProfileAvatar name={editor.name} src={editor.avatarSrc} color={editor.avatarColor} className="size-14 text-base" />
+            <ProfileAvatar name={editor.name} src={apiAssetUrl(editor.avatarSrc)} color={editor.avatarColor} className="size-14 text-base" />
             <span className="absolute -right-0.5 -bottom-0.5 inline-flex size-5 items-center justify-center rounded-full border border-border-strong bg-surface-elevated">
               <ImagePlus className="size-3" />
             </span>
@@ -132,8 +170,11 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
             <button
               type="button"
               aria-label="사진 제거"
-              onClick={() => setEditor({ ...editor, avatarSrc: null })}
-              className="absolute -top-0.5 -right-0.5 inline-flex size-5 items-center justify-center rounded-full border bg-surface-elevated"
+              onClick={() => {
+                clearPreview();
+                setEditor({ ...editor, avatarSrc: null, avatarFile: null });
+              }}
+              className="absolute top-0 -right-0.5 inline-flex size-5 items-center justify-center rounded-full border bg-surface-elevated"
             >
               <X className="size-3" />
             </button>
@@ -144,7 +185,10 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
         <span className="text-xs font-semibold">프로필 색상</span>
         <ProfileAvatarColorPicker
           value={editor.avatarColor}
-          onChange={(avatarColor) => setEditor({ ...editor, avatarColor, avatarSrc: avatarColor === editor.avatarColor ? editor.avatarSrc : null })}
+          onChange={(avatarColor) => {
+            if (avatarColor !== editor.avatarColor) clearPreview();
+            setEditor({ ...editor, avatarColor, avatarSrc: avatarColor === editor.avatarColor ? editor.avatarSrc : null, avatarFile: avatarColor === editor.avatarColor ? editor.avatarFile : null });
+          }}
         />
       </div>
       <div className="grid gap-1.5">
@@ -165,7 +209,7 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
 
   const footerContent = (
     <>
-      <Button type="button" variant="outline" onClick={() => setEditor(null)}>
+      <Button type="button" variant="outline" onClick={resetEditor}>
         취소
       </Button>
       <Button type="submit" form={formId} disabled={save.isPending || !hasChanges}>
@@ -178,13 +222,11 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
     editing: Boolean(editor),
     saving: save.isPending,
     openEdit: (initial: ProfileEditorInput) => {
+      clearPreview();
       setEditor(initial);
       setInitialEditor(initial);
     },
-    reset: () => {
-      setEditor(null);
-      setInitialEditor(null);
-    },
+    reset: resetEditor,
     titleContent,
     bodyContent,
     footerContent

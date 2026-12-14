@@ -21,7 +21,7 @@ describe('landing session controls', () => {
     });
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [{ id: 'ledger-id', name: '가계부', icon: 'home' }] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } });
     });
     post.mockResolvedValue({});
@@ -41,7 +41,7 @@ describe('landing session controls', () => {
   it('keeps the business action available while the tax setting saves', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } });
     });
     patch.mockImplementation(() => new Promise(() => {}));
@@ -57,7 +57,7 @@ describe('landing session controls', () => {
   it('updates tax settings without refetching the profile or session', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } });
     });
     patch.mockResolvedValue({ data: { ok: true } });
@@ -78,7 +78,7 @@ describe('landing session controls', () => {
   it('updates the displayed profile after saving without refetching', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: 'user@example.com' } });
     });
     patch.mockResolvedValue({ data: { ok: true } });
@@ -99,7 +99,7 @@ describe('landing session controls', () => {
     const payload = '<img src=x onerror=alert(1)>';
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: { taxStatus: '근로자', businesses: [{ id: 'business', name: payload, active: true }] } } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: { taxStatus: '근로자', businesses: [{ id: 'business', name: payload, active: true }] } } });
       return Promise.resolve({ data: { id: 'user', displayName: payload, email: 'user@example.com' } });
     });
     const { container } = render(
@@ -115,7 +115,7 @@ describe('landing session controls', () => {
   it('shows the save failure and restores the prior tax setting', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: { taxStatus: '해당 없음', businesses: [] } } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: { taxStatus: '해당 없음', businesses: [] } } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } });
     });
     patch.mockRejectedValue(new Error('network failure'));
@@ -132,7 +132,7 @@ describe('landing session controls', () => {
   it('formats a business number and rejects an incomplete number', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
-      if (path === '/onboarding/tax-profile') return Promise.resolve({ data: { profile: null } });
+      if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
       return Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } });
     });
     render(

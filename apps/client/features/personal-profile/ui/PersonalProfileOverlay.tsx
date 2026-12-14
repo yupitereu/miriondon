@@ -12,17 +12,17 @@ import {
   dialog
 } from '@repo/ui-composition';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { LogOut } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { Loader2, LogOut } from 'lucide-react';
+import { Component, Suspense, useId, useRef, useState, type ReactNode } from 'react';
 
 import { parseProfileAvatarColor, useProfileEditorSubView } from './useProfileEditorSubView';
 
 import type { MemberTaxProfile } from '@/entities/ledger';
 import { PROFILE_QUERY_KEY, TAX_PROFILE_QUERY_KEY, useCachedLedgerProfile } from '@/features/auth-session';
 import { useMemberBusinessSubView } from '@/features/ledger-members';
-import { apiClient } from '@/shared/api';
+import { apiAssetUrl, apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 const showSaveError = (error: unknown) => {
@@ -48,21 +48,25 @@ export const PersonalProfileOverlay = ({
   const tax = useQuery({
     queryKey: TAX_PROFILE_QUERY_KEY,
     enabled: open,
-    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
   if (!open) return null;
-  if (settings.isPending || tax.isPending)
+  if (settings.isPending)
     return (
       <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
         <ResponsiveOverlayContent aria-describedby={undefined}>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>내 정보</ResponsiveOverlayTitle>
           </ResponsiveOverlayHeader>
-          <ResponsiveOverlayBody>정보를 불러오는 중이에요.</ResponsiveOverlayBody>
+          <ResponsiveOverlayBody>
+            <div className="flex min-h-56 items-center justify-center" role="status" aria-label="내 정보 불러오는 중">
+              <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          </ResponsiveOverlayBody>
         </ResponsiveOverlayContent>
       </ResponsiveOverlay>
     );
-  if (!settings.data || !tax.data)
+  if (!settings.data)
     return (
       <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
         <ResponsiveOverlayContent aria-describedby={undefined}>
@@ -75,7 +79,6 @@ export const PersonalProfileOverlay = ({
               variant="outline"
               onClick={() => {
                 void settings.refetch();
-                void tax.refetch();
               }}
             >
               다시 불러오기
@@ -88,7 +91,9 @@ export const PersonalProfileOverlay = ({
     <ProfileContent
       user={user}
       settings={settings.data}
-      initialTax={tax.data.profile ?? { businesses: [] }}
+      initialTax={tax.data?.profile ?? undefined}
+      taxError={tax.isError && !tax.data}
+      onRetryTax={() => void tax.refetch()}
       onOpenChange={onOpenChange}
       onLogout={onLogout}
       logoutPending={logoutPending}
@@ -104,6 +109,8 @@ const ProfileContent = ({
   user,
   settings,
   initialTax,
+  taxError,
+  onRetryTax,
   onOpenChange,
   onLogout,
   logoutPending,
@@ -112,16 +119,20 @@ const ProfileContent = ({
 }: {
   user: AuthMeResponseDto;
   settings: ProfileSettingsDto;
-  initialTax: MemberTaxProfile;
+  initialTax?: MemberTaxProfile;
+  taxError: boolean;
+  onRetryTax: () => void;
   onOpenChange: (open: boolean) => void;
   onLogout: () => void;
   logoutPending: boolean;
   onDefaultSaved: (defaultLedgerId: string | null) => void;
   onTaxSaved: (profile: MemberTaxProfile) => void;
 }) => {
-  const [taxProfile, setTaxProfile] = useState(initialTax);
+  const [taxProfileOverride, setTaxProfileOverride] = useState<MemberTaxProfile | null>(null);
+  const taxProfile = taxProfileOverride ?? initialTax ?? { businesses: [] };
   const taxRevision = useRef(0);
-  const lastSavedTax = useRef(initialTax);
+  const lastSavedTax = useRef<MemberTaxProfile>(initialTax ?? { businesses: [] });
+  const [taxBoundaryKey, setTaxBoundaryKey] = useState(0);
   const selectId = useId();
   const profileEditor = useProfileEditorSubView();
   const defaultSave = useMutation({
@@ -139,16 +150,18 @@ const ProfileContent = ({
     },
     onSuccess: (_data, { profile }) => {
       lastSavedTax.current = profile;
+      setTaxProfileOverride(profile);
       onTaxSaved(profile);
     },
     onError: (_error, { revision }) => {
-      if (revision === taxRevision.current) setTaxProfile(lastSavedTax.current);
+      if (revision === taxRevision.current) setTaxProfileOverride(lastSavedTax.current);
       showSaveError(_error);
     }
   });
   const updateTax = (next: MemberTaxProfile) => {
     if (JSON.stringify(next) === JSON.stringify(taxProfile)) return;
-    setTaxProfile(next);
+    if (taxProfileOverride === null) lastSavedTax.current = taxProfile;
+    setTaxProfileOverride(next);
     taxSave.mutate({ profile: next, revision: ++taxRevision.current });
   };
   const business = useMemberBusinessSubView({
@@ -180,7 +193,7 @@ const ProfileContent = ({
                 <ProfileSummary
                   name={user.displayName ?? ''}
                   subtitle={user.email}
-                  avatarSrc={settings.avatarSrc}
+                  avatarSrc={apiAssetUrl(settings.avatarSrc)}
                   avatarColor={parseProfileAvatarColor(settings.avatarColor)}
                   action={
                     <Button
@@ -221,16 +234,29 @@ const ProfileContent = ({
                   </SelectContent>
                 </Select>
               </section>
-              <MemberTaxSettingsPanel
-                taxStatus={taxProfile.taxStatus === '해당 없음' ? 'none' : taxProfile.taxStatus === '근로자' ? 'worker' : taxProfile.taxStatus === '근로자의 부양가족' ? 'dependent' : undefined}
-                businesses={taxProfile.businesses}
-                onTaxStatusChange={(status) => {
-                  const nextStatus = status === 'none' ? '해당 없음' : status === 'worker' ? '근로자' : '근로자의 부양가족';
-                  if (nextStatus !== taxProfile.taxStatus) updateTax({ ...taxProfile, taxStatus: nextStatus });
-                }}
-                onAddBusiness={business.openAdd}
-                onEditBusiness={business.openEdit}
-              />
+              {taxError ? (
+                <TaxProfileSectionFallback onRetry={onRetryTax} />
+              ) : (
+                <Suspense fallback={<TaxProfileSectionFallback />}>
+                  <TaxProfileErrorBoundary
+                    key={taxBoundaryKey}
+                    onRetry={() => {
+                      setTaxBoundaryKey((current) => current + 1);
+                      onRetryTax();
+                    }}
+                  >
+                    <TaxSettingsContent
+                      taxProfile={taxProfile}
+                      onTaxStatusChange={(status) => {
+                        const nextStatus = status === 'none' ? '해당 없음' : status === 'worker' ? '근로자' : '근로자의 부양가족';
+                        if (nextStatus !== taxProfile.taxStatus) updateTax({ ...taxProfile, taxStatus: nextStatus });
+                      }}
+                      onAddBusiness={business.openAdd}
+                      onEditBusiness={business.openEdit}
+                    />
+                  </TaxProfileErrorBoundary>
+                </Suspense>
+              )}
               <section aria-label="계정 작업" className="border-t border-border pt-4">
                 <Button type="button" variant="outline" size="sm" disabled={logoutPending} onClick={onLogout}>
                   <LogOut className="size-3.5" />
@@ -249,3 +275,67 @@ const ProfileContent = ({
     </ResponsiveOverlay>
   );
 };
+
+class TaxProfileErrorBoundary extends Component<{ children: ReactNode; onRetry: () => void }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) return <TaxProfileSectionFallback onRetry={this.props.onRetry} />;
+
+    return this.props.children;
+  }
+}
+
+/** 조회 결과가 준비될 때까지 세무 설정 영역만 대기시킨다. */
+const TaxSettingsContent = ({
+  taxProfile,
+  onTaxStatusChange,
+  onAddBusiness,
+  onEditBusiness
+}: {
+  taxProfile: MemberTaxProfile;
+  onTaxStatusChange: (status: 'none' | 'worker' | 'dependent') => void;
+  onAddBusiness: () => void;
+  onEditBusiness: (business: MemberTaxProfile['businesses'][number]) => void;
+}) => {
+  const { data } = useSuspenseQuery({
+    queryKey: TAX_PROFILE_QUERY_KEY,
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
+  });
+  const profile = data.profile ?? taxProfile;
+
+  return (
+    <MemberTaxSettingsPanel
+      taxStatus={profile.taxStatus === '해당 없음' ? 'none' : profile.taxStatus === '근로자' ? 'worker' : profile.taxStatus === '근로자의 부양가족' ? 'dependent' : undefined}
+      businesses={taxProfile.businesses}
+      onTaxStatusChange={onTaxStatusChange}
+      onAddBusiness={onAddBusiness}
+      onEditBusiness={onEditBusiness}
+    />
+  );
+};
+
+/** 세무정보 제목과 패널 크기를 유지한 채 내부 콘텐츠 상태만 표시한다. */
+const TaxProfileSectionFallback = ({ onRetry }: { onRetry?: () => void }) => (
+  <section className="grid min-w-0 gap-3 border-t border-border pt-3">
+    <h3 className="text-sm font-bold text-foreground">세무 기록 설정</h3>
+    <div className="flex min-h-56 items-center justify-center rounded-xl border border-border bg-muted/30 p-3.5">
+      {onRetry ? (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-sm text-muted-foreground">세무 정보를 불러오지 못했어요.</p>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            다시 불러오기
+          </Button>
+        </div>
+      ) : (
+        <div className="flex min-h-48 items-center justify-center" role="status" aria-label="세무 정보 불러오는 중">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      )}
+    </div>
+  </section>
+);

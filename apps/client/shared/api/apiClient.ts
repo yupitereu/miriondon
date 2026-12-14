@@ -16,6 +16,19 @@ export const apiClient = axios.create({
   withCredentials: true
 });
 
+/** API 응답에서 받은 내부 경로를 프로필 이미지 요청에 사용할 절대 URL로 바꾼다. */
+export const apiAssetUrl = (src?: string | null) => {
+  if (!src) return undefined;
+  if (src.startsWith('blob:')) return src;
+
+  try {
+    const url = new URL(src, apiServerUrl);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 let sessionNoticeOpen = false;
 let serverNoticeOpen = false;
 let sessionTransition: 'active' | 'ending' | 'ended' = 'active';
@@ -52,9 +65,13 @@ apiClient.interceptors.response.use(undefined, async (error: unknown) => {
         }
       });
     }
-  } else if (error.code === 'ERR_NETWORK' && status === undefined && error.config?.errorNotice !== 'handled' && !serverNoticeOpen) {
+  } else if (
+    config?.errorNotice !== 'handled' &&
+    !serverNoticeOpen &&
+    ((error.code === 'ERR_NETWORK' && status === undefined) || (status === 503 && error.response?.data?.code === 'KMS_UNAVAILABLE'))
+  ) {
     serverNoticeOpen = true;
-    void dialog.alert({ title: '서버에 연결할 수 없어요', description: '잠시 후 다시 시도해 주세요.' }).finally(() => {
+    void dialog.alert({ title: status === 503 ? '일시적으로 데이터를 처리할 수 없어요' : '서버에 연결할 수 없어요', description: '잠시 후 다시 시도해 주세요.' }).finally(() => {
       serverNoticeOpen = false;
     });
   }

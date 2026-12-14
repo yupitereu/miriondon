@@ -6,23 +6,140 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 
 import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
 import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient, setSessionTransition } from '@/shared/api';
+import { parseProfileHint, type ProfileHint } from '@/shared/lib';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
 export const PROFILE_QUERY_KEY = ['profile'] as const;
-export const TAX_PROFILE_QUERY_KEY = ['onboarding', 'tax-profile'] as const;
+export const TAX_PROFILE_QUERY_KEY = ['profile', 'tax'] as const;
 
-const fetchSession = async () => (await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' })).data;
-const fetchLedgerProfile = async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data;
+const ProfileAvatarHintsContext = createContext<{ profileHint?: ProfileHint }>({});
 
-export const useSession = (options?: { staleTime?: number; refetchOnMount?: boolean | 'always' }) =>
+/** 인증 보호 레이아웃에서 읽은 단일 프로필 표시 힌트를 공통 앱 셸에 전달한다. */
+export const useProfileAvatarHints = () => useContext(ProfileAvatarHintsContext);
+
+const SESSION_HINT_COOKIE = 'session_hint';
+const PROFILE_HINT_COOKIE = 'profile_hint';
+const LEGACY_SESSION_HINT_COOKIE = 'miriondon_session_hint';
+const LEGACY_PROFILE_AVATAR_COLOR_COOKIE = 'miriondon_profile_avatar_color';
+const LEGACY_PROFILE_AVATAR_IMAGE_COOKIE = 'miriondon_profile_avatar_image';
+
+const profileHintSharedDomain = () => {
+  const hostname = window.location.hostname;
+  return hostname === 'miriondon.com' || hostname.endsWith('.miriondon.com') ? '; Domain=.miriondon.com' : '';
+};
+
+const writeUiCookie = (name: string, value: string, maxAge: number, sharedDomain = false) => {
+  if (typeof document === 'undefined') return;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  const domain = sharedDomain ? profileHintSharedDomain() : '';
+  document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}${domain}`;
+};
+
+const clearUiCookie = (name: string, sharedDomain = false) => {
+  if (typeof document === 'undefined') return;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  const domain = sharedDomain ? profileHintSharedDomain() : '';
+  document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure}${domain}`;
+};
+
+const profileHintMaxAge = (avatarSrc?: string) => {
+  const maximum = 60 * 60 * 24 * 7;
+  if (!avatarSrc) return maximum;
+  try {
+    const url = new URL(avatarSrc);
+    const date = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get('X-Amz-Date') ?? '');
+    const expiresIn = Number(url.searchParams.get('X-Amz-Expires'));
+    if (!date || !Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > maximum) return maximum;
+    const expiresAt = Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3]), Number(date[4]), Number(date[5]), Number(date[6])) + expiresIn * 1000;
+    return Math.max(0, Math.min(maximum, Math.floor((expiresAt - Date.now()) / 1000)));
+  } catch {
+    return maximum;
+  }
+};
+
+/** 인증 정보가 아닌 화면 초기화용 힌트만 쿠키에 기록한다. */
+export const markSessionPresent = () => {
+  clearUiCookie(LEGACY_SESSION_HINT_COOKIE);
+  writeUiCookie(SESSION_HINT_COOKIE, '1', 60 * 60 * 24 * 7);
+};
+
+export const clearSessionHint = () => {
+  clearUiCookie(SESSION_HINT_COOKIE);
+  clearUiCookie(LEGACY_SESSION_HINT_COOKIE);
+};
+
+export const clearProfileHint = () => {
+  clearUiCookie(PROFILE_HINT_COOKIE);
+  clearUiCookie(PROFILE_HINT_COOKIE, true);
+  clearUiCookie(LEGACY_PROFILE_AVATAR_COLOR_COOKIE);
+  clearUiCookie(LEGACY_PROFILE_AVATAR_IMAGE_COOKIE);
+};
+
+const readProfileHintFromDocument = () => {
+  if (typeof document === 'undefined') return undefined;
+  const cookie = document.cookie.split('; ').find((item) => item.startsWith(`${PROFILE_HINT_COOKIE}=`));
+  if (!cookie) return undefined;
+  try {
+    return parseProfileHint(decodeURIComponent(cookie.slice(PROFILE_HINT_COOKIE.length + 1)));
+  } catch {
+    return undefined;
+  }
+};
+
+const writeProfileHint = (hint: ProfileHint) => {
+  clearUiCookie(LEGACY_PROFILE_AVATAR_COLOR_COOKIE);
+  clearUiCookie(LEGACY_PROFILE_AVATAR_IMAGE_COOKIE);
+  const sharedDomain = Boolean(profileHintSharedDomain());
+  if (sharedDomain) clearUiCookie(PROFILE_HINT_COOKIE);
+  writeUiCookie(PROFILE_HINT_COOKIE, JSON.stringify(hint), profileHintMaxAge(hint.avatarSrc), sharedDomain);
+};
+
+export const setProfileIdentityHint = (name?: string | null, email?: string | null) => {
+  const current = readProfileHintFromDocument();
+  writeProfileHint({ ...current, name: name?.trim() || '내 정보', email: email ?? '' });
+};
+
+/** 프로필 이미지 경로나 색상을 기존 이름·이메일 힌트와 함께 저장한다. */
+export const setProfileHint = (avatarSrc: string | null, color: string, name?: string, email?: string) => {
+  const current = readProfileHintFromDocument();
+  writeProfileHint({
+    ...(name !== undefined || current?.name ? { name: name?.trim() || current?.name || '내 정보' } : {}),
+    ...(email !== undefined || current?.email ? { email: email ?? current?.email ?? '' } : {}),
+    ...(avatarSrc ? { avatarSrc, hasAvatarImage: true } : { avatarColor: color, hasAvatarImage: false })
+  });
+};
+
+const fetchSession = async () => {
+  try {
+    const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
+    markSessionPresent();
+    setProfileIdentityHint(data.displayName, data.email);
+    return data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      clearSessionHint();
+      clearProfileHint();
+    }
+    throw error;
+  }
+};
+
+const fetchLedgerProfile = async () => {
+  const { data } = await apiClient.get<ProfileSettingsDto>('/profile', { session: 'optional' });
+  setProfileHint(data.avatarSrc, data.avatarColor);
+  return data;
+};
+
+export const useSession = (options?: { enabled?: boolean; staleTime?: number; refetchOnMount?: boolean | 'always' }) =>
   useQuery({
     queryKey: AUTH_ME_QUERY_KEY,
+    enabled: options?.enabled ?? true,
     staleTime: options?.staleTime ?? 0,
     refetchOnMount: options?.refetchOnMount ?? 'always',
     retry: false,
@@ -70,6 +187,8 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
     },
     onSuccess: () => {
       setSessionTransition('ended');
+      clearSessionHint();
+      clearProfileHint();
       useLedgerSelection.getState().selectLedger(null);
       queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
       queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
@@ -97,7 +216,7 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
   return { logout, confirmAndLogout };
 };
 
-export const AuthGuard = ({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) => {
+export const AuthGuard = ({ children, fallback, profileHint }: { children: ReactNode; fallback?: ReactNode; profileHint?: ProfileHint }) => {
   const router = useRouter();
   const session = useSession({ staleTime: 60 * 1000, refetchOnMount: true });
   const unauthorized = axios.isAxiosError(session.error) && session.error.response?.status === 401;
@@ -106,7 +225,7 @@ export const AuthGuard = ({ children, fallback }: { children: ReactNode; fallbac
     if (unauthorized && !session.isFetching) router.replace('/auth');
   }, [router, session.isFetching, unauthorized]);
 
-  if (session.isSuccess) return children;
+  if (session.isSuccess) return <ProfileAvatarHintsContext value={{ profileHint }}>{children}</ProfileAvatarHintsContext>;
   if (session.isError && !unauthorized && !session.isFetching) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-5 text-center">

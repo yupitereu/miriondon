@@ -35,7 +35,7 @@ describe('onboarding draft cleanup', () => {
     const taxRequest = new Promise<{ data: { profile: { taxStatus: string; businesses: never[] } } }>((resolve) => {
       resolveTax = resolve;
     });
-    get.mockImplementation((path: string) => (path === '/onboarding/tax-profile' ? taxRequest : Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } })));
+    get.mockImplementation((path: string) => (path === '/profile/tax' ? taxRequest : Promise.resolve({ data: { id: 'user', displayName: '사용자', email: null } })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
       <QueryClientProvider client={client}>
@@ -45,7 +45,7 @@ describe('onboarding draft cleanup', () => {
       </QueryClientProvider>
     );
     await waitFor(() => expect(get).toHaveBeenCalledWith('/auth/me'));
-    expect(get).not.toHaveBeenCalledWith('/onboarding/tax-profile');
+    expect(get).not.toHaveBeenCalledWith('/profile/tax');
     expect((screen.getByRole('button', { name: '다음' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(push).toHaveBeenCalledWith('/onboarding/members');
@@ -57,7 +57,7 @@ describe('onboarding draft cleanup', () => {
         </OnboardingShell>
       </QueryClientProvider>
     );
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/onboarding/tax-profile'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/profile/tax'));
     expect((screen.getByRole('button', { name: '다음' }) as HTMLButtonElement).disabled).toBe(true);
     resolveTax({ data: { profile: { taxStatus: '근로자', businesses: [] } } });
     await waitFor(() => expect(useOnboardingDraftStore.getState().taxProfilesByKey.me?.taxStatus).toBe('근로자'));

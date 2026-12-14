@@ -5,15 +5,17 @@ import { LandingHero } from './LandingHero';
 import { LandingPainPoints } from './LandingPainPoints';
 import { LandingTrustSections } from './LandingTrustSections';
 
-export const HomeView = () => (
+import type { ProfileHint } from '@/shared/lib';
+
+export const HomeView = ({ hasSessionHint = true, profileHint }: { hasSessionHint?: boolean; profileHint?: ProfileHint }) => (
   <div className="min-h-dvh bg-background text-foreground">
-    <LandingHeader />
+    <LandingHeader hasSessionHint={hasSessionHint} profileHint={profileHint} />
     <main>
       <LandingHero />
       <LandingPainPoints />
       <LandingFeatures />
       <LandingTrustSections />
     </main>
-    <LandingFooter />
+    <LandingFooter hasSessionHint={hasSessionHint} />
   </div>
 );

@@ -79,6 +79,7 @@ export interface LedgerSettingsCardDto {
   paymentDay: number | null;
   cardType: string;
   conditionId: string;
+  installmentRule: "first_month_total" | "monthly_payment";
   exclusionText: string | null;
   performanceDescription: string | null;
   performanceRules: LedgerSettingsCardRuleDto[];
@@ -226,6 +227,7 @@ export interface ManualCardAnalysisDto {
   name: string;
   issuer: string | null;
   cardType: "credit" | "debit";
+  installmentRule: "first_month_total" | "monthly_payment";
   performanceRules: ManualCardAnalysisRuleDto[];
   exclusionText: string | null;
   benefitDescription: string | null;

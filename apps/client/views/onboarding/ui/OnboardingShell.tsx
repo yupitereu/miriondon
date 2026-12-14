@@ -11,8 +11,9 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useOnboardingDraft, useOnboardingDraftStore } from '../model/useOnboardingDraftStore';
 
+import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
-import type { AuthMeResponseDto, CreateOnboardingRequest, OnboardingResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
+import type { AuthMeResponseDto, CreateOnboardingRequest, OnboardingResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const ONBOARDING_STEPS = [
@@ -60,12 +61,22 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
     queryFn: async () => (await apiClient.get<AuthMeResponseDto>('/auth/me')).data
   });
   const taxProfile = useQuery({
-    queryKey: ['onboarding', 'tax-profile'],
+    queryKey: ['profile', 'tax'],
     enabled: hydrated && taxEnabled && stepIndex > 0,
     staleTime: 0,
     refetchOnMount: 'always',
     retry: false,
-    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/onboarding/tax-profile')).data
+    queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
+  });
+  const ledgerProfile = useQuery({
+    queryKey: ['profile'],
+    enabled: hydrated && stepIndex > 0,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
   });
 
   useEffect(() => {
@@ -82,8 +93,16 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (!account.isSuccess || account.isFetching) return;
-    useOnboardingDraftStore.getState().setAccountName(account.data.displayName);
+    useOnboardingDraftStore.getState().setAccountProfile({ name: account.data.displayName, email: account.data.email });
   }, [account.data, account.isFetching, account.isSuccess]);
+
+  useEffect(() => {
+    if (!ledgerProfile.isSuccess || ledgerProfile.isFetching) return;
+    useOnboardingDraftStore.getState().setAccountProfile({
+      avatarColor: parseProfileAvatarColor(ledgerProfile.data.avatarColor),
+      avatarSrc: ledgerProfile.data.avatarSrc ?? null
+    });
+  }, [ledgerProfile.data, ledgerProfile.isFetching, ledgerProfile.isSuccess]);
 
   useEffect(() => {
     void Promise.resolve(useOnboardingDraftStore.persist.rehydrate()).then(() => setHydrated(true));

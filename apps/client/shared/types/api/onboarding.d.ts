@@ -16,10 +16,6 @@ export interface TaxProfileDto {
   businesses: BusinessDto[];
 }
 
-export interface OnboardingTaxProfileResponseDto {
-  profile: TaxProfileDto | null;
-}
-
 export interface OnboardingResponseDto {
   ledgerId: string;
 }
