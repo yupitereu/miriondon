@@ -3,6 +3,7 @@ const path = require('path');
 module.exports = {
   externals: {
     '@google-cloud/kms': 'commonjs @google-cloud/kms',
+    '@vercel/oidc': 'commonjs @vercel/oidc',
     '@fastify/static': 'commonjs @fastify/static',
     '@nestjs/swagger': 'commonjs @nestjs/swagger',
     'pdf-parse': 'commonjs pdf-parse',

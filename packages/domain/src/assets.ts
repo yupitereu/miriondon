@@ -97,6 +97,22 @@ export const CARD_TYPE_LABELS: Record<CardType, string> = {
   debit: '체크카드'
 };
 
+export const CARD_DISCOUNT_PERFORMANCE_RULES = {
+  APPROVED_AMOUNT: 'approved_amount',
+  ACTUAL_PAID: 'actual_paid',
+  EXCLUDED: 'excluded'
+} as const;
+
+export const CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS = [
+  { value: CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT, label: '승인액 전체 반영' },
+  { value: CARD_DISCOUNT_PERFORMANCE_RULES.ACTUAL_PAID, label: '할인 후 결제액 반영' },
+  { value: CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED, label: '실적 제외' }
+] as const;
+
+export const CARD_DISCOUNT_PERFORMANCE_RULE_VALUES = CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.map(({ value }) => value);
+
+export type CardDiscountPerformanceRule = (typeof CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS)[number]['value'];
+
 export const getCardTypeLabel = (cardType: string): string => (cardType === 'debit' ? CARD_TYPE_LABELS.debit : CARD_TYPE_LABELS.credit);
 
 export const CARD_RULE_PERIODS = {
@@ -128,6 +144,20 @@ export const CARD_RULE_PERIOD_OPTIONS = [
 ] as const;
 
 export type CardRulePeriod = (typeof CARD_RULE_PERIOD_OPTIONS)[number];
+
+export const CARD_INSTALLMENT_RULES = {
+  FIRST_MONTH_TOTAL: 'first_month_total',
+  MONTHLY_PAYMENT: 'monthly_payment'
+} as const;
+
+export const CARD_INSTALLMENT_RULE_OPTIONS = [
+  { value: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL, label: '승인월 전액 반영' },
+  { value: CARD_INSTALLMENT_RULES.MONTHLY_PAYMENT, label: '매월 청구액 반영' }
+] as const;
+
+export const CARD_INSTALLMENT_RULE_VALUES = CARD_INSTALLMENT_RULE_OPTIONS.map(({ value }) => value);
+
+export type CardInstallmentRule = (typeof CARD_INSTALLMENT_RULES)[keyof typeof CARD_INSTALLMENT_RULES];
 
 export const GOLD_UNIT_VALUES = ['g', '돈'] as const;
 

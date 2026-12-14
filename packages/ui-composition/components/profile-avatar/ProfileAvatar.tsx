@@ -89,6 +89,7 @@ export const ProfileAvatar = ({
   src,
   color = 'wine',
   variant = 'member',
+  fetchPriority,
   showNameOnInteraction = false,
   showNameOnHover = false,
   onColorChange,
@@ -99,6 +100,7 @@ export const ProfileAvatar = ({
   src?: string | null;
   color?: ProfileAvatarColor;
   variant?: ProfileAvatarVariant;
+  fetchPriority?: 'high' | 'low' | 'auto';
   showNameOnInteraction?: boolean;
   showNameOnHover?: boolean;
   onColorChange?: (color: ProfileAvatarColor) => void;
@@ -136,7 +138,7 @@ export const ProfileAvatar = ({
   const renderCircle = (circleClassName?: string) => (
     <span
       className={cn(
-        'inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold',
+        'relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold',
         isNonMember ? 'border-[1.5px] border-dashed' : isExternal ? 'border border-border-strong bg-muted text-muted-foreground' : 'ring-1 ring-inset ring-foreground/15',
         circleClassName
       )}
@@ -147,16 +149,25 @@ export const ProfileAvatar = ({
               borderColor: nonMemberInkColor,
               color: nonMemberInkColor
             }
-          : isExternal
-            ? undefined
-            : { backgroundColor: preset.backgroundColor, color: preset.textColor }
+          : image
+            ? { backgroundColor: 'transparent' }
+            : isExternal
+              ? undefined
+              : { backgroundColor: preset.backgroundColor, color: preset.textColor }
       }
       aria-hidden="true"
     >
       {isExternal ? (
         <UserRound className="size-[56%]" />
       ) : image ? (
-        <img src={image} alt="" className="size-full object-cover" onError={() => setFailedSrc(image)} />
+        <img
+          src={image}
+          alt=""
+          fetchPriority={fetchPriority}
+          loading={fetchPriority === 'high' ? 'eager' : undefined}
+          className="absolute inset-0 size-full object-cover"
+          onError={() => setFailedSrc(image)}
+        />
       ) : initial ? (
         initial
       ) : (
