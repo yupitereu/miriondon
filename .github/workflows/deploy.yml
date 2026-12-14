@@ -42,6 +42,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Drizzle 마이그레이션 실행
+        working-directory: apps/server
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
@@ -49,7 +50,24 @@ jobs:
             echo "::error::DATABASE_URL 시크릿이 설정되지 않았습니다."
             exit 1
           fi
-          pnpm --filter miriondon-server exec drizzle-kit migrate
+          node -e '
+            const { Client } = require("pg");
+            (async () => {
+              const client = new Client({ connectionString: process.env.DATABASE_URL });
+              await client.connect();
+              const res = await client.query(`
+                SELECT to_regclass(\x27drizzle.__drizzle_migrations\x27) AS mig_table,
+                       to_regnamespace(\x27app\x27) AS app_schema
+              `);
+              console.log("DB check:", res.rows[0]);
+              if (res.rows[0].mig_table) {
+                const cnt = await client.query("SELECT count(*)::int AS cnt, max(created_at) AS last_ts FROM drizzle.__drizzle_migrations");
+                console.log("Applied migrations:", cnt.rows[0]);
+              }
+              await client.end();
+            })().catch((err) => { console.error("DB connection check failed:", err); process.exit(1); });
+          '
+          ./node_modules/.bin/drizzle-kit migrate
 
   deploy:
     name: Vercel 배포 트리거 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }})
