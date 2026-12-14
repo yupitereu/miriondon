@@ -309,6 +309,48 @@
       "when": 1797012037421,
       "tag": "0043_split_asset_investment_subtypes",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797169364542,
+      "tag": "0044_curly_reaper",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797170760770,
+      "tag": "0045_happy_silver_sable",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797170788636,
+      "tag": "0046_futuristic_molecule_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797183614035,
+      "tag": "0047_nasty_stature",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797199410125,
+      "tag": "0048_refresh_monthly_settlement_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797200806468,
+      "tag": "0049_settlement_cache_calculation_version",
+      "breakpoints": true
     }
   ]
 }

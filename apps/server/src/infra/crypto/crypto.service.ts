@@ -1,7 +1,7 @@
 import { constants, createCipheriv, createDecipheriv, createHash, createHmac, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto';
 
 import { KeyManagementServiceClient } from '@google-cloud/kms';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleAuth } from 'google-auth-library';
 
@@ -76,13 +76,7 @@ export class CryptoService {
         subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
         token_url: 'https://sts.googleapis.com/v1/token',
         service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${config.serviceAccountEmail}:generateAccessToken`,
-        subject_token_supplier: {
-          getSubjectToken: async () => {
-            const token = getVercelOidcToken();
-            if (!token) throw new Error('Vercel OIDC token is unavailable for this request');
-            return token;
-          }
-        }
+        subject_token_supplier: { getSubjectToken: getVercelOidcToken }
       }
     });
   }
@@ -114,13 +108,27 @@ export class CryptoService {
     return this.client;
   }
 
+  private async callKms<T>(operation: 'encrypt' | 'decrypt', request: () => Promise<T>): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (!error || typeof error !== 'object') throw error;
+      const code = 'code' in error ? Number(error.code) : undefined;
+      const message = [error instanceof Error ? error.message : '', 'details' in error ? error.details : ''].filter((part) => typeof part === 'string').join(' ');
+      const reason = message.match(/OIDC_HEADER_MISSING|OIDC_LOCAL_REFRESH_FAILED|invalid_grant/)?.[0];
+      if (!reason && ![4, 7, 8, 14, 16, 401, 403, 429, 500, 502, 503, 504].includes(code ?? 0)) throw error;
+      Logger.error({ event: 'kms_request_failed', operation, reason: reason ?? 'kms_upstream', code }, CryptoService.name);
+      throw new ServiceUnavailableException({ code: 'KMS_UNAVAILABLE', message: '일시적으로 데이터를 처리할 수 없어요. 잠시 후 다시 시도해 주세요.' });
+    }
+  }
+
   async createKey(scope: KeyScope): Promise<{ key: Buffer; wrapped: Buffer; name: string }> {
     assertKeyScope(scope);
     const name = this.config.get<string>('GOOGLE_KMS_KEY_NAME');
     if (!name || !/^projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/]+$/.test(name)) throw new Error('GOOGLE_KMS_KEY_NAME is not configured');
     const key = randomBytes(32);
     try {
-      const [response] = await this.kms().encrypt({ name, plaintext: key, additionalAuthenticatedData: Buffer.from(`${scope.kind}:${scope.id}`) });
+      const [response] = await this.callKms('encrypt', () => this.kms().encrypt({ name, plaintext: key, additionalAuthenticatedData: Buffer.from(`${scope.kind}:${scope.id}`) }, { timeout: 10_000 }));
       if (!response.ciphertext) throw new Error('KMS returned no ciphertext');
       return { key, wrapped: Buffer.from(response.ciphertext as Uint8Array), name };
     } catch (error) {
@@ -131,7 +139,9 @@ export class CryptoService {
 
   async unwrap(name: string, wrapped: Buffer, scope: KeyScope): Promise<Buffer> {
     assertKeyScope(scope);
-    const [response] = await this.kms().decrypt({ name, ciphertext: wrapped, additionalAuthenticatedData: Buffer.from(`${scope.kind}:${scope.id}`) });
+    const [response] = await this.callKms('decrypt', () =>
+      this.kms().decrypt({ name, ciphertext: wrapped, additionalAuthenticatedData: Buffer.from(`${scope.kind}:${scope.id}`) }, { timeout: 10_000 })
+    );
     if (!response.plaintext) throw new Error('KMS returned no plaintext');
     const key = Buffer.from(response.plaintext as Uint8Array);
     if (key.length !== 32) throw new Error('Invalid account key');

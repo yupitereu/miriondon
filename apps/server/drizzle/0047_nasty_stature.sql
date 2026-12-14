@@ -1,0 +1,3 @@
+ALTER TABLE "app"."fund_adjustments" ADD COLUMN "source_asset_id" uuid;--> statement-breakpoint
+ALTER TABLE "app"."fund_adjustments" ADD CONSTRAINT "fund_adjustments_ledger_source_asset_id_fk" FOREIGN KEY ("ledger_id","source_asset_id") REFERENCES "app"."assets"("ledger_id","id") ON DELETE restrict ON UPDATE restrict;--> statement-breakpoint
+CREATE INDEX "fund_adjustments_ledger_source_asset_id_idx" ON "app"."fund_adjustments" USING btree ("ledger_id","source_asset_id");

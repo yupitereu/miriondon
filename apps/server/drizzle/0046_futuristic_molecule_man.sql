@@ -1,0 +1,1 @@
+ALTER TABLE "app"."expenses" ADD CONSTRAINT "expenses_discount_performance_rule_check" CHECK ("app"."expenses"."discount_performance_rule" IS NULL OR "app"."expenses"."discount_performance_rule" IN ('approved_amount', 'actual_paid', 'excluded'));

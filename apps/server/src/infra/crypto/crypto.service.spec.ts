@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { CryptoService } from './crypto.service';
@@ -48,4 +49,21 @@ describe('KMS key scopes', () => {
     account.key.fill(0);
     ledger.key.fill(0);
   });
+});
+
+it('maps stale Google credentials to a sanitized 503 without retrying invalid_grant', async () => {
+  const service = new CryptoService({} as ConfigService);
+  const decrypt = jest.fn().mockRejectedValue({ code: 400, details: 'invalid_grant: private' });
+  Object.defineProperty(service, 'client', { value: { decrypt } });
+  const logged = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+  try {
+    await expect(service.unwrap('key', Buffer.alloc(1), { kind: 'ledger', id: '11111111-1111-4111-8111-111111111111' })).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'KMS_UNAVAILABLE' }
+    });
+    expect(decrypt).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith({ event: 'kms_request_failed', operation: 'decrypt', reason: 'invalid_grant', code: 400 }, 'CryptoService');
+  } finally {
+    logged.mockRestore();
+  }
 });

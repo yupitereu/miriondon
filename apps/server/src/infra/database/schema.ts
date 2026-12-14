@@ -182,7 +182,7 @@ export const ledgerMembers = app.table(
     displayNameCipher: bytea('display_name_cipher').notNull(),
     /** 암호화된 가계부 내 참여 구성원 이메일 사본 */
     emailCipher: bytea('email_cipher'),
-    /** 암호화된 가계부 내 구성원 프로필 아바타 설정({ avatarColor, avatarSrc }) */
+    /** 암호화된 가계부 구성원 아바타 설정({ avatarColor, avatarObjectKey }) */
     avatarCipher: bytea('avatar_cipher'),
     /** 권한 역할 (owner: 소유자, admin: 관리자, member: 일반 구성원) */
     role: text('role'),
@@ -724,6 +724,8 @@ export const monthlyCategoryTotals = app.table(
     expenseCipher: bytea('expense_cipher').notNull(),
     /** 집계가 반영한 원본의 버전 */
     sourceVersion: bigint('source_version', { mode: 'bigint' }).notNull(),
+    /** 월별 분류 합계를 계산한 로직 버전 */
+    calculationVersion: integer('calculation_version').notNull().default(0),
     /** 서버가 기록한 마지막 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
     /** 해당 월 분류의 예산 단월 합계 암호문 */
@@ -759,9 +761,15 @@ export const monthlyIncomeTotals = app.table(
     /** 구성원별 지급·공제·순수입 합계 JSON 암호문 */
     totalsCipher: bytea('totals_cipher'),
     /** 원본 수입 또는 지급·공제 항목이 변경될 때 증가하는 세대 */
-    sourceVersion: bigint('source_version', { mode: 'bigint' }).notNull().default(sql`0`),
+    sourceVersion: bigint('source_version', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
     /** 집계 암호문에 반영된 원본 세대 */
-    calculatedVersion: bigint('calculated_version', { mode: 'bigint' }).notNull().default(sql`0`),
+    calculatedVersion: bigint('calculated_version', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
+    /** 월별 수입 합계를 계산한 로직 버전 */
+    calculationVersion: integer('calculation_version').notNull().default(0),
     /** 서버가 기록한 마지막 집계 갱신 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
   },
@@ -796,6 +804,8 @@ export const annualCategoryTotals = app.table(
     expenseByMemberCipher: bytea('expense_by_member_cipher').notNull(),
     /** 연간 집계가 반영한 월별 원본 세대의 합 */
     sourceVersion: bigint('source_version', { mode: 'bigint' }).notNull(),
+    /** 월별 집계와 연간 합계를 계산한 로직 버전 */
+    calculationVersion: integer('calculation_version').notNull().default(0),
     /** 서버가 기록한 마지막 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
   },
@@ -914,10 +924,8 @@ export const cardConditions = app.table(
     version: integer('version').notNull(),
     /** 카드 실적을 산정하는 기간 규칙 */
     performancePeriod: text('performance_period').notNull(),
-    /** include_all: 할인 거래 전액 인정 exclude_discount: 할인액만 제외 exclude_transaction: 할인받은 거래 전체 제외 */
-    discountRule: text('discount_rule').notNull(),
-    /** 할부 거래 실적 인정 규칙 */
-    installmentRule: text('installment_rule'),
+    /** first_month_total: 첫 회차 결제월에 승인액 전체 인정, monthly_payment: 매 회차 납부액 인정 */
+    installmentRule: text('installment_rule').notNull().default('first_month_total'),
     /** 카드 조건을 확인한 공식 자료 주소 */
     sourceUrl: text('source_url').notNull(),
     /** 카드 조건 확인·검수 시각 */
@@ -937,7 +945,11 @@ export const cardConditions = app.table(
     /** 공용 조건의 혜택 설명 */
     benefitDescription: text('benefit_description')
   },
-  (t) => [index('card_conditions_product_id_idx').on(t.productId), index('card_conditions_product_id_version_idx').on(t.productId, t.version)]
+  (t) => [
+    index('card_conditions_product_id_idx').on(t.productId),
+    index('card_conditions_product_id_version_idx').on(t.productId, t.version),
+    check('card_conditions_installment_rule_check', sql`installment_rule IN ('first_month_total', 'monthly_payment')`)
+  ]
 );
 
 /** 카드 조건별 실적 산정 규칙 */
@@ -1514,6 +1526,8 @@ export const expenses = app.table(
     approvedAmountCipher: bytea('approved_amount_cipher').notNull(),
     /** 원결제 카드사 할인 총액 암호문 */
     discountAmountCipher: bytea('discount_amount_cipher').notNull(),
+    /** 할인 거래의 사용자 확인 실적 기준: 승인액 전체, 할인 후 결제액, 실적 제외 */
+    discountPerformanceRule: text('discount_performance_rule'),
     /** 해외 원승인 거래의 원통화 코드 */
     originalCurrency: char('original_currency', { length: 3 }),
     /** 해외 결제의 원통화 승인 금액 암호문 */
@@ -1536,6 +1550,7 @@ export const expenses = app.table(
   (t) => [
     unique('expenses_ledger_id_id_unique').on(t.ledgerId, t.id),
     check('expenses_one_payment_method_check', sql`(${t.cardId} IS NULL) <> (${t.assetId} IS NULL)`),
+    check('expenses_discount_performance_rule_check', sql`${t.discountPerformanceRule} IS NULL OR ${t.discountPerformanceRule} IN ('approved_amount', 'actual_paid', 'excluded')`),
     index('expenses_active_transaction_idx')
       .on(t.ledgerId, t.transactionDate.desc(), t.id.desc())
       .where(sql`${t.deletedAt} IS NULL`),
@@ -1936,6 +1951,8 @@ export const fundAdjustments = app.table(
     operationId: uuid('operation_id').notNull(),
     /** assets 테이블의 대상 레코드 식별자 */
     assetId: uuid('asset_id').notNull(),
+    /** 조정 금액이 연결된 반환 계좌 식별자 */
+    sourceAssetId: uuid('source_asset_id'),
     /** expense_occurrences 테이블의 대상 레코드 식별자 */
     occurrenceId: uuid('occurrence_id'),
     /** fund_transitions 테이블의 대상 레코드 식별자 */
@@ -1957,6 +1974,10 @@ export const fundAdjustments = app.table(
     foreignKey({ name: 'fund_adjustments_ledger_asset_id_fk', columns: [t.ledgerId, t.assetId], foreignColumns: [assets.ledgerId, assets.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
+    foreignKey({ name: 'fund_adjustments_ledger_source_asset_id_fk', columns: [t.ledgerId, t.sourceAssetId], foreignColumns: [assets.ledgerId, assets.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    index('fund_adjustments_ledger_source_asset_id_idx').on(t.ledgerId, t.sourceAssetId),
     foreignKey({ name: 'fund_adjustments_ledger_occurrence_id_fk', columns: [t.ledgerId, t.occurrenceId], foreignColumns: [expenseOccurrences.ledgerId, expenseOccurrences.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
