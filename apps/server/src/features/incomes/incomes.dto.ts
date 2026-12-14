@@ -80,7 +80,8 @@ export const updateIncomeSchema = incomeInputSchema
   .extend({
     version: z.string().regex(/^\d+$/),
     reflectAccountBalance: z.boolean().optional(),
-    balanceAccountVersion: z.string().regex(/^\d+$/).optional()
+    balanceAccountVersion: z.string().regex(/^\d+$/).optional(),
+    previousBalanceAccountVersion: z.string().regex(/^\d+$/).optional()
   })
   .refine((input) => !input.reflectAccountBalance || Boolean(input.balanceAccountVersion), { message: '계좌 잔액 정보를 다시 확인해 주세요.' })
   .strict();

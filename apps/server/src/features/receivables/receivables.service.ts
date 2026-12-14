@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ExpensePaymentStatusCode, ExpenseSourceKind, InstallmentKindCode } from '@repo/domain';
+import type { CardDiscountPerformanceRule, ExpensePaymentStatusCode, ExpenseSourceKind, InstallmentKindCode } from '@repo/domain';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -307,6 +307,7 @@ export class ReceivablesService {
             memo,
             approvedAmount,
             cardDiscount,
+            discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
             cardPoints,
             cardId: expense.cardId,
             assetId: expense.assetId,
@@ -517,9 +518,6 @@ export class ReceivablesService {
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
         throw new BadRequestException('선택한 계좌의 잔액을 반영할 수 없습니다.');
-      }
-      if (actorRole !== 'owner' && actorRole !== 'admin' && asset.ownerMemberId !== actorMemberId) {
-        throw new BadRequestException('본인 소유 계좌에만 잔액을 반영할 수 있습니다.');
       }
       if (accountVersion !== asset.version) {
         throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');

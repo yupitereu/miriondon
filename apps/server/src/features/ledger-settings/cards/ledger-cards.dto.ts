@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { CARD_RULE_PERIOD_OPTIONS, CARD_TYPE_VALUES, type CardType } from '@repo/domain';
+import { CARD_INSTALLMENT_RULE_VALUES, CARD_RULE_PERIOD_OPTIONS, CARD_TYPE_VALUES, type CardInstallmentRule, type CardType } from '@repo/domain';
 import { z } from 'zod';
 
 export const cardQuerySchema = z
@@ -43,6 +43,7 @@ export const createManualCardProductSchema = z
     name: z.string().trim().min(1).max(120),
     issuer: z.string().trim().min(1).max(80),
     cardType: z.enum(CARD_TYPE_VALUES),
+    installmentRule: z.enum(CARD_INSTALLMENT_RULE_VALUES).default('first_month_total'),
     performanceRules: z
       .array(
         z
@@ -83,6 +84,7 @@ export class ManualCardAnalysisDto {
   @ApiProperty() name!: string;
   @ApiProperty({ type: String, nullable: true }) issuer!: string | null;
   @ApiProperty({ enum: [...CARD_TYPE_VALUES] }) cardType!: CardType;
+  @ApiProperty({ enum: [...CARD_INSTALLMENT_RULE_VALUES] }) installmentRule!: CardInstallmentRule;
   @ApiProperty({ type: [ManualCardAnalysisRuleDto] }) performanceRules!: ManualCardAnalysisRuleDto[];
   @ApiProperty({ type: String, nullable: true }) exclusionText!: string | null;
   @ApiProperty({ type: String, nullable: true }) benefitDescription!: string | null;

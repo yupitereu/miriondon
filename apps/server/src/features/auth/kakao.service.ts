@@ -53,6 +53,7 @@ export class KakaoService {
     if (!tokenResponse.ok) throw new Error('Kakao token request failed');
     const token = tokenSchema.safeParse(await tokenResponse.json());
     if (!token.success) throw new Error('Invalid Kakao token');
+
     const response = await fetch('https://kapi.kakao.com/v2/user/me', { method: 'GET', headers: { Authorization: `Bearer ${token.data.access_token}` }, signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('Kakao profile request failed');
     const body = await response.text();

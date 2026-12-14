@@ -1,4 +1,4 @@
-import { Controller, Get, Post, UnauthorizedException, type INestApplication } from '@nestjs/common';
+import { Controller, Get, Post, ServiceUnavailableException, UnauthorizedException, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -65,7 +65,7 @@ describe('Authentication HTTP routes', () => {
   it('sets session cookies only after a successful callback', async () => {
     auth.finish.mockResolvedValue({ id: 'B'.repeat(43), keySecret: 'C'.repeat(43) });
     const res = await request(app.getHttpServer()).get('/auth/kakao/callback?state=x&code=y').set('Cookie', 'oauth_state=x').expect(303);
-    expect(res.headers.location).toBe('https://client.example/auth?login=success');
+    expect(res.headers.location).toBe('https://client.example/settlement/monthly');
     expect(res.get('Set-Cookie')?.join(';')).toContain('session=');
     const keyCookie = res.get('Set-Cookie')?.find((value) => value.startsWith('key_cache='));
     expect(keyCookie).toBeDefined();
@@ -94,6 +94,15 @@ describe('Authentication HTTP routes', () => {
     expect(keyCookie).toContain('key_cache=new-secret');
     expect(keyCookie).not.toMatch(/Max-Age|Expires/i);
     expect(auth.me).toHaveBeenCalledWith({ id: 'session' }, 'new-secret');
+  });
+
+  it('preserves the KMS 503 code without clearing cookies', async () => {
+    auth.authenticate.mockResolvedValueOnce({ id: 'session' });
+    auth.keySecretDetails.mockReturnValueOnce({ raw: 'secret' });
+    auth.me.mockRejectedValueOnce(new ServiceUnavailableException({ code: 'KMS_UNAVAILABLE' }));
+    const res = await request(app.getHttpServer()).get('/auth/me').set('Cookie', 'session=session; key_cache=existing').expect(503);
+    expect(res.body).toEqual({ code: 'KMS_UNAVAILABLE' });
+    expect(res.get('Set-Cookie')).toEqual([expect.stringMatching(/^session=session; Max-Age=604800;/)]);
   });
 
   it('does not expose a profile without a session', async () => {

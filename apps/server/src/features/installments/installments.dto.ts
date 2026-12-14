@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  CARD_DISCOUNT_PERFORMANCE_RULE_VALUES,
   EXPENSE_CASH_RECEIPT_OPTIONS,
   EXPENSE_PAYMENT_STATUS_CODES,
   EXPENSE_PROOF_OPTIONS,
@@ -8,6 +9,7 @@ import {
   INSTALLMENT_KIND_CODES,
   type ExpensePaymentStatusCode,
   type ExpenseSourceKind,
+  type CardDiscountPerformanceRule,
   type InstallmentKindCode
 } from '@repo/domain';
 import { z } from 'zod';
@@ -15,20 +17,36 @@ import { z } from 'zod';
 const yearMonthRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 const amountRegex = /^\d{1,15}$/;
+const signedDeltaRegex = /^-?\d{1,15}$/;
 
-export const earlyPayoffInstallmentSchema = z
+export const installmentBalanceReflectionSchema = z
   .object({
+    accountId: z.uuid(),
+    delta: z.string().regex(signedDeltaRegex),
+    accountVersion: z.string().regex(/^\d+$/)
+  })
+  .strict()
+  .refine((item) => BigInt(item.delta) !== BigInt(0), {
+    message: '반영 금액은 0원일 수 없어요.'
+  });
+
+export type InstallmentBalanceReflectionInput = z.infer<typeof installmentBalanceReflectionSchema>;
+
+export const prepayInstallmentSchema = z
+  .object({
+    occurrenceIds: z.array(z.uuid()).min(1, '선결제할 회차를 1개 이상 선택해 주세요.').max(120),
     payoffAmount: z.string().regex(amountRegex),
     budgetMonth: z.string().regex(yearMonthRegex),
     payoffDate: z.string().regex(isoDateRegex),
-    status: z.enum(EXPENSE_PAYMENT_STATUS_CODES)
+    status: z.enum(EXPENSE_PAYMENT_STATUS_CODES),
+    balanceReflections: z.array(installmentBalanceReflectionSchema).max(20).optional()
   })
   .strict()
   .refine((input) => Number(input.payoffAmount) > 0, {
     message: '선결제 금액을 1원 이상 입력해 주세요.'
   });
 
-export type EarlyPayoffInstallmentInput = z.infer<typeof earlyPayoffInstallmentSchema>;
+export type PrepayInstallmentInput = z.infer<typeof prepayInstallmentSchema>;
 
 export const installmentIdSchema = z.uuid();
 
@@ -134,6 +152,9 @@ export class InstallmentRoundRecordDto {
 
   @ApiProperty()
   cardDiscount!: string;
+
+  @ApiPropertyOptional({ enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true })
+  discountPerformanceRule!: CardDiscountPerformanceRule | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   cardPoints!: string | null;
@@ -319,7 +340,18 @@ export class InstallmentsResponseDto {
   cardOptions!: string[];
 }
 
-export class EarlyPayoffResponseDto {
+export class PrepayAdjustedAccountDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  balance!: string;
+
+  @ApiProperty()
+  version!: string;
+}
+
+export class PrepayInstallmentResponseDto {
   @ApiProperty()
   ok!: boolean;
 
@@ -328,6 +360,15 @@ export class EarlyPayoffResponseDto {
 
   @ApiProperty()
   payoffOccurrenceId!: string;
+
+  @ApiProperty()
+  isFullySettled!: boolean;
+
+  @ApiProperty({ type: [String] })
+  closedOccurrenceIds!: string[];
+
+  @ApiPropertyOptional({ type: [PrepayAdjustedAccountDto] })
+  adjustedAccounts?: PrepayAdjustedAccountDto[];
 }
 
 export class DeleteInstallmentResponseDto {

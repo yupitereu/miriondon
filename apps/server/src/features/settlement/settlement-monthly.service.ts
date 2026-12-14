@@ -20,12 +20,14 @@ import {
   ledgerInitialCarryovers,
   ledgers,
   ledgerMonths,
-  monthlyBudgets
+  monthlyBudgets,
+  receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import { quarterAmount, quarterWindow, type QuarterPerformanceEntry } from './card-quarter.calculator';
+import { allocateOccurrenceCategoryExpenses } from './expense-allocation';
 import { SettlementTotalsService } from './settlement-totals.service';
 import type { CreateMonthInput, LedgerMonthKeysDto, MonthlyQueryInput, MonthlySettlementResponseDto, UpdateInitialCarryoversInput, UpdateMonthlyBudgetsInput } from './settlement.dto';
 
@@ -130,11 +132,13 @@ export class SettlementMonthlyService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'))),
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
           .from(cards)
           .where(and(eq(cards.ledgerId, ledgerId), eq(cards.status, 'active')))
+          .orderBy(asc(cards.sortOrder), asc(cards.createdAt))
       ]);
 
       const createdMonths = yearMonthRows
@@ -193,12 +197,24 @@ export class SettlementMonthlyService {
         );
 
       const occurrenceIds = occurrenceRows.map((o) => o.occurrenceId);
-      const splitRows = occurrenceIds.length
-        ? await this.db.orm
-            .select()
-            .from(expenseSplits)
-            .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds)))
-        : [];
+      const [splitRows, receivableRows] = occurrenceIds.length
+        ? await Promise.all([
+            this.db.orm
+              .select()
+              .from(expenseSplits)
+              .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds))),
+            this.db.orm
+              .select({ id: receivables.id, occurrenceId: receivables.occurrenceId, targetCipher: receivables.targetCipher })
+              .from(receivables)
+              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occurrenceIds), eq(receivables.state, 'active')))
+          ])
+        : [[], []];
+
+      const receivableTargetByOccurrenceId = new Map<string, number>();
+      for (const rec of receivableRows) {
+        const target = parseIntAmount(decrypt(rec.targetCipher, 'receivables', rec.id, 'target'));
+        receivableTargetByOccurrenceId.set(rec.occurrenceId, (receivableTargetByOccurrenceId.get(rec.occurrenceId) ?? 0) + target);
+      }
 
       const splitsByOccurrenceId = new Map<string, Array<{ categoryId: string; amount: number }>>();
       for (const split of splitRows) {
@@ -209,6 +225,9 @@ export class SettlementMonthlyService {
         const list = splitsByOccurrenceId.get(split.occurrenceId) ?? [];
         list.push({ categoryId: split.categoryId, amount: net });
         splitsByOccurrenceId.set(split.occurrenceId, list);
+      }
+      for (const [occurrenceId, splits] of splitsByOccurrenceId.entries()) {
+        splitsByOccurrenceId.set(occurrenceId, allocateOccurrenceCategoryExpenses(splits, receivableTargetByOccurrenceId.get(occurrenceId) ?? 0));
       }
 
       const targetBudgetByCategory = new Map<string, number>();
@@ -469,10 +488,12 @@ export class SettlementMonthlyService {
                 };
               }
               const isCurrentMonthRule = rule.periodUnit === 'month' && rule.periodOffset === 0;
+              const monthLastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
+              const monthStr = String(month).padStart(2, '0');
               return {
                 id: rule.id,
                 title: rule.name,
-                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : isCurrentMonthRule ? CARD_RULE_PERIODS.CURRENT_MONTH : CARD_RULE_PERIODS.PREV_MONTH,
+                periodCaption: rule.anchorType === 'calendar_year' ? `${year}.01~${year}.12` : `${year}.${monthStr}.01~${year}.${monthStr}.${monthLastDay}`,
                 applied: {
                   title: `${month}월 적용 혜택`,
                   basisLabel: `${isCurrentMonthRule ? month : prev.month}월 인정 실적`,
@@ -498,7 +519,7 @@ export class SettlementMonthlyService {
                   {
                     id: `${card.id}-monthly`,
                     title: `${month}월 월간 실적`,
-                    periodCaption: CARD_RULE_PERIODS.PREV_MONTH,
+                    periodCaption: `${year}.${String(month).padStart(2, '0')}.01~${year}.${String(month).padStart(2, '0')}.${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`,
                     applied: {
                       title: `${month}월 적용 혜택`,
                       basisLabel: `${prev.month}월 인정 실적`,
@@ -728,6 +749,10 @@ export class SettlementMonthlyService {
       .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, month)))
       .limit(1);
     if (existing) return { id: existing.id, firstMonthChanged: false };
+
+    const current = getSeoulToday();
+    const latest = shiftMonth(current.year, current.month, 2);
+    if (month > toMonthDate(latest.year, latest.month)) throw new ConflictException('미래 가계부는 이번 달부터 두 달 후까지만 만들 수 있어요.');
 
     const [firstMonth] = await tx.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
     const year = Number(month.slice(0, 4));

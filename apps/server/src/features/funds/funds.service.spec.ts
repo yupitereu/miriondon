@@ -1,6 +1,6 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 
-import { assetEvents, assets, cards, expenseOccurrences, fundAdjustmentAllocations, fundAdjustments, fundTransitions, installments } from '../../infra/database/schema';
+import { assetEvents, assets, auditEvents, cards, expenseOccurrences, fundAdjustmentAllocations, fundAdjustments, fundTransitions, installments } from '../../infra/database/schema';
 
 import { FundsService } from './funds.service';
 
@@ -27,6 +27,11 @@ describe('FundsService', () => {
   it('loads monthly funds items, net adjustments, sameAsLivingBudget flags, and source accounts', async () => {
     const db = {
       orm: {
+        selectDistinctOn: jest.fn().mockReturnValue({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) })
+          })
+        }),
         select: jest.fn().mockReturnValue({
           from: jest.fn((table: unknown) => {
             if (table === expenseOccurrences) {
@@ -39,7 +44,7 @@ describe('FundsService', () => {
                           id: 'occ-1',
                           expenseId: 'exp-1',
                           budgetMonth: '2026-11-01',
-                          scheduledOn: '2026-11-04',
+                          scheduledOn: '2026-11-25',
                           installmentNo: 1,
                           status: 'needs_preparation',
                           fundingAssetId: 'asset-living',
@@ -132,6 +137,9 @@ describe('FundsService', () => {
                 where: jest.fn().mockResolvedValue([{ expenseId: 'exp-1', totalCount: 3 }])
               };
             }
+            if (table === auditEvents) {
+              return { where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }) };
+            }
             return { where: jest.fn().mockResolvedValue([]) };
           })
         })
@@ -177,7 +185,13 @@ describe('FundsService', () => {
             return { where: jest.fn().mockResolvedValue([{ id: 'adj-1', assetId: 'asset-card-pay', amountCipher: Buffer.from('-15000') }]) };
           }
           if (table === fundAdjustmentAllocations) {
+            if (table === auditEvents) {
+              return { where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }) };
+            }
             return { where: jest.fn().mockResolvedValue([]) };
+          }
+          if (table === auditEvents) {
+            return { where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }) };
           }
           return { where: jest.fn().mockResolvedValue([]) };
         })
@@ -199,7 +213,7 @@ describe('FundsService', () => {
     const service = new FundsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
     const res = await service.saveAdjustment(auth, 'ledger-1', { assetId: 'asset-card-pay', amount: '-5000', memo: '조정 수정' }, 'secret');
 
-    expect(res).toEqual({ ok: true, assetId: 'asset-card-pay', adjustment: '-5000' });
+    expect(res).toEqual({ ok: true, assetId: 'asset-card-pay', sourceAssetId: null, adjustment: '-5000' });
     const adjInsert = insertedTables.find((entry) => entry.table === fundAdjustments);
     expect(adjInsert).toBeDefined();
     expect((adjInsert?.values.amountCipher as Buffer).toString('utf8')).toBe('10000');
@@ -259,18 +273,14 @@ describe('FundsService', () => {
             return {
               where: jest.fn((_cond?: unknown) => {
                 assetSelectCount += 1;
-                if (assetSelectCount === 1) {
-                  return Promise.resolve([
-                    { id: 'asset-card-1', subtype: 'bank_account' },
-                    { id: 'asset-card-2', subtype: 'bank_account' }
-                  ]);
-                }
                 const targetAsset =
-                  assetSelectCount === 2
-                    ? { id: 'asset-living', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('500000'), version: BigInt(4) }
-                    : assetSelectCount === 3
-                      ? { id: 'asset-card-1', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('100000'), version: BigInt(1) }
-                      : { id: 'asset-card-2', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('20000'), version: BigInt(2) };
+                  assetSelectCount === 1
+                    ? { id: 'asset-card-1' }
+                    : assetSelectCount === 2
+                      ? { id: 'asset-living', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('500000'), version: BigInt(4) }
+                      : assetSelectCount === 3
+                        ? { id: 'asset-card-1', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('100000'), version: BigInt(1) }
+                        : { id: 'asset-card-2', ownerMemberId: 'member-1', subtype: 'bank_account', valuationMode: 'manual', balanceCipher: Buffer.from('20000'), version: BigInt(2) };
                 return { limit: jest.fn().mockResolvedValue([targetAsset]) };
               })
             };
@@ -283,6 +293,9 @@ describe('FundsService', () => {
             };
           }
           if (table === fundAdjustmentAllocations) {
+            if (table === auditEvents) {
+              return { where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }) };
+            }
             return { where: jest.fn().mockResolvedValue([]) };
           }
           return { where: jest.fn().mockResolvedValue([]) };
@@ -328,7 +341,8 @@ describe('FundsService', () => {
           { accountId: 'asset-card-1', accountVersion: '1', delta: '40000' },
           { accountId: 'asset-living', accountVersion: '4', delta: '-30000' },
           { accountId: 'asset-card-2', accountVersion: '2', delta: '30000' }
-        ]
+        ],
+        adjustmentReflections: [{ assetId: 'asset-card-1', delta: '10000' }]
       },
       'secret'
     );
@@ -336,15 +350,58 @@ describe('FundsService', () => {
     expect(result.updatedIds).toEqual(['occ-1', 'occ-2']);
     // 2 items -> 2 transitions
     expect(insertedTables.filter((e) => e.table === fundTransitions)).toHaveLength(2);
-    // Adjustment allocation consumed for asset-card-1 (-10000)
-    const allocInserts = insertedTables.filter((e) => e.table === fundAdjustmentAllocations);
-    expect(allocInserts).toHaveLength(2);
-    expect(allocInserts.map((entry) => (entry.values.amountCipher as Buffer).toString('utf8'))).toContain('-10000');
+    // Explicit adjustment reflection recorded in fundAdjustments (+10000)
+    const adjInserts = insertedTables.filter((e) => e.table === fundAdjustments);
+    expect(adjInserts).toHaveLength(1);
+    expect((adjInserts[0]?.values.amountCipher as Buffer).toString('utf8')).toBe('10000');
     // 3 unique accounts touched (asset-living merged to -70000 once!)
     const assetEventInserts = insertedTables.filter((e) => e.table === assetEvents);
     expect(assetEventInserts).toHaveLength(3);
     expect((assetEventInserts[0]?.values.deltaCipher as Buffer).toString('utf8')).toBe('-70000');
     expect(totalsMock.markExpenseMonthsDirty).toHaveBeenCalledWith(tx, 'ledger-1', ['2026-11-01', '2026-10-01']);
+  });
+
+  it('links a reversal to the preceding payment and rejects duplicate refund attempts (F5-2, F8)', async () => {
+    const occurrence = { id: 'occ-1', version: 1n, status: 'paid', budgetMonth: '2026-12-01', payableCipher: Buffer.from('10000') };
+    const transitions: unknown[] = [];
+    const tx = {
+      select: () => ({
+        from: (table: unknown) =>
+          table === fundTransitions
+            ? { where: () => ({ orderBy: () => ({ limit: async () => [{ id: 'original', toStatus: 'paid' }] }) }) }
+            : { innerJoin: () => ({ where: async () => [{ occurrence: { ...occurrence }, expense: { cardId: null } }] }) }
+      }),
+      insert: (table: unknown) => ({
+        values: async (value: unknown) => {
+          if (table === fundTransitions) transitions.push(value);
+        }
+      }),
+      update: () => ({
+        set: (values: typeof occurrence) => ({
+          where: () => ({
+            returning: async () => {
+              if (values.version !== occurrence.version + 1n) return [];
+              Object.assign(occurrence, values);
+              return [{ id: occurrence.id }];
+            }
+          })
+        })
+      })
+    };
+    const db = { orm: { transaction: (cb: (t: typeof tx) => unknown) => cb(tx) } };
+    const service = new FundsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+    const reverse = (version: string) =>
+      service.transitionStatus(
+        auth,
+        'ledger-1',
+        { targetStatus: 'pending', items: [{ occurrenceId: occurrence.id, version }], balanceReflections: version === '2' ? [{ accountId: 'asset-1', accountVersion: '1', delta: '10000' }] : [] },
+        'secret'
+      );
+    const results = await Promise.allSettled([reverse('1'), reverse('1')]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((result) => result.status === 'rejected')?.reason).toBeInstanceOf(ConflictException);
+    await expect(reverse('2')).rejects.toThrow(ConflictException);
+    expect(transitions).toEqual([expect.objectContaining({ reversesId: 'original' })]);
   });
 
   it('throws ConflictException when occurrence version is stale', async () => {
@@ -366,5 +423,28 @@ describe('FundsService', () => {
     const service = new FundsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
 
     await expect(service.transitionStatus(auth, 'ledger-1', { targetStatus: 'pending', items: [{ occurrenceId: 'occ-1', version: '4' }] }, 'secret')).rejects.toThrow(ConflictException);
+  });
+
+  it('throws BadRequestException when transitioning a future-dated transaction to paid', async () => {
+    const tx = {
+      select: jest.fn().mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          innerJoin: jest.fn().mockReturnValue({
+            where: jest.fn().mockResolvedValue([
+              {
+                occurrence: { id: 'occ-future', version: BigInt(1), status: 'pending' },
+                expense: { id: 'exp-future', transactionDate: '2099-12-31' }
+              }
+            ])
+          })
+        })
+      })
+    };
+    const db = { orm: { transaction: jest.fn(async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx)) } };
+    const service = new FundsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+
+    await expect(service.transitionStatus(auth, 'ledger-1', { targetStatus: 'paid', items: [{ occurrenceId: 'occ-future', version: '1' }] }, 'secret')).rejects.toThrow(
+      new BadRequestException('미래 거래일은 납부 완료로 변경할 수 없습니다.')
+    );
   });
 });

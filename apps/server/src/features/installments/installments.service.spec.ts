@@ -213,7 +213,7 @@ describe('InstallmentsService', () => {
       id: 'inst-1',
       status: 'completed',
       isEarlyPaid: true,
-      settledNote: '2026.10 조기 완납 · 300,000원'
+      settledNote: '2026.10 선결제 · 300,000원'
     });
     expect(result.plans[0]?.rounds).toHaveLength(2);
     expect(result.plans[0]?.rounds[1]).toMatchObject({
@@ -335,9 +335,17 @@ describe('InstallmentsService', () => {
     const db = { orm: { transaction: jest.fn(async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx)) } };
     const service = new InstallmentsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, totalsMock as never);
 
-    const result = await service.earlyPayoff(auth, 'ledger-1', 'inst-1', { payoffAmount: '200000', budgetMonth: '2026-11', payoffDate: '2026-11-20', status: 'paid' }, 'secret');
+    const result = await service.prepay(
+      auth,
+      'ledger-1',
+      'inst-1',
+      { occurrenceIds: ['occ-2', 'occ-3'], payoffAmount: '200000', budgetMonth: '2026-11', payoffDate: '2026-11-20', status: 'paid' },
+      'secret'
+    );
 
     expect(result.ok).toBe(true);
+    expect(result.isFullySettled).toBe(true);
+    expect(result.closedOccurrenceIds).toEqual(['occ-2', 'occ-3']);
     const payoffInsert = insertedTables.find((e) => e.table === expenseOccurrences)?.values as Record<string, unknown>;
     expect(payoffInsert.installmentNo).toBeNull();
     expect(payoffInsert.performanceState).toBe('excluded');
@@ -347,7 +355,140 @@ describe('InstallmentsService', () => {
     expect(totalsMock.markExpenseMonthsDirty).toHaveBeenCalledWith(tx, 'ledger-1', ['2026-11-01', '2026-12-01', '2027-01-01']);
   });
 
-  it('rejects early payoff when remaining rounds include pending status', async () => {
+  it('supports partial prepayment keeping installment active and preserves first-round performance when round 1 is prepaid (S23-1, S23-2)', async () => {
+    const insertedTables: Array<{ table: unknown; values: unknown }> = [];
+    const updatedInstallments: Array<Record<string, unknown>> = [];
+    const totalsMock = makeTotalsMock();
+
+    const tx = {
+      select: jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === installments) {
+            return {
+              innerJoin: jest.fn().mockReturnValue({
+                where: jest.fn().mockReturnValue({
+                  limit: jest.fn().mockResolvedValue([
+                    {
+                      installment: { id: 'inst-1', expenseId: 'exp-1', status: 'active' },
+                      expense: { id: 'exp-1', cardId: 'card-1' }
+                    }
+                  ])
+                })
+              })
+            };
+          }
+          if (table === expenseOccurrences) {
+            return {
+              where: jest.fn().mockReturnValue({
+                orderBy: jest.fn().mockResolvedValue([
+                  {
+                    id: 'occ-1',
+                    budgetMonth: '2026-12-01',
+                    status: 'needs_preparation',
+                    installmentNo: 1,
+                    fundingAssetId: 'acc-fund',
+                    paymentAssetId: 'acc-pay',
+                    principalCipher: Buffer.from('80000'),
+                    performanceState: 'included',
+                    performanceAmountCipher: Buffer.from('240000'),
+                    version: BigInt(1)
+                  },
+                  {
+                    id: 'occ-2',
+                    budgetMonth: '2027-01-01',
+                    status: 'needs_preparation',
+                    installmentNo: 2,
+                    fundingAssetId: 'acc-fund',
+                    paymentAssetId: 'acc-pay',
+                    principalCipher: Buffer.from('80000'),
+                    performanceState: 'excluded',
+                    performanceAmountCipher: Buffer.from('0'),
+                    version: BigInt(1)
+                  },
+                  {
+                    id: 'occ-3',
+                    budgetMonth: '2027-02-01',
+                    status: 'needs_preparation',
+                    installmentNo: 3,
+                    fundingAssetId: 'acc-fund',
+                    paymentAssetId: 'acc-pay',
+                    principalCipher: Buffer.from('80000'),
+                    performanceState: 'excluded',
+                    performanceAmountCipher: Buffer.from('0'),
+                    version: BigInt(1)
+                  }
+                ])
+              })
+            };
+          }
+          if (table === receivables) {
+            return { where: jest.fn().mockResolvedValue([]) };
+          }
+          if (table === cards) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'card-1', conditionId: 'cond-1' }]) }) };
+          }
+          if (table === cardConditions) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'cond-1', performancePeriod: 'month', installmentRule: 'first_month_total' }]) }) };
+          }
+          if (table === cardPerformanceRules) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'rule-1' }]) }) };
+          }
+          if (table === expenseSplits) {
+            return {
+              where: jest.fn().mockReturnValue({
+                orderBy: jest.fn().mockResolvedValue([{ id: 'split-1', categoryId: 'cat-1', grossCipher: Buffer.from('80000'), taxFactsCipher: null }])
+              })
+            };
+          }
+          return { where: jest.fn().mockResolvedValue([]) };
+        })
+      }),
+      insert: jest.fn((table: unknown) => ({
+        values: jest.fn((values: unknown) => {
+          insertedTables.push({ table, values });
+          return Promise.resolve(undefined);
+        })
+      })),
+      update: jest.fn((table: unknown) => ({
+        set: jest.fn((values: Record<string, unknown>) => {
+          if (table === installments) {
+            updatedInstallments.push(values);
+          }
+          return {
+            where: jest.fn().mockImplementation(() => {
+              if (table === expenseOccurrences) {
+                return { returning: jest.fn().mockResolvedValue([{ id: 'deleted-occ' }]) };
+              }
+              return Promise.resolve(undefined);
+            })
+          };
+        })
+      }))
+    };
+
+    const db = { orm: { transaction: jest.fn(async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx)) } };
+    const service = new InstallmentsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, totalsMock as never);
+
+    const result = await service.prepay(
+      auth,
+      'ledger-1',
+      'inst-1',
+      { occurrenceIds: ['occ-1', 'occ-2'], payoffAmount: '160000', budgetMonth: '2026-12', payoffDate: '2026-12-10', status: 'paid' },
+      'secret'
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.isFullySettled).toBe(false);
+    expect(result.closedOccurrenceIds).toEqual(['occ-1', 'occ-2']);
+    expect(updatedInstallments[0]?.status).toBeUndefined();
+    const payoffInsert = insertedTables.find((e) => e.table === expenseOccurrences)?.values as Record<string, unknown>;
+    expect(payoffInsert.performanceState).toBe('included');
+    expect((payoffInsert.performanceAmountCipher as Buffer).toString('utf8')).toBe('240000');
+    expect(insertedTables.filter((e) => e.table === installmentClosureItems)).toHaveLength(2);
+    expect(totalsMock.markExpenseMonthsDirty).toHaveBeenCalledWith(tx, 'ledger-1', ['2026-12-01', '2027-01-01']);
+  });
+
+  it('rejects prepay when selected rounds include pending status', async () => {
     const tx = {
       select: jest.fn().mockReturnValue({
         from: jest.fn((table: unknown) => {
@@ -363,7 +504,7 @@ describe('InstallmentsService', () => {
           if (table === expenseOccurrences) {
             return {
               where: jest.fn().mockReturnValue({
-                orderBy: jest.fn().mockResolvedValue([{ id: 'occ-2', status: 'pending' }])
+                orderBy: jest.fn().mockResolvedValue([{ id: 'occ-2', installmentNo: 2, status: 'pending' }])
               })
             };
           }
@@ -374,9 +515,9 @@ describe('InstallmentsService', () => {
     const db = { orm: { transaction: jest.fn(async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx)) } };
     const service = new InstallmentsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
 
-    await expect(service.earlyPayoff(auth, 'ledger-1', 'inst-1', { payoffAmount: '100000', budgetMonth: '2026-11', payoffDate: '2026-11-20', status: 'paid' }, 'secret')).rejects.toThrow(
-      BadRequestException
-    );
+    await expect(
+      service.prepay(auth, 'ledger-1', 'inst-1', { occurrenceIds: ['occ-2'], payoffAmount: '100000', budgetMonth: '2026-11', payoffDate: '2026-11-20', status: 'paid' }, 'secret')
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('deletes unlocked installment and rejects deletion when locked rounds exist', async () => {

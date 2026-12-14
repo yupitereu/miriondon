@@ -22,7 +22,7 @@ import {
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 
-import { taxProfile, type OnboardingInput } from './onboarding.dto';
+import { type OnboardingInput } from './onboarding.dto';
 
 const DEFAULT_ONBOARDING_CATEGORIES = [
   { name: '식비', categoryType: 'consumption', iconKey: 'utensils', color: 2 },
@@ -43,28 +43,6 @@ export class OnboardingService {
     private readonly crypto: CryptoService,
     private readonly keyCache: DataKeyCacheService
   ) {}
-
-  async getTaxProfile(auth: AuthenticatedRequest['authenticated'], secret?: string) {
-    const ciphertext = auth.user.taxProfileCipher;
-    if (!ciphertext) return { profile: null };
-    const version = this.crypto.keyVersion(ciphertext);
-    const [record] = await this.db.orm
-      .select()
-      .from(userKeys)
-      .where(and(eq(userKeys.userId, auth.user.id), eq(userKeys.keyVersion, version)))
-      .limit(1);
-    if (!record) throw new Error('Account key is unavailable');
-    const scope = { kind: 'account' as const, id: auth.user.id };
-    const key = secret
-      ? await this.keyCache.getKey({ scope, sessionKey: auth.key, userRef: auth.userRef, version, secret, kmsKeyRef: record.kmsKeyRef, wrappedKey: record.wrappedKey })
-      : await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, scope);
-    try {
-      const plaintext = this.crypto.decrypt(key, ciphertext, `account:${auth.user.id}:users:${auth.user.id}:tax_profile:${version}`);
-      return { profile: taxProfile.parse(JSON.parse(plaintext)) };
-    } finally {
-      key.fill(0);
-    }
-  }
 
   async create(auth: AuthenticatedRequest['authenticated'], input: OnboardingInput) {
     if (input.invitees.length) throw new ConflictException('구성원 초대는 가계부 시작 후 설정에서 진행해 주세요.');
@@ -96,8 +74,8 @@ export class OnboardingService {
       const rawProfileSettings = await decryptUserField(auth.user.profileSettingsCipher, 'profile_settings');
       const ownerAvatar = rawProfileSettings
         ? (() => {
-            const parsed = JSON.parse(rawProfileSettings) as { avatarColor?: string; avatarSrc?: string | null };
-            return JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarSrc: parsed.avatarSrc ?? null });
+            const parsed = JSON.parse(rawProfileSettings) as { avatarColor?: string; avatarObjectKey?: string | null };
+            return JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarObjectKey: parsed.avatarObjectKey ?? null });
           })()
         : null;
       const ownerProfile = { name: ownerName, email: ownerEmail, avatar: ownerAvatar };

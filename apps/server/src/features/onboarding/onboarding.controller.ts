@@ -1,11 +1,9 @@
-import { BadRequestException, Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiCreatedResponse, ApiExtraModels, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import { BadRequestException, Body, Controller, Post, Req } from '@nestjs/common';
+import { ApiBody, ApiCookieAuth, ApiCreatedResponse, ApiExtraModels, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthService } from '../auth/auth.service';
-import { cookie, type AuthenticatedRequest } from '../auth/session.guard';
+import type { AuthenticatedRequest } from '../auth/session.guard';
 
-import { BusinessDto, onboardingSchema, OnboardingResponseDto, OnboardingTaxProfileResponseDto, TaxProfileDto } from './onboarding.dto';
+import { BusinessDto, onboardingSchema, OnboardingResponseDto, TaxProfileDto } from './onboarding.dto';
 import { OnboardingService } from './onboarding.service';
 
 @ApiTags('Onboarding')
@@ -13,19 +11,7 @@ import { OnboardingService } from './onboarding.service';
 @ApiCookieAuth('session')
 @Controller('onboarding')
 export class OnboardingController {
-  constructor(
-    private readonly onboarding: OnboardingService,
-    private readonly auth: AuthService
-  ) {}
-
-  @Get('tax-profile')
-  @ApiOperation({ operationId: 'getOnboardingTaxProfile', summary: '내 세무 설정 조회' })
-  @ApiOkResponse({ type: OnboardingTaxProfileResponseDto })
-  getTaxProfile(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
-    const secret = this.auth.ensureKeySecret(req.authenticated.id, cookie(req, 'key_cache'));
-    if (secret.issued) res.cookie('key_cache', secret.token, this.auth.cookieOptions());
-    return this.onboarding.getTaxProfile(req.authenticated, secret.raw);
-  }
+  constructor(private readonly onboarding: OnboardingService) {}
 
   @Post()
   @ApiOperation({ operationId: 'createOnboarding', summary: '가계부 및 초기 구성원·생활비 자산 생성' })

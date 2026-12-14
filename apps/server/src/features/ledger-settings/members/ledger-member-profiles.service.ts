@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
 import { ledgerInvitations, ledgerMembers } from '../../../infra/database/schema';
+import { StorageService } from '../../../infra/storage/storage.service';
 import type { AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerAccessService } from '../access/ledger-access.service';
 
@@ -12,6 +13,7 @@ export class LedgerMemberProfilesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
+    private readonly storage: StorageService,
     private readonly access: LedgerAccessService
   ) {}
 
@@ -40,32 +42,36 @@ export class LedgerMemberProfilesService {
       }
       const decrypt = (cipher: Buffer | null, table: string, id: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`) : null;
-      const profiles = members.flatMap((member) => {
-        const invitation = latestInvitations.get(member.id);
-        const pending = member.status === 'unjoined';
-        const invitationMember = invitation?.status === 'pending' || invitation?.status === 'expired';
-        if (member.hiddenAt || (member.status !== 'joined' && member.status !== 'unjoined')) return [];
-        const invitationExpired = Boolean(pending && (invitation?.status === 'expired' || (invitation?.expiresAt && invitation.expiresAt <= new Date())));
-        const avatar =
-          (!pending || !invitationMember) && member.avatarCipher
-            ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string; avatarSrc?: string | null })
-            : null;
+      const profiles = (
+        await Promise.all(
+          members.map(async (member) => {
+            const invitation = latestInvitations.get(member.id);
+            const pending = member.status === 'unjoined';
+            const invitationMember = invitation?.status === 'pending' || invitation?.status === 'expired';
+            if (member.hiddenAt || (member.status !== 'joined' && member.status !== 'unjoined')) return [];
+            const invitationExpired = Boolean(pending && (invitation?.status === 'expired' || (invitation?.expiresAt && invitation.expiresAt <= new Date())));
+            const avatar =
+              (!pending || !invitationMember) && member.avatarCipher
+                ? (JSON.parse(decrypt(member.avatarCipher, 'ledger_members', member.id, 'avatar') ?? '{}') as { avatarColor?: string; avatarObjectKey?: string | null })
+                : null;
 
-        return [
-          {
-            id: member.id,
-            name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
-            email: pending
-              ? (invitation?.status === 'pending' || invitation?.status === 'expired') && !invitationExpired && invitation?.emailCipher
-                ? (decrypt(invitation.emailCipher, 'ledger_invitations', invitation.id, 'email') ?? '')
-                : ''
-              : (decrypt(member.emailCipher, 'ledger_members', member.id, 'email') ?? ''),
-            avatarColor: avatar?.avatarColor ?? null,
-            avatarSrc: avatar && 'avatarSrc' in avatar ? (avatar.avatarSrc ?? null) : null,
-            isNonMember: pending
-          }
-        ];
-      });
+            return [
+              {
+                id: member.id,
+                name: decrypt(member.nameCipher, 'ledger_members', member.id, 'display_name') ?? '',
+                email: pending
+                  ? (invitation?.status === 'pending' || invitation?.status === 'expired') && !invitationExpired && invitation?.emailCipher
+                    ? (decrypt(invitation.emailCipher, 'ledger_invitations', invitation.id, 'email') ?? '')
+                    : ''
+                  : (decrypt(member.emailCipher, 'ledger_members', member.id, 'email') ?? ''),
+                avatarColor: avatar?.avatarColor ?? null,
+                avatarSrc: avatar?.avatarObjectKey ? await this.storage.signedReadUrl(avatar.avatarObjectKey) : null,
+                isNonMember: pending
+              }
+            ];
+          })
+        )
+      ).flat();
 
       return { profiles };
     } finally {

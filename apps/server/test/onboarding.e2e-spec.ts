@@ -16,7 +16,7 @@ describe('Onboarding HTTP routes', () => {
     origin: () => 'https://client.example',
     cookieOptions: () => ({ httpOnly: true })
   };
-  const onboarding = { create: jest.fn(), getTaxProfile: jest.fn() };
+  const onboarding = { create: jest.fn() };
   const valid = { ledgerId: '22222222-2222-4222-8222-222222222222', name: '가계부', icon: 'home', taxEnabled: false, outsiders: [], assets: [{ kind: 'cash', name: '현금', balance: 0 }] };
   beforeAll(async () => {
     const module = await Test.createTestingModule({

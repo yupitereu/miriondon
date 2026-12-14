@@ -1,10 +1,11 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ExpensePaymentStatusCode, ExpenseSourceKind, InstallmentKindCode } from '@repo/domain';
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { CARD_DISCOUNT_PERFORMANCE_RULES, type CardDiscountPerformanceRule, type ExpensePaymentStatusCode, type ExpenseSourceKind, type InstallmentKindCode } from '@repo/domain';
+import { and, asc, desc, eq, exists, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
+import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
@@ -17,6 +18,7 @@ import {
   expenseOccurrences,
   expenseSplits,
   expenses,
+  fundAdjustments,
   fundTransitions,
   installments,
   ledgerMembers,
@@ -35,6 +37,7 @@ import type {
   DeleteExpenseQueryInput,
   ExpenseAccountOptionDto,
   ExpenseAdjustedAccountDto,
+  ExpenseAdjustmentReflectionInput,
   ExpenseBalanceReflectionInput,
   ExpenseCardOptionDto,
   ExpenseCategoryOptionDto,
@@ -52,6 +55,7 @@ import type {
   ExpensesQueryInput,
   UpdateExpenseInput
 } from './expenses.dto';
+import { computePriorInstallmentPrincipal, distributeEqualShares, remainingRoundPrincipals } from './installment.calculator';
 
 const PAYMENT_ACCOUNT_SUBTYPES = new Set(['bank_account', 'cash']);
 
@@ -90,14 +94,6 @@ const parseJsonSafe = <T>(raw: string | null | undefined): T | null => {
   }
 };
 
-const distributeEqualShares = (total: number, count: number): number[] => {
-  if (count <= 0) return [];
-  const safeTotal = Math.max(0, Math.trunc(total));
-  const base = Math.floor(safeTotal / count);
-  const remainder = safeTotal % count;
-  return Array.from({ length: count }, (_, index) => (index === 0 ? base + remainder : base));
-};
-
 /** 회수 대상 합계를 각 분류 분할 항목의 순부담액 비율로 정수 배분한다. */
 const allocateReceivableShares = (splits: readonly { netAmount: number }[], recoveryTotal: number): number[] => {
   if (!splits.length) return [];
@@ -122,46 +118,72 @@ const allocateReceivableShares = (splits: readonly { netAmount: number }[], reco
 const computeRoundPerformanceAmount = ({
   includeInCardPerformance,
   performanceRuleConfirmed,
-  discountRule,
+  discountPerformanceRule,
   installmentRule,
   isInstallment,
   installmentNo,
+  installmentCount,
+  installmentPrincipal,
   approvedAmount,
   discountAmount,
   payableAmount
 }: {
   includeInCardPerformance: boolean;
   performanceRuleConfirmed: boolean;
-  discountRule: string;
+  discountPerformanceRule: CardDiscountPerformanceRule | null;
   installmentRule: string | null;
   isInstallment: boolean;
   installmentNo: number;
+  installmentCount: number;
+  installmentPrincipal: number;
   approvedAmount: number;
   discountAmount: number;
   payableAmount: number;
 }): { performanceState: 'included' | 'excluded' | 'unknown'; performanceAmount: number | null } => {
-  if (!includeInCardPerformance) {
+  const actualPaid = Math.max(0, approvedAmount - discountAmount);
+  const discountBasis = discountAmount > 0 ? discountPerformanceRule : null;
+  if (!includeInCardPerformance || discountBasis === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED) {
     return { performanceState: 'excluded', performanceAmount: 0 };
   }
-  if (!performanceRuleConfirmed) {
+  if (!performanceRuleConfirmed && (isInstallment || !(discountAmount > 0 && discountBasis))) {
     return { performanceState: 'unknown', performanceAmount: null };
   }
-  const actualPaid = Math.max(0, approvedAmount - discountAmount);
   if (isInstallment) {
     if (installmentRule === 'monthly_payment') {
+      if (discountBasis === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) {
+        const safeCount = Math.max(1, installmentCount);
+        const base = Math.floor(approvedAmount / safeCount);
+        const remainder = approvedAmount % safeCount;
+        const grossPrincipal = base + (installmentNo <= remainder ? 1 : 0);
+        const fee = Math.max(0, payableAmount - installmentPrincipal);
+        return { performanceState: 'included', performanceAmount: grossPrincipal + fee };
+      }
       return { performanceState: 'included', performanceAmount: payableAmount };
     }
-    return { performanceState: 'included', performanceAmount: installmentNo === 1 ? actualPaid : 0 };
+    if (installmentRule === 'first_month_total' || installmentRule === null) {
+      const totalAmount = discountBasis === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT ? approvedAmount : actualPaid;
+      return { performanceState: 'included', performanceAmount: installmentNo === 1 ? totalAmount : 0 };
+    }
+    return { performanceState: 'unknown', performanceAmount: null };
   }
   if (discountAmount > 0) {
-    if (discountRule === 'exclude_transaction') return { performanceState: 'excluded', performanceAmount: 0 };
-    if (discountRule === 'include_all') return { performanceState: 'included', performanceAmount: approvedAmount };
+    if (discountBasis === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) return { performanceState: 'included', performanceAmount: approvedAmount };
+    if (discountBasis !== CARD_DISCOUNT_PERFORMANCE_RULES.ACTUAL_PAID) return { performanceState: 'unknown', performanceAmount: null };
     return { performanceState: 'included', performanceAmount: actualPaid };
   }
   return { performanceState: 'included', performanceAmount: actualPaid };
 };
 
 type DbTransaction = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
+
+const hasCardPerformanceCondition = (condition: { performancePeriod: string | null; performanceDescription: string | null } | undefined, periods: readonly string[]): boolean =>
+  periods.some((period) => period !== 'none') ||
+  !(
+    condition &&
+    (periods.includes('none') ||
+      condition.performancePeriod === 'none' ||
+      (condition.performancePeriod === 'unknown' && condition.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(condition.performanceDescription)))
+  );
 
 type ResolvedPaymentMethod =
   | {
@@ -173,9 +195,9 @@ type ResolvedPaymentMethod =
       defaultFundingAssetId: string;
       cardType: 'credit' | 'debit';
       conditionId: string;
-      discountRule: string;
       installmentRule: string | null;
       performanceRuleConfirmed: boolean;
+      hasPerformanceCondition: boolean;
     }
   | {
       kind: 'asset';
@@ -254,18 +276,42 @@ export class ExpensesService {
         this.db.orm
           .select({ id: installments.id })
           .from(installments)
-          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.status, 'active')))
+          .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
+          .where(
+            and(
+              eq(installments.ledgerId, ledgerId),
+              ne(installments.status, 'early_paid'),
+              isNull(expenses.deletedAt),
+              exists(
+                this.db.orm
+                  .select({ id: expenseOccurrences.id })
+                  .from(expenseOccurrences)
+                  .where(
+                    and(
+                      eq(expenseOccurrences.ledgerId, ledgerId),
+                      eq(expenseOccurrences.expenseId, installments.expenseId),
+                      isNull(expenseOccurrences.deletedAt),
+                      ne(expenseOccurrences.status, 'paid')
+                    )
+                  )
+              )
+            )
+          )
       ]);
 
       const conditionIds = Array.from(new Set(cardRows.map((card) => card.conditionId)));
       const [conditionRows, ruleRows] = conditionIds.length
         ? await Promise.all([
             this.db.orm.select().from(cardConditions).where(inArray(cardConditions.id, conditionIds)),
-            this.db.orm.select({ conditionId: cardPerformanceRules.conditionId }).from(cardPerformanceRules).where(inArray(cardPerformanceRules.conditionId, conditionIds))
+            this.db.orm
+              .select({ conditionId: cardPerformanceRules.conditionId, periodType: cardPerformanceRules.periodType })
+              .from(cardPerformanceRules)
+              .where(inArray(cardPerformanceRules.conditionId, conditionIds))
           ])
         : [[], []];
       const conditionById = new Map(conditionRows.map((condition) => [condition.id, condition]));
-      const conditionIdsWithRules = new Set(ruleRows.map((rule) => rule.conditionId));
+      const conditionIdsWithRules = new Set(ruleRows.filter((rule) => rule.periodType !== 'none').map((rule) => rule.conditionId));
+      const conditionIdsWithNoPerformanceRule = new Set(ruleRows.filter((rule) => rule.periodType === 'none').map((rule) => rule.conditionId));
 
       const occurrenceIds = occurrenceJoinRows.map((row) => row.occurrence.id);
       const expenseIds = Array.from(new Set(occurrenceJoinRows.map((row) => row.expense.id)));
@@ -380,10 +426,15 @@ export class ExpensesService {
         const inst = installmentByExpenseId.get(expense.id);
         const siblings = siblingOccurrencesByExpenseId.get(expense.id) ?? [];
         const currentNo = occurrence.installmentNo;
+        const approvedAmountStr = decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0';
+        const discountAmountStr = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
+        const actualPaid = Math.max(0, parseIntAmount(approvedAmountStr) - parseIntAmount(discountAmountStr));
+        const priorPrincipal = inst && inst.initialNo > 1 ? computePriorInstallmentPrincipal(actualPaid, inst.totalCount, inst.initialNo) : 0;
         const lockedSiblings = siblings.filter((sib) => sib.id !== occurrence.id && sib.status !== 'needs_preparation');
         const fixedPrincipalSum =
           currentNo !== null
-            ? siblings.filter((sib) => (sib.installmentNo ?? 0) < currentNo || (sib.id !== occurrence.id && sib.status !== 'needs_preparation')).reduce((sum, sib) => sum + sib.principal, 0)
+            ? priorPrincipal +
+              siblings.filter((sib) => (sib.installmentNo ?? 0) < currentNo || (sib.id !== occurrence.id && sib.status !== 'needs_preparation')).reduce((sum, sib) => sum + sib.principal, 0)
             : 0;
         const remainingEditableCount =
           currentNo !== null && inst ? Math.max(1, siblings.filter((sib) => (sib.installmentNo ?? 0) >= currentNo && (sib.id === occurrence.id || sib.status === 'needs_preparation')).length) : 1;
@@ -398,8 +449,9 @@ export class ExpensesService {
           scheduledOn: occurrence.scheduledOn,
           merchant: decrypt(expense.merchantCipher, 'expenses', expense.id, 'merchant') ?? '',
           memo: decrypt(expense.memoCipher, 'expenses', expense.id, 'memo'),
-          approvedAmount: decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0',
-          cardDiscount: decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0',
+          approvedAmount: approvedAmountStr,
+          cardDiscount: discountAmountStr,
+          discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
           cardPoints: decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points'),
           cardId: expense.cardId,
           assetId: expense.assetId,
@@ -465,7 +517,10 @@ export class ExpensesService {
         .map((row) => {
           const cond = conditionById.get(row.conditionId);
           const hasRules = conditionIdsWithRules.has(row.conditionId);
-          const performanceRuleConfirmed = Boolean(cond && (hasRules || cond.performancePeriod === 'none' || cond.performancePeriod === 'month' || cond.performancePeriod === 'quarter'));
+          const hasNoPerformanceRule = conditionIdsWithNoPerformanceRule.has(row.conditionId);
+          const performanceRuleConfirmed = Boolean(
+            cond && (hasRules || hasNoPerformanceRule || cond.performancePeriod === 'none' || cond.performancePeriod === 'month' || cond.performancePeriod === 'quarter')
+          );
           return {
             id: row.id,
             displayName: decrypt(row.displayNameCipher, 'cards', row.id, 'display_name') ?? '',
@@ -475,9 +530,13 @@ export class ExpensesService {
             paymentAssetId: row.paymentAssetId,
             fundingAssetId: row.fundingAssetId,
             status: row.status,
-            discountRule: cond?.discountRule ?? 'exclude_discount',
-            installmentRule: cond?.installmentRule ?? null,
-            performanceRuleConfirmed
+            installmentRule: cond?.installmentRule ?? 'first_month_total',
+            performanceRuleConfirmed,
+            hasPerformanceCondition: hasCardPerformanceCondition(
+              cond,
+              ruleRows.filter((rule) => rule.conditionId === row.conditionId).map((rule) => rule.periodType)
+            ),
+            exclusionText: cond?.exclusionText ?? null
           };
         });
 
@@ -543,7 +602,7 @@ export class ExpensesService {
       const installmentKind: InstallmentKindCode = input.installmentKind ?? 'interest_free';
       const firstRoundPrincipal = isInstallment ? parseIntAmount(input.installmentPrincipal) : actualPaid;
       const firstRoundFee = isInstallment && installmentKind === 'interest_bearing' ? parseIntAmount(input.installmentFee) : 0;
-      const fundingAssetId = isCard ? method.defaultFundingAssetId : input.status === 'needs_preparation' ? (input.fundingAssetId ?? method.defaultFundingAssetId) : null;
+      const fundingAssetId = input.fundingAssetId ?? method.defaultFundingAssetId;
       const enc = (table: string, rowId: string, field: string, value: string | null) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
@@ -561,6 +620,7 @@ export class ExpensesService {
           memoCipher: enc('expenses', expenseId, 'memo', input.memo?.trim() ? input.memo.trim() : null),
           approvedAmountCipher: enc('expenses', expenseId, 'approved_amount', String(approved))!,
           discountAmountCipher: enc('expenses', expenseId, 'discount_amount', String(discount))!,
+          discountPerformanceRule: isCard && discount > 0 ? (input.discountPerformanceRule ?? null) : null,
           originalCurrency: null,
           originalAmountCipher: null,
           sourceKind: input.sourceKind ?? 'manual',
@@ -590,15 +650,13 @@ export class ExpensesService {
         const affectedMonthDates: string[] = [];
         let primaryOccurrenceId = '';
 
-        const priorPrincipal = isInstallment
-          ? Array.from({ length: initialRound - 1 }, (_, i) => {
-              const base = Math.floor(actualPaid / totalMonths);
-              const rem = actualPaid % totalMonths;
-              return i === 0 ? base + rem : base;
-            }).reduce((sum, value) => sum + value, 0)
-          : 0;
-        const remainingPrincipalBalance = Math.max(0, actualPaid - priorPrincipal - firstRoundPrincipal);
+        const priorPrincipal = isInstallment ? computePriorInstallmentPrincipal(actualPaid, totalMonths, initialRound) : 0;
+        const expectedLastBalance = Math.max(0, actualPaid - priorPrincipal);
         const remainingRoundCount = isInstallment ? Math.max(0, totalMonths - initialRound) : 0;
+        if (isInstallment && remainingRoundCount === 0 && firstRoundPrincipal !== expectedLastBalance) {
+          throw new BadRequestException('남은 할부 회차가 없어 이번 회차 납부원금은 남은 원금 잔액과 일치해야 해요.');
+        }
+        const remainingPrincipalBalance = Math.max(0, expectedLastBalance - firstRoundPrincipal);
         const subsequentPrincipals = distributeEqualShares(remainingPrincipalBalance, remainingRoundCount);
         const firstRecoveryTotal = input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
 
@@ -625,12 +683,14 @@ export class ExpensesService {
 
           const perf = isCard
             ? computeRoundPerformanceAmount({
-                includeInCardPerformance: input.includeInCardPerformance,
+                includeInCardPerformance: input.includeInCardPerformance && method.hasPerformanceCondition,
                 performanceRuleConfirmed: method.performanceRuleConfirmed,
-                discountRule: method.discountRule,
+                discountPerformanceRule: input.discountPerformanceRule ?? null,
                 installmentRule: method.installmentRule,
                 isInstallment,
                 installmentNo: roundCfg.roundNo ?? 1,
+                installmentCount: totalMonths,
+                installmentPrincipal: roundCfg.principal,
                 approvedAmount: approved,
                 discountAmount: discount,
                 payableAmount: payable
@@ -665,7 +725,7 @@ export class ExpensesService {
         }
 
         let operationId: string | null = null;
-        if (input.recoveries.some((rec) => parseIntAmount(rec.receivedAmount) > 0) || (input.balanceReflections?.length ?? 0) > 0) {
+        if (input.recoveries.some((rec) => parseIntAmount(rec.receivedAmount) > 0) || (input.balanceReflections?.length ?? 0) > 0 || (input.adjustmentReflections?.length ?? 0) > 0) {
           operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'expense_created', input, now);
         }
 
@@ -674,6 +734,7 @@ export class ExpensesService {
         }
 
         const adjustedAccounts = await this.applyBalanceReflections(tx, key, nameVersion, ledgerId, access.memberId, access.role, input.balanceReflections ?? [], operationId, 'expense_created', now);
+        await this.applyAdjustmentReflections(tx, key, nameVersion, ledgerId, access.memberId, operationId, input.adjustmentReflections ?? [], now);
 
         const auditId = randomUUID();
         await tx.insert(auditEvents).values({
@@ -748,23 +809,30 @@ export class ExpensesService {
       const discount = isCard ? parseIntAmount(input.cardDiscount) : 0;
       const actualPaid = approved - discount;
       const points = isCard && input.cardPoints !== undefined && input.cardPoints !== null ? parseIntAmount(input.cardPoints) : null;
-      const isInstallment = existingOcc.installmentNo !== null;
+      const isInstallment = input.paymentPlan === 'installment';
+      const targetNo = isInstallment ? (input.installmentRound ?? existingOcc.installmentNo ?? 1) : null;
+      const totalCount = isInstallment ? (input.installmentMonths ?? 3) : 1;
+      const kind = input.installmentKind ?? 'interest_free';
       const roundPrincipal = isInstallment ? parseIntAmount(input.installmentPrincipal) : actualPaid;
       const roundFee = isInstallment && input.installmentKind === 'interest_bearing' ? parseIntAmount(input.installmentFee) : 0;
       const payable = roundPrincipal + roundFee;
       const nextBudgetMonthDate = isInstallment ? existingOcc.budgetMonth : toMonthDate(input.budgetMonth);
-      const fundingAssetId = isCard ? method.defaultFundingAssetId : input.status === 'needs_preparation' ? (input.fundingAssetId ?? method.defaultFundingAssetId) : null;
+      const sameCard = !!method.cardId && method.cardId === existingExpense.cardId;
+      const paymentAssetId = sameCard ? existingOcc.paymentAssetId : method.paymentAssetId;
+      const fundingAssetId = input.fundingAssetId ?? (sameCard ? existingOcc.fundingAssetId : null) ?? method.defaultFundingAssetId;
       const enc = (table: string, rowId: string, field: string, value: string | null) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
       const perf = isCard
         ? computeRoundPerformanceAmount({
-            includeInCardPerformance: input.includeInCardPerformance,
+            includeInCardPerformance: input.includeInCardPerformance && method.hasPerformanceCondition,
             performanceRuleConfirmed: method.performanceRuleConfirmed,
-            discountRule: method.discountRule,
+            discountPerformanceRule: input.discountPerformanceRule ?? null,
             installmentRule: method.installmentRule,
             isInstallment,
-            installmentNo: existingOcc.installmentNo ?? 1,
+            installmentNo: targetNo ?? 1,
+            installmentCount: totalCount,
+            installmentPrincipal: roundPrincipal,
             approvedAmount: approved,
             discountAmount: discount,
             payableAmount: payable
@@ -772,14 +840,73 @@ export class ExpensesService {
         : { performanceState: null, performanceAmount: null };
 
       const result = await this.db.orm.transaction(async (tx) => {
+        const affectedMonths = new Set<string>([existingOcc.budgetMonth, nextBudgetMonthDate]);
+        const hasPlan = existingOcc.installmentNo !== null;
+        const [instRow] = hasPlan
+          ? await tx
+              .select()
+              .from(installments)
+              .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
+              .limit(1)
+          : [];
+        if (hasPlan && !instRow) throw new ConflictException('할부 정보가 변경되었어요.');
+        const siblingRows = hasPlan
+          ? await tx
+              .select()
+              .from(expenseOccurrences)
+              .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, existingExpense.id), isNull(expenseOccurrences.deletedAt)))
+              .orderBy(asc(expenseOccurrences.installmentNo))
+              .for('update')
+          : [];
+        const others = siblingRows.filter((row) => row.id !== existingOcc.id);
+        const structureChanged = targetNo !== existingOcc.installmentNo || (instRow && (instRow.totalCount !== totalCount || instRow.kind !== kind));
+        const locked = (existingOcc.installmentNo ?? 1) !== 1 || existingOcc.status === 'paid' || others.some((row) => row.status !== 'needs_preparation');
+        const originalChanged =
+          hasPlan &&
+          (existingExpense.cardId !== method.cardId ||
+            parseIntAmount(decrypt(existingExpense.approvedAmountCipher, 'expenses', existingExpense.id, 'approved_amount')) !== approved ||
+            parseIntAmount(decrypt(existingExpense.discountAmountCipher, 'expenses', existingExpense.id, 'discount_amount')) !== discount);
+        if ((structureChanged || originalChanged) && locked) throw new ConflictException('납부 상태나 회차가 변경되어 할부 조건을 수정할 수 없어요.');
+        if (isInstallment && input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0) > payable)
+          throw new BadRequestException('회수 대상 금액이 이번 회차 납부액을 초과할 수 없어요.');
+        if (structureChanged) {
+          // 삭제된 회차도 회차 번호 유일 제약에 포함되므로 연결 번호를 함께 해제한다.
+          const obsolete = others.filter((row) => !isInstallment || row.installmentNo! > totalCount || row.installmentNo! <= targetNo!);
+          if (obsolete.length) {
+            const ids = obsolete.map((row) => row.id);
+            const linked = await tx
+              .select({ id: receivables.id })
+              .from(receivables)
+              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, ids), eq(receivables.state, 'active')));
+            if (linked.length) throw new BadRequestException('회수 내역이 연결된 회차는 제거할 수 없어요.');
+            for (const row of obsolete) affectedMonths.add(row.budgetMonth);
+            await tx
+              .update(expenseOccurrences)
+              .set({ deletedAt: now, updatedAt: now, installmentNo: null })
+              .where(and(eq(expenseOccurrences.ledgerId, ledgerId), inArray(expenseOccurrences.id, ids)));
+          }
+          if (!isInstallment) {
+            await tx.delete(installments).where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)));
+          } else {
+            const plan = { totalCount, initialNo: targetNo!, kind, updatedAt: now };
+            if (instRow)
+              await tx
+                .update(installments)
+                .set(plan)
+                .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)));
+            else await tx.insert(installments).values({ ...plan, id: randomUUID(), ledgerId, expenseId: existingExpense.id, status: 'active', createdAt: now });
+          }
+        }
+
         const [updatedOcc] = await tx
           .update(expenseOccurrences)
           .set({
+            installmentNo: targetNo,
             budgetMonth: nextBudgetMonthDate,
             scheduledOn: isInstallment ? existingOcc.scheduledOn : input.transactionDate,
             status: input.status,
             fundingAssetId,
-            paymentAssetId: method.paymentAssetId,
+            paymentAssetId,
             principalCipher: enc('expense_occurrences', existingOcc.id, 'principal', String(roundPrincipal))!,
             feeCipher: enc('expense_occurrences', existingOcc.id, 'fee', String(roundFee))!,
             payableCipher: enc('expense_occurrences', existingOcc.id, 'payable', String(payable))!,
@@ -795,7 +922,7 @@ export class ExpensesService {
           throw new ConflictException('지출 내역이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
         }
 
-        await tx
+        const [updatedExpense] = await tx
           .update(expenses)
           .set({
             cardId: method.cardId,
@@ -807,72 +934,103 @@ export class ExpensesService {
             memoCipher: enc('expenses', existingExpense.id, 'memo', input.memo?.trim() ? input.memo.trim() : null),
             approvedAmountCipher: enc('expenses', existingExpense.id, 'approved_amount', String(approved))!,
             discountAmountCipher: enc('expenses', existingExpense.id, 'discount_amount', String(discount))!,
+            discountPerformanceRule: isCard && discount > 0 ? (input.discountPerformanceRule ?? null) : null,
             cardPointsCipher: points !== null ? enc('expenses', existingExpense.id, 'card_points', String(points)) : null,
             conditionId: method.kind === 'card' ? method.conditionId : null,
             version: nextExpenseVersion,
             updatedAt: now
           })
-          .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, existingExpense.id)));
+          .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, existingExpense.id), eq(expenses.version, existingExpense.version), isNull(expenses.deletedAt)))
+          .returning({ id: expenses.id });
+        if (!updatedExpense) throw new ConflictException('지출 원거래가 변경되었어요. 다시 조회해 주세요.');
 
         const recoveryTotal = input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
         await tx.delete(expenseSplits).where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, existingOcc.id)));
         await this.insertSplits(tx, key, nameVersion, ledgerId, existingOcc.id, input.splits, recoveryTotal);
 
-        const affectedMonths = new Set<string>([existingOcc.budgetMonth, nextBudgetMonthDate]);
-
-        if (isInstallment && existingOcc.installmentNo !== null) {
-          const siblingRows = await tx
-            .select()
-            .from(expenseOccurrences)
-            .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, existingExpense.id), isNull(expenseOccurrences.deletedAt)))
-            .orderBy(asc(expenseOccurrences.installmentNo));
-
-          const fixedPrincipalSum = siblingRows
-            .filter((row) => row.id !== existingOcc.id && ((row.installmentNo ?? 0) < existingOcc.installmentNo! || row.status !== 'needs_preparation'))
-            .reduce((sum, row) => sum + parseIntAmount(decrypt(row.principalCipher, 'expense_occurrences', row.id, 'principal')), 0);
-          const editableAfter = siblingRows.filter((row) => (row.installmentNo ?? 0) > existingOcc.installmentNo! && row.status === 'needs_preparation');
-          const remainingPrincipal = Math.max(0, actualPaid - fixedPrincipalSum - roundPrincipal);
-          const redistributed = distributeEqualShares(remainingPrincipal, editableAfter.length);
-
-          for (let index = 0; index < editableAfter.length; index += 1) {
-            const sib = editableAfter[index]!;
-            const nextSibPrincipal = redistributed[index] ?? 0;
-            const sibFee = parseIntAmount(decrypt(sib.feeCipher, 'expense_occurrences', sib.id, 'fee'));
+        if (isInstallment && targetNo !== null) {
+          const initialNo = structureChanged ? targetNo : (instRow?.initialNo ?? targetNo);
+          const priorPrincipal = computePriorInstallmentPrincipal(actualPaid, totalCount, initialNo);
+          const fixedPrincipalSum =
+            priorPrincipal +
+            (structureChanged
+              ? 0
+              : others
+                  .filter((row) => row.installmentNo! < targetNo || row.status !== 'needs_preparation')
+                  .reduce((sum, row) => sum + parseIntAmount(decrypt(row.principalCipher, 'expense_occurrences', row.id, 'principal')), 0));
+          const editableAfter = structureChanged
+            ? Array.from({ length: totalCount - targetNo }, (_, index) => targetNo + index + 1)
+            : others.filter((row) => row.installmentNo! > targetNo && row.status === 'needs_preparation').map((row) => row.installmentNo!);
+          const redistributed = remainingRoundPrincipals(actualPaid, fixedPrincipalSum, roundPrincipal, editableAfter.length);
+          if (!redistributed) throw new BadRequestException('남은 할부 회차가 없어 이번 회차 납부원금은 남은 원금 잔액과 일치해야 해요.');
+          for (const [index, no] of editableAfter.entries()) {
+            const sib = others.find((row) => row.installmentNo === no);
+            const id = sib?.id ?? randomUUID();
+            const budgetMonth = addMonthsToMonthDate(nextBudgetMonthDate, no - targetNo);
+            if (sib) affectedMonths.add(sib.budgetMonth);
+            const nextSibPrincipal = redistributed[index]!;
+            const sibFee = sib && kind === 'interest_bearing' ? parseIntAmount(decrypt(sib.feeCipher, 'expense_occurrences', id, 'fee')) : 0;
             const sibPayable = nextSibPrincipal + sibFee;
+            const scaled = this.scaleSplitsForInstallmentRound(input.splits, nextSibPrincipal);
+            if (sibFee > 0) {
+              // 후속 회차에 별도로 입력한 이자는 원금 재배분 시에도 보존한다.
+              const previous = await tx
+                .select()
+                .from(expenseSplits)
+                .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, id)));
+              const fees = new Map(previous.map((split) => [split.categoryId, parseIntAmount(decrypt(split.feeCipher, 'expense_splits', split.id, 'fee'))]));
+              const preserved = scaled.map((split) => fees.get(split.categoryId) ?? 0);
+              const allocation =
+                preserved.reduce((sum, value) => sum + value, 0) === sibFee ? preserved : this.scaleSplitsForInstallmentRound(scaled, sibFee).map((split) => parseIntAmount(split.grossAmount));
+              scaled.forEach((split, i) => {
+                split.feeAmount = String(allocation[i]);
+              });
+            }
             const sibPerf = isCard
               ? computeRoundPerformanceAmount({
-                  includeInCardPerformance: input.includeInCardPerformance,
+                  includeInCardPerformance: input.includeInCardPerformance && method.hasPerformanceCondition,
                   performanceRuleConfirmed: method.performanceRuleConfirmed,
-                  discountRule: method.discountRule,
+                  discountPerformanceRule: input.discountPerformanceRule ?? null,
                   installmentRule: method.installmentRule,
                   isInstallment: true,
-                  installmentNo: sib.installmentNo ?? 1,
+                  installmentNo: no,
+                  installmentCount: totalCount,
+                  installmentPrincipal: nextSibPrincipal,
                   approvedAmount: approved,
                   discountAmount: discount,
                   payableAmount: sibPayable
                 })
               : { performanceState: null, performanceAmount: null };
 
-            await tx
-              .update(expenseOccurrences)
-              .set({
-                principalCipher: enc('expense_occurrences', sib.id, 'principal', String(nextSibPrincipal))!,
-                payableCipher: enc('expense_occurrences', sib.id, 'payable', String(sibPayable))!,
-                performanceState: sibPerf.performanceState,
-                performanceAmountCipher: sibPerf.performanceAmount !== null ? enc('expense_occurrences', sib.id, 'performance_amount', String(sibPerf.performanceAmount)) : null,
-                version: sib.version + BigInt(1),
-                updatedAt: now
-              })
-              .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, sib.id)));
-
-            await tx.delete(expenseSplits).where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, sib.id)));
-            await this.insertSplits(tx, key, nameVersion, ledgerId, sib.id, this.scaleSplitsForInstallmentRound(input.splits, nextSibPrincipal), 0);
-            affectedMonths.add(sib.budgetMonth);
+            const values = {
+              budgetMonth,
+              scheduledOn: budgetMonth,
+              fundingAssetId: sib && sameCard ? sib.fundingAssetId : fundingAssetId,
+              paymentAssetId: sib && sameCard ? sib.paymentAssetId : paymentAssetId,
+              principalCipher: enc('expense_occurrences', id, 'principal', String(nextSibPrincipal))!,
+              feeCipher: enc('expense_occurrences', id, 'fee', String(sibFee))!,
+              payableCipher: enc('expense_occurrences', id, 'payable', String(sibPayable))!,
+              performanceState: sibPerf.performanceState,
+              performanceAmountCipher: sibPerf.performanceAmount !== null ? enc('expense_occurrences', id, 'performance_amount', String(sibPerf.performanceAmount)) : null,
+              version: (sib?.version ?? 0n) + 1n,
+              updatedAt: now
+            };
+            if (sib) {
+              await tx
+                .update(expenseOccurrences)
+                .set(values)
+                .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, id)));
+              await tx.delete(expenseSplits).where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, id)));
+            } else {
+              await tx.insert(expenseOccurrences).values({ ...values, id, ledgerId, expenseId: existingExpense.id, installmentNo: no, status: 'needs_preparation', createdAt: now });
+            }
+            await this.insertSplits(tx, key, nameVersion, ledgerId, id, scaled, 0);
+            affectedMonths.add(budgetMonth);
           }
         }
 
         const statusChanged = existingOcc.status !== input.status;
-        const needsOperation = statusChanged || (input.balanceReflections?.length ?? 0) > 0 || input.recoveries.length > 0;
+        const needsOperation = statusChanged || (input.balanceReflections?.length ?? 0) > 0 || (input.adjustmentReflections?.length ?? 0) > 0 || input.recoveries.length > 0;
         const operationId = needsOperation ? await this.createOperation(tx, key, ledgerId, access.memberId, 'expense_updated', input, now) : null;
 
         if (statusChanged && operationId) {
@@ -885,7 +1043,7 @@ export class ExpensesService {
             toStatus: input.status,
             appliedAmountCipher: enc('fund_transitions', existingOcc.id, 'applied_amount', String(payable))!,
             sourceAssetId: fundingAssetId,
-            paymentAssetId: method.paymentAssetId,
+            paymentAssetId,
             reversesId: null,
             createdAt: now
           });
@@ -893,6 +1051,7 @@ export class ExpensesService {
 
         await this.reconcileRecoveries(tx, key, nameVersion, ledgerId, existingOcc.id, input.recoveries, operationId, now);
         const adjustedAccounts = await this.applyBalanceReflections(tx, key, nameVersion, ledgerId, access.memberId, access.role, input.balanceReflections ?? [], operationId, 'expense_updated', now);
+        await this.applyAdjustmentReflections(tx, key, nameVersion, ledgerId, access.memberId, operationId, input.adjustmentReflections ?? [], now);
 
         const auditId = randomUUID();
         await tx.insert(auditEvents).values({
@@ -948,8 +1107,14 @@ export class ExpensesService {
         .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, existingExpense.id), isNull(expenseOccurrences.deletedAt)));
 
       if (existingOcc.installmentNo !== null) {
-        if (existingOcc.installmentNo >= 2) {
-          throw new BadRequestException('2회차 이후 할부 거래는 삭제할 수 없어요.');
+        const [instRow] = await this.db.orm
+          .select({ initialNo: installments.initialNo })
+          .from(installments)
+          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
+          .limit(1);
+        const startRound = instRow?.initialNo ?? 1;
+        if (existingOcc.installmentNo > startRound) {
+          throw new BadRequestException('첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.');
         }
         if (siblingRows.some((sib) => sib.id !== existingOcc.id && sib.status !== 'needs_preparation')) {
           throw new BadRequestException('납부 대기·납부 완료 상태의 다른 할부 회차가 있어 삭제할 수 없어요.');
@@ -1059,7 +1224,7 @@ export class ExpensesService {
       }
       const [[condRow], perfRules] = await Promise.all([
         this.db.orm.select().from(cardConditions).where(eq(cardConditions.id, cardRow.conditionId)).limit(1),
-        this.db.orm.select({ id: cardPerformanceRules.id }).from(cardPerformanceRules).where(eq(cardPerformanceRules.conditionId, cardRow.conditionId)).limit(1)
+        this.db.orm.select({ periodType: cardPerformanceRules.periodType }).from(cardPerformanceRules).where(eq(cardPerformanceRules.conditionId, cardRow.conditionId))
       ]);
       const performanceRuleConfirmed = Boolean(
         condRow && (perfRules.length > 0 || condRow.performancePeriod === 'none' || condRow.performancePeriod === 'month' || condRow.performancePeriod === 'quarter')
@@ -1073,9 +1238,12 @@ export class ExpensesService {
         defaultFundingAssetId: cardRow.fundingAssetId,
         cardType: cardRow.cardType === 'debit' ? 'debit' : 'credit',
         conditionId: cardRow.conditionId,
-        discountRule: condRow?.discountRule ?? 'exclude_discount',
-        installmentRule: condRow?.installmentRule ?? null,
-        performanceRuleConfirmed
+        installmentRule: condRow?.installmentRule ?? 'first_month_total',
+        performanceRuleConfirmed,
+        hasPerformanceCondition: hasCardPerformanceCondition(
+          condRow,
+          perfRules.map((rule) => rule.periodType)
+        )
       };
     }
 
@@ -1103,10 +1271,19 @@ export class ExpensesService {
   }
 
   private async assertValidExpenseInput(ledgerId: string, input: CreateExpenseInput, method: ResolvedPaymentMethod, existingOccurrenceId?: string) {
+    if (input.status === 'paid') {
+      const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+      if (input.transactionDate > todayIso) throw new BadRequestException('미래 거래일은 납부 완료로 등록할 수 없습니다.');
+    }
+
     const approved = parseIntAmount(input.approvedAmount);
     const discount = method.kind === 'card' ? parseIntAmount(input.cardDiscount) : 0;
     if (approved <= 0) throw new BadRequestException('결제 금액을 0원보다 크게 입력해 주세요.');
     if (discount < 0 || discount > approved) throw new BadRequestException('할인 금액이 결제 금액을 초과할 수 없습니다.');
+    if (method.kind === 'card' && method.hasPerformanceCondition && discount > 0 && input.includeInCardPerformance && !input.discountPerformanceRule) {
+      throw new BadRequestException('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    }
 
     const actualPaid = approved - discount;
     const isInstallment = input.paymentPlan === 'installment';
@@ -1135,10 +1312,9 @@ export class ExpensesService {
       throw new BadRequestException('분류별 배분 합계가 결제 금액과 일치하지 않습니다.');
     }
 
-    const roundTotal = isInstallment ? parseIntAmount(input.installmentPrincipal) + expectedFee : actualPaid;
     const recoveryTotal = input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
-    if (recoveryTotal > roundTotal) {
-      throw new BadRequestException('회수 대상 금액 합계가 실결제 금액을 초과할 수 없습니다.');
+    if (recoveryTotal > actualPaid) {
+      throw new BadRequestException('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없습니다.');
     }
     for (const rec of input.recoveries) {
       if (parseIntAmount(rec.targetAmount) <= 0) throw new BadRequestException('회수 대상 금액은 0원보다 커야 합니다.');
@@ -1400,23 +1576,19 @@ export class ExpensesService {
     if (!reflections.length || !operationId) return [];
 
     const adjusted: ExpenseAdjustedAccountDto[] = [];
-    for (const reflection of reflections) {
-      const balanceDelta = BigInt(reflection.delta);
-      if (balanceDelta === BigInt(0)) continue;
+    for (const { accountId, accountVersion, netDelta } of aggregateBalanceReflections(reflections)) {
+      const balanceDelta = netDelta;
 
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, reflection.accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
         .limit(1);
 
       if (!asset || !PAYMENT_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
         throw new BadRequestException('선택한 계좌의 잔액을 반영할 수 없습니다.');
       }
-      if (actorRole !== 'owner' && actorRole !== 'admin' && asset.ownerMemberId !== actorMemberId) {
-        throw new BadRequestException('본인 소유 계좌에만 잔액을 반영할 수 있습니다.');
-      }
-      if (BigInt(reflection.accountVersion) !== asset.version) {
+      if (accountVersion !== asset.version) {
         throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');
       }
 
@@ -1457,5 +1629,53 @@ export class ExpensesService {
     }
 
     return adjusted;
+  }
+
+  private async applyAdjustmentReflections(
+    tx: DbTransaction,
+    key: Buffer,
+    nameVersion: number,
+    ledgerId: string,
+    actorMemberId: string,
+    operationId: string | null,
+    reflections: readonly ExpenseAdjustmentReflectionInput[],
+    now: Date
+  ): Promise<void> {
+    if (!reflections.length || !operationId) return;
+
+    for (const reflection of reflections) {
+      const delta = BigInt(reflection.delta);
+      if (delta === BigInt(0)) continue;
+
+      const [asset] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, reflection.assetId), ne(assets.status, 'deleted')))
+        .limit(1);
+      if (!asset) throw new NotFoundException('조정 금액을 반영할 계좌를 찾을 수 없습니다.');
+
+      if (reflection.sourceAssetId) {
+        const [sourceAsset] = await tx
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, reflection.sourceAssetId), ne(assets.status, 'deleted')))
+          .limit(1);
+        if (!sourceAsset) throw new NotFoundException('송금 계좌를 찾을 수 없습니다.');
+      }
+
+      const adjId = randomUUID();
+      await tx.insert(fundAdjustments).values({
+        id: adjId,
+        ledgerId,
+        operationId,
+        assetId: asset.id,
+        sourceAssetId: reflection.sourceAssetId ?? null,
+        occurrenceId: null,
+        transitionId: null,
+        amountCipher: this.crypto.encrypt(key, delta.toString(), `ledger:${ledgerId}:fund_adjustments:${adjId}:amount:${nameVersion}`, nameVersion)!,
+        reversesId: null,
+        createdAt: now
+      });
+    }
   }
 }

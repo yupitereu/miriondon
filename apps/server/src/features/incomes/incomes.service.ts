@@ -42,6 +42,14 @@ const getKstCurrentYearMonth = (): { year: number; month: number } => {
   };
 };
 
+const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
+  if (status !== 'received') return;
+
+  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  if (paymentDate > todayIso) throw new BadRequestException('미래 입금일은 입금 예정으로만 등록할 수 있습니다.');
+};
+
 const toMonthDate = (yearMonth: string): string => `${yearMonth}-01`;
 const fromMonthDate = (monthDate: string): string => monthDate.slice(0, 7);
 
@@ -229,6 +237,8 @@ export class IncomesService {
   }
 
   async createIncome(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: CreateIncomeInput, secret: string): Promise<IncomeMutationResponseDto> {
+    assertReceivedIncomeDateIsNotFuture(input.paymentDate, input.status);
+
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const items = normalizeIncomeItemTaxClasses(input.incomeType, input.items);
@@ -343,6 +353,8 @@ export class IncomesService {
   }
 
   async updateIncome(auth: AuthenticatedRequest['authenticated'], ledgerId: string, incomeId: string, input: UpdateIncomeInput, secret: string): Promise<IncomeMutationResponseDto> {
+    assertReceivedIncomeDateIsNotFuture(input.paymentDate, input.status);
+
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const items = normalizeIncomeItemTaxClasses(input.incomeType, input.items);
@@ -405,8 +417,9 @@ export class IncomesService {
 
         let operationId: string | null = null;
         const statusChanged = existing.status !== input.status;
+        const receivedAccountChanged = existing.status === 'received' && input.status === 'received' && existing.assetId !== input.assetId;
         const receivedAmountChanged = existing.status === 'received' && input.status === 'received' && existing.assetId === input.assetId && previousNetAmount !== nextNetAmount;
-        if (statusChanged || (input.reflectAccountBalance && receivedAmountChanged)) {
+        if (statusChanged || (input.reflectAccountBalance && (receivedAmountChanged || receivedAccountChanged))) {
           operationId = randomUUID();
           const requestHash = createHmac('sha256', key).update(JSON.stringify(input)).digest();
           await tx.insert(operations).values({
@@ -435,23 +448,52 @@ export class IncomesService {
         }
 
         let adjustedAccount: IncomeAdjustedAccountDto | undefined;
-        if (input.reflectAccountBalance && operationId && (statusChanged || receivedAmountChanged)) {
-          const addingReceivedIncome = statusChanged && input.status === 'received';
-          const targetAssetId = statusChanged ? (addingReceivedIncome ? input.assetId : existing.assetId) : existing.assetId;
-          const balanceDelta = statusChanged ? (addingReceivedIncome ? nextNetAmount : -previousNetAmount) : nextNetAmount - previousNetAmount;
-          adjustedAccount = await this.applyAccountBalanceDelta(
-            tx,
-            key,
-            nameVersion,
-            ledgerId,
-            access.memberId,
-            access.role,
-            targetAssetId,
-            balanceDelta,
-            input.balanceAccountVersion ?? '0',
-            operationId,
-            now
-          );
+        if (input.reflectAccountBalance && operationId && (statusChanged || receivedAmountChanged || receivedAccountChanged)) {
+          if (receivedAccountChanged) {
+            await this.applyAccountBalanceDelta(
+              tx,
+              key,
+              nameVersion,
+              ledgerId,
+              access.memberId,
+              access.role,
+              existing.assetId,
+              -previousNetAmount,
+              input.previousBalanceAccountVersion ?? '0',
+              operationId,
+              now
+            );
+            adjustedAccount = await this.applyAccountBalanceDelta(
+              tx,
+              key,
+              nameVersion,
+              ledgerId,
+              access.memberId,
+              access.role,
+              input.assetId,
+              nextNetAmount,
+              input.balanceAccountVersion ?? '0',
+              operationId,
+              now
+            );
+          } else {
+            const addingReceivedIncome = statusChanged && input.status === 'received';
+            const targetAssetId = statusChanged ? (addingReceivedIncome ? input.assetId : existing.assetId) : existing.assetId;
+            const balanceDelta = statusChanged ? (addingReceivedIncome ? nextNetAmount : -previousNetAmount) : nextNetAmount - previousNetAmount;
+            adjustedAccount = await this.applyAccountBalanceDelta(
+              tx,
+              key,
+              nameVersion,
+              ledgerId,
+              access.memberId,
+              access.role,
+              targetAssetId,
+              balanceDelta,
+              input.balanceAccountVersion ?? '0',
+              operationId,
+              now
+            );
+          }
         }
 
         const auditId = randomUUID();
@@ -732,9 +774,6 @@ export class IncomesService {
 
     if (!asset || asset.subtype !== 'bank_account' || asset.valuationMode !== 'manual') {
       throw new BadRequestException('선택한 계좌의 잔액에 수입을 반영할 수 없습니다.');
-    }
-    if (actorRole !== 'owner' && actorRole !== 'admin' && asset.ownerMemberId !== actorMemberId) {
-      throw new BadRequestException('본인 소유 계좌에만 잔액을 반영할 수 있습니다.');
     }
     if (BigInt(balanceAccountVersion) !== asset.version) {
       throw new ConflictException('입금 계좌 잔액이 변경되었어요. 다시 불러온 뒤 확인해 주세요.');

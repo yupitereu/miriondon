@@ -30,9 +30,14 @@ describe('LedgerBudgetSettingsService.createRecurringRule', () => {
       where: jest.fn().mockReturnThis(),
       limit: jest.fn().mockResolvedValue([{ id: 'member-1' }])
     };
+    const startMonthSelect = {
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue([{ month: '2026-10-01' }])
+    };
     const db = {
       orm: {
-        select: jest.fn().mockReturnValueOnce(ownerSelect)
+        select: jest.fn().mockReturnValueOnce(ownerSelect).mockReturnValueOnce(startMonthSelect)
       }
     };
     const service = new LedgerBudgetSettingsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
@@ -68,6 +73,11 @@ describe('LedgerBudgetSettingsService.createRecurringRule', () => {
       where: jest.fn().mockReturnThis(),
       limit: jest.fn().mockResolvedValue([{ id: 'member-1' }])
     };
+    const startMonthSelect = {
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue([{ month: '2026-10-01' }])
+    };
     const assetSelect = {
       from: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -80,7 +90,7 @@ describe('LedgerBudgetSettingsService.createRecurringRule', () => {
     };
     const db = {
       orm: {
-        select: jest.fn().mockReturnValueOnce(ownerSelect).mockReturnValueOnce(assetSelect).mockReturnValueOnce(monthSelect)
+        select: jest.fn().mockReturnValueOnce(ownerSelect).mockReturnValueOnce(startMonthSelect).mockReturnValueOnce(assetSelect).mockReturnValueOnce(monthSelect)
       }
     };
     const service = new LedgerBudgetSettingsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
@@ -121,6 +131,11 @@ describe('LedgerBudgetSettingsService.createRecurringRule', () => {
       where: jest.fn().mockReturnThis(),
       limit: jest.fn().mockResolvedValue([{ id: 'member-1' }])
     };
+    const startMonthSelect = {
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue([{ month: '2026-11-01' }])
+    };
     const assetSelect = {
       from: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -143,7 +158,7 @@ describe('LedgerBudgetSettingsService.createRecurringRule', () => {
     };
     const db = {
       orm: {
-        select: jest.fn().mockReturnValueOnce(ownerSelect).mockReturnValueOnce(assetSelect).mockReturnValueOnce(monthSelect),
+        select: jest.fn().mockReturnValueOnce(ownerSelect).mockReturnValueOnce(startMonthSelect).mockReturnValueOnce(assetSelect).mockReturnValueOnce(monthSelect),
         transaction: jest.fn(async (cb: (t: typeof tx) => Promise<void>) => cb(tx))
       }
     };

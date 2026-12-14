@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
-import { assets, incomeDetails, incomeItems, incomes, ledgerMembers } from '../../infra/database/schema';
+import { assets, incomeDetails, incomeItems, incomes, ledgerMembers, recurringRules } from '../../infra/database/schema';
 
 import { IncomesService } from './incomes.service';
 
@@ -226,6 +226,350 @@ describe('IncomesService', () => {
           status: 'received',
           version: '1',
           items: [{ itemType: 'payment', label: '기본급', amount: '1000000', taxClass: 'taxable', templateCode: 'base-pay' }]
+        },
+        'secret'
+      )
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('reflects account balance only when reflectAccountBalance is true on create (I3-2, I3-3)', async () => {
+    const makeCreateService = (reflect: boolean) => {
+      const assetSet = jest.fn().mockReturnValue({
+        where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: 'asset-1', version: 4n }]) })
+      });
+      const tx = {
+        insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
+        update: jest.fn().mockReturnValue({ set: assetSet }),
+        delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === assets) {
+              return {
+                where: jest.fn().mockReturnValue({
+                  limit: jest.fn().mockResolvedValue([{ id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active', valuationMode: 'manual', version: 3n, balanceCipher: Buffer.from('10000') }])
+                })
+              };
+            }
+            if (table === incomeDetails) {
+              return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }) };
+            }
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        })
+      };
+      const references = new Map<unknown, unknown>([
+        [ledgerMembers, { id: 'member-1' }],
+        [assets, { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active' }]
+      ]);
+      const db = {
+        orm: {
+          select: jest.fn().mockReturnValue({
+            from: jest.fn((table: unknown) => ({
+              where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([references.get(table)]) })
+            }))
+          }),
+          transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+        }
+      };
+      const service = new IncomesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+      return { service, assetSet, reflect };
+    };
+
+    const withReflect = makeCreateService(true);
+    const res1 = await withReflect.service.createIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      {
+        ownerMemberId: 'member-1',
+        assetId: 'asset-1',
+        incomeType: 'employment',
+        title: '급여',
+        paymentDate: '2026-12-10',
+        budgetMonth: '2026-12',
+        attributionMonth: '2026-12',
+        status: 'received',
+        reflectAccountBalance: true,
+        balanceAccountVersion: '3',
+        items: [
+          { itemType: 'payment', label: '기본급', amount: '5000', taxClass: 'taxable' },
+          { itemType: 'deduction', label: '세금', amount: '1000' }
+        ]
+      },
+      'secret'
+    );
+    expect(res1.adjustedAccount).toEqual({ id: 'asset-1', balance: '14000', version: '4' });
+
+    const withoutReflect = makeCreateService(false);
+    const res2 = await withoutReflect.service.createIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      {
+        ownerMemberId: 'member-1',
+        assetId: 'asset-1',
+        incomeType: 'employment',
+        title: '급여',
+        paymentDate: '2026-12-10',
+        budgetMonth: '2026-12',
+        attributionMonth: '2026-12',
+        status: 'received',
+        reflectAccountBalance: false,
+        items: [{ itemType: 'payment', label: '기본급', amount: '5000', taxClass: 'taxable' }]
+      },
+      'secret'
+    );
+    expect(res2.adjustedAccount).toBeUndefined();
+    expect(withoutReflect.assetSet).not.toHaveBeenCalled();
+  });
+
+  it('applies only net delta on received income update and marks both months dirty when budgetMonth changes (I7, I10)', async () => {
+    const income = { id: 'income-1', assetId: 'asset-1', version: 1n, budgetMonth: '2026-12-01', status: 'received', incomeType: 'employment' };
+    const account = { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active', valuationMode: 'manual', version: 5n, balanceCipher: Buffer.from('20000') };
+    const previousItem = { id: 'item-1', itemType: 'payment', amountCipher: Buffer.from('5000') };
+    const assetSet = jest.fn().mockReturnValue({
+      where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: 'asset-1', version: 6n }]) })
+    });
+    const tx = {
+      update: jest.fn((table: unknown) =>
+        table === assets ? { set: assetSet } : { set: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: income.id }]) }) }) }
+      ),
+      select: jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === assets || table === incomeDetails) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue(table === assets ? [account] : []) }) };
+          return { where: jest.fn().mockResolvedValue(table === incomeItems ? [previousItem] : []) };
+        })
+      }),
+      insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+    };
+    const rows = new Map<unknown, unknown>([
+      [incomes, income],
+      [assets, account],
+      [ledgerMembers, { id: 'member-1' }]
+    ]);
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => ({
+            where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([rows.get(table)]) })
+          }))
+        }),
+        transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+      }
+    };
+    const totals = makeTotalsMock();
+    const service = new IncomesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, totals as never);
+
+    const res = await service.updateIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      income.id,
+      {
+        ownerMemberId: 'member-1',
+        assetId: 'asset-1',
+        incomeType: 'employment',
+        title: '급여 수정',
+        paymentDate: '2026-11-25',
+        budgetMonth: '2026-11',
+        attributionMonth: '2026-11',
+        status: 'received',
+        version: '1',
+        reflectAccountBalance: true,
+        balanceAccountVersion: '5',
+        items: [
+          { itemType: 'payment', label: '기본급', amount: '8000', taxClass: 'taxable' },
+          { itemType: 'deduction', label: '공제', amount: '1000' }
+        ]
+      },
+      'secret'
+    );
+
+    expect(res.adjustedAccount).toEqual({ id: 'asset-1', balance: '22000', version: '6' });
+    expect(totals.markIncomeMonthsDirty).toHaveBeenCalledWith(tx, 'ledger-1', ['2026-12-01', '2026-11-01']);
+  });
+
+  it('moves balance from previous account to next account when received income assetId changes (I8)', async () => {
+    const income = { id: 'income-1', assetId: 'asset-1', version: 1n, budgetMonth: '2026-12-01', status: 'received', incomeType: 'employment' };
+    const account1 = { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active', valuationMode: 'manual', version: 2n, balanceCipher: Buffer.from('50000') };
+    const account2 = { id: 'asset-2', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active', valuationMode: 'manual', version: 4n, balanceCipher: Buffer.from('10000') };
+    const previousItem = { id: 'item-1', itemType: 'payment', amountCipher: Buffer.from('15000') };
+    const assetUpdates: Array<{ version: bigint; balance: string }> = [];
+    const accountLimit = jest.fn().mockResolvedValueOnce([account1]).mockResolvedValueOnce([account2]);
+    const tx = {
+      update: jest.fn((table: unknown) =>
+        table === assets
+          ? {
+              set: jest.fn((values: Record<string, unknown>) => ({
+                where: jest.fn().mockReturnValue({
+                  returning: jest.fn(async () => {
+                    assetUpdates.push({ version: values.version as bigint, balance: Buffer.from(values.balanceCipher as Buffer).toString('utf8') });
+                    return [{ id: assetUpdates.length === 1 ? 'asset-1' : 'asset-2', version: values.version }];
+                  })
+                })
+              }))
+            }
+          : { set: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: income.id }]) }) }) }
+      ),
+      select: jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === assets) {
+            return {
+              where: jest.fn().mockReturnValue({
+                limit: accountLimit
+              })
+            };
+          }
+          if (table === incomeDetails) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }) };
+          return { where: jest.fn().mockResolvedValue(table === incomeItems ? [previousItem] : []) };
+        })
+      }),
+      insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+    };
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === incomes) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([income]) }) };
+            if (table === assets) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([account2]) }) };
+            if (table === ledgerMembers) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'member-1' }]) }) };
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }) };
+          })
+        }),
+        transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+      }
+    };
+    const service = new IncomesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+
+    const res = await service.updateIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      income.id,
+      {
+        ownerMemberId: 'member-1',
+        assetId: 'asset-2',
+        incomeType: 'employment',
+        title: '계좌 이동',
+        paymentDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        attributionMonth: '2026-12',
+        status: 'received',
+        version: '1',
+        reflectAccountBalance: true,
+        previousBalanceAccountVersion: '2',
+        balanceAccountVersion: '4',
+        items: [{ itemType: 'payment', label: '기본급', amount: '15000', taxClass: 'taxable' }]
+      },
+      'secret'
+    );
+
+    expect(assetUpdates).toEqual([
+      { version: 3n, balance: '35000' },
+      { version: 5n, balance: '25000' }
+    ]);
+    expect(res.adjustedAccount).toEqual({ id: 'asset-2', balance: '25000', version: '5' });
+  });
+
+  it('handles deleteIncome balance reversion rules and pending balance-reversion guard (I12, I13-1, I13-2)', async () => {
+    const setupDelete = (status: 'pending' | 'received') => {
+      const account = { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active', valuationMode: 'manual', version: 2n, balanceCipher: Buffer.from('20000') };
+      const assetSet = jest.fn().mockReturnValue({
+        where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: 'asset-1', version: 3n }]) })
+      });
+      const tx = {
+        update: jest.fn((table: unknown) =>
+          table === assets ? { set: assetSet } : { set: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: 'income-1' }]) }) }) }
+        ),
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === assets) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([account]) }) };
+            if (table === incomeItems) {
+              return {
+                where: jest.fn().mockResolvedValue([
+                  { id: 'item-1', itemType: 'payment', amountCipher: Buffer.from('5000') },
+                  { id: 'item-2', itemType: 'deduction', amountCipher: Buffer.from('1000') }
+                ])
+              };
+            }
+            if (table === incomeDetails) {
+              return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }) };
+            }
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        }),
+        insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+      };
+      const db = {
+        orm: {
+          select: jest.fn().mockReturnValue({
+            from: jest.fn(() => ({
+              where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'income-1', assetId: 'asset-1', status, budgetMonth: '2026-12-01', version: 1n }]) })
+            }))
+          }),
+          transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+        }
+      };
+      return { service: new IncomesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never), assetSet };
+    };
+
+    const pendingDelete = setupDelete('pending');
+    await expect(
+      pendingDelete.service.deleteIncome({ userId: 'user-1', sessionId: 'sess-1' } as never, 'ledger-1', 'income-1', { version: '1', reflectAccountBalance: true, balanceAccountVersion: '2' }, 'secret')
+    ).rejects.toThrow(BadRequestException);
+
+    const receivedRevert = setupDelete('received');
+    const reverted = await receivedRevert.service.deleteIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      'income-1',
+      { version: '1', reflectAccountBalance: true, balanceAccountVersion: '2' },
+      'secret'
+    );
+    expect(reverted.adjustedAccount).toEqual({ id: 'asset-1', balance: '16000', version: '3' });
+
+    const receivedKeep = setupDelete('received');
+    const kept = await receivedKeep.service.deleteIncome(
+      { userId: 'user-1', sessionId: 'sess-1' } as never,
+      'ledger-1',
+      'income-1',
+      { version: '1', reflectAccountBalance: false },
+      'secret'
+    );
+    expect(kept.adjustedAccount).toBeUndefined();
+    expect(receivedKeep.assetSet).not.toHaveBeenCalled();
+  });
+
+  it('rejects recurring income creation before rule startMonth (I14)', async () => {
+    const references = new Map<unknown, unknown>([
+      [ledgerMembers, { id: 'member-1' }],
+      [assets, { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active' }],
+      [recurringRules, { id: 'rule-1', kind: 'income', startMonth: '2026-12-01' }]
+    ]);
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => ({
+            where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([references.get(table)]) })
+          }))
+        })
+      }
+    };
+    const service = new IncomesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+
+    await expect(
+      service.createIncome(
+        { userId: 'user-1', sessionId: 'sess-1' } as never,
+        'ledger-1',
+        {
+          ownerMemberId: 'member-1',
+          assetId: 'asset-1',
+          incomeType: 'employment',
+          title: '고정 급여',
+          paymentDate: '2026-11-10',
+          budgetMonth: '2026-11',
+          attributionMonth: '2026-11',
+          status: 'pending',
+          sourceRuleId: 'rule-1',
+          items: [{ itemType: 'payment', label: '기본급', amount: '1000000', taxClass: 'taxable' }]
         },
         'secret'
       )

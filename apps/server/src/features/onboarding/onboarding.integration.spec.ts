@@ -25,6 +25,8 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { LedgerAssetSettingsService } from '../ledger-settings/assets/ledger-asset-settings.service';
 import { LedgerSettingsQueryService } from '../ledger-settings/ledger-settings-query.service';
+import { ProfileService } from '../users/profile.service';
+import type { StorageService } from '../../infra/storage/storage.service';
 
 import type { OnboardingInput } from './onboarding.dto';
 import { OnboardingService } from './onboarding.service';
@@ -37,6 +39,7 @@ integration('onboarding PostgreSQL transaction', () => {
   const db = new DatabaseService(config);
   const crypto = new CryptoService(config);
   const service = new OnboardingService(db, crypto, {} as DataKeyCacheService);
+  const profile = new ProfileService(db, crypto, {} as DataKeyCacheService, {} as StorageService);
   const userId = randomUUID();
   const id = randomUUID();
   const key = Buffer.alloc(32, 7);
@@ -250,7 +253,7 @@ integration('onboarding PostgreSQL transaction', () => {
       id: conditionId,
       version: 1,
       performancePeriod: 'month',
-      discountRule: 'include_all',
+      installmentRule: 'first_month_total',
       sourceUrl: 'https://example.test',
       reviewStatus: 'verified',
       createdAt: new Date(),
@@ -293,8 +296,8 @@ integration('onboarding PostgreSQL transaction', () => {
       assets: [{ kind: 'cash', name: '현금', balance: 0 }]
     });
     const [updatedUser] = await db.orm.select().from(users).where(eq(users.id, userId));
-    const { profile } = await service.getTaxProfile({ ...auth, user: updatedUser });
-    expect(profile?.businesses[0]?.name).toBe('사업체');
+    const result = await profile.getTax({ ...auth, user: updatedUser });
+    expect(result.profile?.businesses[0]?.name).toBe('사업체');
     const rows = await db.orm.select().from(userBusinesses).where(eq(userBusinesses.userId, userId));
     expect(rows).toHaveLength(1);
     expect(crypto.decrypt(key, rows[0].nameCipher, `account:${userId}:user_businesses:${rows[0].id}:name:1`)).toBe('사업체');

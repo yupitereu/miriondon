@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -12,6 +12,8 @@ import {
   categories,
   expenseOccurrences,
   expenses,
+  fundAdjustmentAllocations,
+  fundAdjustments,
   incomeItems,
   incomes,
   ledgerMonths,
@@ -82,8 +84,11 @@ export class AssetsService {
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
 
       const currentMonthIso = getKstMonthIso();
+      const nextMonthDate = new Date(`${currentMonthIso}T00:00:00.000Z`);
+      nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
+      const nextMonthIso = nextMonthDate.toISOString().slice(0, 10);
 
-      const [[ledgerRow], assetRows, exchangeRateRows, goldRateRows, pendingIncomeRows, pendingExpenseRows, receivableRows, receiptRows, activeCategoryRows, [currentMonthRow]] = await Promise.all([
+      const [[ledgerRow], assetRows, exchangeRateRows, goldRateRows, pendingIncomeRows, pendingExpenseRows, receivableRows, receiptRows, activeCategoryRows, [currentMonthRow], adjustmentRows, adjustmentAllocationRows] = await Promise.all([
         this.db.orm.select({ nameCipher: ledgers.nameCipher }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
         this.db.orm
           .select()
@@ -109,10 +114,11 @@ export class AssetsService {
             paymentDate: incomes.paymentDate
           })
           .from(incomes)
-          .where(and(eq(incomes.ledgerId, ledgerId), isNull(incomes.deletedAt), eq(incomes.status, 'pending'))),
+          .where(and(eq(incomes.ledgerId, ledgerId), isNull(incomes.deletedAt), eq(incomes.status, 'pending'), or(isNull(incomes.paymentDate), lt(incomes.paymentDate, nextMonthIso)))),
         this.db.orm
           .select({
             occurrenceId: expenseOccurrences.id,
+            expenseId: expenseOccurrences.expenseId,
             status: expenseOccurrences.status,
             scheduledOn: expenseOccurrences.scheduledOn,
             fundingAssetId: expenseOccurrences.fundingAssetId,
@@ -123,7 +129,13 @@ export class AssetsService {
           .from(expenseOccurrences)
           .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
           .where(
-            and(eq(expenseOccurrences.ledgerId, ledgerId), isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt), inArray(expenseOccurrences.status, ['needs_preparation', 'pending']))
+            and(
+              eq(expenseOccurrences.ledgerId, ledgerId),
+              isNull(expenseOccurrences.deletedAt),
+              isNull(expenses.deletedAt),
+              inArray(expenseOccurrences.status, ['needs_preparation', 'pending']),
+              or(isNull(expenseOccurrences.scheduledOn), lt(expenseOccurrences.scheduledOn, nextMonthIso))
+            )
           ),
         this.db.orm
           .select()
@@ -138,7 +150,9 @@ export class AssetsService {
           .select({ id: ledgerMonths.id, totalsVersion: ledgerMonths.totalsVersion })
           .from(ledgerMonths)
           .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, currentMonthIso)))
-          .limit(1)
+          .limit(1),
+        this.db.orm.select().from(fundAdjustments).where(eq(fundAdjustments.ledgerId, ledgerId)),
+        this.db.orm.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId))
       ]);
 
       const pendingIncomeIds = pendingIncomeRows.map((row) => row.id);
@@ -230,7 +244,7 @@ export class AssetsService {
       for (const occ of pendingExpenseRows) {
         const payable = Math.max(0, toSafeInt(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable')));
         if (payable === 0) continue;
-        const merchant = decrypt(occ.merchantCipher, 'expenses', occ.occurrenceId, 'merchant') ?? '납부 예정 지출';
+        const merchant = decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '납부 예정 지출';
         const targetAssetId = occ.status === 'needs_preparation' && occ.fundingAssetId ? occ.fundingAssetId : occ.paymentAssetId;
         pushFlow(targetAssetId, {
           id: `occ-${occ.occurrenceId}`,
@@ -240,6 +254,75 @@ export class AssetsService {
           subLabel: occ.status === 'needs_preparation' ? `${formatMonthDayLabel(occ.scheduledOn)} 납부 준비 필요` : `${formatMonthDayLabel(occ.scheduledOn)} 납부 대기`,
           amount: payable
         });
+      }
+
+      // 2-2. Fund adjustments (source -> payment 계좌 간 미리 옮겼거나 덜 옮긴 조정 금액 반영)
+      const assetNameById = new Map<string, string>();
+      for (const assetRow of assetRows) {
+        assetNameById.set(assetRow.id, decrypt(assetRow.nameCipher, 'assets', assetRow.id, 'name') ?? '계좌');
+      }
+      const allocatedByAdjId = new Map<string, number>();
+      for (const alloc of adjustmentAllocationRows) {
+        const amt = toSafeInt(decrypt(alloc.amountCipher, 'fund_adjustment_allocations', alloc.id, 'amount'));
+        allocatedByAdjId.set(alloc.adjustmentId, (allocatedByAdjId.get(alloc.adjustmentId) ?? 0) + amt);
+      }
+      const netAdjByPair = new Map<string, { sourceAssetId: string | null; assetId: string; netAdj: number }>();
+      for (const adj of adjustmentRows) {
+        const amt = toSafeInt(decrypt(adj.amountCipher, 'fund_adjustments', adj.id, 'amount'));
+        const remaining = amt - (allocatedByAdjId.get(adj.id) ?? 0);
+        if (remaining === 0) continue;
+        const pairKey = `${adj.sourceAssetId ?? ''}:${adj.assetId}`;
+        const existing = netAdjByPair.get(pairKey);
+        if (existing) {
+          existing.netAdj += remaining;
+        } else {
+          netAdjByPair.set(pairKey, { sourceAssetId: adj.sourceAssetId ?? null, assetId: adj.assetId, netAdj: remaining });
+        }
+      }
+      for (const [pairKey, { sourceAssetId, assetId, netAdj }] of netAdjByPair.entries()) {
+        if (netAdj === 0) continue;
+        const sourceName = sourceAssetId ? (assetNameById.get(sourceAssetId) ?? '송금 계좌') : null;
+        const destName = assetNameById.get(assetId) ?? '결제 계좌';
+        const absAmt = Math.abs(netAdj);
+        if (netAdj < 0) {
+          if (sourceAssetId) {
+            pushFlow(sourceAssetId, {
+              id: `adj-src-${pairKey}`,
+              direction: 'inflow',
+              kind: 'fund-reserve',
+              label: `${destName} 납부 조정`,
+              subLabel: '미리 옮겨둔 금액 차감',
+              amount: absAmt
+            });
+          }
+          pushFlow(assetId, {
+            id: `adj-dst-${pairKey}`,
+            direction: 'outflow',
+            kind: 'fund-reserve',
+            label: sourceName ? `${sourceName} 납부 조정` : '납부 조정',
+            subLabel: '미리 옮겨둔 금액 반영',
+            amount: absAmt
+          });
+        } else {
+          if (sourceAssetId) {
+            pushFlow(sourceAssetId, {
+              id: `adj-src-${pairKey}`,
+              direction: 'outflow',
+              kind: 'fund-reserve',
+              label: `${destName} 납부 조정`,
+              subLabel: '추가 송금 필요 금액',
+              amount: absAmt
+            });
+          }
+          pushFlow(assetId, {
+            id: `adj-dst-${pairKey}`,
+            direction: 'inflow',
+            kind: 'fund-reserve',
+            label: sourceName ? `${sourceName} 납부 조정` : '납부 조정',
+            subLabel: '추가 입금 예정 금액',
+            amount: absAmt
+          });
+        }
       }
 
       // 3. Active receivables & per-person summary
@@ -360,7 +443,7 @@ export class AssetsService {
           subtype: row.subtype as (typeof ASSET_SUBTYPE_VALUES)[number],
           currency: row.currency,
           ownerMemberId: row.ownerMemberId,
-          canEdit: access.role !== 'member' || row.ownerMemberId === access.memberId,
+          canEdit: true,
           currentValuation,
           memo,
           counterparty,
@@ -430,9 +513,6 @@ export class AssetsService {
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
         .limit(1);
       if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
-      if (access.role === 'member' && asset.ownerMemberId !== access.memberId) {
-        throw new ForbiddenException('본인 소유 자산만 수정할 수 있습니다.');
-      }
       if (BigInt(input.version) !== asset.version) {
         throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       }

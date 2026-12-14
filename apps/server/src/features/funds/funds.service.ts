@@ -5,6 +5,7 @@ import type { ExpensePaymentStatusCode } from '@repo/domain';
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
+import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
@@ -27,6 +28,7 @@ import type {
   FundAccountMetaDto,
   FundAdjustedAccountDto,
   FundAdjustmentResponseDto,
+  FundAdjustmentSummaryDto,
   FundBalanceReflectionInput,
   FundsMonthlyResponseDto,
   FundsQueryInput,
@@ -54,6 +56,35 @@ const parseIntAmount = (raw: string | null | undefined): number => {
   if (!raw) return 0;
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) ? parsed : 0;
+};
+
+const parseAdjustmentMemo = (raw: string | null): string => {
+  if (!raw) return '';
+
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value === 'object' && value !== null && 'memo' in value && typeof value.memo === 'string') {
+      return value.memo;
+    }
+  } catch {
+    return '';
+  }
+
+  return '';
+};
+
+const parseAdjustmentDetails = (raw: string | null): { sourceAssetId: string | null; memo: string } => {
+  if (!raw) return { sourceAssetId: null, memo: '' };
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return { sourceAssetId: null, memo: '' };
+    return {
+      sourceAssetId: 'sourceAssetId' in value && typeof value.sourceAssetId === 'string' ? value.sourceAssetId : null,
+      memo: 'memo' in value && typeof value.memo === 'string' ? value.memo : ''
+    };
+  } catch {
+    return { sourceAssetId: null, memo: '' };
+  }
 };
 
 @Injectable()
@@ -117,6 +148,29 @@ export class FundsService {
         this.db.orm.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId))
       ]);
 
+      const paymentAssetIds = Array.from(
+        new Set([
+          ...assetRows.filter((asset) => PAYMENT_ACCOUNT_SUBTYPES.has(asset.subtype)).map((asset) => asset.id),
+          ...cardRows.map((card) => card.paymentAssetId),
+          ...occurrenceJoinRows.map(({ occurrence }) => occurrence.paymentAssetId)
+        ])
+      );
+      const latestAdjustmentEvents = paymentAssetIds.length
+        ? await this.db.orm
+            .select({ id: auditEvents.id, entityId: auditEvents.entityId, afterCipher: auditEvents.afterCipher })
+            .from(auditEvents)
+            .where(and(eq(auditEvents.ledgerId, ledgerId), eq(auditEvents.entityType, 'fund_adjustment'), eq(auditEvents.action, 'adjusted'), inArray(auditEvents.entityId, paymentAssetIds)))
+            .orderBy(auditEvents.entityId, desc(auditEvents.occurredAt))
+        : [];
+      const adjustmentMemoByAssetId = new Map<string, string>();
+      const adjustmentMemoByPair = new Map<string, string>();
+      for (const event of latestAdjustmentEvents) {
+        const details = parseAdjustmentDetails(decrypt(event.afterCipher, 'audit_events', event.id, 'after'));
+        if (!adjustmentMemoByAssetId.has(event.entityId)) adjustmentMemoByAssetId.set(event.entityId, details.memo);
+        const pairKey = `${event.entityId}:${details.sourceAssetId ?? ''}`;
+        if (!adjustmentMemoByPair.has(pairKey)) adjustmentMemoByPair.set(pairKey, details.memo);
+      }
+
       const expenseIds = Array.from(new Set(occurrenceJoinRows.map((row) => row.expense.id)));
       const installmentRows = expenseIds.length
         ? await this.db.orm
@@ -147,18 +201,32 @@ export class FundsService {
       }
 
       const adjustmentAssetById = new Map<string, string>();
+      const adjustmentSourceById = new Map<string, string | null>();
       const netAdjustmentByAssetId = new Map<string, number>();
+      const netAdjustmentByPair = new Map<string, number>();
       for (const adj of adjustmentRows) {
         adjustmentAssetById.set(adj.id, adj.assetId);
+        adjustmentSourceById.set(adj.id, adj.sourceAssetId);
         const amount = parseIntAmount(decrypt(adj.amountCipher, 'fund_adjustments', adj.id, 'amount'));
         netAdjustmentByAssetId.set(adj.assetId, (netAdjustmentByAssetId.get(adj.assetId) ?? 0) + amount);
+        const pairKey = `${adj.assetId}:${adj.sourceAssetId ?? ''}`;
+        netAdjustmentByPair.set(pairKey, (netAdjustmentByPair.get(pairKey) ?? 0) + amount);
       }
       for (const alloc of allocationRows) {
         const assetId = adjustmentAssetById.get(alloc.adjustmentId);
         if (!assetId) continue;
+        const sourceAssetId = adjustmentSourceById.get(alloc.adjustmentId) ?? null;
         const amount = parseIntAmount(decrypt(alloc.amountCipher, 'fund_adjustment_allocations', alloc.id, 'amount'));
         netAdjustmentByAssetId.set(assetId, (netAdjustmentByAssetId.get(assetId) ?? 0) - amount);
+        const pairKey = `${assetId}:${sourceAssetId ?? ''}`;
+        netAdjustmentByPair.set(pairKey, (netAdjustmentByPair.get(pairKey) ?? 0) - amount);
       }
+      const adjustments: FundAdjustmentSummaryDto[] = Array.from(netAdjustmentByPair, ([pairKey, amount]) => {
+        const separatorIndex = pairKey.indexOf(':');
+        const assetId = pairKey.slice(0, separatorIndex);
+        const sourceAssetId = pairKey.slice(separatorIndex + 1) || null;
+        return { assetId, sourceAssetId, amount: String(amount), memo: adjustmentMemoByPair.get(pairKey) ?? '' };
+      }).filter((adjustment) => Number(adjustment.amount) !== 0);
 
       const referencedPaymentAssetIds = new Set<string>();
       const items: FundTransactionItemDto[] = occurrenceJoinRows.map(({ occurrence, expense }) => {
@@ -171,7 +239,6 @@ export class FundsService {
         const paymentMethod = expense.cardId ? (cardInfo?.displayName ?? assetNameById.get(occurrence.paymentAssetId) ?? '카드') : (assetNameById.get(occurrence.paymentAssetId) ?? '계좌');
         const inst = installmentByExpenseId.get(expense.id);
         const installmentLabel = occurrence.installmentNo !== null && inst ? `${occurrence.installmentNo}/${inst.totalCount}회차` : undefined;
-        const effectiveDate = occurrence.scheduledOn ?? expense.transactionDate;
         const fundingAssetId = expense.cardId ? (occurrence.fundingAssetId ?? cardInfo?.fundingAssetId ?? null) : (occurrence.fundingAssetId ?? null);
 
         return {
@@ -179,7 +246,7 @@ export class FundsService {
           expenseId: expense.id,
           version: occurrence.version.toString(),
           yearMonth: `${occurrence.budgetMonth.slice(0, 4)}.${occurrence.budgetMonth.slice(5, 7)}`,
-          dateLabel: `${effectiveDate.slice(5, 7)}.${effectiveDate.slice(8, 10)}`,
+          dateLabel: `${expense.transactionDate.slice(5, 7)}.${expense.transactionDate.slice(8, 10)}`,
           transactionDate: expense.transactionDate,
           merchant: decrypt(expense.merchantCipher, 'expenses', expense.id, 'merchant') ?? '지출',
           ...(installmentLabel ? { installmentLabel } : {}),
@@ -210,7 +277,8 @@ export class FundsService {
             sameAsLivingBudget: isCash ? true : !transferRequiredByPaymentAsset.has(asset.id),
             balance,
             version,
-            adjustment: String(netAdjustmentByAssetId.get(asset.id) ?? 0)
+            adjustment: String(netAdjustmentByAssetId.get(asset.id) ?? 0),
+            adjustmentMemo: adjustmentMemoByAssetId.get(asset.id) ?? ''
           });
         }
 
@@ -250,6 +318,7 @@ export class FundsService {
         items,
         accounts,
         sourceAccounts,
+        adjustments,
         paymentMethodOptions: Array.from(methodOptionSet)
       };
     } finally {
@@ -262,6 +331,8 @@ export class FundsService {
     try {
       const nextAmount = BigInt(input.amount);
       const now = new Date();
+      const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
+        cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
       const enc = (table: string, rowId: string, field: string, value: string | null) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
@@ -276,23 +347,47 @@ export class FundsService {
           throw new NotFoundException('결제 계좌를 찾을 수 없습니다.');
         }
 
-        const currentAdjustment = await this.computeAssetNetAdjustment(tx, key, nameVersion, ledgerId, input.assetId);
-        const delta = nextAmount - BigInt(currentAdjustment);
+        if (input.sourceAssetId) {
+          const [sourceAsset] = await tx
+            .select({ id: assets.id })
+            .from(assets)
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.sourceAssetId), ne(assets.status, 'deleted')))
+            .limit(1);
+          if (!sourceAsset) throw new NotFoundException('송금 계좌를 찾을 수 없습니다.');
+        }
 
-        if (delta !== BigInt(0)) {
+        const sourceAssetId = input.sourceAssetId ?? null;
+        const currentAdjustment = await this.computeAssetNetAdjustment(tx, key, nameVersion, ledgerId, input.assetId, sourceAssetId);
+        const delta = nextAmount - BigInt(currentAdjustment);
+        const latestAdjustmentEvents = await tx
+          .select({ id: auditEvents.id, afterCipher: auditEvents.afterCipher })
+          .from(auditEvents)
+          .where(and(eq(auditEvents.ledgerId, ledgerId), eq(auditEvents.entityType, 'fund_adjustment'), eq(auditEvents.entityId, input.assetId), eq(auditEvents.action, 'adjusted')))
+          .orderBy(desc(auditEvents.occurredAt));
+        const latestAdjustmentEvent = latestAdjustmentEvents.find((event) => {
+          const details = parseAdjustmentDetails(decrypt(event.afterCipher, 'audit_events', event.id, 'after'));
+          return details.sourceAssetId === sourceAssetId;
+        });
+        const currentMemo = latestAdjustmentEvent ? parseAdjustmentMemo(decrypt(latestAdjustmentEvent.afterCipher, 'audit_events', latestAdjustmentEvent.id, 'after')) : '';
+        const nextMemo = input.memo?.trim() ?? currentMemo;
+
+        if (delta !== BigInt(0) || nextMemo !== currentMemo) {
           const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'fund_adjustment_save', input, now);
-          const adjustmentId = randomUUID();
-          await tx.insert(fundAdjustments).values({
-            id: adjustmentId,
-            ledgerId,
-            operationId,
-            assetId: input.assetId,
-            occurrenceId: null,
-            transitionId: null,
-            amountCipher: enc('fund_adjustments', adjustmentId, 'amount', delta.toString())!,
-            reversesId: null,
-            createdAt: now
-          });
+          if (delta !== BigInt(0)) {
+            const adjustmentId = randomUUID();
+            await tx.insert(fundAdjustments).values({
+              id: adjustmentId,
+              ledgerId,
+              operationId,
+              assetId: input.assetId,
+              sourceAssetId,
+              occurrenceId: null,
+              transitionId: null,
+              amountCipher: enc('fund_adjustments', adjustmentId, 'amount', delta.toString())!,
+              reversesId: null,
+              createdAt: now
+            });
+          }
 
           const auditId = randomUUID();
           await tx.insert(auditEvents).values({
@@ -304,14 +399,14 @@ export class FundsService {
             entityId: input.assetId,
             action: 'adjusted',
             beforeCipher: enc('audit_events', auditId, 'before', JSON.stringify({ adjustment: String(currentAdjustment) })),
-            afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ adjustment: nextAmount.toString(), memo: input.memo ?? '' })),
+            afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ adjustment: nextAmount.toString(), sourceAssetId, memo: nextMemo })),
             occurredAt: now,
             actorKind: 'member'
           });
         }
       });
 
-      return { ok: true, assetId: input.assetId, adjustment: nextAmount.toString() };
+      return { ok: true, assetId: input.assetId, sourceAssetId: input.sourceAssetId ?? null, adjustment: nextAmount.toString() };
     } finally {
       key.fill(0);
     }
@@ -349,38 +444,37 @@ export class FundsService {
         }
 
         const changedRows = input.items.map((reqItem) => rowById.get(reqItem.occurrenceId)!).filter((row) => row.occurrence.status !== input.targetStatus);
+        if (input.targetStatus === 'paid') {
+          const kstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+          const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+          if (changedRows.some((row) => row.expense.transactionDate > todayIso)) {
+            throw new BadRequestException('미래 거래일은 납부 완료로 변경할 수 없습니다.');
+          }
+        }
         const reflections = input.balanceReflections ?? [];
+        const adjustmentReflections = input.adjustmentReflections ?? [];
 
-        if (changedRows.length === 0 && reflections.length === 0) {
+        if (changedRows.length !== input.items.length && (reflections.length || adjustmentReflections.length)) {
+          throw new ConflictException('이미 변경된 거래가 있어요. 다시 불러온 뒤 확인해 주세요.');
+        }
+        if (changedRows.length === 0) {
           return { updatedIds: [] as string[], adjustedAccounts: [] as FundAdjustedAccountDto[] };
         }
 
         const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'fund_status_transition', input, now);
         const cardIds = Array.from(new Set(changedRows.map((row) => row.expense.cardId).filter((id): id is string => Boolean(id))));
-        const paymentAssetIds = Array.from(new Set(changedRows.map((row) => row.occurrence.paymentAssetId)));
 
-        const [cardRows, paymentAssetRows] = await Promise.all([
-          cardIds.length
-            ? tx
-                .select()
-                .from(cards)
-                .where(and(eq(cards.ledgerId, ledgerId), inArray(cards.id, cardIds)))
-            : [],
-          paymentAssetIds.length
-            ? tx
-                .select({ id: assets.id, subtype: assets.subtype })
-                .from(assets)
-                .where(and(eq(assets.ledgerId, ledgerId), inArray(assets.id, paymentAssetIds)))
-            : []
-        ]);
+        const cardRows = cardIds.length
+          ? await tx
+              .select()
+              .from(cards)
+              .where(and(eq(cards.ledgerId, ledgerId), inArray(cards.id, cardIds)))
+          : [];
 
         const cardById = new Map(cardRows.map((card) => [card.id, card]));
-        const assetSubtypeById = new Map(paymentAssetRows.map((asset) => [asset.id, asset.subtype]));
 
         const updatedIds: string[] = [];
         const affectedMonths = new Set<string>();
-        const prepareTotalByAssetId = new Map<string, number>();
-        const transferRequiredAssets = new Set<string>();
 
         for (const { occurrence, expense } of changedRows) {
           const nextVersion = occurrence.version + BigInt(1);
@@ -402,6 +496,16 @@ export class FundsService {
           const fundingAssetId = expense.cardId ? (occurrence.fundingAssetId ?? card?.fundingAssetId ?? null) : (occurrence.fundingAssetId ?? null);
           const payable = this.crypto.decrypt(key, occurrence.payableCipher, `ledger:${ledgerId}:expense_occurrences:${occurrence.id}:payable:${nameVersion}`) ?? '0';
 
+          // 회차 버전 갱신에 성공한 요청만 직전 전환을 되돌릴 수 있다.
+          const reversing = occurrence.status === 'paid' || input.targetStatus === 'needs_preparation';
+          const [previous] = reversing
+            ? await tx
+                .select({ id: fundTransitions.id, toStatus: fundTransitions.toStatus })
+                .from(fundTransitions)
+                .where(and(eq(fundTransitions.ledgerId, ledgerId), eq(fundTransitions.occurrenceId, occurrence.id)))
+                .orderBy(desc(fundTransitions.createdAt))
+                .limit(1)
+            : [];
           const transitionId = randomUUID();
           await tx.insert(fundTransitions).values({
             id: transitionId,
@@ -413,63 +517,48 @@ export class FundsService {
             appliedAmountCipher: enc('fund_transitions', transitionId, 'applied_amount', payable)!,
             sourceAssetId: fundingAssetId,
             paymentAssetId: occurrence.paymentAssetId,
-            reversesId: null,
+            reversesId: previous?.toStatus === occurrence.status ? previous.id : null,
             createdAt: now
           });
 
           updatedIds.push(occurrence.id);
           affectedMonths.add(occurrence.budgetMonth);
-
-          if (occurrence.status === 'needs_preparation' && input.targetStatus === 'pending') {
-            const payAmount = parseIntAmount(payable);
-            prepareTotalByAssetId.set(occurrence.paymentAssetId, (prepareTotalByAssetId.get(occurrence.paymentAssetId) ?? 0) + payAmount);
-            const isCash = assetSubtypeById.get(occurrence.paymentAssetId) === 'cash';
-            if (isCash || (card && card.fundingAssetId !== card.paymentAssetId) || (fundingAssetId && fundingAssetId !== occurrence.paymentAssetId)) {
-              transferRequiredAssets.add(occurrence.paymentAssetId);
-            }
-          }
         }
 
-        if (input.targetStatus === 'pending' && prepareTotalByAssetId.size > 0) {
-          for (const [assetId, groupTotal] of Array.from(prepareTotalByAssetId.entries())) {
-            if (!transferRequiredAssets.has(assetId)) continue;
+        for (const adjRef of adjustmentReflections) {
+          const delta = BigInt(adjRef.delta);
+          if (delta === BigInt(0)) continue;
 
-            const assetAdjRows = await tx
-              .select()
-              .from(fundAdjustments)
-              .where(and(eq(fundAdjustments.ledgerId, ledgerId), eq(fundAdjustments.assetId, assetId)))
-              .orderBy(desc(fundAdjustments.createdAt));
+          const [asset] = await tx
+            .select({ id: assets.id })
+            .from(assets)
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.assetId), ne(assets.status, 'deleted')))
+            .limit(1);
+          if (!asset) throw new NotFoundException('조정 금액을 반영할 계좌를 찾을 수 없습니다.');
 
-            if (assetAdjRows.length === 0) continue;
-
-            const adjIds = assetAdjRows.map((row) => row.id);
-            const allocRows = await tx
-              .select()
-              .from(fundAdjustmentAllocations)
-              .where(and(eq(fundAdjustmentAllocations.ledgerId, ledgerId), inArray(fundAdjustmentAllocations.adjustmentId, adjIds)));
-
-            let netAdj = 0;
-            for (const adj of assetAdjRows) {
-              netAdj += parseIntAmount(this.crypto.decrypt(key, adj.amountCipher, `ledger:${ledgerId}:fund_adjustments:${adj.id}:amount:${nameVersion}`));
-            }
-            for (const alloc of allocRows) {
-              netAdj -= parseIntAmount(this.crypto.decrypt(key, alloc.amountCipher, `ledger:${ledgerId}:fund_adjustment_allocations:${alloc.id}:amount:${nameVersion}`));
-            }
-
-            const consumed = netAdj < 0 ? -Math.min(groupTotal, -netAdj) : netAdj > 0 ? netAdj : 0;
-            if (consumed !== 0) {
-              const allocId = randomUUID();
-              await tx.insert(fundAdjustmentAllocations).values({
-                id: allocId,
-                ledgerId,
-                operationId,
-                adjustmentId: assetAdjRows[0]!.id,
-                amountCipher: enc('fund_adjustment_allocations', allocId, 'amount', String(consumed))!,
-                reversesId: null,
-                createdAt: now
-              });
-            }
+          if (adjRef.sourceAssetId) {
+            const [sourceAsset] = await tx
+              .select({ id: assets.id })
+              .from(assets)
+              .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.sourceAssetId), ne(assets.status, 'deleted')))
+              .limit(1);
+            if (!sourceAsset) throw new NotFoundException('반환 계좌를 찾을 수 없습니다.');
+            if (sourceAsset.id === asset.id) throw new BadRequestException('반환 계좌와 결제 계좌는 달라야 합니다.');
           }
+
+          const adjId = randomUUID();
+          await tx.insert(fundAdjustments).values({
+            id: adjId,
+            ledgerId,
+            operationId,
+            assetId: asset.id,
+            sourceAssetId: adjRef.sourceAssetId ?? null,
+            occurrenceId: null,
+            transitionId: null,
+            amountCipher: enc('fund_adjustments', adjId, 'amount', delta.toString())!,
+            reversesId: null,
+            createdAt: now
+          });
         }
 
         const adjustedAccounts = await this.applyBalanceReflections(tx, key, nameVersion, ledgerId, access.memberId, access.role, reflections, operationId, now);
@@ -504,11 +593,17 @@ export class FundsService {
     }
   }
 
-  private async computeAssetNetAdjustment(tx: DbTransaction, key: Buffer, nameVersion: number, ledgerId: string, assetId: string): Promise<number> {
+  private async computeAssetNetAdjustment(tx: DbTransaction, key: Buffer, nameVersion: number, ledgerId: string, assetId: string, sourceAssetId: string | null): Promise<number> {
     const assetAdjRows = await tx
       .select()
       .from(fundAdjustments)
-      .where(and(eq(fundAdjustments.ledgerId, ledgerId), eq(fundAdjustments.assetId, assetId)));
+      .where(
+        and(
+          eq(fundAdjustments.ledgerId, ledgerId),
+          eq(fundAdjustments.assetId, assetId),
+          sourceAssetId === null ? isNull(fundAdjustments.sourceAssetId) : eq(fundAdjustments.sourceAssetId, sourceAssetId)
+        )
+      );
 
     if (assetAdjRows.length === 0) return 0;
 
@@ -559,25 +654,8 @@ export class FundsService {
   ): Promise<FundAdjustedAccountDto[]> {
     if (!reflections.length) return [];
 
-    const aggregated = new Map<string, { accountVersion: bigint; netDelta: bigint }>();
-    for (const reflection of reflections) {
-      const parsedVersion = BigInt(reflection.accountVersion);
-      const parsedDelta = BigInt(reflection.delta);
-      const existing = aggregated.get(reflection.accountId);
-      if (existing) {
-        if (existing.accountVersion !== parsedVersion) {
-          throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');
-        }
-        existing.netDelta += parsedDelta;
-      } else {
-        aggregated.set(reflection.accountId, { accountVersion: parsedVersion, netDelta: parsedDelta });
-      }
-    }
-
     const adjusted: FundAdjustedAccountDto[] = [];
-    for (const [accountId, { accountVersion, netDelta }] of Array.from(aggregated.entries())) {
-      if (netDelta === BigInt(0)) continue;
-
+    for (const { accountId, accountVersion, netDelta } of aggregateBalanceReflections(reflections)) {
       const [asset] = await tx
         .select()
         .from(assets)
@@ -586,9 +664,6 @@ export class FundsService {
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
         throw new BadRequestException('선택한 계좌의 잔액을 반영할 수 없습니다.');
-      }
-      if (actorRole !== 'owner' && actorRole !== 'admin' && asset.ownerMemberId !== actorMemberId) {
-        throw new BadRequestException('본인 소유 계좌에만 잔액을 반영할 수 있습니다.');
       }
       if (accountVersion !== asset.version) {
         throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');

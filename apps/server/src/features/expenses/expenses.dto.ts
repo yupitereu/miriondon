@@ -5,9 +5,11 @@ import {
   EXPENSE_PROOF_OPTIONS,
   EXPENSE_SOURCE_KINDS,
   EXPENSE_YEAR_END_TAX_OPTIONS,
+  CARD_DISCOUNT_PERFORMANCE_RULE_VALUES,
   INSTALLMENT_KIND_CODES,
   type ExpensePaymentStatusCode,
   type ExpenseSourceKind,
+  type CardDiscountPerformanceRule,
   type InstallmentKindCode
 } from '@repo/domain';
 import { z } from 'zod';
@@ -76,6 +78,16 @@ export const expenseBalanceReflectionSchema = z
 
 export type ExpenseBalanceReflectionInput = z.infer<typeof expenseBalanceReflectionSchema>;
 
+export const expenseAdjustmentReflectionSchema = z
+  .object({
+    assetId: z.uuid(),
+    sourceAssetId: z.uuid().nullable().optional(),
+    delta: z.string().regex(signedDeltaRegex)
+  })
+  .strict();
+
+export type ExpenseAdjustmentReflectionInput = z.infer<typeof expenseAdjustmentReflectionSchema>;
+
 const expenseMutationBaseSchema = z
   .object({
     cardId: z.uuid().nullable().optional(),
@@ -87,6 +99,7 @@ const expenseMutationBaseSchema = z
     memo: z.string().trim().max(200).nullable().optional(),
     approvedAmount: z.string().regex(amountRegex),
     cardDiscount: z.string().regex(amountRegex),
+    discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
     cardPoints: z.string().regex(amountRegex).nullable().optional(),
     paymentPlan: z.enum(['lump_sum', 'installment']),
     installmentKind: z.enum(INSTALLMENT_KIND_CODES).optional(),
@@ -101,7 +114,8 @@ const expenseMutationBaseSchema = z
     sourceRuleId: z.uuid().nullable().optional(),
     splits: z.array(expenseSplitInputSchema).min(1).max(30),
     recoveries: z.array(expenseRecoveryInputSchema).max(30),
-    balanceReflections: z.array(expenseBalanceReflectionSchema).max(20).optional()
+    balanceReflections: z.array(expenseBalanceReflectionSchema).max(20).optional(),
+    adjustmentReflections: z.array(expenseAdjustmentReflectionSchema).max(20).optional()
   })
   .strict();
 
@@ -229,6 +243,9 @@ export class ExpenseOccurrenceRecordDto {
 
   @ApiProperty()
   cardDiscount!: string;
+
+  @ApiProperty({ enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true })
+  discountPerformanceRule!: CardDiscountPerformanceRule | null;
 
   @ApiProperty({ type: String, nullable: true })
   cardPoints!: string | null;
@@ -375,14 +392,17 @@ export class ExpenseCardOptionDto {
   @ApiProperty()
   status!: string;
 
-  @ApiProperty()
-  discountRule!: string;
-
   @ApiProperty({ type: String, nullable: true })
   installmentRule!: string | null;
 
   @ApiProperty()
   performanceRuleConfirmed!: boolean;
+
+  @ApiProperty()
+  hasPerformanceCondition!: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  exclusionText!: string | null;
 }
 
 export class ExpenseAccountOptionDto {

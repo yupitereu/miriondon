@@ -82,6 +82,7 @@ export class IncomesController {
         details: { type: 'object' },
         reflectAccountBalance: { type: 'boolean' },
         balanceAccountVersion: { type: 'string' },
+        previousBalanceAccountVersion: { type: 'string' },
         version: { type: 'string' }
       }
     }

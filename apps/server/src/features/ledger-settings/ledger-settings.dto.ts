@@ -87,6 +87,7 @@ export class LedgerSettingsCardDto {
   @ApiProperty({ type: Number, nullable: true }) paymentDay!: number | null;
   @ApiProperty() cardType!: string;
   @ApiProperty({ format: 'uuid' }) conditionId!: string;
+  @ApiProperty({ enum: ['first_month_total', 'monthly_payment'] }) installmentRule!: string;
   @ApiProperty({ type: String, nullable: true }) exclusionText!: string | null;
   @ApiProperty({ type: String, nullable: true }) performanceDescription!: string | null;
   @ApiProperty({ type: [LedgerSettingsCardRuleDto] }) performanceRules!: LedgerSettingsCardRuleDto[];

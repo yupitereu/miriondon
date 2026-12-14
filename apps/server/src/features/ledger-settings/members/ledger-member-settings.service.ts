@@ -101,7 +101,7 @@ export class LedgerMemberSettingsService {
       if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 미참여 구성원을 관리할 수 있습니다.');
       const displayNameCipher = this.crypto.encrypt(key, name, `ledger:${ledgerId}:ledger_members:${personId}:display_name:${nameVersion}`, nameVersion);
       const avatarCipher = avatarColor
-        ? this.crypto.encrypt(key, JSON.stringify({ avatarColor, avatarSrc: null }), `ledger:${ledgerId}:ledger_members:${personId}:avatar:${nameVersion}`, nameVersion)
+        ? this.crypto.encrypt(key, JSON.stringify({ avatarColor, avatarObjectKey: null }), `ledger:${ledgerId}:ledger_members:${personId}:avatar:${nameVersion}`, nameVersion)
         : undefined;
       const [updated] = await this.db.orm
         .update(ledgerMembers)

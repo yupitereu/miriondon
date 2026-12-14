@@ -165,6 +165,7 @@ export class LedgerSettingsQueryService {
           paymentDay: card.paymentDay,
           cardType: card.cardType,
           conditionId: card.conditionId,
+          installmentRule: condition?.installmentRule ?? 'first_month_total',
           exclusionText: conditionsById.get(card.conditionId)?.exclusionText ?? null,
           performanceDescription: conditionsById.get(card.conditionId)?.performanceDescription ?? null,
           performanceRules: performanceRuleRows

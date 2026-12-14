@@ -7,7 +7,7 @@ import { AuthService } from '../auth/auth.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/access/ledger-access.service';
 
-import { DeleteInstallmentResponseDto, EarlyPayoffResponseDto, InstallmentsResponseDto, earlyPayoffInstallmentSchema, installmentIdSchema } from './installments.dto';
+import { DeleteInstallmentResponseDto, InstallmentsResponseDto, PrepayInstallmentResponseDto, installmentIdSchema, prepayInstallmentSchema } from './installments.dto';
 import { InstallmentsService } from './installments.service';
 
 @ApiTags('Installments')
@@ -28,25 +28,38 @@ export class InstallmentsController {
     return this.installments.getInstallments(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
-  @Post(':installmentId/early-payoff')
-  @ApiOperation({ operationId: 'earlyPayoffInstallment', summary: '할부 조기 완납 처리' })
+  @Post(':installmentId/prepay')
+  @ApiOperation({ operationId: 'prepayInstallment', summary: '할부 선결제 처리' })
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['payoffAmount', 'budgetMonth', 'payoffDate', 'status'],
+      required: ['occurrenceIds', 'payoffAmount', 'budgetMonth', 'payoffDate', 'status'],
       properties: {
+        occurrenceIds: { type: 'array', items: { type: 'string' } },
         payoffAmount: { type: 'string' },
         budgetMonth: { type: 'string' },
         payoffDate: { type: 'string' },
-        status: { type: 'string', enum: ['needs_preparation', 'pending', 'paid'] }
+        status: { type: 'string', enum: ['needs_preparation', 'pending', 'paid'] },
+        balanceReflections: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['accountId', 'delta', 'accountVersion'],
+            properties: {
+              accountId: { type: 'string' },
+              delta: { type: 'string' },
+              accountVersion: { type: 'string' }
+            }
+          }
+        }
       }
     }
   })
-  @ApiOkResponse({ type: EarlyPayoffResponseDto })
-  earlyPayoff(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('installmentId') installmentId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const parsed = z.tuple([ledgerIdSchema, installmentIdSchema, earlyPayoffInstallmentSchema]).safeParse([ledgerId, installmentId, body]);
-    if (!parsed.success) throw new BadRequestException('입력한 조기 완납 정보를 확인해 주세요.');
-    return this.installments.earlyPayoff(req.authenticated, parsed.data[0], parsed.data[1], parsed.data[2], ensureRequestKeySecret(this.auth, req, res));
+  @ApiOkResponse({ type: PrepayInstallmentResponseDto })
+  prepay(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('installmentId') installmentId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, installmentIdSchema, prepayInstallmentSchema]).safeParse([ledgerId, installmentId, body]);
+    if (!parsed.success) throw new BadRequestException('입력한 선결제 정보를 확인해 주세요.');
+    return this.installments.prepay(req.authenticated, parsed.data[0], parsed.data[1], parsed.data[2], ensureRequestKeySecret(this.auth, req, res));
   }
 
   @Delete(':installmentId')

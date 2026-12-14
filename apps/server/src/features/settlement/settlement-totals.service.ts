@@ -17,8 +17,11 @@ import {
   ledgerMonths,
   monthlyBudgets,
   monthlyCategoryTotals,
-  monthlyIncomeTotals
+  monthlyIncomeTotals,
+  receivables
 } from '../../infra/database/schema';
+
+import { allocateOccurrenceCategoryExpenses, type OccurrenceCategorySplit } from './expense-allocation';
 
 type DbTransaction = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
 type MonthlySource = { id: string; month: string; totalsVersion: bigint };
@@ -26,6 +29,11 @@ type CategoryTotal = { categoryId: string; budget: number; expense: number; expe
 type AnnualCategoryTotal = CategoryTotal;
 type IncomeMemberTotal = { payments: number; deductions: number; net: number; paymentCount: number; deductionCount: number };
 type MonthlyIncomeTotal = { month: string; byMemberId: Record<string, IncomeMemberTotal> };
+
+// 월별 배분 또는 연간 합산 규칙을 바꾸면 올려 두 캐시를 자동 재생성한다.
+const CATEGORY_TOTALS_CALCULATION_VERSION = 1;
+// 월별 지급·공제 합산 규칙을 바꾸면 올려 수입 캐시를 자동 재생성한다.
+const MONTHLY_INCOME_TOTALS_CALCULATION_VERSION = 1;
 
 const parseAmount = (value: string | null | undefined) => {
   if (!value) return 0;
@@ -57,6 +65,7 @@ export class SettlementTotalsService {
           totalsCipher: null,
           sourceVersion: BigInt(1),
           calculatedVersion: BigInt(0),
+          calculationVersion: 0,
           updatedAt: now
         })
         .onConflictDoUpdate({
@@ -135,6 +144,7 @@ export class SettlementTotalsService {
       .select({
         id: annualCategoryTotals.id,
         sourceVersion: annualCategoryTotals.sourceVersion,
+        calculationVersion: annualCategoryTotals.calculationVersion,
         budgetCipher: annualCategoryTotals.budgetCipher,
         expenseCipher: annualCategoryTotals.expenseCipher,
         expenseByMemberCipher: annualCategoryTotals.expenseByMemberCipher
@@ -144,7 +154,7 @@ export class SettlementTotalsService {
     const isCurrent =
       existing.length > 0 &&
       existing.every((row) => {
-        if (row.sourceVersion !== sourceVersion) return false;
+        if (row.sourceVersion !== sourceVersion || row.calculationVersion !== CATEGORY_TOTALS_CALCULATION_VERSION) return false;
 
         try {
           if (this.crypto.keyVersion(row.budgetCipher) !== keyVersion || this.crypto.keyVersion(row.expenseCipher) !== keyVersion || this.crypto.keyVersion(row.expenseByMemberCipher) !== keyVersion)
@@ -198,6 +208,7 @@ export class SettlementTotalsService {
           expenseCipher: this.encrypt(key, String(total.expense), ledgerId, 'annual_category_totals', id, 'expense', keyVersion),
           expenseByMemberCipher: this.encrypt(key, JSON.stringify(total.expenseByMemberId), ledgerId, 'annual_category_totals', id, 'expense_by_member', keyVersion),
           sourceVersion,
+          calculationVersion: CATEGORY_TOTALS_CALCULATION_VERSION,
           updatedAt: now
         });
       }
@@ -297,6 +308,7 @@ export class SettlementTotalsService {
       const existing = await tx
         .select({
           sourceVersion: monthlyCategoryTotals.sourceVersion,
+          calculationVersion: monthlyCategoryTotals.calculationVersion,
           budgetCipher: monthlyCategoryTotals.budgetCipher,
           expenseCipher: monthlyCategoryTotals.expenseCipher,
           expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
@@ -308,6 +320,7 @@ export class SettlementTotalsService {
         existing.every(
           (row) =>
             row.sourceVersion === month.totalsVersion &&
+            row.calculationVersion === CATEGORY_TOTALS_CALCULATION_VERSION &&
             this.crypto.keyVersion(row.budgetCipher) === keyVersion &&
             this.crypto.keyVersion(row.expenseCipher) === keyVersion &&
             this.crypto.keyVersion(row.expenseByMemberCipher) === keyVersion
@@ -328,35 +341,55 @@ export class SettlementTotalsService {
           .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.budgetMonth, month.month), isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt)))
       ]);
       const occurrenceIds = occurrenceRows.map((row) => row.id);
-      const splitRows = occurrenceIds.length
-        ? await tx
-            .select({
-              id: expenseSplits.id,
-              occurrenceId: expenseSplits.occurrenceId,
-              categoryId: expenseSplits.categoryId,
-              grossCipher: expenseSplits.grossCipher,
-              discountCipher: expenseSplits.discountCipher,
-              feeCipher: expenseSplits.feeCipher
-            })
-            .from(expenseSplits)
-            .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds)))
-        : [];
+      const [splitRows, receivableRows] = occurrenceIds.length
+        ? await Promise.all([
+            tx
+              .select({
+                id: expenseSplits.id,
+                occurrenceId: expenseSplits.occurrenceId,
+                categoryId: expenseSplits.categoryId,
+                grossCipher: expenseSplits.grossCipher,
+                discountCipher: expenseSplits.discountCipher,
+                feeCipher: expenseSplits.feeCipher
+              })
+              .from(expenseSplits)
+              .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds))),
+            tx
+              .select({ id: receivables.id, occurrenceId: receivables.occurrenceId, targetCipher: receivables.targetCipher })
+              .from(receivables)
+              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occurrenceIds), eq(receivables.state, 'active')))
+          ])
+        : [[], []];
       const memberByOccurrence = new Map(occurrenceRows.map((row) => [row.id, row.ownerMemberId]));
+      const splitsByOccurrence = new Map<string, OccurrenceCategorySplit[]>();
+      for (const split of splitRows) {
+        const amount =
+          parseAmount(this.decrypt(key, split.grossCipher, ledgerId, 'expense_splits', split.id, 'gross')) -
+          parseAmount(this.decrypt(key, split.discountCipher, ledgerId, 'expense_splits', split.id, 'discount')) +
+          parseAmount(this.decrypt(key, split.feeCipher, ledgerId, 'expense_splits', split.id, 'fee'));
+        const list = splitsByOccurrence.get(split.occurrenceId) ?? [];
+        list.push({ categoryId: split.categoryId, amount });
+        splitsByOccurrence.set(split.occurrenceId, list);
+      }
+      const receivableTargetByOccurrence = new Map<string, number>();
+      for (const rec of receivableRows) {
+        const target = parseAmount(this.decrypt(key, rec.targetCipher, ledgerId, 'receivables', rec.id, 'target'));
+        receivableTargetByOccurrence.set(rec.occurrenceId, (receivableTargetByOccurrence.get(rec.occurrenceId) ?? 0) + target);
+      }
       const totals = new Map<string, CategoryTotal>(categoryRows.map((category) => [category.id, { categoryId: category.id, budget: 0, expense: 0, expenseByMemberId: {} }]));
       for (const budget of budgetRows) {
         const total = totals.get(budget.categoryId);
         if (total) total.budget += parseAmount(this.decrypt(key, budget.budgetCipher, ledgerId, 'monthly_budgets', budget.id, 'budget'));
       }
-      for (const split of splitRows) {
-        const total = totals.get(split.categoryId) ?? { categoryId: split.categoryId, budget: 0, expense: 0, expenseByMemberId: {} };
-        const amount =
-          parseAmount(this.decrypt(key, split.grossCipher, ledgerId, 'expense_splits', split.id, 'gross')) -
-          parseAmount(this.decrypt(key, split.discountCipher, ledgerId, 'expense_splits', split.id, 'discount')) +
-          parseAmount(this.decrypt(key, split.feeCipher, ledgerId, 'expense_splits', split.id, 'fee'));
-        total.expense += amount;
-        const memberId = memberByOccurrence.get(split.occurrenceId);
-        if (memberId) total.expenseByMemberId[memberId] = (total.expenseByMemberId[memberId] ?? 0) + amount;
-        totals.set(split.categoryId, total);
+      for (const [occurrenceId, splits] of splitsByOccurrence.entries()) {
+        const memberId = memberByOccurrence.get(occurrenceId);
+        const allocated = allocateOccurrenceCategoryExpenses(splits, receivableTargetByOccurrence.get(occurrenceId) ?? 0);
+        for (const split of allocated) {
+          const total = totals.get(split.categoryId) ?? { categoryId: split.categoryId, budget: 0, expense: 0, expenseByMemberId: {} };
+          total.expense += split.amount;
+          if (memberId) total.expenseByMemberId[memberId] = (total.expenseByMemberId[memberId] ?? 0) + split.amount;
+          totals.set(split.categoryId, total);
+        }
       }
 
       const now = new Date();
@@ -372,6 +405,7 @@ export class SettlementTotalsService {
           expenseCipher: this.encrypt(key, String(total.expense), ledgerId, 'monthly_category_totals', id, 'expense', keyVersion),
           expenseByMemberCipher: this.encrypt(key, JSON.stringify(total.expenseByMemberId), ledgerId, 'monthly_category_totals', id, 'expense_by_member', keyVersion),
           sourceVersion: month.totalsVersion,
+          calculationVersion: CATEGORY_TOTALS_CALCULATION_VERSION,
           updatedAt: now
         });
       }
@@ -382,7 +416,7 @@ export class SettlementTotalsService {
     return this.db.orm.transaction(async (tx) => {
       await tx
         .insert(monthlyIncomeTotals)
-        .values({ id: randomUUID(), ledgerId, budgetMonth: month, totalsCipher: null, sourceVersion: BigInt(0), calculatedVersion: BigInt(0), updatedAt: new Date() })
+        .values({ id: randomUUID(), ledgerId, budgetMonth: month, totalsCipher: null, sourceVersion: BigInt(0), calculatedVersion: BigInt(0), calculationVersion: 0, updatedAt: new Date() })
         .onConflictDoNothing({ target: [monthlyIncomeTotals.ledgerId, monthlyIncomeTotals.budgetMonth] });
 
       const [cache] = await tx
@@ -390,7 +424,8 @@ export class SettlementTotalsService {
           id: monthlyIncomeTotals.id,
           totalsCipher: monthlyIncomeTotals.totalsCipher,
           sourceVersion: monthlyIncomeTotals.sourceVersion,
-          calculatedVersion: monthlyIncomeTotals.calculatedVersion
+          calculatedVersion: monthlyIncomeTotals.calculatedVersion,
+          calculationVersion: monthlyIncomeTotals.calculationVersion
         })
         .from(monthlyIncomeTotals)
         .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), eq(monthlyIncomeTotals.budgetMonth, month)))
@@ -398,7 +433,12 @@ export class SettlementTotalsService {
         .limit(1);
       if (!cache) return { month, byMemberId: {} };
 
-      if (cache.totalsCipher && cache.sourceVersion === cache.calculatedVersion && this.crypto.keyVersion(cache.totalsCipher) === keyVersion) {
+      if (
+        cache.totalsCipher &&
+        cache.sourceVersion === cache.calculatedVersion &&
+        cache.calculationVersion === MONTHLY_INCOME_TOTALS_CALCULATION_VERSION &&
+        this.crypto.keyVersion(cache.totalsCipher) === keyVersion
+      ) {
         try {
           return { month, byMemberId: this.parseIncomeTotals(this.decrypt(key, cache.totalsCipher, ledgerId, 'monthly_income_totals', cache.id, 'totals')) };
         } catch {
@@ -439,6 +479,7 @@ export class SettlementTotalsService {
         .set({
           totalsCipher: this.encrypt(key, JSON.stringify(byMemberId), ledgerId, 'monthly_income_totals', cache.id, 'totals', keyVersion),
           calculatedVersion: cache.sourceVersion,
+          calculationVersion: MONTHLY_INCOME_TOTALS_CALCULATION_VERSION,
           updatedAt: new Date()
         })
         .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), eq(monthlyIncomeTotals.id, cache.id)));

@@ -930,7 +930,6 @@ export class LedgerBudgetSettingsService {
             .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.assetId), ne(assets.status, 'deleted')))
             .limit(1);
           if (!asset || asset.subtype !== 'bank_account' || asset.valuationMode !== 'manual') throw new BadRequestException('선택한 계좌의 잔액에 수입을 반영할 수 없습니다.');
-          if (access.role !== 'owner' && access.role !== 'admin' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 소유 계좌에만 잔액을 반영할 수 있습니다.');
           if (asset.version.toString() !== input.balanceAccountVersion) throw new ConflictException('입금 계좌 잔액이 변경되었어요. 다시 불러온 뒤 확인해 주세요.');
 
           const beforeBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${asset.id}:balance:${nameVersion}`) : '0';

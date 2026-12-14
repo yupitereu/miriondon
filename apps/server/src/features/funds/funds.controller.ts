@@ -39,6 +39,7 @@ export class FundsController {
       required: ['assetId', 'amount'],
       properties: {
         assetId: { type: 'string', format: 'uuid' },
+        sourceAssetId: { type: 'string', format: 'uuid', nullable: true },
         amount: { type: 'string' },
         memo: { type: 'string' }
       }
@@ -78,6 +79,18 @@ export class FundsController {
             properties: {
               accountId: { type: 'string', format: 'uuid' },
               accountVersion: { type: 'string' },
+              delta: { type: 'string' }
+            }
+          }
+        },
+        adjustmentReflections: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['assetId', 'delta'],
+            properties: {
+              assetId: { type: 'string', format: 'uuid' },
+              sourceAssetId: { type: 'string', format: 'uuid' },
               delta: { type: 'string' }
             }
           }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -8,6 +8,7 @@ import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
 import { ledgerKeys, ledgerMembers, ledgerSubscriptions, ledgers, userBusinesses, userKeys, users } from '../../infra/database/schema';
+import { StorageService } from '../../infra/storage/storage.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { taxProfile } from '../onboarding/onboarding.dto';
 
@@ -17,11 +18,7 @@ export const profileInput = z
     name: z.string().trim().min(1).max(30),
     email: z.email().max(120),
     avatarColor: z.enum(colors),
-    avatarSrc: z
-      .string()
-      .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/)
-      .max(70000)
-      .nullable()
+    avatarMode: z.enum(['color', 'image'])
   })
   .strict();
 export const settingsInput = z.object({ defaultLedgerId: z.uuid().nullable() }).strict();
@@ -29,15 +26,18 @@ export const profileTaxInput = taxProfile
   .refine((profile) => profile.businesses.every((business) => business.vatType), { message: '사업자별 부가가치세 유형을 선택해 주세요.' })
   .refine((profile) => new Set(profile.businesses.map((business) => business.id)).size === profile.businesses.length, { message: '사업자 정보가 중복되었습니다.' })
   .refine((profile) => profile.businesses.every((business) => !business.businessNumber || /^\d{3}-\d{2}-\d{5}$/.test(business.businessNumber)), { message: '사업자 번호 10자리를 확인해 주세요.' });
-type ProfileSettings = { avatarColor?: (typeof colors)[number]; avatarSrc?: string | null; defaultLedgerId?: string | null };
+type ProfileSettings = { avatarColor?: (typeof colors)[number]; avatarObjectKey?: string | null; defaultLedgerId?: string | null };
 type Auth = AuthenticatedRequest['authenticated'];
 
 @Injectable()
 export class ProfileService {
+  private readonly logger = new Logger(ProfileService.name);
+
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
-    private readonly keyCache: DataKeyCacheService
+    private readonly keyCache: DataKeyCacheService,
+    private readonly storage: StorageService
   ) {}
 
   private async accountKey(auth: Auth, secret: string | undefined, version?: number) {
@@ -70,7 +70,7 @@ export class ProfileService {
     }
   }
 
-  async get(auth: Auth, secret?: string) {
+  async get(auth: Auth, secret?: string, cachedAvatarUrl?: string) {
     const userId = auth.user.id;
     const settings = await this.readSettings(auth, secret, auth.user.profileSettingsCipher);
     const rows = await this.db.orm
@@ -115,21 +115,47 @@ export class ProfileService {
       .limit(1);
     return {
       avatarColor: settings.avatarColor ?? 'wine',
-      avatarSrc: settings.avatarSrc ?? null,
+      avatarSrc: settings.avatarObjectKey ? await this.storage.signedReadUrl(settings.avatarObjectKey, 7 * 24 * 60 * 60, cachedAvatarUrl) : null,
       defaultLedgerId: items.some((item) => item.id === settings.defaultLedgerId) ? settings.defaultLedgerId : null,
       canCreateLedger: !existingFreeOrTrial,
       ledgers: items
     };
   }
 
-  async saveProfile(auth: Auth, input: z.infer<typeof profileInput>, secret?: string) {
+  async getTax(auth: Auth, secret?: string) {
+    const ciphertext = auth.user.taxProfileCipher;
+    if (!ciphertext) return { profile: null };
+    const version = this.crypto.keyVersion(ciphertext);
+    const record = await this.accountKey(auth, secret, version);
+    try {
+      const plaintext = this.crypto.decrypt(record.key, ciphertext, `account:${auth.user.id}:users:${auth.user.id}:tax_profile:${version}`);
+      return { profile: taxProfile.parse(JSON.parse(plaintext)) };
+    } finally {
+      record.key.fill(0);
+    }
+  }
+
+  /** 프로필 정보를 저장하고 이미지 파일은 비공개 Storage에 따로 보관한다. */
+  async saveProfile(auth: Auth, input: z.infer<typeof profileInput>, secret?: string, file?: { buffer: Buffer; mimetype: string }, cachedAvatarUrl?: string) {
     const userId = auth.user.id;
     const record = await this.accountKey(auth, secret);
+    let previousObjectKey: string | null = null;
+    let avatarObjectKey: string | null = null;
+    let uploadedObjectKey: string | undefined;
     try {
+      if (input.avatarMode === 'image' && file) {
+        uploadedObjectKey = await this.storage.uploadProfileImage(userId, file);
+      }
+
       await this.db.orm.transaction(async (tx) => {
         const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
         if (!user || user.accountStatus !== 'active') throw new ConflictException('계정 상태를 확인해 주세요.');
         const settings = await this.readSettings(auth, secret, user.profileSettingsCipher, record);
+        previousObjectKey = settings.avatarObjectKey ?? null;
+        if (input.avatarMode === 'image') {
+          avatarObjectKey = uploadedObjectKey ?? previousObjectKey;
+          if (!avatarObjectKey) throw new BadRequestException('프로필 사진을 선택해 주세요.');
+        }
         const encrypt = (field: string, value: string) => this.crypto.encrypt(record.key, value, `account:${userId}:users:${userId}:${field}:${record.keyVersion}`, record.keyVersion);
         const memberships = await tx
           .select({ id: ledgerMembers.id, ledgerId: ledgerMembers.ledgerId })
@@ -164,7 +190,7 @@ export class ProfileService {
                 emailCipher: this.crypto.encrypt(key, input.email, `ledger:${member.ledgerId}:ledger_members:${member.id}:email:${ledgerKey.keyVersion}`, ledgerKey.keyVersion),
                 avatarCipher: this.crypto.encrypt(
                   key,
-                  JSON.stringify({ avatarColor: input.avatarColor, avatarSrc: input.avatarSrc }),
+                  JSON.stringify({ avatarColor: input.avatarColor, avatarObjectKey }),
                   `ledger:${member.ledgerId}:ledger_members:${member.id}:avatar:${ledgerKey.keyVersion}`,
                   ledgerKey.keyVersion
                 ),
@@ -180,15 +206,23 @@ export class ProfileService {
           .set({
             displayNameCipher: encrypt('display_name', input.name),
             emailCipher: encrypt('email', input.email),
-            profileSettingsCipher: encrypt('profile_settings', JSON.stringify({ ...settings, avatarColor: input.avatarColor, avatarSrc: input.avatarSrc })),
+            profileSettingsCipher: encrypt('profile_settings', JSON.stringify({ ...settings, avatarColor: input.avatarColor, avatarObjectKey })),
             updatedAt: new Date()
           })
           .where(eq(users.id, userId));
       });
+    } catch (error) {
+      if (uploadedObjectKey) await this.storage.deleteObject(uploadedObjectKey).catch(() => undefined);
+      throw error;
     } finally {
       record.key.fill(0);
     }
-    return { ok: true };
+
+    if (previousObjectKey && previousObjectKey !== avatarObjectKey) {
+      await this.storage.deleteObject(previousObjectKey).catch(() => this.logger.warn('교체된 프로필 이미지 정리에 실패했습니다.'));
+    }
+
+    return { ok: true, avatarSrc: avatarObjectKey ? await this.storage.signedReadUrl(avatarObjectKey, 7 * 24 * 60 * 60, cachedAvatarUrl) : null };
   }
 
   async saveDefault(auth: Auth, input: z.infer<typeof settingsInput>, secret?: string) {

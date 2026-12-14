@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCookieAuth,
@@ -45,7 +45,7 @@ export class AuthController {
   @ApiOperation({ operationId: 'authKakaoCallback', summary: '카카오 OAuth 콜백 (세션·키 쿠키 발급 후 프론트 이동)' })
   @ApiQuery({ name: 'state', required: true, type: String })
   @ApiQuery({ name: 'code', required: true, type: String })
-  @ApiResponse({ status: 303, description: '로그인 성공 시 미사용 7일 session·브라우저 세션 key_cache 쿠키를 발급하고 성공 또는 실패 결과와 함께 /auth로 이동' })
+  @ApiResponse({ status: 303, description: '로그인 성공 시 미사용 7일 session·브라우저 세션 key_cache 쿠키를 발급하고 월별 결산으로 이동. 실패 시 /auth로 이동' })
   @ApiServiceUnavailableResponse({ type: AuthErrorResponseDto, description: '클라이언트 오리진 확인 실패 등으로 콜백 처리 불가' })
   async callback(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
@@ -69,7 +69,7 @@ export class AuthController {
     res.clearCookie('oauth_state', this.auth.cookieOptions(0));
     res.cookie('session', session.id, this.auth.cookieOptions(SESSION_IDLE_SECONDS * 1000));
     res.cookie('key_cache', session.keySecret, this.auth.cookieOptions());
-    return res.redirect(303, `${this.auth.origin()}/auth?login=success`);
+    return res.redirect(303, `${this.auth.origin()}/settlement/monthly`);
   }
 
   @Get('me')
@@ -89,6 +89,7 @@ export class AuthController {
       if (keySecret) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
       return res.json(profile);
     } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
       const status = error instanceof Error && error.name === 'UnauthorizedException' ? 401 : 503;
       if (status === 503) {
         console.error('[auth] Session profile load failed', {

@@ -448,10 +448,10 @@ export class InvitationsService {
         let avatarCipher: Buffer | null = null;
         const accountProfileSettings = await decryptAccountField(user.profileSettingsCipher, 'profile_settings');
         if (accountProfileSettings !== null) {
-          const parsed = JSON.parse(accountProfileSettings) as { avatarColor?: string; avatarSrc?: string | null };
+          const parsed = JSON.parse(accountProfileSettings) as { avatarColor?: string; avatarObjectKey?: string | null };
           avatarCipher = this.crypto.encrypt(
             ledgerKey,
-            JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarSrc: parsed.avatarSrc ?? null }),
+            JSON.stringify({ avatarColor: parsed.avatarColor ?? 'wine', avatarObjectKey: parsed.avatarObjectKey ?? null }),
             `ledger:${ledger.id}:ledger_members:${member.id}:avatar:${ledgerVersion}`,
             ledgerVersion
           );

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  CARD_DISCOUNT_PERFORMANCE_RULE_VALUES,
   EXPENSE_CASH_RECEIPT_OPTIONS,
   EXPENSE_PAYMENT_STATUS_CODES,
   EXPENSE_PROOF_OPTIONS,
@@ -8,6 +9,7 @@ import {
   INSTALLMENT_KIND_CODES,
   type ExpensePaymentStatusCode,
   type ExpenseSourceKind,
+  type CardDiscountPerformanceRule,
   type InstallmentKindCode
 } from '@repo/domain';
 import { z } from 'zod';
@@ -147,6 +149,9 @@ export class ReceivableOccurrenceRecordDto {
 
   @ApiProperty()
   cardDiscount!: string;
+
+  @ApiPropertyOptional({ enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true })
+  discountPerformanceRule!: CardDiscountPerformanceRule | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   cardPoints!: string | null;

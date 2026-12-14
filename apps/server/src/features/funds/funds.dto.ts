@@ -14,6 +14,7 @@ export type FundsQueryInput = z.infer<typeof fundsQuerySchema>;
 export const saveFundAdjustmentSchema = z
   .object({
     assetId: z.uuid(),
+    sourceAssetId: z.uuid().nullable().optional(),
     amount: z.string().regex(signedAmountRegex),
     memo: z.string().trim().max(200).optional()
   })
@@ -40,11 +41,20 @@ export const fundBalanceReflectionSchema = z
 
 export type FundBalanceReflectionInput = z.infer<typeof fundBalanceReflectionSchema>;
 
+export const fundAdjustmentReflectionSchema = z
+  .object({
+    assetId: z.uuid(),
+    sourceAssetId: z.uuid().optional(),
+    delta: z.string().regex(signedAmountRegex)
+  })
+  .strict();
+
 export const transitionFundStatusSchema = z
   .object({
     targetStatus: z.enum(EXPENSE_PAYMENT_STATUS_CODES),
     items: z.array(fundTransitionItemSchema).min(1).max(200),
-    balanceReflections: z.array(fundBalanceReflectionSchema).max(50).optional()
+    balanceReflections: z.array(fundBalanceReflectionSchema).max(50).optional(),
+    adjustmentReflections: z.array(fundAdjustmentReflectionSchema).max(50).optional()
   })
   .strict();
 
@@ -118,6 +128,9 @@ export class FundAccountMetaDto {
 
   @ApiProperty()
   adjustment!: string;
+
+  @ApiPropertyOptional()
+  adjustmentMemo?: string;
 }
 
 export class FundSourceAccountDto {
@@ -143,6 +156,20 @@ export class FundSourceAccountDto {
   version!: string;
 }
 
+export class FundAdjustmentSummaryDto {
+  @ApiProperty()
+  assetId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  sourceAssetId?: string | null;
+
+  @ApiProperty()
+  amount!: string;
+
+  @ApiPropertyOptional()
+  memo?: string;
+}
+
 export class FundsMonthlyResponseDto {
   @ApiProperty()
   year!: number;
@@ -159,6 +186,9 @@ export class FundsMonthlyResponseDto {
   @ApiProperty({ type: [FundSourceAccountDto] })
   sourceAccounts!: FundSourceAccountDto[];
 
+  @ApiProperty({ type: [FundAdjustmentSummaryDto] })
+  adjustments!: FundAdjustmentSummaryDto[];
+
   @ApiProperty({ type: [String] })
   paymentMethodOptions!: string[];
 }
@@ -169,6 +199,9 @@ export class FundAdjustmentResponseDto {
 
   @ApiProperty()
   assetId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  sourceAssetId?: string | null;
 
   @ApiProperty()
   adjustment!: string;

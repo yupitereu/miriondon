@@ -8,6 +8,7 @@ import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
 import { ledgerMembers, userBusinesses, userKeys, users } from '../../infra/database/schema';
 import type { RedisService } from '../../infra/redis/redis.service';
+import { StorageService } from '../../infra/storage/storage.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { OnboardingService } from '../onboarding/onboarding.service';
 
@@ -29,7 +30,8 @@ integration('profile account settings', () => {
   } as unknown as RedisService;
   const keyCache = new DataKeyCacheService(redis, crypto);
   const onboarding = new OnboardingService(db, crypto, keyCache);
-  const profile = new ProfileService(db, crypto, keyCache);
+  const storage = { uploadProfileImage: jest.fn(), signedReadUrl: jest.fn(), deleteObject: jest.fn() } as unknown as StorageService;
+  const profile = new ProfileService(db, crypto, keyCache, storage);
   const userId = randomUUID();
   const ledgerId = randomUUID();
   const key = Buffer.alloc(32, 7);
@@ -54,7 +56,7 @@ integration('profile account settings', () => {
     return { ...auth, user };
   };
   it('encrypts the profile and updates the linked member display name', async () => {
-    await profile.saveProfile(auth, { name: '새 이름', email: 'new@example.com', avatarColor: 'mint', avatarSrc: null });
+    await profile.saveProfile(auth, { name: '새 이름', email: 'new@example.com', avatarColor: 'mint', avatarMode: 'color' });
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
     expect(crypto.decrypt(key, user.displayNameCipher!, `account:${userId}:users:${userId}:display_name:1`)).toBe('새 이름');
     const [member] = await db.orm
@@ -74,7 +76,7 @@ integration('profile account settings', () => {
     const id = randomUUID();
     await profile.saveTax(auth, { taxStatus: '근로자', businesses: [{ id, name: '사업장', businessNumber: '123', vatType: '일반과세자', active: true }] });
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
-    const result = await onboarding.getTaxProfile({ ...auth, user });
+    const result = await profile.getTax({ ...auth, user });
     expect(result.profile?.businesses[0].name).toBe('사업장');
     expect((await db.orm.select().from(userBusinesses).where(eq(userBusinesses.id, id)))[0].userId).toBe(userId);
     expect((await profile.get(await refreshedAuth())).defaultLedgerId).toBe(ledgerId);
@@ -87,7 +89,7 @@ integration('profile account settings', () => {
     await profile.saveTax(context, { taxStatus: '해당 없음', businesses: [] }, secret);
     await profile.saveTax(context, { taxStatus: '근로자', businesses: [] }, secret);
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
-    const result = await onboarding.getTaxProfile({ ...context, user }, secret);
+    const result = await profile.getTax({ ...context, user }, secret);
     expect(result.profile?.taxStatus).toBe('근로자');
     expect(unwrap).toHaveBeenCalledTimes(2);
     expect(unwrap.mock.calls.filter((call) => call[2].kind === 'account')).toHaveLength(1);

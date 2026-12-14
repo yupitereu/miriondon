@@ -37,14 +37,14 @@ describe('profile HTTP access', () => {
   });
   it('rejects malformed profile updates and unrelated origins', async () => {
     auth.authenticate.mockResolvedValue({ id: 'session', user: { id: 'user' } });
-    await request(app.getHttpServer()).patch('/profile').set('Origin', 'https://client.example').send({ name: '', email: 'invalid', avatarColor: 'wine', avatarSrc: null }).expect(400);
+    await request(app.getHttpServer()).patch('/profile').set('Origin', 'https://client.example').send({ name: '', email: 'invalid', avatarColor: 'wine', avatarMode: 'color' }).expect(400);
     await request(app.getHttpServer()).patch('/profile/default-ledger').set('Origin', 'https://other.example').send({ defaultLedgerId: null }).expect(403);
     expect(profile.saveProfile).not.toHaveBeenCalled();
     expect(profile.saveDefault).not.toHaveBeenCalled();
   });
   it('rejects a valid name with an email address missing @', async () => {
     auth.authenticate.mockResolvedValue({ id: 'session', user: { id: 'user' } });
-    await request(app.getHttpServer()).patch('/profile').set('Origin', 'https://client.example').send({ name: '사용자', email: 'example.com', avatarColor: 'wine', avatarSrc: null }).expect(400);
+    await request(app.getHttpServer()).patch('/profile').set('Origin', 'https://client.example').send({ name: '사용자', email: 'example.com', avatarColor: 'wine', avatarMode: 'color' }).expect(400);
     expect(profile.saveProfile).not.toHaveBeenCalled();
   });
   it('rejects an incomplete business number', async () => {

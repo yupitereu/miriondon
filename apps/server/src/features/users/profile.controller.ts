@@ -1,10 +1,13 @@
-import { BadRequestException, Body, Controller, Get, Patch, Req, Res } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, Patch, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import 'multer';
 import { z } from 'zod';
 
 import { AuthService } from '../auth/auth.service';
 import { cookie, type AuthenticatedRequest } from '../auth/session.guard';
+import { OnboardingTaxProfileResponseDto } from '../onboarding/onboarding.dto';
 
 import { profileInput, profileTaxInput, ProfileService, settingsInput } from './profile.service';
 
@@ -24,6 +27,11 @@ class ProfileUpdateDto {
   @ApiProperty() name!: string;
   @ApiProperty() email!: string;
   @ApiProperty() avatarColor!: string;
+  @ApiProperty({ enum: ['color', 'image'] }) avatarMode!: 'color' | 'image';
+  @ApiProperty({ type: 'string', format: 'binary', required: false }) avatar?: string;
+}
+class ProfileUpdatedDto {
+  @ApiProperty() ok!: boolean;
   @ApiProperty({ type: String, nullable: true }) avatarSrc!: string | null;
 }
 class DefaultLedgerDto {
@@ -48,19 +56,41 @@ export class ProfileController {
     return secret.raw;
   }
 
+  private cachedAvatarUrl(req: AuthenticatedRequest) {
+    const value = cookie(req, 'profile_hint');
+    if (!value) return undefined;
+    try {
+      const hint: unknown = JSON.parse(decodeURIComponent(value));
+      return typeof hint === 'object' && hint !== null && 'avatarSrc' in hint && typeof hint.avatarSrc === 'string' ? hint.avatarSrc : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   @Get()
   @ApiOperation({ operationId: 'getProfileSettings', summary: '내 프로필과 가계부 설정 조회' })
   @ApiOkResponse({ type: ProfileSettingsDto })
   get(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
-    return this.profile.get(req.authenticated, this.secret(req, res));
+    return this.profile.get(req.authenticated, this.secret(req, res), this.cachedAvatarUrl(req));
   }
 
   @Patch()
+  @UseInterceptors(
+    FileInterceptor('avatar', {
+      limits: { fileSize: 4 * 1024 * 1024 },
+      fileFilter: (_req, file, callback) => {
+        if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) callback(null, true);
+        else callback(new BadRequestException('PNG, JPG 또는 WebP 이미지를 선택해 주세요.'), false);
+      }
+    })
+  )
   @ApiOperation({ operationId: 'updateProfile', summary: '내 프로필 수정' })
+  @ApiConsumes('multipart/form-data')
   @ApiBody({ type: ProfileUpdateDto })
-  @ApiOkResponse({ type: SavedDto })
-  update(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    return this.profile.saveProfile(req.authenticated, this.parse(profileInput, body), this.secret(req, res));
+  @ApiOkResponse({ type: ProfileUpdatedDto })
+  /** 프로필 정보와 선택한 이미지 파일을 함께 저장한다. */
+  update(@Req() req: AuthenticatedRequest, @Body() body: unknown, @UploadedFile() avatar: Express.Multer.File | undefined, @Res({ passthrough: true }) res: Response) {
+    return this.profile.saveProfile(req.authenticated, this.parse(profileInput, body), this.secret(req, res), avatar, this.cachedAvatarUrl(req));
   }
 
   @Patch('default-ledger')
@@ -69,6 +99,13 @@ export class ProfileController {
   @ApiOkResponse({ type: SavedDto })
   defaultLedger(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     return this.profile.saveDefault(req.authenticated, this.parse(settingsInput, body), this.secret(req, res));
+  }
+
+  @Get('tax')
+  @ApiOperation({ operationId: 'getProfileTax', summary: '내 세무 설정 조회' })
+  @ApiOkResponse({ type: OnboardingTaxProfileResponseDto })
+  taxProfile(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
+    return this.profile.getTax(req.authenticated, this.secret(req, res));
   }
 
   @Patch('tax')

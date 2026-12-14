@@ -8,6 +8,7 @@ import {
   categories,
   expenseOccurrences,
   expenses,
+  fundAdjustments,
   installments,
   ledgerMembers,
   receivableReceipts,
@@ -36,6 +37,42 @@ const makeTotalsMock = () => ({
 const auth = { userId: 'user-1', sessionId: 'session-1' } as never;
 
 describe('ExpensesService', () => {
+  it('할인 실적 기준은 실적 조건이 있는 카드에만 요구한다', async () => {
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === cards) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'card-1', status: 'active', conditionId: 'cond-1', cardType: 'credit' }]) }) };
+            if (table === cardConditions) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ performancePeriod: 'none', performanceDescription: null }]) }) };
+            if (table === cardPerformanceRules) return { where: jest.fn().mockResolvedValue([]) };
+            if (table === categories) return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
+            if (table === ledgerMembers) return { where: jest.fn().mockResolvedValue([{ id: 'member-1' }]) };
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        })
+      }
+    };
+    const service = new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+    const method = await service['resolvePaymentMethod']('ledger-1', 'card-1', null);
+    const input = {
+      cardId: 'card-1',
+      userMemberId: 'member-1',
+      transactionDate: '2026-11-04',
+      budgetMonth: '2026-11',
+      merchant: '테스트',
+      approvedAmount: '10000',
+      cardDiscount: '1000',
+      paymentPlan: 'lump_sum' as const,
+      status: 'needs_preparation' as const,
+      includeInCardPerformance: true,
+      splits: [{ categoryId: 'cat-1', grossAmount: '10000', discountAmount: '1000', feeAmount: '0' }],
+      recoveries: []
+    };
+    expect(method.kind).toBe('card');
+    await expect(service['assertValidExpenseInput']('ledger-1', input, method)).resolves.toBeUndefined();
+    if (method.kind !== 'card') throw new Error('카드 결제수단이 아닙니다.');
+    await expect(service['assertValidExpenseInput']('ledger-1', input, { ...method, hasPerformanceCondition: true })).rejects.toThrow('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+  });
   it('creates an installment expense with occurrences across months and marks dirty months', async () => {
     const insertedTables: Array<{ table: unknown; values: unknown }> = [];
     const tx = {
@@ -72,12 +109,12 @@ describe('ExpensesService', () => {
             if (table === cardConditions) {
               return {
                 where: jest.fn().mockReturnValue({
-                  limit: jest.fn().mockResolvedValue([{ id: 'cond-1', discountRule: 'exclude_discount', installmentRule: 'first_month_total', performancePeriod: 'month' }])
+                  limit: jest.fn().mockResolvedValue([{ id: 'cond-1', installmentRule: 'first_month_total', performancePeriod: 'month' }])
                 })
               };
             }
             if (table === cardPerformanceRules) {
-              return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'rule-1' }]) }) };
+              return { where: jest.fn().mockResolvedValue([{ periodType: 'month' }]) };
             }
             if (table === categories) {
               return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
@@ -194,6 +231,9 @@ describe('ExpensesService', () => {
               if (table === receivableReceipts) {
                 return { where: jest.fn().mockResolvedValue(receiptRows) };
               }
+              if (table === installments) {
+                return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ initialNo: 1 }]) }) };
+              }
               return { where: jest.fn().mockResolvedValue([]) };
             })
           })
@@ -217,6 +257,50 @@ describe('ExpensesService', () => {
       [{ id: 'rcpt-1', amountCipher: Buffer.from('5000') }]
     );
     await expect(receivedService.deleteExpense(auth, 'ledger-1', 'occ-1', {}, 'secret')).rejects.toThrow(BadRequestException);
+  });
+
+  it('allows deleting initialNo > 1 first registered round when sibling rounds are needs_preparation', async () => {
+    const tx = {
+      update: jest.fn().mockReturnValue({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn(() => Object.assign(Promise.resolve(undefined), { returning: jest.fn().mockResolvedValue([{ id: 'occ-2' }]) }))
+        })
+      }),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+      insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+    };
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === expenseOccurrences) {
+              return {
+                where: jest.fn(() =>
+                  Object.assign(
+                    Promise.resolve([
+                      { id: 'occ-2', status: 'needs_preparation', installmentNo: 2, budgetMonth: '2026-12-01', version: 1n },
+                      { id: 'occ-3', status: 'needs_preparation', installmentNo: 3, budgetMonth: '2027-01-01', version: 1n }
+                    ]),
+                    {
+                      limit: jest.fn().mockResolvedValue([{ id: 'occ-2', expenseId: 'exp-1', version: 1n, status: 'needs_preparation', installmentNo: 2, budgetMonth: '2026-12-01' }])
+                    }
+                  )
+                )
+              };
+            }
+            if (table === expenses) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'exp-1', version: 1n }]) }) };
+            if (table === installments) return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ initialNo: 2 }]) }) };
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        }),
+        transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+      }
+    };
+    const service = new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+    const res = await service.deleteExpense(auth, 'ledger-1', 'occ-2', {}, 'secret');
+    expect(res.ok).toBe(true);
+    expect(tx.delete).not.toHaveBeenCalledWith(fundAdjustments);
+    expect(tx.insert).not.toHaveBeenCalledWith(fundAdjustments);
   });
 
   it('updates account balance when balanceReflections are passed on create', async () => {
@@ -278,5 +362,506 @@ describe('ExpensesService', () => {
     );
 
     expect(result.adjustedAccounts).toEqual([{ id: 'asset-1', balance: '45000', version: '4' }]);
+  });
+
+  it('distributes odd remainder to first round and supports custom first principal (S1, S2)', async () => {
+    const createFor = async (approvedAmount: string, firstPrincipal: string) => {
+      const insertedTables: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+      const tx = {
+        insert: jest.fn((table: unknown) => ({
+          values: jest.fn((values: Record<string, unknown>) => {
+            insertedTables.push({ table, values });
+            return Promise.resolve(undefined);
+          })
+        })),
+        update: jest.fn().mockReturnValue({ set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }) }),
+        delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+      };
+      const db = {
+        orm: {
+          select: jest.fn().mockReturnValue({
+            from: jest.fn((table: unknown) => {
+              if (table === cards) {
+                return {
+                  where: jest.fn().mockReturnValue({
+                    limit: jest
+                      .fn()
+                      .mockResolvedValue([
+                        { id: 'card-1', ownerMemberId: 'member-1', paymentAssetId: 'asset-pay', fundingAssetId: 'asset-fund', cardType: 'credit', conditionId: 'cond-1', status: 'active' }
+                      ])
+                  })
+                };
+              }
+              if (table === cardConditions) {
+                return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'cond-1', installmentRule: 'first_month_total', performancePeriod: 'month' }]) }) };
+              }
+              if (table === cardPerformanceRules) return { where: jest.fn().mockResolvedValue([{ periodType: 'month' }]) };
+              if (table === categories) return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
+              if (table === ledgerMembers) return { where: jest.fn().mockResolvedValue([{ id: 'member-1' }]) };
+              return { where: jest.fn().mockResolvedValue([]) };
+            })
+          }),
+          transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+        }
+      };
+      const service = new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+      await service.createExpense(
+        auth,
+        'ledger-1',
+        {
+          cardId: 'card-1',
+          assetId: null,
+          userMemberId: 'member-1',
+          transactionDate: '2026-12-13',
+          budgetMonth: '2026-12',
+          merchant: '할부 테스트',
+          approvedAmount,
+          cardDiscount: '0',
+          paymentPlan: 'installment',
+          installmentKind: 'interest_free',
+          installmentMonths: 3,
+          installmentRound: 1,
+          installmentPrincipal: firstPrincipal,
+          installmentFee: '0',
+          status: 'needs_preparation',
+          includeInCardPerformance: true,
+          splits: [{ categoryId: 'cat-1', grossAmount: firstPrincipal, discountAmount: '0', feeAmount: '0' }],
+          recoveries: []
+        },
+        'secret'
+      );
+      return insertedTables.filter((e) => e.table === expenseOccurrences).map((e) => ({ no: e.values.installmentNo, principal: Buffer.from(e.values.principalCipher as Buffer).toString('utf8') }));
+    };
+
+    expect(await createFor('100000', '33334')).toEqual([
+      { no: 1, principal: '33334' },
+      { no: 2, principal: '33333' },
+      { no: 3, principal: '33333' }
+    ]);
+    expect(await createFor('300000', '120000')).toEqual([
+      { no: 1, principal: '120000' },
+      { no: 2, principal: '90000' },
+      { no: 3, principal: '90000' }
+    ]);
+  });
+
+  it('starts from mid-round (2/4), completes on last-round paid, and rejects mismatched last-round create (S3-1, S3-2)', async () => {
+    const setupCreate = () => {
+      const insertedTables: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+      const tx = {
+        insert: jest.fn((table: unknown) => ({
+          values: jest.fn((values: Record<string, unknown>) => {
+            insertedTables.push({ table, values });
+            return Promise.resolve(undefined);
+          })
+        })),
+        update: jest.fn().mockReturnValue({ set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }) }),
+        delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+      };
+      const db = {
+        orm: {
+          select: jest.fn().mockReturnValue({
+            from: jest.fn((table: unknown) => {
+              if (table === cards) {
+                return {
+                  where: jest.fn().mockReturnValue({
+                    limit: jest
+                      .fn()
+                      .mockResolvedValue([
+                        { id: 'card-1', ownerMemberId: 'member-1', paymentAssetId: 'asset-pay', fundingAssetId: 'asset-fund', cardType: 'credit', conditionId: 'cond-1', status: 'active' }
+                      ])
+                  })
+                };
+              }
+              if (table === cardConditions)
+                return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'cond-1', installmentRule: 'first_month_total', performancePeriod: 'month' }]) }) };
+              if (table === cardPerformanceRules) return { where: jest.fn().mockResolvedValue([{ periodType: 'month' }]) };
+              if (table === categories) return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
+              if (table === ledgerMembers) return { where: jest.fn().mockResolvedValue([{ id: 'member-1' }]) };
+              return { where: jest.fn().mockResolvedValue([]) };
+            })
+          }),
+          transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+        }
+      };
+      return { insertedTables, service: new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never) };
+    };
+
+    const s31 = setupCreate();
+    await s31.service.createExpense(
+      auth,
+      'ledger-1',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '중간 시작 할부',
+        approvedAmount: '400000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 4,
+        installmentRound: 2,
+        installmentPrincipal: '100000',
+        installmentFee: '0',
+        status: 'needs_preparation',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '100000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: []
+      },
+      'secret'
+    );
+    const s31Occs = s31.insertedTables.filter((e) => e.table === expenseOccurrences);
+    expect(s31Occs.map((e) => e.values.installmentNo)).toEqual([2, 3, 4]);
+
+    const s32Bad = setupCreate();
+    await expect(
+      s32Bad.service.createExpense(
+        auth,
+        'ledger-1',
+        {
+          cardId: 'card-1',
+          assetId: null,
+          userMemberId: 'member-1',
+          transactionDate: '2026-12-13',
+          budgetMonth: '2026-12',
+          merchant: '마지막 회차 오류',
+          approvedAmount: '300000',
+          cardDiscount: '0',
+          paymentPlan: 'installment',
+          installmentKind: 'interest_free',
+          installmentMonths: 3,
+          installmentRound: 3,
+          installmentPrincipal: '50000',
+          installmentFee: '0',
+          status: 'paid',
+          includeInCardPerformance: true,
+          splits: [{ categoryId: 'cat-1', grossAmount: '50000', discountAmount: '0', feeAmount: '0' }],
+          recoveries: []
+        },
+        'secret'
+      )
+    ).rejects.toThrow(BadRequestException);
+
+    const s32Ok = setupCreate();
+    await s32Ok.service.createExpense(
+      auth,
+      'ledger-1',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '마지막 회차 완납',
+        approvedAmount: '300000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 3,
+        installmentRound: 3,
+        installmentPrincipal: '100000',
+        installmentFee: '0',
+        status: 'paid',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '100000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: []
+      },
+      'secret'
+    );
+    const instInsert = s32Ok.insertedTables.find((e) => e.table === installments);
+    expect(instInsert?.values.status).toBe('completed');
+  });
+
+  const setupUpdate = (initialNo: number, totalCount: number, currentNo: number, siblings: Array<{ id: string; installmentNo: number; status: string; principal: string; budgetMonth: string }>) => {
+    const updatedPrincipals: Array<{ id: string; principal: string }> = [];
+    const currentOcc = siblings.find((s) => s.installmentNo === currentNo)!;
+    const tx = {
+      select: jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === installments) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ totalCount, initialNo, kind: 'interest_free' }]) }) };
+          }
+          if (table === expenseOccurrences) {
+            return {
+              where: jest.fn().mockReturnValue({
+                orderBy: jest.fn().mockReturnValue({
+                  for: jest.fn().mockResolvedValue(
+                    siblings.map((s) => ({
+                      id: s.id,
+                      installmentNo: s.installmentNo,
+                      status: s.status,
+                      budgetMonth: s.budgetMonth,
+                      principalCipher: Buffer.from(s.principal),
+                      feeCipher: Buffer.from('0'),
+                      version: 1n
+                    }))
+                  )
+                })
+              })
+            };
+          }
+          return { where: jest.fn().mockResolvedValue([]) };
+        })
+      }),
+      update: jest.fn((table: unknown) => ({
+        set: jest.fn((values: Record<string, unknown>) => ({
+          where: jest.fn(() => {
+            if (table === expenseOccurrences && values.principalCipher) {
+              const raw = Buffer.from(values.principalCipher as Buffer).toString('utf8');
+              updatedPrincipals.push({ id: values.id ? String(values.id) : 'target', principal: raw });
+            }
+            return Object.assign(Promise.resolve(undefined), { returning: jest.fn().mockResolvedValue([{ id: currentOcc.id }]) });
+          })
+        }))
+      })),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+      insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+    };
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === expenseOccurrences) {
+              return {
+                where: jest.fn().mockReturnValue({
+                  limit: jest
+                    .fn()
+                    .mockResolvedValue([
+                      { id: currentOcc.id, expenseId: 'exp-1', installmentNo: currentNo, status: currentOcc.status, budgetMonth: currentOcc.budgetMonth, scheduledOn: '2026-12-13', version: 1n }
+                    ])
+                })
+              };
+            }
+            if (table === expenses)
+              return {
+                where: jest
+                  .fn()
+                  .mockReturnValue({
+                    limit: jest
+                      .fn()
+                      .mockResolvedValue([{ id: 'exp-1', version: 1n, cardId: 'card-1', approvedAmountCipher: Buffer.from(String(totalCount * 100000)), discountAmountCipher: Buffer.from('0') }])
+                  })
+              };
+            if (table === cards) {
+              return {
+                where: jest.fn().mockReturnValue({
+                  limit: jest
+                    .fn()
+                    .mockResolvedValue([
+                      { id: 'card-1', ownerMemberId: 'member-1', paymentAssetId: 'asset-pay', fundingAssetId: 'asset-fund', cardType: 'credit', conditionId: 'cond-1', status: 'active' }
+                    ])
+                })
+              };
+            }
+            if (table === cardConditions)
+              return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'cond-1', installmentRule: 'first_month_total', performancePeriod: 'month' }]) }) };
+            if (table === cardPerformanceRules) return { where: jest.fn().mockResolvedValue([{ periodType: 'month' }]) };
+            if (table === categories) return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
+            if (table === ledgerMembers) return { where: jest.fn().mockResolvedValue([{ id: 'member-1' }]) };
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        }),
+        transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+      }
+    };
+    return { tx, updatedPrincipals, service: new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never) };
+  };
+
+  it('converts a plan to one payment, extends it and rejects a locked sibling (S22, S31)', async () => {
+    const rows = [1, 2, 3].map((n) => ({ id: 'occ-' + n, installmentNo: n, status: 'needs_preparation', principal: '20000', budgetMonth: ['2026-12-01', '2027-01-01', '2027-02-01'][n - 1]! }));
+    const input = {
+      cardId: 'card-1',
+      assetId: null,
+      userMemberId: 'member-1',
+      transactionDate: '2026-12-13',
+      budgetMonth: '2026-12',
+      merchant: 'QA-S31',
+      approvedAmount: '60000',
+      cardDiscount: '0',
+      paymentPlan: 'lump_sum' as const,
+      status: 'needs_preparation' as const,
+      includeInCardPerformance: true,
+      splits: [{ categoryId: 'cat-1', grossAmount: '60000', discountAmount: '0', feeAmount: '0' }],
+      recoveries: [],
+      version: '1'
+    };
+    const lump = setupUpdate(1, 3, 1, rows);
+    await lump.service.updateExpense(auth, 'ledger-1', 'occ-1', input, 'secret');
+    expect(lump.updatedPrincipals.map((p) => p.principal)).toEqual(['60000']);
+    expect(lump.tx.delete).toHaveBeenCalledWith(installments);
+    const extended = setupUpdate(1, 3, 1, rows);
+    await extended.service.updateExpense(
+      auth,
+      'ledger-1',
+      'occ-1',
+      {
+        ...input,
+        paymentPlan: 'installment',
+        installmentMonths: 4,
+        installmentRound: 1,
+        installmentKind: 'interest_free',
+        installmentPrincipal: '15000',
+        installmentFee: '0',
+        splits: [{ ...input.splits[0]!, grossAmount: '15000' }]
+      },
+      'secret'
+    );
+    expect(extended.updatedPrincipals.map((p) => p.principal)).toEqual(['15000', '15000', '15000']);
+    expect(extended.tx.insert).toHaveBeenCalledWith(expenseOccurrences);
+    rows[1]!.status = 'pending';
+    const locked = setupUpdate(1, 3, 1, rows);
+    await expect(locked.service.updateExpense(auth, 'ledger-1', 'occ-1', input, 'secret')).rejects.toThrow(ConflictException);
+    expect(locked.tx.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves prior unregistered principal when updating initial round > 1 and rejects mismatched final round update (S8-2, S9)', async () => {
+    // S8-2: 400,000원 4개월 할부를 2/4회차부터 시작 후 2회차 원금을 120,000원으로 수정 -> 미등록 1회차(100,000원) 제외 후 3,4회차에 90,000원씩 배분
+    const s82 = setupUpdate(2, 4, 2, [
+      { id: 'occ-2', installmentNo: 2, status: 'needs_preparation', principal: '100000', budgetMonth: '2026-12-01' },
+      { id: 'occ-3', installmentNo: 3, status: 'needs_preparation', principal: '100000', budgetMonth: '2027-01-01' },
+      { id: 'occ-4', installmentNo: 4, status: 'needs_preparation', principal: '100000', budgetMonth: '2027-02-01' }
+    ]);
+    await s82.service.updateExpense(
+      auth,
+      'ledger-1',
+      'occ-2',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '중간 회차 수정',
+        approvedAmount: '400000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 4,
+        installmentRound: 2,
+        installmentPrincipal: '120000',
+        installmentFee: '0',
+        status: 'needs_preparation',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '120000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: [],
+        version: '1'
+      },
+      'secret'
+    );
+    expect(s82.updatedPrincipals.map((p) => p.principal)).toEqual(['120000', '90000', '90000']);
+
+    // S9: 마지막 회차(3/3) 수정 시 남은 잔액(100,000원)과 다르면 차단
+    const s9 = setupUpdate(1, 3, 3, [
+      { id: 'occ-1', installmentNo: 1, status: 'paid', principal: '100000', budgetMonth: '2026-12-01' },
+      { id: 'occ-2', installmentNo: 2, status: 'paid', principal: '100000', budgetMonth: '2027-01-01' },
+      { id: 'occ-3', installmentNo: 3, status: 'needs_preparation', principal: '100000', budgetMonth: '2027-02-01' }
+    ]);
+    await expect(
+      s9.service.updateExpense(
+        auth,
+        'ledger-1',
+        'occ-3',
+        {
+          cardId: 'card-1',
+          assetId: null,
+          userMemberId: 'member-1',
+          transactionDate: '2026-12-13',
+          budgetMonth: '2027-02',
+          merchant: '마지막 회차 불일치',
+          approvedAmount: '300000',
+          cardDiscount: '0',
+          paymentPlan: 'installment',
+          installmentKind: 'interest_free',
+          installmentMonths: 3,
+          installmentRound: 3,
+          installmentPrincipal: '80000',
+          installmentFee: '0',
+          status: 'needs_preparation',
+          includeInCardPerformance: true,
+          splits: [{ categoryId: 'cat-1', grossAmount: '80000', discountAmount: '0', feeAmount: '0' }],
+          recoveries: [],
+          version: '1'
+        },
+        'secret'
+      )
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('inserts fundAdjustments when adjustmentReflections are passed on createExpense', async () => {
+    const insertedAdjustmentValues: Array<Record<string, unknown>> = [];
+    const tx = {
+      insert: jest.fn((table: unknown) => ({
+        values: jest.fn((values: Record<string, unknown>) => {
+          if (table === fundAdjustments) insertedAdjustmentValues.push(values);
+          return Promise.resolve(undefined);
+        })
+      })),
+      update: jest.fn().mockReturnValue({ set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }) }),
+      select: jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === assets) {
+            return {
+              where: jest.fn().mockReturnValue({
+                limit: jest.fn().mockResolvedValue([{ id: 'asset-pay' }])
+              })
+            };
+          }
+          return { where: jest.fn().mockResolvedValue([]) };
+        })
+      })
+    };
+    const db = {
+      orm: {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn((table: unknown) => {
+            if (table === assets) {
+              return {
+                where: jest.fn().mockReturnValue({
+                  limit: jest.fn().mockResolvedValue([{ id: 'asset-pay', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active' }])
+                })
+              };
+            }
+            if (table === categories) return { where: jest.fn().mockResolvedValue([{ id: 'cat-1' }]) };
+            if (table === ledgerMembers) return { where: jest.fn().mockResolvedValue([{ id: 'member-1' }]) };
+            return { where: jest.fn().mockResolvedValue([]) };
+          })
+        }),
+        transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
+      }
+    };
+    const service = new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+
+    await service.createExpense(
+      auth,
+      'ledger-1',
+      {
+        cardId: null,
+        assetId: 'asset-pay',
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '조정 테스트',
+        approvedAmount: '50000',
+        cardDiscount: '0',
+        paymentPlan: 'lump_sum',
+        status: 'needs_preparation',
+        includeInCardPerformance: false,
+        splits: [{ categoryId: 'cat-1', grossAmount: '50000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: [],
+        adjustmentReflections: [{ assetId: 'asset-pay', sourceAssetId: 'asset-fund', delta: -50000 }]
+      },
+      'secret'
+    );
+
+    expect(insertedAdjustmentValues).toHaveLength(1);
+    expect(insertedAdjustmentValues[0]).toMatchObject({
+      assetId: 'asset-pay',
+      sourceAssetId: 'asset-fund',
+      occurrenceId: null
+    });
+    expect((insertedAdjustmentValues[0]?.amountCipher as Buffer).toString('utf8')).toBe('-50000');
   });
 });
