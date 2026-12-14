@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Bu
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
-import { AssetBalanceEditDialog } from '@/previews/assets/AssetsDialogs';
+import { AssetDetailDialog } from '@/previews/assets/AssetsDialogs';
 import { ASSET_GROUP_ORDER, formatQuantityWithUnit, type AssetDetailItem } from '@/previews/assets/assets-model';
 import { AssetDeactivationBlockDialog, type AssetDeactivationBlockInfo } from '@/previews/settings/AssetDeactivationBlockDialog';
 import { SettingsAssetFormOverlay } from '@/previews/settings/SettingsAssetFormOverlay';
@@ -294,7 +294,7 @@ export const AiAssetReviewExample = ({
         </ResponsiveOverlayContent>
       </ResponsiveOverlay>
       {editing?.balanceDraft ? (
-        <AssetBalanceEditDialog
+        <AssetDetailDialog
           key={editing.asset.id}
           open
           asset={editing.balanceDraft}

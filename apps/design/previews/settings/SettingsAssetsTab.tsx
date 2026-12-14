@@ -983,10 +983,6 @@ export const SettingsAssetsTab = ({
                     </div>
                     <div className="flex flex-col gap-3 rounded-xl border border-border p-3.5 sm:p-4">
                       <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">할인 거래 실적</dt>
-                          <dd className="text-right font-medium text-foreground">{editingCardTarget.discountRule}</dd>
-                        </div>
                         {editingCardTarget.kind === 'credit' ? (
                           <div className="flex justify-between gap-3">
                             <dt className="text-muted-foreground">할부 실적 반영</dt>

@@ -81,7 +81,6 @@ export const AiCardReviewExample = ({ open, onOpenChange }: { open: boolean; onO
                       before: INITIAL_LEDGER_ASSETS.find((asset) => asset.id === row.original?.transferSourceAccountId)?.name ?? '',
                       after: INITIAL_LEDGER_ASSETS.find((asset) => asset.id === row.card.transferSourceAccountId)?.name ?? ''
                     },
-                    { label: '할인 거래 실적', before: row.original.discountRule, after: row.card.discountRule },
                     { label: '할부 실적 반영', before: row.original.installmentRule ?? '', after: row.card.installmentRule ?? '' },
                     { label: '실적 기준 · 단계', before: formatRules(row.original), after: formatRules(row.card) },
                     { label: '실적 제외 조건', before: row.original.exclusionText, after: row.card.exclusionText }

@@ -32,11 +32,12 @@ type TransactionMobileRowProps = {
   metadata?: ReactNode;
   status?: ReactNode;
   leading?: ReactNode;
+  showChevron?: boolean;
   buttonClassName?: string;
   onClick: () => void;
 };
 
-export const TransactionMobileRow = ({ date, category, content, amount, metadata, status, leading, buttonClassName, onClick }: TransactionMobileRowProps) => {
+export const TransactionMobileRow = ({ date, category, content, amount, metadata, status, leading, showChevron = true, buttonClassName, onClick }: TransactionMobileRowProps) => {
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -60,7 +61,7 @@ export const TransactionMobileRow = ({ date, category, content, amount, metadata
         {content}
         <div className="flex shrink-0 items-center gap-1.5 leading-5">
           {amount}
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {showChevron ? <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : null}
         </div>
       </div>
       {metadata ? <div className="flex items-center justify-between gap-2">{metadata}</div> : null}

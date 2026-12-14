@@ -30,19 +30,21 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, HelpCircle, Landmark, Pencil, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, HelpCircle, Landmark, SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
 import { AdjustmentEditDialog, CompleteConfirmDialog, PrepareConfirmDialog, ReleaseToPrepareDialog } from '@/previews/funds/FundsDialogs';
 import {
   DECEMBER_FUND_TRANSACTIONS,
+  CARD_DEFAULT_TRANSFER_SOURCE,
   FUND_ACCOUNTS,
   INITIAL_FUND_ADJUSTMENTS,
   INITIAL_FUND_TRANSACTIONS,
+  fundAccountPairKey,
   computeFundAccountGroups,
   getFundAccountMeta,
-  requiresAccountTransfer,
+  requiresGroupTransfer,
   type FundAccountId,
   type FundTransactionItem
 } from '@/previews/funds/funds-model';
@@ -56,6 +58,7 @@ import { ExpenseFormOverlay, computeExpensePreview, createEmptyExpensePreset, ty
 import { DEFAULT_VIEWED_MONTH, PAYMENT_METHOD_ITEMS, formatPaymentMethodName, formatYearMonth, getPaymentMethodMeta } from '@/shared/expense-form/expense-form-model';
 
 const getAdjustmentTextClass = (adjustment: number) => (adjustment !== 0 ? 'font-semibold text-foreground' : 'text-muted-foreground');
+const getAdjustmentDirectionLabel = (adjustment: number) => (adjustment > 0 ? '준비 금액에 더해요' : adjustment < 0 ? '준비 금액에서 빼요' : '변화 없음');
 
 const ColumnHelpPopover = ({ label, description }: { label: string; description: string }) => (
   <Popover>
@@ -149,7 +152,8 @@ export const FundsPreview = () => {
     '납부 완료': false
   });
   const [transactions, setTransactions] = useState<FundTransactionItem[]>(INITIAL_FUND_TRANSACTIONS);
-  const [adjustments, setAdjustments] = useState<Record<FundAccountId, number>>(INITIAL_FUND_ADJUSTMENTS);
+  const [adjustments, setAdjustments] = useState<Record<string, number>>(INITIAL_FUND_ADJUSTMENTS);
+  const [adjustmentMemos, setAdjustmentMemos] = useState<Record<string, string>>({});
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
   const assetBalances = useMemo(() => getInitialAssetBalancesMap(), []);
 
@@ -162,11 +166,16 @@ export const FundsPreview = () => {
       INITIAL_DESIGN_ASSETS.filter((asset) => asset.category === 'account' || asset.category === 'cash' || asset.category === 'savings-invest').map((asset) => ({ id: asset.id, name: asset.name })),
     []
   );
+  const getAccountFlowLabel = (group: { account: { name: string }; sourceAssetId: FundAccountId | null }) => {
+    const sourceName = group.sourceAssetId ? getFundAccountMeta(group.sourceAssetId).name : '미지정';
+    return `${sourceName} → ${group.account.name}`;
+  };
 
   // Dialog states
-  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: FundAccountId }>({
+  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: FundAccountId; sourceAssetId: FundAccountId | null }>({
     open: false,
-    accountId: 'account-kb-card'
+    accountId: 'account-kb-card',
+    sourceAssetId: 'account-living'
   });
   const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
@@ -274,25 +283,23 @@ export const FundsPreview = () => {
   const allPrepareNeededTotal = useMemo(() => {
     const prepareItems = scopedTransactions.filter((item) => item.status === '납부 준비 필요');
     return computeFundAccountGroups(prepareItems, adjustments)
-      .filter((group) => requiresAccountTransfer(group.account))
+      .filter(requiresGroupTransfer)
       .reduce((sum, g) => sum + g.needed, 0);
   }, [scopedTransactions, adjustments]);
 
   const visibleItems = useMemo(() => scopedTransactions.filter((item) => item.status === activeStatus), [scopedTransactions, activeStatus]);
   const selectedItems = useMemo(() => visibleItems.filter((item) => !excludedIds.has(item.id)), [visibleItems, excludedIds]);
 
-  const selectedGroups = useMemo(() => computeFundAccountGroups(selectedItems, adjustments), [selectedItems, adjustments]);
-  const summaryGroups = useMemo(() => (activeStatus === '납부 준비 필요' ? selectedGroups.filter((group) => requiresAccountTransfer(group.account)) : selectedGroups), [activeStatus, selectedGroups]);
+  const selectedGroups = useMemo(() => computeFundAccountGroups(selectedItems, activeStatus === '납부 준비 필요' ? adjustments : {}), [selectedItems, adjustments, activeStatus]);
+  const summaryGroups = useMemo(() => (activeStatus === '납부 준비 필요' ? selectedGroups.filter(requiresGroupTransfer) : selectedGroups), [activeStatus, selectedGroups]);
   const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
   const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
 
-  const groupTotalsMap = useMemo(() => {
-    const map: Partial<Record<FundAccountId, number>> = {};
-    for (const g of summaryGroups) {
-      map[g.account.id] = g.total;
-    }
-    return map;
-  }, [summaryGroups]);
+  const groupTotalsMap = useMemo(() => Object.fromEntries(summaryGroups.map((group) => [fundAccountPairKey(group.sourceAssetId, group.account.id), group.total])), [summaryGroups]);
+  const adjustingTransactions = useMemo(
+    () => selectedItems.filter((item) => item.accountId === adjustDialogState.accountId && (CARD_DEFAULT_TRANSFER_SOURCE[item.paymentMethod] ?? item.accountId) === adjustDialogState.sourceAssetId),
+    [selectedItems, adjustDialogState.accountId, adjustDialogState.sourceAssetId]
+  );
 
   const filterGroups = [
     { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames },
@@ -431,17 +438,8 @@ export const FundsPreview = () => {
     );
   };
 
-  const renderAdjustmentEditButton = (account: { id: FundAccountId; name: string }) => (
-    <button
-      type="button"
-      aria-label={`${account.name} 금액 조정`}
-      title="계좌별 금액 조정"
-      onClick={() => setAdjustDialogState({ open: true, accountId: account.id })}
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border-strong bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-    >
-      <Pencil className="size-3.5" />
-    </button>
-  );
+  const openAccountDetails = (group: { account: { id: FundAccountId }; sourceAssetId: FundAccountId | null }) =>
+    setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
 
   const accountSummaryTitle = '계좌별 현황';
   const accountSummaryTotal = activeStatus === '납부 준비 필요' ? summaryNeededTotal : summaryRawTotal;
@@ -604,18 +602,27 @@ export const FundsPreview = () => {
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {summaryGroups.map((group) => (
-                      <li key={group.account.id} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs tabular-nums">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 font-bold text-foreground break-keep">{group.account.name}</span>
-                          <span className="shrink-0 text-sm font-extrabold text-primary">{formatWon(group.needed)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                          <span>거래 합계 {formatWon(group.total)}</span>
-                          <div className="flex items-center gap-1.5">
-                            <span className={getAdjustmentTextClass(group.adjustment)}>조정 {formatSignedWon(group.adjustment)}</span>
-                            {renderAdjustmentEditButton(group.account)}
-                          </div>
-                        </div>
+                      <li key={group.account.id}>
+                        <button
+                          type="button"
+                          aria-label={`${getAccountFlowLabel(group)} 상세 거래내역 및 조정 금액 수정`}
+                          onClick={() => openAccountDetails(group)}
+                          className="flex w-full cursor-pointer flex-col gap-1.5 px-3.5 py-2.5 text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
+                            <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-primary">
+                              {formatWon(group.needed)}
+                              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                            </span>
+                          </span>
+                          <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>거래 합계 {formatWon(group.total)}</span>
+                            <span className={cn(getAdjustmentTextClass(group.adjustment), 'text-right')}>
+                              조정 금액 {formatSignedWon(group.adjustment)} · {getAdjustmentDirectionLabel(group.adjustment)}
+                            </span>
+                          </span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -625,7 +632,7 @@ export const FundsPreview = () => {
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-2.5 text-left font-medium">
-                          결제 계좌 · 현금
+                          송금 계좌 → 결제 계좌 · 현금
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
                           거래 합계
@@ -640,14 +647,25 @@ export const FundsPreview = () => {
                     </thead>
                     <tbody className="divide-y divide-border tabular-nums">
                       {summaryGroups.map((group) => (
-                        <tr key={group.account.id}>
-                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                        <tr
+                          key={group.account.id}
+                          tabIndex={0}
+                          aria-label={`${getAccountFlowLabel(group)} 상세 거래내역 및 조정 금액 수정`}
+                          onClick={() => openAccountDetails(group)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              openAccountDetails(group);
+                            }
+                          }}
+                          className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
                           <td className="px-3 py-2.5 text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                           <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              <span className={getAdjustmentTextClass(group.adjustment)}>{formatSignedWon(group.adjustment)}</span>
-                              {renderAdjustmentEditButton(group.account)}
-                            </div>
+                            <span className={getAdjustmentTextClass(group.adjustment)}>
+                              {formatSignedWon(group.adjustment)} · {group.adjustment > 0 ? '더해요' : group.adjustment < 0 ? '빼요' : '변화 없음'}
+                            </span>
                           </td>
                           <td className="px-4 py-2.5 text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
                         </tr>
@@ -662,7 +680,7 @@ export const FundsPreview = () => {
                     {summaryGroups.map((group) => (
                       <li key={group.account.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="font-bold text-foreground break-keep">{group.account.name}</span>
+                          <span className="font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
                           <span className="shrink-0 text-[11px] text-muted-foreground">{group.count}건</span>
                         </div>
                         <span className="shrink-0 font-extrabold text-foreground">{formatWon(group.total)}</span>
@@ -675,7 +693,7 @@ export const FundsPreview = () => {
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-2.5 text-left font-medium">
-                          결제 계좌 · 현금
+                          송금 계좌 → 결제 계좌 · 현금
                         </th>
                         <th scope="col" className="w-24 px-3 py-2.5 text-center font-medium whitespace-nowrap">
                           건수
@@ -688,7 +706,7 @@ export const FundsPreview = () => {
                     <tbody className="divide-y divide-border tabular-nums">
                       {summaryGroups.map((group) => (
                         <tr key={group.account.id}>
-                          <td className="px-4 py-2.5 font-bold text-foreground">{group.account.name}</td>
+                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
                           <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{group.count}건</td>
                           <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                         </tr>
@@ -804,15 +822,16 @@ export const FundsPreview = () => {
             <div className="divide-y divide-border md:hidden">
               {visibleItems.map((item) => {
                 const account = getFundAccountMeta(item.accountId);
+                const fundingAccount = getFundAccountMeta(CARD_DEFAULT_TRANSFER_SOURCE[item.paymentMethod] ?? item.accountId);
                 const checked = !excludedIds.has(item.id);
 
                 return (
                   <TransactionMobileRow
                     key={item.id}
+                    showChevron={false}
                     onClick={() => handleToggleItem(item.id)}
                     leading={<Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />}
                     date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                    category={<span className="truncate text-xs font-medium text-muted-foreground">{account.name}</span>}
                     content={
                       <div className="min-w-0 flex flex-col gap-0.5">
                         <span className="truncate text-sm font-bold text-foreground">{item.merchant}</span>
@@ -820,6 +839,13 @@ export const FundsPreview = () => {
                       </div>
                     }
                     amount={<span className="shrink-0 text-sm font-extrabold text-foreground tabular-nums">{formatWon(item.amount)}</span>}
+                    metadata={
+                      <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+                        <span className="truncate">결제 수단 · {item.paymentMethod}</span>
+                        <span className="truncate">송금 계좌 · {fundingAccount.name}</span>
+                        <span className="truncate">결제 계좌 · {account.name}</span>
+                      </div>
+                    }
                   />
                 );
               })}
@@ -841,6 +867,7 @@ export const FundsPreview = () => {
                     <th className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
                     <th className="px-3 py-3 text-left font-medium">내역</th>
                     <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">결제 수단</th>
+                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">송금 계좌</th>
                     <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">결제 계좌 · 현금</th>
                     <th className="w-24 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap lg:w-28">금액</th>
                   </tr>
@@ -848,6 +875,7 @@ export const FundsPreview = () => {
                 <tbody className="divide-y divide-border">
                   {visibleItems.map((item) => {
                     const account = getFundAccountMeta(item.accountId);
+                    const fundingAccount = getFundAccountMeta(CARD_DEFAULT_TRANSFER_SOURCE[item.paymentMethod] ?? item.accountId);
                     const checked = !excludedIds.has(item.id);
 
                     return (
@@ -863,6 +891,7 @@ export const FundsPreview = () => {
                           </div>
                         </td>
                         <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
+                        <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{fundingAccount.name}</td>
                         <td className="truncate px-3 py-3.5 text-xs font-semibold text-foreground whitespace-nowrap">{account.name}</td>
                         <td className="py-3.5 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(item.amount)}</td>
                       </tr>
@@ -884,13 +913,21 @@ export const FundsPreview = () => {
 
       {/* Dialogs */}
       <AdjustmentEditDialog
-        key={`adj-${adjustDialogState.accountId}-${adjustDialogState.open}`}
+        key={`adj-${adjustDialogState.accountId}-${adjustDialogState.sourceAssetId ?? 'none'}-${adjustDialogState.open}`}
         open={adjustDialogState.open}
         onOpenChange={(open) => setAdjustDialogState((prev) => ({ ...prev, open }))}
         initialAccountId={adjustDialogState.accountId}
+        sourceAssetId={adjustDialogState.sourceAssetId}
+        sourceAccountName={adjustDialogState.sourceAssetId ? getFundAccountMeta(adjustDialogState.sourceAssetId).name : '미지정'}
         adjustments={adjustments}
+        adjustmentMemo={adjustmentMemos[fundAccountPairKey(adjustDialogState.sourceAssetId, adjustDialogState.accountId)] ?? ''}
         groupTotals={groupTotalsMap}
-        onSave={(accountId, nextAdj) => setAdjustments((prev) => ({ ...prev, [accountId]: nextAdj }))}
+        transactions={adjustingTransactions}
+        onSave={(accountId, sourceAssetId, nextAdj, memo) => {
+          const pairKey = fundAccountPairKey(sourceAssetId, accountId);
+          setAdjustments((prev) => ({ ...prev, [pairKey]: nextAdj }));
+          setAdjustmentMemos((prev) => ({ ...prev, [pairKey]: memo }));
+        }}
       />
 
       <PrepareConfirmDialog

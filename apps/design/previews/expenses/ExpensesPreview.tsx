@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { EmptyState, FilterChipGroup, FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, mergeFilterOptions, type PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
@@ -75,6 +76,18 @@ const getExpenseKind = (draft: ExpenseDraft): ExpenseKind => {
 
 const normalizeActualUser = (value: string): string => value.replace(/\s+\(나\)$/, '(나)');
 
+const getSavingLivingAmount = (item: ExpenseRecord): number => {
+  const rawSavingSplitTotal = item.draft.splits.reduce((sum, split) => {
+    if (split.category !== '저축') return sum;
+    return sum + Math.max(0, split.amount ?? 0) - Math.max(0, split.discount ?? 0) + Math.max(0, split.installmentFee ?? 0);
+  }, 0);
+  const recoveryTargetTotal = item.draft.recoveries.reduce((sum, recovery) => sum + Math.max(0, recovery.targetAmount ?? 0), 0);
+
+  if (item.livingAmount <= 0 || rawSavingSplitTotal <= 0) return 0;
+  if (recoveryTargetTotal > 0 && item.actualAmount > 0) return Math.min(item.livingAmount, Math.round((rawSavingSplitTotal * item.livingAmount) / item.actualAmount));
+  return Math.min(item.livingAmount, rawSavingSplitTotal);
+};
+
 const INITIAL_EXPENSES: ExpenseRecord[] = [
   {
     id: 'exp-1',
@@ -95,6 +108,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 96000,
       cardDiscount: 0,
+      discountPerformanceRule: null,
       splits: [{ id: 's1', category: '식비', amount: 96000, discount: 0 }],
       merchant: '점심 회식 정산',
       memo: '팀 회식 · 2인 정산',
@@ -139,6 +153,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 124000,
       cardDiscount: 0,
+      discountPerformanceRule: null,
       splits: [
         { id: 's1', category: '식비', amount: 86000, discount: 0 },
         { id: 's2', category: '생활', amount: 38000, discount: 0 }
@@ -179,6 +194,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 300000,
       cardDiscount: 0,
+      discountPerformanceRule: null,
       splits: [{ id: 's1', category: '쇼핑', amount: 100000, discount: 0 }],
       merchant: '가을 외투',
       memo: '의류 구매',
@@ -215,6 +231,7 @@ const INITIAL_EXPENSES: ExpenseRecord[] = [
       mode: 'edit',
       approvedAmount: 17000,
       cardDiscount: 0,
+      discountPerformanceRule: null,
       splits: [{ id: 's1', category: '통신', amount: 17000, discount: 0 }],
       merchant: '넷플릭스',
       memo: '월간 정기구독 · 고정',
@@ -396,10 +413,10 @@ export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: {
 
     const isInstallmentDelete = targetDraft.paymentPlan === 'installment';
     if (isInstallmentDelete) {
-      if ((targetDraft.initialInstallmentRound ?? targetDraft.installmentRound ?? 1) >= 2) {
+      if ((targetDraft.initialInstallmentRound ?? targetDraft.installmentRound ?? 1) > (targetDraft.installmentStartNo ?? 1)) {
         await dialog.alert({
           title: '지출 삭제 불가',
-          description: '2회차 이후 할부 거래는 삭제할 수 없어요.'
+          description: '첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.'
         });
         return;
       }
@@ -525,10 +542,7 @@ export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: {
     })
     .sort((a, b) => (b.draft.transactionDate?.getTime() ?? 0) - (a.draft.transactionDate?.getTime() ?? 0));
   const livingExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
-  const savingLivingTotal = filteredExpenses.reduce(
-    (sum, item) => (item.categories.some((name) => name.includes('저축') || name.includes('적금') || name.includes('투자')) ? sum + item.livingAmount : sum),
-    0
-  );
+  const savingLivingTotal = filteredExpenses.reduce((sum, item) => sum + getSavingLivingAmount(item), 0);
   const consumptionLivingTotal = Math.max(0, livingExpenseTotal - savingLivingTotal);
   const paidExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.actualAmount, 0);
   const expenseDetails = filteredExpenses.reduce(
@@ -567,7 +581,7 @@ export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: {
         subContent={
           filteredExpenses.length && savingLivingTotal > 0 ? (
             <p className="text-xs text-hero-foreground/85 tabular-nums">
-              소비 {formatWon(consumptionLivingTotal)} · 저축·투자 {formatWon(savingLivingTotal)}
+              {CATEGORY_NATURE_LABELS.consumption} {formatWon(consumptionLivingTotal)} · {CATEGORY_NATURE_LABELS.saving_investment} {formatWon(savingLivingTotal)}
             </p>
           ) : null
         }

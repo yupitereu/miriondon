@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 
 import { getIncomeLineItem, sumIncomeLines, TAX_OPTIONS, type IncomeKind, type IncomeLine } from '@/previews/income/income-model';
 import { formatWon } from '@/shared/design-format';
@@ -147,8 +147,8 @@ export const IncomeLineItemsEditor = ({
                             type="button"
                             variant="ghost"
                             size="icon-xxs"
-                            className="shrink-0"
-                            aria-label={`${itemLabel || '추가 항목'} 삭제`}
+                            className="shrink-0 text-muted-foreground hover:text-destructive"
+                            aria-label={`${row.label || '항목'} 삭제`}
                             disabled={isPayment && rows.length <= minPaymentRows}
                             onClick={() =>
                               onLinesChange(
@@ -157,7 +157,7 @@ export const IncomeLineItemsEditor = ({
                               )
                             }
                           >
-                            <Trash2 className="size-3" />
+                            <X aria-hidden="true" className="size-3" />
                           </Button>
                         ) : null}
                       </div>

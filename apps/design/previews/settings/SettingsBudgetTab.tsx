@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -128,8 +129,8 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
     <div className="grid grid-cols-2 gap-1.5">
       {(
         [
-          { id: 'consumption', label: '소비' },
-          { id: 'saving', label: '저축' }
+          { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
+          { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
         ] as const
       ).map((option) => {
         const active = value === option.id;
@@ -651,7 +652,7 @@ export const SettingsBudgetTab = ({
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
                       <Badge size="sm" variant={getCategoryNature(category) === 'saving' ? 'income' : 'neutral'} className="shrink-0">
-                        {getCategoryNature(category) === 'saving' ? '저축' : '소비'}
+                        {getCategoryNature(category) === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                       </Badge>
                       <button
                         type="button"
@@ -805,7 +806,7 @@ export const SettingsBudgetTab = ({
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>
                             <Badge size="sm" variant={getCategoryNature(category) === 'saving' ? 'income' : 'neutral'} className="shrink-0">
-                              {getCategoryNature(category) === 'saving' ? '저축' : '소비'}
+                              {getCategoryNature(category) === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                             </Badge>
                             <button
                               type="button"

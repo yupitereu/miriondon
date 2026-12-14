@@ -76,7 +76,7 @@ export const EarlyPayoffDialog = ({ open, onOpenChange, plan, remainingRounds, d
       <DialogContent size="lg" className="gap-0" preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
-            <DialogTitle className="break-keep">{plan.merchant} · 조기 완납</DialogTitle>
+            <DialogTitle className="break-keep">{plan.merchant} · 선결제</DialogTitle>
             <DialogDescription className="break-keep">
               남은 {remainingRounds.length}개 회차({roundRangeLabel}, 합계 {formatWon(remainingTotal)})를 단일 선결제 거래로 합쳐 완납 처리해요.
             </DialogDescription>
@@ -167,7 +167,7 @@ export const EarlyPayoffDialog = ({ open, onOpenChange, plan, remainingRounds, d
               취소
             </Button>
             <Button type="submit" variant="primary" size="md">
-              조기 완납
+              선결제
             </Button>
           </DialogFooter>
         </form>

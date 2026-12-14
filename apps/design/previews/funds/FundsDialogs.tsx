@@ -1,6 +1,15 @@
 'use client';
 
 import {
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import {
   Button,
   Checkbox,
   Dialog,
@@ -22,7 +31,16 @@ import {
 } from '@repo/ui-core';
 import { useMemo, useState, type SubmitEvent } from 'react';
 
-import { getFundAccountMeta, requiresAccountTransfer, type FundAccountGroupSummary, type FundAccountId } from '@/previews/funds/funds-model';
+import {
+  fundAccountPairKey,
+  getFundAccountMeta,
+  requiresAccountTransfer,
+  requiresGroupTransfer,
+  type FundAccountGroupSummary,
+  type FundAccountId,
+  type FundTransactionItem
+} from '@/previews/funds/funds-model';
+import { BalanceReflectionModeSelector, type BalanceReflectionMode } from '@/shared/BalanceReflectionModeSelector';
 import type { AccountBalanceDelta, AccountBalanceTransfer } from '@/shared/design-assets-store';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 
@@ -30,40 +48,85 @@ type AdjustmentEditDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialAccountId: FundAccountId;
-  adjustments: Record<FundAccountId, number>;
-  groupTotals: Partial<Record<FundAccountId, number>>;
-  onSave: (accountId: FundAccountId, nextAdjustment: number) => void;
+  sourceAssetId: FundAccountId | null;
+  sourceAccountName: string;
+  adjustments: Record<string, number>;
+  adjustmentMemo: string;
+  groupTotals: Record<string, number>;
+  transactions: readonly FundTransactionItem[];
+  onSave: (accountId: FundAccountId, sourceAssetId: FundAccountId | null, nextAdjustment: number, memo: string) => void;
 };
 
-export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adjustments, groupTotals, onSave }: AdjustmentEditDialogProps) => {
+export const AdjustmentEditDialog = ({
+  open,
+  onOpenChange,
+  initialAccountId,
+  sourceAssetId,
+  sourceAccountName,
+  adjustments,
+  adjustmentMemo,
+  groupTotals,
+  transactions,
+  onSave
+}: AdjustmentEditDialogProps) => {
   const account = getFundAccountMeta(initialAccountId);
-  const [amount, setAmount] = useState<number | null>(() => adjustments[initialAccountId] ?? 0);
-  const [memo, setMemo] = useState('');
+  const pairKey = `${sourceAssetId ?? 'none'}:${initialAccountId}`;
+  const [amount, setAmount] = useState<number | null>(() => adjustments[pairKey] ?? 0);
+  const [memo, setMemo] = useState(adjustmentMemo);
 
   const signedAdjustment = Math.trunc(amount ?? 0);
-  const baseTotal = groupTotals[initialAccountId] ?? 0;
+  const baseTotal = groupTotals[pairKey] ?? 0;
   const previewNeeded = Math.max(0, baseTotal + signedAdjustment);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onSave(initialAccountId, signedAdjustment);
+    onSave(initialAccountId, sourceAssetId, signedAdjustment, memo.trim());
     onOpenChange(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md" preventOutsideDismiss>
+    <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
+      <ResponsiveOverlayContent size="md" aria-describedby={undefined} preventOutsideDismiss>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
-          <DialogHeader>
-            <DialogTitle>계좌별 금액 조정</DialogTitle>
-            <DialogDescription>계좌에 이미 여유 돈이 있으면 음수(−)로 덜 준비하고, 부족분이 있으면 양수(+)로 더 준비해요.</DialogDescription>
-          </DialogHeader>
+          <ResponsiveOverlayHeader>
+            <ResponsiveOverlayTitle>계좌별 현황</ResponsiveOverlayTitle>
+            <ResponsiveOverlayDescription>
+              {sourceAccountName}에서 {account.name}(으)로 옮길 준비 금액의 조정을 수정해요.
+            </ResponsiveOverlayDescription>
+          </ResponsiveOverlayHeader>
 
-          <DialogBody className="flex flex-col gap-3">
+          <ResponsiveOverlayBody className="gap-3">
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
-              <span className="text-muted-foreground">결제 계좌 · 현금</span>
-              <span className="font-bold text-foreground">{account.name}</span>
+              <span className="text-muted-foreground">송금 계좌 → 결제 계좌 · 현금</span>
+              <span className="font-bold text-foreground">
+                {sourceAccountName} → {account.name}
+              </span>
             </div>
+
+            <section className="flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold text-foreground">
+                거래 내역 <span className="font-normal text-muted-foreground">{transactions.length}건</span>
+              </h3>
+              <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {transactions.length ? (
+                  transactions.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                      <div className="min-w-0 flex flex-col gap-0.5">
+                        <span className="truncate font-semibold text-foreground">{item.merchant}</span>
+                        <span className="truncate text-[11px] text-muted-foreground">
+                          {item.dateLabel} · {item.paymentMethod}
+                          {item.installmentLabel ? ` · ${item.installmentLabel}` : ''}
+                        </span>
+                        {item.memo ? <span className="truncate text-[11px] text-muted-foreground">{item.memo}</span> : null}
+                      </div>
+                      <span className="shrink-0 font-bold text-foreground tabular-nums">{formatWon(item.amount)}</span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">해당 계좌 거래가 없어요.</p>
+                )}
+              </div>
+            </section>
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -88,30 +151,32 @@ export const AdjustmentEditDialog = ({ open, onOpenChange, initialAccountId, adj
             <div className="rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs tabular-nums">
               <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span>거래 합계 {formatWon(baseTotal)}</span>
-                <span>조정 {formatSignedWon(signedAdjustment)}</span>
+                <span>
+                  조정 금액 {formatSignedWon(signedAdjustment)} · {signedAdjustment > 0 ? '준비 금액에 더해요' : signedAdjustment < 0 ? '준비 금액에서 빼요' : '변화 없음'}
+                </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 font-bold text-foreground">
                 <span>준비 필요 금액</span>
                 <span className="text-sm text-primary">{formatWon(previewNeeded)}</span>
               </div>
             </div>
-          </DialogBody>
+          </ResponsiveOverlayBody>
 
-          <DialogFooter>
+          <ResponsiveOverlayFooter>
             <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
               취소
             </Button>
             <Button type="submit" variant="primary" size="md">
               저장
             </Button>
-          </DialogFooter>
+          </ResponsiveOverlayFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </ResponsiveOverlayContent>
+    </ResponsiveOverlay>
   );
 };
 
-export type AccountSyncState = Partial<Record<FundAccountId, { enabled: boolean; targetAccountId: string }>>;
+export type AccountSyncState = Record<string, { enabled: boolean; targetAccountId: string }>;
 
 type BalancePreviewLine = {
   label: string;
@@ -146,39 +211,59 @@ const AccountBalanceSyncSection = ({
     <div className="mt-2.5 border-t border-border/70 pt-2 [&>label]:min-h-7">
       <Checkbox checked={isEnabled} onCheckedChange={(checked) => onToggle(checked === true)} label={<span className="text-xs font-semibold text-foreground">계좌 잔액에 반영</span>} />
 
-      {isEnabled && selectedAccount ? (
-        <div className="mt-1.5 flex flex-col gap-2 rounded-md bg-muted/50 p-2.5">
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold text-muted-foreground">{selectLabel}</span>
-            <Select value={selectedAccount.id} onValueChange={onChangeAccount}>
-              <SelectTrigger aria-label={selectAriaLabel} className="min-h-control-md text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {eligibleAccounts.map((acc) => (
-                  <SelectItem key={acc.id} value={acc.id}>
-                    {acc.name} ({formatWon(accountBalances[acc.id] ?? 0)})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            {previewLines.map((line) => (
-              <div key={line.label} className="flex items-center justify-between gap-2">
-                <span className="truncate">{line.label}</span>
-                <span className={cn('shrink-0 font-semibold', line.delta > 0 ? 'text-positive' : 'text-foreground')}>
-                  {formatWon(line.before)} → {formatWon(line.before + line.delta)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {isEnabled ? (
+        <AccountBalanceTargetSection
+          selectAriaLabel={selectAriaLabel}
+          selectLabel={selectLabel}
+          selectedAccount={selectedAccount}
+          eligibleAccounts={eligibleAccounts}
+          onChangeAccount={onChangeAccount}
+          accountBalances={accountBalances}
+          previewLines={previewLines}
+        />
       ) : null}
     </div>
   );
 };
+
+const AccountBalanceTargetSection = ({
+  selectAriaLabel,
+  selectLabel,
+  selectedAccount,
+  eligibleAccounts,
+  onChangeAccount,
+  accountBalances,
+  previewLines
+}: Omit<AccountBalanceSyncSectionProps, 'isEnabled' | 'onToggle'>) => (
+  <div className="mt-1.5 flex flex-col gap-2 rounded-md bg-muted/50 p-2.5">
+    <div className="flex flex-col gap-1">
+      <span className="text-[11px] font-semibold text-muted-foreground">{selectLabel}</span>
+      <Select value={selectedAccount?.id ?? ''} onValueChange={onChangeAccount}>
+        <SelectTrigger aria-label={selectAriaLabel} className="min-h-control-md text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {eligibleAccounts.map((acc) => (
+            <SelectItem key={acc.id} value={acc.id}>
+              {acc.name} ({formatWon(accountBalances[acc.id] ?? 0)})
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+
+    <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+      {previewLines.map((line) => (
+        <div key={line.label} className="flex items-center justify-between gap-2">
+          <span className="truncate">{line.label}</span>
+          <span className={cn('shrink-0 font-semibold', line.delta > 0 ? 'text-positive' : 'text-foreground')}>
+            {formatWon(line.before)} → {formatWon(line.before + line.delta)}
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+);
 
 type BalanceChangeEntry = {
   accountId: string;
@@ -240,7 +325,8 @@ const getAssetDisplayName = (group: FundAccountGroupSummary, allAccounts: Array<
   return group.account.id === 'cash' ? '영수 현금' : group.account.name;
 };
 
-const canPrepareGroupTransfer = (group: FundAccountGroupSummary): boolean => requiresAccountTransfer(group.account) && group.needed > 0;
+const canPrepareGroupTransfer = (group: FundAccountGroupSummary): boolean => requiresGroupTransfer(group) && group.needed > 0;
+const getGroupKey = (group: FundAccountGroupSummary) => fundAccountPairKey(group.sourceAssetId, group.account.id);
 
 const NoTransferNotice = ({ group }: { group: FundAccountGroupSummary }) => {
   if (group.account.isCash || !group.account.sameAsLivingBudget) {
@@ -275,7 +361,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
     const initial: AccountSyncState = {};
     for (const group of groups) {
       if (canPrepareGroupTransfer(group)) {
-        initial[group.account.id] = {
+        initial[getGroupKey(group)] = {
           enabled: true,
           targetAccountId: resolvePrepareSourceId(group, sourceAccounts)
         };
@@ -285,16 +371,16 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
   });
 
   const canGroupTransfer = canPrepareGroupTransfer;
-  const hasAnyBalanceSync = groups.some((group) => canGroupTransfer(group) && syncMap[group.account.id]?.enabled);
+  const hasAnyBalanceSync = groups.some((group) => canGroupTransfer(group) && syncMap[getGroupKey(group)]?.enabled);
 
   const handleToggleSync = (group: FundAccountGroupSummary, enabled: boolean) => {
-    const accountId = group.account.id;
-    const toAssetId = getAssetIdForFundAccount(accountId);
+    const key = getGroupKey(group);
+    const toAssetId = getAssetIdForFundAccount(group.account.id);
     setSyncMap((prev) => {
-      const existing = prev[accountId];
+      const existing = prev[key];
       return {
         ...prev,
-        [accountId]: {
+        [key]: {
           enabled,
           targetAccountId: existing?.targetAccountId && existing.targetAccountId !== toAssetId ? existing.targetAccountId : resolvePrepareSourceId(group, sourceAccounts)
         }
@@ -302,7 +388,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
     });
   };
 
-  const handleChangeSource = (accountId: FundAccountId, targetAccountId: string) => {
+  const handleChangeSource = (accountId: string, targetAccountId: string) => {
     setSyncMap((prev) => ({
       ...prev,
       [accountId]: {
@@ -320,7 +406,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
         continue;
       }
       const toAssetId = getAssetIdForFundAccount(group.account.id);
-      const config = syncMap[group.account.id];
+      const config = syncMap[getGroupKey(group)];
       if (config?.enabled && config.targetAccountId && config.targetAccountId !== toAssetId) {
         transfers.push({
           fromAccountId: config.targetAccountId,
@@ -334,12 +420,13 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
 
   const prepareChanges: BalanceChangeEntry[] = [];
   for (const group of groups) {
-    if (!canGroupTransfer(group) || !syncMap[group.account.id]?.enabled) {
+    const key = getGroupKey(group);
+    if (!canGroupTransfer(group) || !syncMap[key]?.enabled) {
       continue;
     }
     const toAssetId = getAssetIdForFundAccount(group.account.id);
     const eligibleSources = sourceAccounts.filter((acc) => acc.id !== toAssetId);
-    const selectedSourceId = syncMap[group.account.id]?.targetAccountId ?? eligibleSources[0]?.id ?? 'account-living';
+    const selectedSourceId = syncMap[key]?.targetAccountId ?? eligibleSources[0]?.id ?? 'account-living';
     const selectedSource = eligibleSources.find((acc) => acc.id === selectedSourceId) ?? eligibleSources[0];
     if (!selectedSource) {
       continue;
@@ -363,7 +450,8 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
             {groups.map((group) => {
               const canTransfer = canGroupTransfer(group);
               const toAssetId = getAssetIdForFundAccount(group.account.id);
-              const config = syncMap[group.account.id];
+              const key = getGroupKey(group);
+              const config = syncMap[key];
               const isEnabled = canTransfer && Boolean(config?.enabled);
               const eligibleSources = sourceAccounts.filter((acc) => acc.id !== toAssetId);
               const selectedSourceId = config?.targetAccountId ?? eligibleSources[0]?.id ?? 'account-living';
@@ -372,7 +460,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
               const dstBalance = accountBalances[toAssetId] ?? 0;
 
               return (
-                <div key={group.account.id} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
+                <div key={key} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-bold text-foreground break-keep">{group.account.name}</p>
@@ -395,7 +483,7 @@ export const PrepareConfirmDialog = ({ open, onOpenChange, groups, accountBalanc
                       onToggle={(checked) => handleToggleSync(group, checked)}
                       selectedAccount={selectedSource}
                       eligibleAccounts={eligibleSources}
-                      onChangeAccount={(value) => handleChangeSource(group.account.id, value)}
+                      onChangeAccount={(value) => handleChangeSource(key, value)}
                       accountBalances={accountBalances}
                       previewLines={
                         selectedSource
@@ -444,11 +532,12 @@ type CompleteConfirmDialogProps = {
 };
 
 export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalances, sourceAccounts, onConfirm }: CompleteConfirmDialogProps) => {
+  const groupKey = (group: FundAccountGroupSummary) => getGroupKey(group);
   const [syncMap, setSyncMap] = useState<AccountSyncState>(() => {
     const initial: AccountSyncState = {};
     for (const group of groups) {
       if (group.total > 0 && sourceAccounts.length > 0) {
-        initial[group.account.id] = {
+        initial[groupKey(group)] = {
           enabled: true,
           targetAccountId: resolveCompleteSourceId(group.account.id, sourceAccounts)
         };
@@ -459,22 +548,23 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
 
   const getDefaultSourceId = (accountId: FundAccountId): string => resolveCompleteSourceId(accountId, sourceAccounts);
 
-  const hasAnyBalanceSync = groups.some((group) => group.total > 0 && syncMap[group.account.id]?.enabled);
+  const hasAnyBalanceSync = groups.some((group) => group.total > 0 && syncMap[groupKey(group)]?.enabled);
 
-  const handleToggleSync = (accountId: FundAccountId, enabled: boolean) => {
+  const handleToggleSync = (group: FundAccountGroupSummary, enabled: boolean) => {
+    const key = groupKey(group);
     setSyncMap((prev) => {
-      const existing = prev[accountId];
+      const existing = prev[key];
       return {
         ...prev,
-        [accountId]: {
+        [key]: {
           enabled,
-          targetAccountId: existing?.targetAccountId ?? getDefaultSourceId(accountId)
+          targetAccountId: existing?.targetAccountId ?? getDefaultSourceId(group.account.id)
         }
       };
     });
   };
 
-  const handleChangeSource = (accountId: FundAccountId, targetAccountId: string) => {
+  const handleChangeSource = (accountId: string, targetAccountId: string) => {
     setSyncMap((prev) => ({
       ...prev,
       [accountId]: {
@@ -491,7 +581,7 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
       if (group.total <= 0) {
         continue;
       }
-      const config = syncMap[group.account.id];
+      const config = syncMap[groupKey(group)];
       if (config?.enabled && config.targetAccountId) {
         deductions.push({
           accountId: config.targetAccountId,
@@ -504,10 +594,11 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
 
   const completeChanges: BalanceChangeEntry[] = [];
   for (const group of groups) {
-    if (group.total <= 0 || sourceAccounts.length === 0 || !syncMap[group.account.id]?.enabled) {
+    const key = groupKey(group);
+    if (group.total <= 0 || sourceAccounts.length === 0 || !syncMap[key]?.enabled) {
       continue;
     }
-    const selectedSourceId = syncMap[group.account.id]?.targetAccountId ?? getDefaultSourceId(group.account.id);
+    const selectedSourceId = syncMap[key]?.targetAccountId ?? getDefaultSourceId(group.account.id);
     const selectedSource = sourceAccounts.find((acc) => acc.id === selectedSourceId) ?? sourceAccounts[0];
     if (selectedSource) {
       completeChanges.push({ accountId: selectedSource.id, name: selectedSource.name, before: accountBalances[selectedSource.id] ?? 0, delta: -group.total });
@@ -525,15 +616,16 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
 
           <DialogBody className="flex flex-col gap-2">
             {groups.map((group) => {
+              const key = groupKey(group);
               const canDeduct = group.total > 0 && sourceAccounts.length > 0;
-              const config = syncMap[group.account.id];
+              const config = syncMap[key];
               const isEnabled = canDeduct && Boolean(config?.enabled);
               const selectedSourceId = config?.targetAccountId ?? getDefaultSourceId(group.account.id);
               const selectedSource = sourceAccounts.find((acc) => acc.id === selectedSourceId) ?? sourceAccounts[0];
               const srcBalance = selectedSource ? (accountBalances[selectedSource.id] ?? 0) : 0;
 
               return (
-                <div key={group.account.id} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
+                <div key={key} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-bold text-foreground break-keep">{group.account.name}</p>
@@ -552,10 +644,10 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
                       selectAriaLabel={`${group.account.name} 출금 계좌`}
                       selectLabel="출금 계좌"
                       isEnabled={isEnabled}
-                      onToggle={(checked) => handleToggleSync(group.account.id, checked)}
+                      onToggle={(checked) => handleToggleSync(group, checked)}
                       selectedAccount={selectedSource}
                       eligibleAccounts={sourceAccounts}
-                      onChangeAccount={(value) => handleChangeSource(group.account.id, value)}
+                      onChangeAccount={(value) => handleChangeSource(key, value)}
                       accountBalances={accountBalances}
                       previewLines={selectedSource ? [{ label: selectedSource.name, before: srcBalance, delta: -group.total }] : []}
                     />
@@ -588,6 +680,7 @@ export const CompleteConfirmDialog = ({ open, onOpenChange, groups, accountBalan
 export type ReleaseBalanceSyncResult = {
   transfers: AccountBalanceTransfer[];
   credits: AccountBalanceDelta[];
+  adjustmentReflections: Array<{ accountId: string; sourceAccountId: string; amount: number }>;
 };
 
 type ReleaseToPrepareDialogProps = {
@@ -603,6 +696,8 @@ type ReleaseToPrepareDialogProps = {
 
 export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetStatus = '납부 준비 필요', groups, accountBalances, sourceAccounts, onConfirm }: ReleaseToPrepareDialogProps) => {
   const [syncMap, setSyncMap] = useState<AccountSyncState>({});
+  const [adjustmentReflectMap, setAdjustmentReflectMap] = useState<Record<string, boolean>>({});
+  const [adjustmentReturnAccountMap, setAdjustmentReturnAccountMap] = useState<Record<string, string>>({});
 
   const isFromCompleted = fromStatus === '납부 완료';
 
@@ -627,24 +722,35 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
     return eligible.find((acc) => acc.id === 'account-living')?.id ?? eligible[0]?.id ?? 'account-living';
   };
 
-  const hasAnyBalanceSync = groups.some((group) => canGroupSync(group) && syncMap[group.account.id]?.enabled);
+  const hasAnyBalanceSync = groups.some((group) => canGroupSync(group) && syncMap[getGroupKey(group)]?.enabled);
+  const hasAnyAdjustmentReflection = groups.some((group) => !isFromCompleted && group.total > 0 && adjustmentReflectMap[getGroupKey(group)]);
 
-  const handleToggleSync = (accountId: FundAccountId, enabled: boolean) => {
+  const getReflectionMode = (group: FundAccountGroupSummary): BalanceReflectionMode => {
+    const key = getGroupKey(group);
+    if (adjustmentReflectMap[key]) return 'adjustment';
+    return syncMap[key]?.enabled ? 'balance' : 'none';
+  };
+
+  const getAdjustmentReturnAccountId = (group: FundAccountGroupSummary) => adjustmentReturnAccountMap[getGroupKey(group)] ?? getDefaultTargetId(group.account.id);
+
+  const handleToggleSync = (group: FundAccountGroupSummary, enabled: boolean) => {
+    const key = getGroupKey(group);
     setSyncMap((prev) => {
-      const existing = prev[accountId];
-      const eligible = getEligibleTargets(accountId);
+      const existing = prev[key];
+      const eligible = getEligibleTargets(group.account.id);
       const validExisting = existing?.targetAccountId && eligible.some((acc) => acc.id === existing.targetAccountId) ? existing.targetAccountId : undefined;
       return {
         ...prev,
-        [accountId]: {
+        [key]: {
           enabled,
-          targetAccountId: validExisting ?? getDefaultTargetId(accountId)
+          targetAccountId: validExisting ?? getDefaultTargetId(group.account.id)
         }
       };
     });
   };
 
-  const handleChangeTarget = (accountId: FundAccountId, targetAccountId: string) => {
+  const handleChangeTarget = (group: FundAccountGroupSummary, targetAccountId: string) => {
+    const accountId = getGroupKey(group);
     setSyncMap((prev) => ({
       ...prev,
       [accountId]: {
@@ -654,16 +760,43 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
     }));
   };
 
+  const handleChangeAdjustmentReturnAccount = (group: FundAccountGroupSummary, returnAccountId: string) => {
+    setAdjustmentReturnAccountMap((prev) => ({ ...prev, [getGroupKey(group)]: returnAccountId }));
+  };
+
+  const handleChangeReflection = (group: FundAccountGroupSummary, mode: BalanceReflectionMode) => {
+    const accountId = getGroupKey(group);
+    setAdjustmentReflectMap((prev) => ({ ...prev, [accountId]: mode === 'adjustment' }));
+    if (mode === 'balance') {
+      handleToggleSync(group, true);
+    } else {
+      setSyncMap((prev) => ({
+        ...prev,
+        [accountId]: {
+          enabled: false,
+          targetAccountId: prev[accountId]?.targetAccountId ?? getDefaultTargetId(group.account.id)
+        }
+      }));
+    }
+  };
+
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const transfers: AccountBalanceTransfer[] = [];
     const credits: AccountBalanceDelta[] = [];
+    const adjustmentReflections: ReleaseBalanceSyncResult['adjustmentReflections'] = [];
 
     for (const group of groups) {
+      const key = getGroupKey(group);
+      if (!isFromCompleted && adjustmentReflectMap[key] && group.total > 0) {
+        const sourceAccountId = getAdjustmentReturnAccountId(group);
+        if (sourceAccountId) adjustmentReflections.push({ accountId: getAssetIdForFundAccount(group.account.id), sourceAccountId, amount: -group.total });
+        continue;
+      }
       if (!canGroupSync(group)) {
         continue;
       }
-      const config = syncMap[group.account.id];
+      const config = syncMap[key];
       if (!config?.enabled || !config.targetAccountId) {
         continue;
       }
@@ -684,16 +817,17 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
       }
     }
 
-    onConfirm({ transfers, credits });
+    onConfirm({ transfers, credits, adjustmentReflections });
   };
 
   const releaseChanges: BalanceChangeEntry[] = [];
   for (const group of groups) {
     const eligibleTargets = getEligibleTargets(group.account.id);
-    if (!canGroupSync(group) || !syncMap[group.account.id]?.enabled || eligibleTargets.length === 0) {
+    const key = getGroupKey(group);
+    if (!canGroupSync(group) || !syncMap[key]?.enabled || eligibleTargets.length === 0) {
       continue;
     }
-    const selectedTargetId = syncMap[group.account.id]?.targetAccountId ?? getDefaultTargetId(group.account.id);
+    const selectedTargetId = syncMap[key]?.targetAccountId ?? getDefaultTargetId(group.account.id);
     const selectedTarget = eligibleTargets.find((acc) => acc.id === selectedTargetId) ?? eligibleTargets[0];
     if (!selectedTarget) {
       continue;
@@ -720,10 +854,12 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
 
           <DialogBody className="flex flex-col gap-2">
             {groups.map((group) => {
+              const key = getGroupKey(group);
               const canSync = canGroupSync(group);
               const eligibleTargets = getEligibleTargets(group.account.id);
-              const config = syncMap[group.account.id];
+              const config = syncMap[key];
               const isEnabled = canSync && Boolean(config?.enabled) && eligibleTargets.length > 0;
+              const reflectionMode = getReflectionMode(group);
               const selectedTargetId = config?.targetAccountId ?? getDefaultTargetId(group.account.id);
               const selectedTarget = eligibleTargets.find((acc) => acc.id === selectedTargetId) ?? eligibleTargets[0];
               const fromAssetId = getAssetIdForFundAccount(group.account.id);
@@ -740,7 +876,7 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
                 : [];
 
               return (
-                <div key={group.account.id} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
+                <div key={key} className="rounded-lg border border-border bg-card p-3 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-bold text-foreground break-keep">{group.account.name}</p>
@@ -754,21 +890,52 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
                     </div>
                   </div>
 
-                  {canSync && eligibleTargets.length > 0 ? (
-                    <AccountBalanceSyncSection
-                      selectAriaLabel={`${group.account.name} ${isFromCompleted ? '입금 계좌' : '반환 계좌'}`}
-                      selectLabel={isFromCompleted ? '입금 계좌' : '반환 계좌'}
-                      isEnabled={isEnabled}
-                      onToggle={(checked) => handleToggleSync(group.account.id, checked)}
-                      selectedAccount={selectedTarget}
-                      eligibleAccounts={eligibleTargets}
-                      onChangeAccount={(value) => handleChangeTarget(group.account.id, value)}
-                      accountBalances={accountBalances}
-                      previewLines={previewLines}
-                    />
-                  ) : !isFromCompleted ? (
-                    <NoTransferNotice group={group} />
+                  {group.total > 0 ? (
+                    <div className="mt-2 border-t border-border/70 pt-2">
+                      <BalanceReflectionModeSelector
+                        value={reflectionMode}
+                        onChange={(mode) => handleChangeReflection(group, mode)}
+                        hasAdjustmentOption={!isFromCompleted}
+                        balanceDisabled={!canSync || eligibleTargets.length === 0}
+                        adjustmentDisabled={eligibleTargets.length === 0}
+                      />
+                      {reflectionMode === 'balance' && canSync && eligibleTargets.length > 0 ? (
+                        <AccountBalanceTargetSection
+                          selectAriaLabel={`${group.account.name} ${isFromCompleted ? '입금 계좌' : '반환 계좌'}`}
+                          selectLabel={isFromCompleted ? '입금 계좌' : '반환 계좌'}
+                          selectedAccount={isEnabled ? selectedTarget : undefined}
+                          eligibleAccounts={eligibleTargets}
+                          onChangeAccount={(value) => handleChangeTarget(group, value)}
+                          accountBalances={accountBalances}
+                          previewLines={previewLines}
+                        />
+                      ) : null}
+                      {reflectionMode === 'adjustment' && !isFromCompleted ? (
+                        <div className="mt-1.5 flex flex-col gap-2 rounded-md bg-muted/50 p-2.5">
+                          <div className="flex flex-col gap-1">
+                            <span className="text-[11px] font-semibold text-muted-foreground">반환 계좌</span>
+                            <Select value={getAdjustmentReturnAccountId(group)} onValueChange={(value) => handleChangeAdjustmentReturnAccount(group, value)}>
+                              <SelectTrigger aria-label={`${group.account.name} 반환 계좌`} className="min-h-control-md text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {eligibleTargets.map((acc) => (
+                                  <SelectItem key={acc.id} value={acc.id}>
+                                    {acc.name} ({formatWon(accountBalances[acc.id] ?? 0)})
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs">
+                            <span className="font-medium text-muted-foreground">{group.account.name} 조정 금액</span>
+                            <span className="font-extrabold text-primary tabular-nums">{formatSignedWon(-group.total)} 반영</span>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
                   ) : null}
+                  {!isFromCompleted && !canSync ? <NoTransferNotice group={group} /> : null}
                 </div>
               );
             })}
@@ -779,8 +946,12 @@ export const ReleaseToPrepareDialog = ({ open, onOpenChange, fromStatus, targetS
               {hasAnyBalanceSync
                 ? isFromCompleted
                   ? '잔액 반영을 선택하면 입금 계좌·현금 잔액에 되돌릴 금액만큼 더해요.'
-                  : '잔액 반영을 선택하면 결제 계좌·현금에서 차감해 반환 계좌 잔액에 더해요.'
-                : '납부 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
+                  : hasAnyAdjustmentReflection
+                    ? '잔액 반영 금액은 결제 계좌에서 반환 계좌로 옮겨요. 조정 금액 반영은 반환 계좌에서 결제 계좌로 옮길 준비 금액에서 해당 금액을 차감하며, 계좌 잔액은 바뀌지 않아요.'
+                    : '잔액 반영을 선택하면 결제 계좌·현금에서 차감해 반환 계좌 잔액에 더해요.'
+                : hasAnyAdjustmentReflection
+                  ? '조정 금액에 반영하면 반환 계좌에서 결제 계좌로 옮길 준비 금액에서 해당 금액을 차감해요. 계좌 잔액은 바뀌지 않아요.'
+                  : '납부 상태만 바뀌며 계좌·현금 잔액은 변경되지 않아요.'}
             </NoticeBox>
           </DialogBody>
 

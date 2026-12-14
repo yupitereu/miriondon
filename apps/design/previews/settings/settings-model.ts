@@ -112,8 +112,7 @@ export const CARD_RULE_PERIOD_OPTIONS: readonly CardRulePeriod[] = [
   '카드 발급일 기준 연간'
 ] as const;
 
-export type CardRuleDiscount = '거래 전체 제외' | '할인액만 제외' | '전액 인정' | '확인 필요';
-export type CardRuleInstallment = '첫 달 전체 승인금액' | '매월 납부금액' | '확인 필요';
+export type CardRuleInstallment = '승인월 전액 반영' | '매월 청구액 반영' | '확인 필요';
 
 export type CardTierConfig = {
   id: string;
@@ -141,7 +140,6 @@ export type CardProductTemplate = {
   source: 'public-verified' | 'official-pending' | 'ai-pending';
   officialUrl?: string;
   verifiedAt: string;
-  discountRule: CardRuleDiscount;
   installmentRule?: CardRuleInstallment;
   exclusionText: string;
   performanceRules: Array<{
@@ -172,7 +170,6 @@ export type LedgerCardRecord = {
   deletedAt?: string;
   conditionSource: CardConditionSource;
   verifiedAt: string;
-  discountRule: CardRuleDiscount;
   installmentRule?: CardRuleInstallment;
   exclusionText: string;
   performanceRules: CardPerformanceRule[];
@@ -190,8 +187,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     officialUrl: KB_EASY_SHOPPING_URL,
     benefitGuide: KB_EASY_SHOPPING_GUIDE,
     verifiedAt: '2026.11.28',
-    discountRule: '확인 필요',
-    installmentRule: '확인 필요',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비 · 국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [
       {
@@ -216,8 +212,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     edition: '',
     source: 'public-verified',
     verifiedAt: '2026.11.04',
-    discountRule: '할인액만 제외',
-    installmentRule: '첫 달 전체 승인금액',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비 · 상품권 · 선불충전',
     performanceRules: [
       {
@@ -238,8 +233,7 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     edition: '',
     source: 'public-verified',
     verifiedAt: '2026.11.04',
-    discountRule: '전액 인정',
-    installmentRule: '첫 달 전체 승인금액',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비',
     performanceRules: [
       {
@@ -260,7 +254,6 @@ export const CARD_CATALOG_PRODUCTS: readonly CardProductTemplate[] = [
     edition: '',
     source: 'public-verified',
     verifiedAt: '2026.11.04',
-    discountRule: '거래 전체 제외',
     exclusionText: '국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [{ period: '실적 조건 없음', tiers: [] }]
   }
@@ -452,8 +445,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     inactive: false,
     conditionSource: 'public-verified',
     verifiedAt: '11.04',
-    discountRule: '할인액만 제외',
-    installmentRule: '첫 달 전체 승인금액',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비 · 상품권 · 선불충전',
     performanceRules: [
       {
@@ -486,8 +478,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     inactive: false,
     conditionSource: 'official-pending',
     verifiedAt: '11.28',
-    discountRule: '확인 필요',
-    installmentRule: '확인 필요',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비 · 국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [
       {
@@ -524,8 +515,7 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     inactive: false,
     conditionSource: 'personal',
     verifiedAt: '11.04',
-    discountRule: '확인 필요',
-    installmentRule: '첫 달 전체 승인금액',
+    installmentRule: '승인월 전액 반영',
     exclusionText: '아파트 관리비',
     performanceRules: [
       {
@@ -554,7 +544,6 @@ export const INITIAL_LEDGER_CARDS: LedgerCardRecord[] = [
     inactive: false,
     conditionSource: 'public-verified',
     verifiedAt: '11.04',
-    discountRule: '거래 전체 제외',
     exclusionText: '국세 · 지방세 · 4대보험 · 상품권 · 선불충전',
     performanceRules: [{ id: 'rule-junho-debit-1', period: '실적 조건 없음', tiers: [] }]
   }
@@ -885,7 +874,7 @@ export const needsCardIssuedAt = (rules: readonly { period: CardRulePeriod }[]):
 
 export const formatConditionSummary = (card: LedgerCardRecord): string => {
   const periodSummary = card.performanceRules.map((rule) => formatPerformancePeriodLabel(rule)).join(', ');
-  const parts: string[] = [periodSummary || '실적 조건 없음', `할인 ${card.discountRule}`];
+  const parts: string[] = [periodSummary || '실적 조건 없음'];
   if (card.kind === 'credit' && card.installmentRule) {
     parts.push(`할부 ${card.installmentRule}`);
   }
@@ -918,7 +907,6 @@ export const formatPerformancePeriodLabel = (rule: Pick<CardPerformanceRule, 'pe
 export const hasUnconfirmedCardCondition = (card: LedgerCardRecord): boolean =>
   card.performanceRules.some((rule) => rule.period === '기준월 기준 연간' && !rule.anchorMonth) ||
   (needsCardIssuedAt(card.performanceRules) && !card.issuedAt) ||
-  card.discountRule === '확인 필요' ||
   (card.kind === 'credit' && card.installmentRule === '확인 필요');
 
 export const formatTierThresholdsSummary = (tiers: readonly CardTierConfig[]): string => {

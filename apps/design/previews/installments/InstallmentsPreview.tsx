@@ -651,7 +651,7 @@ export const InstallmentsPreview = ({ initialTab }: { initialTab?: InstallmentTa
                   {(
                     [
                       {
-                        label: '조기 완납',
+                        label: '선결제',
                         variant: 'secondary' as const,
                         disabledReason: payoffDisabledReason,
                         onClick: () => void handleOpenEarlyPayoff(plan),

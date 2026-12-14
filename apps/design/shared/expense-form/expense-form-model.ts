@@ -1,3 +1,4 @@
+import { CARD_DISCOUNT_PERFORMANCE_RULES } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import { findDesignAssetByName, type AccountBalanceDelta } from '@/shared/design-assets-store';
@@ -31,7 +32,6 @@ export type ExpenseTaxInfo = {
   inputVatAmount?: number | null;
 };
 
-export type CardDiscountPerformanceRule = 'exclude-discount' | 'include-discount' | 'exclude-transaction';
 export type CardInstallmentPerformanceRule = 'first-month-total' | 'monthly-payment';
 
 export type PaymentMethodMeta = {
@@ -41,9 +41,10 @@ export type PaymentMethodMeta = {
   owner: string;
   paymentAccountId?: string;
   transferSourceAccountId?: string;
-  discountRule?: CardDiscountPerformanceRule;
   installmentRule?: CardInstallmentPerformanceRule;
   performanceRuleConfirmed?: boolean;
+  hasPerformanceCondition?: boolean;
+  exclusionText?: string | null;
 };
 
 export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
@@ -54,9 +55,10 @@ export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
     owner: '영수',
     paymentAccountId: 'account-shinhan-card',
     transferSourceAccountId: 'account-living',
-    discountRule: 'exclude-discount',
     installmentRule: 'first-month-total',
-    performanceRuleConfirmed: true
+    performanceRuleConfirmed: true,
+    hasPerformanceCondition: true,
+    exclusionText: '세금 및 공과금, 상품권 구매 금액, 무이자 할부 이용 금액'
   },
   {
     label: '국민카드 탄탄대로 (영수)',
@@ -65,9 +67,10 @@ export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
     owner: '영수',
     paymentAccountId: 'account-kb-card',
     transferSourceAccountId: 'account-living',
-    discountRule: 'include-discount',
     installmentRule: 'first-month-total',
-    performanceRuleConfirmed: true
+    performanceRuleConfirmed: true,
+    hasPerformanceCondition: true,
+    exclusionText: '세금 및 공과금, 상품권 구매 금액'
   },
   {
     label: '현대카드 ZERO (영숙)',
@@ -76,9 +79,10 @@ export const PAYMENT_METHOD_ITEMS: readonly PaymentMethodMeta[] = [
     owner: '영숙',
     paymentAccountId: 'account-shinhan-card',
     transferSourceAccountId: 'account-living',
-    discountRule: 'exclude-discount',
     installmentRule: 'monthly-payment',
-    performanceRuleConfirmed: true
+    performanceRuleConfirmed: true,
+    hasPerformanceCondition: false,
+    exclusionText: null
   },
   { label: '신한 쏠편한 입출금 (직접 이체)', kind: 'account', owner: '영수' },
   { label: '현금', kind: 'cash', owner: '영수' }
@@ -133,6 +137,7 @@ export type ExpenseDraft = {
   viewedMonth?: PeriodMonthValue;
   approvedAmount: number | null;
   cardDiscount: number | null;
+  discountPerformanceRule: 'approved_amount' | 'actual_paid' | 'excluded' | null;
   cardPoints?: number | null;
   splits: ExpenseCategorySplit[];
   merchant: string;
@@ -147,6 +152,7 @@ export type ExpenseDraft = {
   installmentPrincipal: number | null;
   installmentFee: number | null;
   initialInstallmentRound?: number;
+  installmentStartNo?: number;
   hasLockedSiblingRounds?: boolean;
   installmentFixedPrincipalSum?: number;
   installmentRemainingEditableCount?: number;
@@ -223,6 +229,7 @@ export const createLumpSumSplitPreset = (): ExpenseDraft => ({
   viewedMonth: DEFAULT_VIEWED_MONTH,
   approvedAmount: 100000,
   cardDiscount: 4000,
+  discountPerformanceRule: 'actual_paid',
   splits: [
     { id: 'split-1', category: '식비', amount: 80000, discount: 3200 },
     { id: 'split-2', category: '생활', amount: 20000, discount: 800 }
@@ -256,6 +263,7 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
   viewedMonth: DEFAULT_VIEWED_MONTH,
   approvedAmount: 600000,
   cardDiscount: 0,
+  discountPerformanceRule: null,
   splits: [{ id: 'split-1', category: '쇼핑', amount: 200000, discount: 0, installmentFee: 4200 }],
   merchant: '가을 외투 (현대백화점)',
   memo: '3개월 유이자 할부 · 1회차',
@@ -265,6 +273,7 @@ export const createInstallmentPreset = (): ExpenseDraft => ({
   installmentType: 'interest',
   installmentMonths: 3,
   installmentRound: 1,
+  installmentStartNo: 1,
   installmentPrincipal: 200000,
   installmentFee: 4200,
   actualUser: '영수',
@@ -280,6 +289,7 @@ export const createValidationAndLockPreset = (): ExpenseDraft => ({
   viewedMonth: DEFAULT_VIEWED_MONTH,
   approvedAmount: 100000,
   cardDiscount: 5000,
+  discountPerformanceRule: 'actual_paid',
   splits: [
     { id: 'split-1', category: '식비', amount: 70000, discount: 3000 },
     { id: 'split-2', category: '생활', amount: 20000, discount: 1000 }
@@ -329,6 +339,7 @@ export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT
     viewedMonth,
     approvedAmount: null,
     cardDiscount: 0,
+    discountPerformanceRule: null,
     cardPoints: 0,
     splits: [{ id: 'split-1', category: '식비', amount: null, discount: 0 }],
     merchant: '',
@@ -388,10 +399,12 @@ export const computeRecommendedInstallmentPrincipal = (actualPaid: number, month
 
 const computeInstallmentBalanceMetrics = (draft: ExpenseDraft, actualPaid: number, months: number, round: number) => {
   if (draft.installmentFixedPrincipalSum !== undefined) {
-    const availablePrincipalBalance = Math.max(0, actualPaid - Math.max(0, Math.trunc(draft.installmentFixedPrincipalSum)));
+    const excludedPriorPrincipal = Math.max(0, Math.trunc(draft.installmentFixedPrincipalSum));
+    const availablePrincipalBalance = Math.max(0, actualPaid - excludedPriorPrincipal);
     const remainingEditableCount = Math.max(1, draft.installmentRemainingEditableCount ?? months - round + 1);
     const shares = distributeInstallmentRemainingPrincipal(availablePrincipalBalance, remainingEditableCount);
     return {
+      excludedPriorPrincipal,
       availablePrincipalBalance,
       remainingEditableCount,
       recommendedPrincipal: shares[0] ?? 0
@@ -405,6 +418,7 @@ const computeInstallmentBalanceMetrics = (draft: ExpenseDraft, actualPaid: numbe
   const availablePrincipalBalance = Math.max(0, actualPaid - impliedPrior);
   const remainingEditableCount = Math.max(1, months - round + 1);
   return {
+    excludedPriorPrincipal: impliedPrior,
     availablePrincipalBalance,
     remainingEditableCount,
     recommendedPrincipal: computeRecommendedInstallmentPrincipal(actualPaid, months, round)
@@ -443,7 +457,7 @@ export const computeExpensePreview = (draft: ExpenseDraft) => {
   const round = Math.max(1, Math.min(months, Math.trunc(draft.installmentRound ?? 1)));
 
   const interestFreeRemainder = actualPaid % months;
-  const { availablePrincipalBalance, remainingEditableCount, recommendedPrincipal } = computeInstallmentBalanceMetrics(draft, actualPaid, months, round);
+  const { excludedPriorPrincipal, availablePrincipalBalance, remainingEditableCount, recommendedPrincipal } = computeInstallmentBalanceMetrics(draft, actualPaid, months, round);
 
   const principal = Math.max(0, Math.trunc(draft.installmentPrincipal ?? 0));
   const fee = draft.installmentType === 'interest-free' ? 0 : Math.max(0, Math.trunc(draft.installmentFee ?? 0));
@@ -477,7 +491,9 @@ export const computeExpensePreview = (draft: ExpenseDraft) => {
   const { cardPerformanceAmount, cardPerformanceNote } = computeCardPerformance({
     methodMeta,
     includeInCardPerformance: draft.includeInCardPerformance,
+    discountPerformanceRule: draft.discountPerformanceRule,
     paymentPlan: draft.paymentPlan,
+    installmentPrincipal: principal,
     approved,
     discount,
     actualPaid,
@@ -495,6 +511,7 @@ export const computeExpensePreview = (draft: ExpenseDraft) => {
     round,
     interestFreeRemainder,
     recommendedPrincipal,
+    excludedPriorPrincipal,
     availablePrincipalBalance,
     remainingAfterCurrentCount,
     remainingAfterCurrentBalance,
@@ -520,7 +537,9 @@ export const computeExpensePreview = (draft: ExpenseDraft) => {
 const computeCardPerformance = ({
   methodMeta,
   includeInCardPerformance,
+  discountPerformanceRule,
   paymentPlan,
+  installmentPrincipal,
   approved,
   discount,
   actualPaid,
@@ -530,7 +549,9 @@ const computeCardPerformance = ({
 }: {
   methodMeta: PaymentMethodMeta;
   includeInCardPerformance: boolean;
+  discountPerformanceRule: ExpenseDraft['discountPerformanceRule'];
   paymentPlan: PaymentPlan;
+  installmentPrincipal: number;
   approved: number;
   discount: number;
   actualPaid: number;
@@ -541,34 +562,42 @@ const computeCardPerformance = ({
   if (methodMeta.kind !== 'card') {
     return { cardPerformanceAmount: 0, cardPerformanceNote: '' };
   }
-  if (!includeInCardPerformance) {
+  if (!includeInCardPerformance || (discount > 0 && discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED)) {
     return { cardPerformanceAmount: 0, cardPerformanceNote: '제외 선택' };
   }
-  if (methodMeta.performanceRuleConfirmed === false) {
-    return { cardPerformanceAmount: null, cardPerformanceNote: '카드 조건 확인 필요' };
-  }
-
-  const discountRule = methodMeta.discountRule ?? 'exclude-discount';
   const installmentRule = methodMeta.installmentRule ?? 'first-month-total';
 
   if (paymentPlan === 'installment') {
+    if (methodMeta.performanceRuleConfirmed === false) {
+      return { cardPerformanceAmount: null, cardPerformanceNote: '카드 조건 확인 필요' };
+    }
     if (installmentRule === 'monthly-payment') {
+      if (discount > 0 && discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) {
+        const base = Math.floor(approved / months);
+        const remainder = approved % months;
+        const grossPrincipal = base + (round <= remainder ? 1 : 0);
+        return { cardPerformanceAmount: grossPrincipal + Math.max(0, installmentRoundTotal - installmentPrincipal), cardPerformanceNote: `${round}/${months}회차 인정` };
+      }
       return { cardPerformanceAmount: installmentRoundTotal, cardPerformanceNote: `${round}/${months}회차 인정` };
     }
     if (round > 1) {
       return { cardPerformanceAmount: 0, cardPerformanceNote: '1회차 승인월 반영 완료' };
     }
-    return { cardPerformanceAmount: actualPaid, cardPerformanceNote: '첫 달 전액 인정' };
+    const amount = discount > 0 && discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT ? approved : actualPaid;
+    return { cardPerformanceAmount: amount, cardPerformanceNote: '첫 달 전액 인정' };
   }
 
   if (discount > 0) {
-    if (discountRule === 'exclude-transaction') {
-      return { cardPerformanceAmount: 0, cardPerformanceNote: '할인 거래 실적 제외' };
+    if (discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.APPROVED_AMOUNT) {
+      return { cardPerformanceAmount: approved, cardPerformanceNote: '승인액 전체 반영' };
     }
-    if (discountRule === 'include-discount') {
-      return { cardPerformanceAmount: approved, cardPerformanceNote: '원승인 기준' };
+    if (discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.ACTUAL_PAID) {
+      return { cardPerformanceAmount: actualPaid, cardPerformanceNote: '할인 후 결제액 반영' };
     }
-    return { cardPerformanceAmount: actualPaid, cardPerformanceNote: '할인 제외 기준' };
+    return { cardPerformanceAmount: null, cardPerformanceNote: '할인 거래 기준 선택 필요' };
+  }
+  if (methodMeta.performanceRuleConfirmed === false) {
+    return { cardPerformanceAmount: null, cardPerformanceNote: '카드 조건 확인 필요' };
   }
 
   return { cardPerformanceAmount: actualPaid, cardPerformanceNote: '' };
@@ -579,6 +608,7 @@ export type ExpenseValidationFieldErrors = {
   transactionDate: boolean;
   approvedAmount: boolean;
   cardDiscount: boolean;
+  discountPerformanceRule: boolean;
   cardPoints: boolean;
   installmentMonths: boolean;
   installmentRound: boolean;
@@ -620,6 +650,7 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
     transactionDate: false,
     approvedAmount: false,
     cardDiscount: false,
+    discountPerformanceRule: false,
     cardPoints: false,
     installmentMonths: false,
     installmentRound: false,
@@ -644,6 +675,8 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
   if (!draft.transactionDate) {
     errors.push('거래일을 선택해 주세요.');
     fieldErrors.transactionDate = true;
+  } else if (draft.paymentStatus === '납부 완료' && isFutureTransactionDate(draft.transactionDate)) {
+    errors.push('미래 거래일은 납부 완료로 등록할 수 없어요.');
   }
 
   if (metrics.approved <= 0) {
@@ -653,6 +686,10 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
   if (metrics.isCardMethod && metrics.discount > metrics.approved) {
     errors.push(`할인 금액(${formatWon(metrics.discount)})이 결제 금액(${formatWon(metrics.approved)})보다 클 수 없어요.`);
     fieldErrors.cardDiscount = true;
+  }
+  if (methodMeta.kind === 'card' && methodMeta.hasPerformanceCondition !== false && metrics.discount > 0 && draft.includeInCardPerformance && !draft.discountPerformanceRule) {
+    errors.push('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    fieldErrors.discountPerformanceRule = true;
   }
   if (metrics.isCardMethod && (draft.cardPoints ?? 0) < 0) {
     errors.push('포인트 적립은 0 이상 정수로 입력해 주세요.');
@@ -679,6 +716,9 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
     }
     if ((draft.installmentPrincipal ?? 0) > metrics.availablePrincipalBalance) {
       errors.push(`이번 회차 납부원금은 남은 원금 잔액(${formatWon(metrics.availablePrincipalBalance)})을 초과할 수 없어요.`);
+      fieldErrors.installmentPrincipal = true;
+    } else if (metrics.remainingAfterCurrentCount === 0 && (draft.installmentPrincipal ?? 0) !== metrics.availablePrincipalBalance) {
+      errors.push(`남은 할부 회차가 없어 이번 회차 납부원금은 남은 원금 잔액(${formatWon(metrics.availablePrincipalBalance)})과 일치해야 해요.`);
       fieldErrors.installmentPrincipal = true;
     }
     if (metrics.installmentRoundTotal <= 0) {
@@ -785,8 +825,8 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
   if (Object.keys(fieldErrors.recoveryReceived).length > 0) {
     errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
   }
-  if (metrics.livingBudgetExpense < 0) {
-    errors.push('회수 대상 금액 합계가 실결제 금액보다 커서 생활비 지출 반영 금액이 음수가 돼요.');
+  if (metrics.recoveryTarget > metrics.actualPaid) {
+    errors.push('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
     for (const rec of draft.recoveries) {
       if ((rec.targetAmount ?? 0) > 0) {
         fieldErrors.recoveryTargets[rec.id] = true;

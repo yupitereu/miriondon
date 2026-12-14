@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_INSTALLMENT_RULE_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -17,7 +18,7 @@ import { useRef, useState } from 'react';
 import { CardPerformanceRulesEditor, normalizePerformanceRules, validatePerformanceRules, type DraftPerformanceRule } from '@/previews/settings/CardPerformanceRulesEditor';
 import { PaymentAccountLabel } from '@/previews/settings/PaymentAccountLabel';
 import { TransferAccountLabel } from '@/previews/settings/TransferAccountLabel';
-import { CARD_CATALOG_PRODUCTS, type CardProductTemplate, type LedgerAssetRecord, type LedgerCardRecord } from '@/previews/settings/settings-model';
+import { CARD_CATALOG_PRODUCTS, type CardProductTemplate, type CardRuleInstallment, type LedgerAssetRecord, type LedgerCardRecord } from '@/previews/settings/settings-model';
 import { showValidationAlert } from '@/shared/design-validation';
 
 const ISSUER_OPTIONS = ['KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC바로카드', '기타'] as const;
@@ -51,6 +52,7 @@ export const SettingsCardRegistrationOverlay = ({
   const [draftIssuer, setDraftIssuer] = useState('');
   const [draftCustomIssuer, setDraftCustomIssuer] = useState('');
   const [draftKind, setDraftKind] = useState<'' | 'credit' | 'debit'>('');
+  const [draftInstallmentRule, setDraftInstallmentRule] = useState<CardRuleInstallment>('승인월 전액 반영');
   const [draftRules, setDraftRules] = useState<DraftPerformanceRule[]>(EMPTY_DRAFT_RULES);
   const [draftIssuedAt, setDraftIssuedAt] = useState('');
   const [draftExclusionText, setDraftExclusionText] = useState('');
@@ -82,6 +84,7 @@ export const SettingsCardRegistrationOverlay = ({
     setDraftIssuer('');
     setDraftCustomIssuer('');
     setDraftKind('');
+    setDraftInstallmentRule('승인월 전액 반영');
     setDraftRules(EMPTY_DRAFT_RULES);
     setDraftIssuedAt('');
     setDraftExclusionText('');
@@ -160,7 +163,6 @@ export const SettingsCardRegistrationOverlay = ({
       edition: '',
       source: 'ai-pending',
       verifiedAt: '2026.11.24',
-      discountRule: '확인 필요',
       installmentRule: '확인 필요',
       exclusionText: '아파트 관리비, 국세 · 지방세 · 4대보험',
       performanceRules: [{ period: '전월 1일~말일', tiers: [{ threshold: 300000, benefit: '', limit: 0, limitUnit: '원' }] }]
@@ -173,7 +175,6 @@ export const SettingsCardRegistrationOverlay = ({
       edition: '',
       source: 'ai-pending',
       verifiedAt: '2026.11.24',
-      discountRule: '확인 필요',
       exclusionText: '아파트 관리비, 국세 · 지방세 · 4대보험',
       performanceRules: [{ period: '전월 1일~말일', tiers: [{ threshold: 300000, benefit: '', limit: 0, limitUnit: '원' }] }]
     }
@@ -257,6 +258,7 @@ export const SettingsCardRegistrationOverlay = ({
     setDraftIssuer('신한카드');
     setDraftCustomIssuer('');
     setDraftKind('credit');
+    setDraftInstallmentRule('승인월 전액 반영');
     setDraftRules([{ id: 'rule-0', period: '전월 1일~말일', anchorMonth: null, tiers: [{ id: 'tier-0', threshold: 300000, benefit: '온라인 쇼핑 5% 할인', limit: 10000, limitUnit: '원' }] }]);
     setDraftIssuedAt('');
     setDraftExclusionText('국세, 지방세, 아파트관리비, 무이자할부');
@@ -303,8 +305,7 @@ export const SettingsCardRegistrationOverlay = ({
       edition: '',
       source: 'ai-pending',
       verifiedAt: '',
-      discountRule: '확인 필요',
-      installmentRule: draftKind === 'credit' ? '확인 필요' : undefined,
+      installmentRule: draftKind === 'credit' ? draftInstallmentRule : undefined,
       exclusionText: draftExclusionText.trim() || '확인 필요',
       performanceRules: normalizePerformanceRules(draftRules),
       benefitGuide: draftBenefitText.trim() ? [{ title: '혜택 안내', description: draftBenefitText.trim() }] : []
@@ -370,7 +371,6 @@ export const SettingsCardRegistrationOverlay = ({
       inactive: false,
       conditionSource: product.source,
       verifiedAt: product.verifiedAt ? product.verifiedAt.slice(5) : '',
-      discountRule: product.discountRule,
       installmentRule: product.kind === 'credit' ? product.installmentRule : undefined,
       exclusionText: product.exclusionText,
       performanceRules: normalizedRules
@@ -634,6 +634,7 @@ export const SettingsCardRegistrationOverlay = ({
                     value={draftKind}
                     onValueChange={(value) => {
                       setDraftKind(value === 'debit' ? 'debit' : 'credit');
+                      if (value === 'debit') setDraftInstallmentRule('승인월 전액 반영');
                       clearInvalid('draftKind');
                     }}
                   >
@@ -646,6 +647,27 @@ export const SettingsCardRegistrationOverlay = ({
                     </SelectContent>
                   </Select>
                 </div>
+
+                {draftKind === 'credit' ? (
+                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                    <label htmlFor="manual-card-installment-rule" className="text-xs font-semibold text-foreground">
+                      할부 이용 실적 인정 방식
+                    </label>
+                    <Select value={draftInstallmentRule} onValueChange={(value) => setDraftInstallmentRule(value as CardRuleInstallment)}>
+                      <SelectTrigger id="manual-card-installment-rule">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CARD_INSTALLMENT_RULE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[11px] text-muted-foreground">기본값은 승인월 전액 반영이에요.</p>
+                  </div>
+                ) : null}
 
                 {draftIssuer === '기타' ? (
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -700,7 +722,7 @@ export const SettingsCardRegistrationOverlay = ({
                   rows={5}
                   value={draftBenefitText}
                   onChange={(event) => setDraftBenefitText(event.target.value)}
-                  placeholder="예: [온라인 쇼핑] 전월 실적 30만원 이상 시 5% 할인"
+                  placeholder="예: [편의점] 5% 할인 · 월 최대 5천 원 · 전월 실적 조건 없음"
                   className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 />
               </div>

@@ -139,6 +139,7 @@ export const roundToExpenseDraft = (plan: InstallmentPlanItem, round: Installmen
     month: Number(mStr) || DEFAULT_VIEWED_MONTH.month
   };
   const siblingRounds = allPlanRounds.filter((item) => item.planId === plan.id);
+  const installmentStartNo = siblingRounds.reduce((minRound, item) => Math.min(minRound, item.roundNumber), round.roundNumber);
   const hasLockedSiblingRounds = siblingRounds.some((item) => item.id !== round.id && item.status !== '납부 준비 필요');
   const fixedPrincipalSum = siblingRounds
     .filter((item) => item.id !== round.id && (item.roundNumber < round.roundNumber || item.status !== '납부 준비 필요'))
@@ -152,6 +153,7 @@ export const roundToExpenseDraft = (plan: InstallmentPlanItem, round: Installmen
     viewedMonth,
     approvedAmount: plan.approvedAmount,
     cardDiscount: plan.cardDiscount,
+    discountPerformanceRule: null,
     splits: [{ id: 'split-1', category: plan.category, amount: round.basePrincipal, discount: 0, installmentFee: Math.max(0, round.amount - round.basePrincipal) }],
     merchant: plan.merchant,
     memo: plan.memo,
@@ -164,6 +166,7 @@ export const roundToExpenseDraft = (plan: InstallmentPlanItem, round: Installmen
     installmentPrincipal: round.basePrincipal,
     installmentFee: Math.max(0, round.amount - round.basePrincipal),
     initialInstallmentRound: round.roundNumber,
+    installmentStartNo,
     hasLockedSiblingRounds,
     installmentFixedPrincipalSum: siblingRounds.length > 0 ? fixedPrincipalSum : undefined,
     installmentRemainingEditableCount: siblingRounds.length > 0 ? remainingEditableCount : undefined,

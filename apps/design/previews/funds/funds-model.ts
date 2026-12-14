@@ -24,6 +24,8 @@ export type FundTransactionItem = {
 
 export type FundAccountGroupSummary = {
   account: FundAccountMeta;
+  sourceAssetId: FundAccountId | null;
+  itemIds: string[];
   count: number;
   total: number;
   adjustment: number;
@@ -32,10 +34,12 @@ export type FundAccountGroupSummary = {
   defaultTransferSourceId?: string;
   /** 동일 결제 계좌에 서로 다른 송금 계좌를 가진 카드 거래가 섞여 있는지 여부 */
   hasMixedTransferSources?: boolean;
+  /** 해당 결제 계좌의 미납 거래에 연결된 송금 계좌 ID 목록 */
+  transferSourceIds: string[];
 };
 
 /** 카드별 필수 송금 계좌 설정 (카드 등록 시 결제 계좌로 채워 보낼 출발 계좌를 필수 지정) */
-export const CARD_DEFAULT_TRANSFER_SOURCE: Record<string, string> = {
+export const CARD_DEFAULT_TRANSFER_SOURCE: Record<string, FundAccountId> = {
   '국민카드 탄탄대로': 'account-living',
   '신한카드 Deep Dream': 'account-living',
   '현대카드 ZERO': 'account-living'
@@ -65,11 +69,10 @@ export const FUND_ACCOUNTS: readonly FundAccountMeta[] = [
   }
 ] as const;
 
-export const INITIAL_FUND_ADJUSTMENTS: Record<FundAccountId, number> = {
-  'account-shinhan-card': 0,
-  'account-kb-card': -15000,
-  'account-living': 0,
-  cash: 0
+export const fundAccountPairKey = (sourceAssetId: FundAccountId | null, assetId: FundAccountId) => `${sourceAssetId ?? 'none'}:${assetId}`;
+
+export const INITIAL_FUND_ADJUSTMENTS: Record<string, number> = {
+  [fundAccountPairKey('account-living', 'account-kb-card')]: -15000
 };
 
 export const INITIAL_FUND_TRANSACTIONS: FundTransactionItem[] = [
@@ -224,36 +227,61 @@ export const getFundAccountMeta = (id: FundAccountId): FundAccountMeta => {
 };
 
 export const requiresAccountTransfer = (account: FundAccountMeta): boolean => Boolean(account.isCash || !account.sameAsLivingBudget);
+export const requiresGroupTransfer = (group: Pick<FundAccountGroupSummary, 'account' | 'sourceAssetId'>): boolean => requiresAccountTransfer(group.account) && group.sourceAssetId !== group.account.id;
 
-export const computeFundAccountGroups = (items: FundTransactionItem[], adjustments: Record<FundAccountId, number>): FundAccountGroupSummary[] => {
-  const byAccount = new Map<FundAccountId, { count: number; total: number; sourceIds: Set<string> }>();
+export const computeFundAccountGroups = (items: FundTransactionItem[], adjustments: Record<string, number>): FundAccountGroupSummary[] => {
+  const byPair = new Map<string, { accountId: FundAccountId; sourceAssetId: FundAccountId | null; count: number; total: number; sourceIds: Set<string>; itemIds: string[] }>();
 
   for (const item of items) {
-    const prev = byAccount.get(item.accountId) ?? { count: 0, total: 0, sourceIds: new Set<string>() };
-    const mappedSource = CARD_DEFAULT_TRANSFER_SOURCE[item.paymentMethod];
-    if (mappedSource) {
-      prev.sourceIds.add(mappedSource);
-    }
-    byAccount.set(item.accountId, {
+    const sourceAssetId = CARD_DEFAULT_TRANSFER_SOURCE[item.paymentMethod] ?? item.accountId;
+    const key = fundAccountPairKey(sourceAssetId, item.accountId);
+    const prev = byPair.get(key) ?? { accountId: item.accountId, sourceAssetId, count: 0, total: 0, sourceIds: new Set<string>(), itemIds: [] };
+    prev.sourceIds.add(sourceAssetId);
+    byPair.set(key, {
+      accountId: item.accountId,
+      sourceAssetId,
       count: prev.count + 1,
       total: prev.total + item.amount,
-      sourceIds: prev.sourceIds
+      sourceIds: prev.sourceIds,
+      itemIds: [...prev.itemIds, item.id]
     });
   }
 
-  return FUND_ACCOUNTS.filter((account) => byAccount.has(account.id)).map((account) => {
-    const bucket = byAccount.get(account.id) ?? { count: 0, total: 0, sourceIds: new Set<string>() };
-    const adj = adjustments[account.id] ?? 0;
+  for (const [key, amount] of Object.entries(adjustments)) {
+    if (!amount) continue;
+    if (byPair.has(key)) continue;
+    const [sourceId, accountId] = key.split(':');
+    if (!accountId || !FUND_ACCOUNT_BY_ID[accountId as FundAccountId]) continue;
+    byPair.set(key, {
+      accountId: accountId as FundAccountId,
+      sourceAssetId: sourceId === 'none' ? null : (sourceId as FundAccountId),
+      count: 0,
+      total: 0,
+      sourceIds: new Set(sourceId && sourceId !== 'none' ? [sourceId] : []),
+      itemIds: []
+    });
+  }
+
+  return Array.from(byPair, ([key, bucket]) => {
+    const account = getFundAccountMeta(bucket.accountId);
+    const adj = adjustments[key] ?? 0;
     const needed = Math.max(0, bucket.total + adj);
-    const defaultTransferSourceId = bucket.sourceIds.size === 1 ? Array.from(bucket.sourceIds)[0] : undefined;
+    const defaultTransferSourceId = bucket.sourceAssetId ?? undefined;
     return {
       account,
+      sourceAssetId: bucket.sourceAssetId,
+      itemIds: bucket.itemIds,
       count: bucket.count,
       total: bucket.total,
       adjustment: adj,
       needed,
+      transferSourceIds: Array.from(bucket.sourceIds),
       defaultTransferSourceId,
-      hasMixedTransferSources: bucket.sourceIds.size > 1
+      hasMixedTransferSources: false
     };
+  }).sort((left, right) => {
+    const leftSource = left.sourceAssetId ? getFundAccountMeta(left.sourceAssetId).name : '미지정';
+    const rightSource = right.sourceAssetId ? getFundAccountMeta(right.sourceAssetId).name : '미지정';
+    return leftSource.localeCompare(rightSource, 'ko') || left.account.name.localeCompare(right.account.name, 'ko');
   });
 };

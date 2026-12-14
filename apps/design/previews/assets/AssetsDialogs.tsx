@@ -23,9 +23,9 @@ import { useState, type SubmitEvent } from 'react';
 
 import type { AssetBalanceSavePayload } from '@/previews/assets/asset-state';
 import {
+  ASSET_GROUP_ORDER,
   ASSET_RECEIVABLES_BY_PERSON,
   BUDGET_REMAINING_BASELINE,
-  formatQuantityWithUnit,
   getAssetCurrentValuation,
   getAssetExpectedTotals,
   getCounterpartyRoleLabel,
@@ -37,21 +37,52 @@ import { MarketQuoteValuationFields, calculateQuoteValuation } from '@/shared/Ma
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { formatSignedWon, formatWon } from '@/shared/design-format';
 
-export const AssetBalanceEditDialog = ({
+const formatAssetUpdatedAt = (iso: string): string | undefined => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(date);
+};
+
+const getAssetAmountLabel = (asset: AssetDetailItem): string => {
+  switch (asset.group) {
+    case 'cash-liquid':
+      return '보유량';
+    case 'savings-invest':
+      return asset.typeLabel === '입출금 계좌' || asset.typeLabel === '예·적금' ? '보유량' : '평가액';
+    case 'loan-deposit':
+      if (asset.typeLabel.includes('대여')) return '대여 원금';
+      if (asset.typeLabel.includes('보증금')) return '보증금';
+      return '평가액';
+    case 'debt':
+      return asset.typeLabel.includes('보증금') ? '보증금' : '남은 원금';
+  }
+};
+
+export const AssetDetailDialog = ({
   open,
   onOpenChange,
   asset,
   onSave,
-  onOpenSettings
+  onOpenSettings,
+  onNavigate
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   asset: AssetDetailItem;
   onSave: (payload: AssetBalanceSavePayload) => void;
   onOpenSettings?: () => void;
+  onNavigate?: (path: '/preview/funds' | '/preview/receivables') => void;
 }) => {
   const quote = asset.marketQuote;
-  const isDebt = asset.group === 'debt';
+  const amountLabel = getAssetAmountLabel(asset);
 
   const [quantityText, setQuantityText] = useState<string>(() => (quote ? String(quote.quantity) : ''));
   const [unitLabel, setUnitLabel] = useState<string>(() => quote?.unitLabel ?? '돈');
@@ -59,8 +90,14 @@ export const AssetBalanceEditDialog = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const ratePerUnit = quote?.assetKind === 'gold' ? getReferenceRateForUnit('gold', unitLabel) : (quote?.ratePerUnit ?? 0);
 
+  const parsedQuote = quote ? calculateQuoteValuation(quantityText, ratePerUnit) : null;
+  const hasChanges = quote
+    ? Boolean(parsedQuote?.isValid && (parsedQuote.quantity !== quote.quantity || (quote.assetKind === 'gold' && unitLabel !== quote.unitLabel)))
+    : manualAmount !== getAssetCurrentValuation(asset);
+
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!hasChanges) return;
 
     if (quote) {
       const { isValid, quantity, computedKrw } = calculateQuoteValuation(quantityText, ratePerUnit);
@@ -81,8 +118,8 @@ export const AssetBalanceEditDialog = ({
       return;
     }
 
-    if (manualAmount === null || !Number.isSafeInteger(manualAmount) || manualAmount < 0) {
-      setErrorMessage('0원 이상의 정수로 입력해 주세요.');
+    if (manualAmount === null || !Number.isSafeInteger(manualAmount)) {
+      setErrorMessage(`${amountLabel}을 정수로 입력해 주세요.`);
       return;
     }
 
@@ -94,28 +131,135 @@ export const AssetBalanceEditDialog = ({
     onOpenChange(false);
   };
 
+  const groupLabel = ASSET_GROUP_ORDER.find((group) => group.key === asset.group)?.label ?? asset.group;
+  const counterpartyRole = getCounterpartyRoleLabel(asset.group);
+  const updatedAtLabel = formatAssetUpdatedAt(asset.updatedAt);
+
+  const current = getAssetCurrentValuation(asset);
+  const { inflow, outflow } = getAssetExpectedTotals(asset);
+  const projected = current + inflow - outflow;
+  const flows = asset.expectedFlows ?? [];
+  const hasExpectedFlows = flows.length > 0;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0" preventOutsideDismiss>
+      <DialogContent className="gap-0 sm:max-w-md" preventOutsideDismiss={hasChanges}>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="break-keep">{asset.name}</DialogTitle>
-            <DialogDescription className="flex flex-wrap items-center gap-1 break-keep">
-              <MemberAvatar name={asset.owner} size="xs" />
-              {[asset.institution, asset.typeLabel].filter(Boolean).map((part) => (
-                <span key={part}>· {part}</span>
-              ))}
-              {asset.counterparty ? (
-                <span>
-                  · {getCounterpartyRoleLabel(asset.group)} {asset.counterparty}
-                </span>
-              ) : null}
+            <DialogDescription className="break-keep">
+              {groupLabel} · {asset.typeLabel}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="flex flex-col gap-3.5 pt-4">
+          <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto py-3">
+            <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/35 p-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-muted-foreground">자산 분류</span>
+                  <span className="font-semibold text-foreground">{groupLabel}</span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-muted-foreground">세부 유형</span>
+                  <span className="font-semibold text-foreground">{asset.typeLabel}</span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-muted-foreground">소유자</span>
+                  <MemberAvatar name={asset.owner} size="xs" />
+                </div>
+                {asset.institution ? (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] text-muted-foreground">금융기관</span>
+                    <span className="font-semibold text-foreground">{asset.institution}</span>
+                  </div>
+                ) : null}
+                {asset.counterparty ? (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] text-muted-foreground">{counterpartyRole}</span>
+                    <span className="font-semibold text-foreground">{asset.counterparty}</span>
+                  </div>
+                ) : null}
+                {asset.currency ? (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] text-muted-foreground">통화</span>
+                    <span className="font-semibold text-foreground">{asset.currency}</span>
+                  </div>
+                ) : null}
+                {updatedAtLabel ? (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] text-muted-foreground">최근 수정</span>
+                    <span className="font-medium text-foreground tabular-nums">{updatedAtLabel}</span>
+                  </div>
+                ) : null}
+              </div>
+
+              {asset.memo ? (
+                <div className="border-t border-border/80 pt-2.5">
+                  <p className="mb-0.5 text-[11px] text-muted-foreground">메모</p>
+                  <p className="leading-relaxed whitespace-pre-wrap text-foreground break-keep">{asset.memo}</p>
+                </div>
+              ) : null}
+            </div>
+
+            {hasExpectedFlows ? (
+              <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-foreground">입출금 예정 내역</span>
+                  <span className="text-[11px] text-muted-foreground">총 {flows.length}건</span>
+                </div>
+
+                <div className="divide-y divide-border rounded-xl border border-border bg-card">
+                  {flows.map((flow) => (
+                    <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-foreground">{flow.label}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{flow.subLabel}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <strong className={cn('font-bold tabular-nums', flow.direction === 'inflow' ? 'text-income' : 'text-expense')}>
+                          {formatSignedWon(flow.direction === 'inflow' ? flow.amount : -flow.amount)}
+                        </strong>
+                        {flow.linkPath && onNavigate ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = flow.linkPath;
+                              onOpenChange(false);
+                              if (target) onNavigate(target);
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-bold text-primary hover:underline"
+                          >
+                            <span>{flow.linkLabel ?? '내역 보기'}</span>
+                            <ArrowRight className="size-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-border bg-muted/35 p-3 text-center text-xs tabular-nums">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-muted-foreground">보유량</span>
+                    <strong className={cn('text-sm font-bold', current < 0 ? 'text-destructive' : 'text-foreground')}>{formatWon(current)}</strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-muted-foreground">입출금 예정</span>
+                    <div className="flex flex-col items-center gap-0.5 leading-tight">
+                      {inflow > 0 ? <strong className="text-xs font-bold text-income">{formatSignedWon(inflow)}</strong> : null}
+                      {outflow > 0 ? <strong className="text-xs font-bold text-expense">{formatSignedWon(-outflow)}</strong> : null}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-muted-foreground">예상 잔액</span>
+                    <strong className={cn('text-sm font-extrabold', projected < 0 ? 'text-destructive' : 'text-primary')}>{formatWon(projected)}</strong>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
             {quote ? (
-              <>
+              <div className="flex flex-col gap-3 border-t border-border pt-3">
                 {quote.assetKind === 'gold' ? (
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-semibold text-foreground">단위</span>
@@ -155,29 +299,27 @@ export const AssetBalanceEditDialog = ({
                   invalid={Boolean(errorMessage)}
                   onQuantityTextChange={(next) => {
                     setQuantityText(next);
-                    if (errorMessage) {
-                      setErrorMessage(null);
-                    }
+                    if (errorMessage) setErrorMessage(null);
                   }}
                 />
-              </>
+              </div>
             ) : (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 border-t border-border pt-3">
                 <label htmlFor="asset-balance-input" className="text-xs font-semibold text-foreground">
-                  {isDebt ? '남은 원금' : '현재 보유금액'}
+                  {amountLabel}
                 </label>
                 <NumberInput
                   id="asset-balance-input"
                   size="md"
+                  allowNegative
                   value={manualAmount}
                   onValueChange={(next) => {
                     setManualAmount(next);
-                    if (errorMessage) {
-                      setErrorMessage(null);
-                    }
+                    if (errorMessage) setErrorMessage(null);
                   }}
                   suffix="원"
                 />
+                {asset.group === 'cash-liquid' && hasExpectedFlows ? <p className="text-[11px] text-muted-foreground">예정 입출금을 제외한 현재 실제 계좌·현금 잔액을 입력해 주세요.</p> : null}
               </div>
             )}
 
@@ -188,10 +330,14 @@ export const AssetBalanceEditDialog = ({
             ) : null}
 
             {onOpenSettings ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-2 text-xs text-muted-foreground">
-                <span className="break-keep">이름 변경·사용 중지·삭제는 가계부 설정에서 할 수 있어요.</span>
-                <button type="button" onClick={onOpenSettings} className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-semibold text-primary hover:underline">
-                  <span>가계부 설정</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-2.5 text-xs">
+                <span className="text-muted-foreground break-keep">자산 정보도 수정하고 싶나요?</span>
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-bold whitespace-nowrap text-foreground transition-colors hover:text-primary"
+                >
+                  <span>자산·카드 설정</span>
                   <ChevronRight aria-hidden="true" className="size-3.5" />
                 </button>
               </div>
@@ -200,9 +346,9 @@ export const AssetBalanceEditDialog = ({
 
           <DialogFooter className="grid grid-cols-2 gap-2 pt-4 sm:flex sm:justify-end">
             <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
-              취소
+              {hasChanges ? '취소' : '닫기'}
             </Button>
-            <Button type="submit" variant="primary" size="md">
+            <Button type="submit" variant="primary" size="md" disabled={!hasChanges}>
               저장
             </Button>
           </DialogFooter>
@@ -335,95 +481,6 @@ export const AssetReceivablesDialog = ({ open, onOpenChange, onGoReceivables }: 
             }}
           >
             회수 관리
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-export const ExpectedFlowDetailDialog = ({
-  open,
-  onOpenChange,
-  asset,
-  onNavigate
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  asset: AssetDetailItem;
-  onNavigate: (path: '/preview/funds' | '/preview/receivables') => void;
-}) => {
-  const current = getAssetCurrentValuation(asset);
-  const { inflow, outflow } = getAssetExpectedTotals(asset);
-  const projected = current + inflow - outflow;
-  const flows = asset.expectedFlows ?? [];
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0">
-        <DialogHeader>
-          <DialogTitle className="break-keep">예정 입출금 내역({asset.name})</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-1 break-keep">
-            <MemberAvatar name={asset.owner} size="xs" />
-            <span>· {asset.typeLabel}</span>
-            {asset.marketQuote ? <span>· {formatQuantityWithUnit(asset.marketQuote)}</span> : null}
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogBody className="flex flex-col gap-3.5 pt-4">
-          <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/35 p-3 text-xs tabular-nums sm:grid sm:grid-cols-3 sm:gap-2 sm:text-center">
-            <div className="flex items-center justify-between gap-2 sm:flex-col sm:gap-0.5">
-              <span className="text-[11px] text-muted-foreground">현재 보유금</span>
-              <span className="font-bold whitespace-nowrap text-foreground">{formatWon(current)}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 sm:flex-col sm:gap-0.5">
-              <span className="text-[11px] text-muted-foreground">예정 순증감</span>
-              <span className={cn('font-bold whitespace-nowrap', inflow - outflow < 0 ? 'text-destructive' : 'text-positive')}>{formatSignedWon(inflow - outflow)}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-1.5 sm:flex-col sm:gap-0.5 sm:border-t-0 sm:pt-0">
-              <span className="text-[11px] font-semibold text-primary sm:font-normal sm:text-muted-foreground">예상 잔액</span>
-              <span className="font-extrabold whitespace-nowrap text-primary">{formatWon(projected)}</span>
-            </div>
-          </div>
-
-          <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
-            {flows.map((flow) => (
-              <div key={flow.id} className="flex items-center justify-between gap-2 px-3.5 py-3 text-xs">
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <span className="font-bold text-foreground break-keep">{flow.label}</span>
-                  <span className="text-[11px] text-muted-foreground break-keep">{flow.subLabel}</span>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className={cn('font-extrabold tabular-nums', flow.direction === 'inflow' ? 'text-income' : 'text-expense')}>
-                    {formatSignedWon(flow.direction === 'inflow' ? flow.amount : -flow.amount)}
-                  </span>
-                  {flow.linkPath ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = flow.linkPath;
-                        onOpenChange(false);
-                        if (target) {
-                          onNavigate(target);
-                        }
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-bold text-primary hover:underline"
-                    >
-                      <span>{flow.linkLabel ?? '내역 보기'}</span>
-                      <ArrowRight className="size-3" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <NoticeBox variant="info">예정 입출금은 기존 지출·준비금·회수 기록에서 자동으로 집계돼요.</NoticeBox>
-        </DialogBody>
-
-        <DialogFooter className="pt-4">
-          <Button type="button" variant="primary" size="md" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
-            확인
           </Button>
         </DialogFooter>
       </DialogContent>

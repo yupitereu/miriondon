@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { FilterMultiSelect, PeriodPicker, SummaryHeroCard, dialog, type PeriodCellStatus, type PeriodMonthValue } from '@repo/ui-composition';
 import {
   Badge,
@@ -702,7 +703,9 @@ export const SettlementPreview = ({
                               </span>
                               <span className="inline-flex items-center gap-1.5">
                                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
-                                <span>저축·투자 {formatWon(savingSpent)}</span>
+                                <span>
+                                  {CATEGORY_NATURE_LABELS.saving_investment} {formatWon(savingSpent)}
+                                </span>
                               </span>
                             </div>
                           ) : null}
@@ -768,7 +771,7 @@ export const SettlementPreview = ({
                                     <span className="truncate text-muted-foreground">{item.name}</span>
                                     {item.nature === 'saving' ? (
                                       <Badge size="sm" variant="income" className="shrink-0">
-                                        저축·투자
+                                        {CATEGORY_NATURE_LABELS.saving_investment}
                                       </Badge>
                                     ) : null}
                                   </dt>
@@ -810,8 +813,8 @@ export const SettlementPreview = ({
                     {(
                       [
                         { id: 'all', label: '전체' },
-                        { id: 'consumption', label: '소비' },
-                        { id: 'saving', label: '저축' }
+                        { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
+                        { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
                       ] as const
                     ).map((tab) => {
                       const active = budgetNatureFilter === tab.id;
@@ -1089,7 +1092,7 @@ export const SettlementPreview = ({
                                   <span className="truncate">{item.name}</span>
                                   {item.nature === 'saving' ? (
                                     <Badge size="sm" variant="income" className="shrink-0">
-                                      저축
+                                      {CATEGORY_NATURE_LABELS.saving_investment}
                                     </Badge>
                                   ) : null}
                                 </span>
@@ -1160,7 +1163,7 @@ export const SettlementPreview = ({
                                       <span>{item.name}</span>
                                       {item.nature === 'saving' ? (
                                         <Badge size="sm" variant="income" className="shrink-0">
-                                          저축
+                                          {CATEGORY_NATURE_LABELS.saving_investment}
                                         </Badge>
                                       ) : null}
                                     </span>

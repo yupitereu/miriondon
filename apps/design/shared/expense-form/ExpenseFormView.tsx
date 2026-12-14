@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, CARD_DISCOUNT_PERFORMANCE_RULES, type CardDiscountPerformanceRule } from '@repo/domain';
 import {
   DatePicker,
   ResponsiveOverlay,
@@ -39,6 +40,7 @@ import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { AiChatEntryPrompt } from '@/shared/AiChatEntryPrompt';
 import { AiChatPanel } from '@/shared/AiChatPanel';
 import { MemberAvatar } from '@/shared/MemberAvatar';
+import { isFutureTransactionDate } from '@/shared/design-date';
 import { formatWon } from '@/shared/design-format';
 import { setTaxRecordingEnabled, useTaxRecordingEnabled } from '@/shared/design-ledger-settings';
 import { normalizeMemberBaseName, useAllMemberTaxStatuses, usePersonalBusinesses, usePersonalProfile } from '@/shared/design-personal-businesses';
@@ -125,6 +127,7 @@ export const ExpenseFormFields = ({
   const [pointsExpanded, setPointsExpanded] = useState(false);
   const installmentAllowed = isCreditCardMethod(methodMeta);
   const discountAllowed = methodMeta.kind === 'card';
+  const performanceControlsAllowed = discountAllowed && methodMeta.hasPerformanceCondition !== false;
   const hasDiscountValue = (draft.cardDiscount ?? 0) > 0 || draft.splits.some((row) => (row.discount ?? 0) > 0);
   const hasDiscountError = Boolean(invalidFields && (invalidFields.cardDiscount || (draft.paymentPlan !== 'installment' && Object.keys(invalidFields.splitAdjustments).length > 0)));
   const discountVisible = discountAllowed && (hasDiscountValue || hasDiscountError || discountExpanded);
@@ -193,8 +196,12 @@ export const ExpenseFormFields = ({
       setDiscountExpanded(false);
       setPointsExpanded(false);
     }
-    const nextStatus = draft.mode === 'create' && !draft.paymentStatusManuallySet ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate) : draft.paymentStatus;
-    const needsConditionalTransferSource = (nextMeta.kind === 'account' || nextMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
+    const nextStatus =
+      draft.transactionDate && isFutureTransactionDate(draft.transactionDate) && draft.paymentStatus === '납부 완료'
+        ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate)
+        : draft.mode === 'create' && !draft.paymentStatusManuallySet
+          ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate)
+          : draft.paymentStatus;
     const nextSplits =
       shouldResetDiscount || shouldForceLumpSum
         ? draft.splits.map((row) => ({
@@ -217,10 +224,12 @@ export const ExpenseFormFields = ({
       actualUser: nextMeta.owner,
       paymentPlan: shouldForceLumpSum ? 'lump-sum' : draft.paymentPlan,
       cardDiscount: shouldResetDiscount ? 0 : draft.cardDiscount,
+      discountPerformanceRule: shouldResetDiscount || nextMethod !== draft.paymentMethod ? null : draft.discountPerformanceRule,
       cardPoints: shouldResetDiscount ? 0 : draft.cardPoints,
       splits: nextSplits,
       paymentStatus: nextStatus,
-      transferSourceAccount: needsConditionalTransferSource ? getDefaultTransferSourceAccountForMethod(nextMeta) : undefined,
+      transferSourceAccount:
+        nextMethod === draft.paymentMethod ? (draft.transferSourceAccount ?? getDefaultTransferSourceAccountForMethod(nextMeta)) : getDefaultTransferSourceAccountForMethod(nextMeta),
       taxInfo: nextTaxInfo
     };
     onChange(syncSingleSplitDraft(nextDraft));
@@ -281,6 +290,74 @@ export const ExpenseFormFields = ({
   const splitAdjLabel = splitAdjMode === 'discount' ? '할인 금액' : '이자·수수료';
   const splitAdjSum = hasSplitAdjColumn ? draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc((splitAdjMode === 'discount' ? row.discount : row.installmentFee) ?? 0)), 0) : 0;
   const splitAdjDiff = splitAdjTotal - splitAdjSum;
+  const cardPerformanceControls = performanceControlsAllowed ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex items-center gap-1">
+        <Checkbox
+          id={`${idPrefix}-card-perf`}
+          checked={performanceReview && !performanceReview.confirmed ? 'indeterminate' : draft.includeInCardPerformance}
+          disabled={baseFieldsLocked}
+          onCheckedChange={(checked) => {
+            const includeInCardPerformance = checked === true;
+            onChange({
+              ...draft,
+              includeInCardPerformance,
+              discountPerformanceRule:
+                metrics.discount > 0 && includeInCardPerformance && draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? null : draft.discountPerformanceRule
+            });
+            performanceReview?.onConfirmedChange(true);
+          }}
+          aria-invalid={Boolean(performanceReview && !performanceReview.confirmed)}
+          wrapperClassName="min-h-8"
+          label={<span className={cn('text-xs font-semibold', performanceReview && !performanceReview.confirmed ? 'text-destructive' : 'text-foreground')}>카드 실적 반영</span>}
+        />
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="카드 실적 제외 조건 안내"
+              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <CircleHelp aria-hidden="true" className="size-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 text-xs">
+            <p className="mb-1.5 font-bold text-foreground">카드 실적 제외 조건</p>
+            {methodMeta.exclusionText?.trim() ? (
+              <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">{methodMeta.exclusionText.trim()}</p>
+            ) : (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">등록된 제외 조건 정보가 없어요. 카드사 안내를 확인해 주세요.</p>
+            )}
+          </PopoverContent>
+        </Popover>
+      </div>
+      {metrics.discount > 0 && draft.includeInCardPerformance ? (
+        <div className="w-[170px] max-w-full">
+          <label htmlFor={`${idPrefix}-discount-performance-rule`} className="sr-only">
+            할인 거래 실적 반영 기준
+          </label>
+          <Select
+            value={draft.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? '' : (draft.discountPerformanceRule ?? '')}
+            onValueChange={(value) => {
+              onChange({ ...draft, discountPerformanceRule: value as CardDiscountPerformanceRule });
+              performanceReview?.onConfirmedChange(true);
+            }}
+          >
+            <SelectTrigger id={`${idPrefix}-discount-performance-rule`} aria-label="할인 거래 실적 반영 기준" invalid={Boolean(invalidFields?.discountPerformanceRule)} disabled={baseFieldsLocked}>
+              <SelectValue placeholder="실적 반영 기준" />
+            </SelectTrigger>
+            <SelectContent>
+              {CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.filter((option) => option.value !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED).map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -333,13 +410,17 @@ export const ExpenseFormFields = ({
               value={draft.transactionDate}
               invalid={Boolean(invalidFields?.transactionDate)}
               onChange={(date) => {
-                const nextStatus = date && methodMeta.kind !== 'card' && !draft.paymentStatusManuallySet ? getDefaultPaymentStatusForMethod(methodMeta, date) : draft.paymentStatus;
-                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
+                const nextStatus =
+                  date && isFutureTransactionDate(date) && draft.paymentStatus === '납부 완료'
+                    ? getDefaultPaymentStatusForMethod(methodMeta, date)
+                    : date && methodMeta.kind !== 'card' && !draft.paymentStatusManuallySet
+                      ? getDefaultPaymentStatusForMethod(methodMeta, date)
+                      : draft.paymentStatus;
                 onChange({
                   ...draft,
                   transactionDate: date,
                   paymentStatus: nextStatus,
-                  transferSourceAccount: needsTransferSource ? (draft.transferSourceAccount ?? getDefaultTransferSourceAccountForMethod(methodMeta)) : undefined
+                  transferSourceAccount: draft.transferSourceAccount ?? getDefaultTransferSourceAccountForMethod(methodMeta)
                 });
               }}
             />
@@ -410,28 +491,32 @@ export const ExpenseFormFields = ({
                 </PopoverContent>
               </Popover>
             </div>
-            <Select
-              value={draft.paymentStatus}
-              onValueChange={(value) => {
-                const nextStatus = value as PaymentStatus;
-                const needsTransferSource = (methodMeta.kind === 'account' || methodMeta.kind === 'cash') && nextStatus === '납부 준비 필요';
-                onChange({
-                  ...draft,
-                  paymentStatus: nextStatus,
-                  paymentStatusManuallySet: true,
-                  transferSourceAccount: needsTransferSource ? (draft.transferSourceAccount ?? getDefaultTransferSourceAccountForMethod(methodMeta)) : undefined
-                });
-              }}
-            >
-              <SelectTrigger aria-label="납부 상태">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="납부 준비 필요">납부 준비 필요</SelectItem>
-                <SelectItem value="납부 대기">납부 대기</SelectItem>
-                <SelectItem value="납부 완료">납부 완료</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex flex-col gap-1.5">
+              <Select
+                value={draft.paymentStatus}
+                onValueChange={(value) => {
+                  const nextStatus = value as PaymentStatus;
+                  onChange({
+                    ...draft,
+                    paymentStatus: nextStatus,
+                    paymentStatusManuallySet: true,
+                    transferSourceAccount: draft.transferSourceAccount ?? getDefaultTransferSourceAccountForMethod(methodMeta)
+                  });
+                }}
+              >
+                <SelectTrigger aria-label="납부 상태">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="납부 준비 필요">납부 준비 필요</SelectItem>
+                  <SelectItem value="납부 대기">납부 대기</SelectItem>
+                  <SelectItem value="납부 완료" disabled={Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))}>
+                    납부 완료
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {draft.transactionDate && isFutureTransactionDate(draft.transactionDate) ? <p className="text-xs text-muted-foreground">미래 거래일은 납부 완료로 등록할 수 없어요.</p> : null}
+            </div>
           </div>
         </div>
 
@@ -452,22 +537,6 @@ export const ExpenseFormFields = ({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-        ) : null}
-
-        {discountAllowed ? (
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <Checkbox
-              id={`${idPrefix}-card-perf`}
-              checked={performanceReview && !performanceReview.confirmed ? 'indeterminate' : draft.includeInCardPerformance}
-              onCheckedChange={(checked) => {
-                onChange({ ...draft, includeInCardPerformance: checked === true });
-                performanceReview?.onConfirmedChange(true);
-              }}
-              aria-invalid={Boolean(performanceReview && !performanceReview.confirmed)}
-              wrapperClassName="min-h-8"
-              label={<span className={cn('text-xs font-semibold', performanceReview && !performanceReview.confirmed ? 'text-destructive' : 'text-foreground')}>카드 이용 실적에 반영</span>}
-            />
           </div>
         ) : null}
       </section>
@@ -566,6 +635,7 @@ export const ExpenseFormFields = ({
                             syncSingleSplitDraft({
                               ...draft,
                               cardDiscount: 0,
+                              discountPerformanceRule: null,
                               splits: draft.splits.map((row) => ({ ...row, discount: 0 }))
                             })
                           );
@@ -582,7 +652,9 @@ export const ExpenseFormFields = ({
                     value={draft.cardDiscount}
                     invalid={Boolean(invalidFields?.cardDiscount)}
                     disabled={baseFieldsLocked}
-                    onValueChange={(value) => onChange(withAutoInstallmentPrincipal(draft, { ...draft, cardDiscount: value }))}
+                    onValueChange={(value) =>
+                      onChange(withAutoInstallmentPrincipal(draft, { ...draft, cardDiscount: value, discountPerformanceRule: value && value > 0 ? draft.discountPerformanceRule : null }))
+                    }
                     suffix="원"
                     placeholder="0"
                   />
@@ -738,14 +810,11 @@ export const ExpenseFormFields = ({
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-expense/20 bg-expense-tint px-3.5 py-2.5">
-              <span className="text-xs font-semibold text-foreground">이번 회차 총 납부액</span>
-              <span className="text-base font-extrabold text-expense tabular-nums">{formatWon(metrics.installmentRoundTotal)}</span>
-            </div>
-
             {metrics.principal > metrics.availablePrincipalBalance ? (
               <p className="text-[11px] font-semibold text-destructive break-keep tabular-nums">이번 회차 납부원금이 남은 원금 잔액({formatWon(metrics.availablePrincipalBalance)})을 초과했어요.</p>
             ) : null}
+
+            {cardPerformanceControls}
           </div>
         ) : null}
 
@@ -755,6 +824,8 @@ export const ExpenseFormFields = ({
             <span className="text-base font-extrabold text-expense tabular-nums">{formatWon(metrics.actualPaid)}</span>
           </div>
         ) : null}
+
+        {draft.paymentPlan !== 'installment' ? cardPerformanceControls : null}
 
         {/* 분류별 금액 */}
         {(() => {
@@ -1133,6 +1204,12 @@ export const ExpenseFormFields = ({
                   : formatWon(metrics.actualPaid)}
             </span>
           </div>
+          {draft.paymentPlan === 'installment' && metrics.excludedPriorPrincipal > 0 ? (
+            <div className="flex items-start justify-between gap-2">
+              <span className="shrink-0 text-muted-foreground">이전·고정 회차 제외</span>
+              <span className="text-right font-medium text-muted-foreground break-keep">{formatWon(metrics.excludedPriorPrincipal)}</span>
+            </div>
+          ) : null}
           {draft.paymentPlan === 'installment' && metrics.remainingAfterCurrentCount > 0 && metrics.principal > 0 && metrics.principal <= metrics.availablePrincipalBalance ? (
             <div className="flex items-start justify-between gap-2">
               <span className="shrink-0 text-muted-foreground">잔여 원금</span>
@@ -1229,8 +1306,8 @@ export const ExpenseFormOverlay = ({
   const deleteDisabledReason =
     currentInitialStatus !== '납부 준비 필요'
       ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
-      : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2
-        ? '2회차 이후 할부 거래는 삭제할 수 없어요.'
+      : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) > (draft.installmentStartNo ?? 1)
+        ? '첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.'
         : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds
           ? '납부 대기·납부 완료 상태의 다른 회차가 있어 삭제할 수 없어요.'
           : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
