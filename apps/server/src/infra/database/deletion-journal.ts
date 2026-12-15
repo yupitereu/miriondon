@@ -13,12 +13,14 @@ export const journalConfigured = () => Boolean(process.env.DELETION_JOURNAL_URL 
 async function journal(event: Event, phase: 'pending' | 'committed', previous?: string) {
   const key = process.env.DELETION_JOURNAL_KEY;
   const url = process.env.DELETION_JOURNAL_URL;
-  if (!key || !url?.startsWith('https://')) throw new ServiceUnavailableException('삭제 사건 저장소 설정 필요');
+  const targetEnvironment = process.env.DELETION_JOURNAL_TARGET;
+  if (!key || !url?.startsWith('https://') || !['prd', 'dev', 'loc'].includes(targetEnvironment ?? '')) throw new ServiceUnavailableException('삭제 사건 저장소 설정 필요');
   const response = await fetch(new URL('/rest/v1/rpc/record_deletion', url), {
     method: 'POST',
     redirect: 'error',
     headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      target_environment: targetEnvironment,
       target: event.targetId,
       kind: event.targetKind,
       action_name: event.eventKind,

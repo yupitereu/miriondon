@@ -7,7 +7,7 @@ create or replace function app.dispatch_job(route text) returns bigint
 language plpgsql security invoker set search_path='' as $$
 declare origin text; token text; local_now timestamp := now() at time zone 'Asia/Seoul';
 begin
- if route not in ('months','purge','prices','prices/retry') then raise exception 'invalid job'; end if;
+ if route not in ('months','purge','purge/reconcile','prices','prices/retry') then raise exception 'invalid job'; end if;
  if route='months' and not (
    (extract(day from local_now + interval '1 day')=1 and local_now::time >= time '23:50')
    or (extract(day from local_now)=1 and local_now::time < time '00:11')
@@ -23,14 +23,15 @@ declare
  has_job_config boolean;
  has_purge_config boolean;
 begin
- perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-purge','daily-prices','retry-prices');
+ perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-deletion-journal-reconcile','ledger-purge','daily-prices','retry-prices');
  select count(*)=2 into has_job_config from vault.decrypted_secrets where name in ('jobs_origin','jobs_secret');
  select exists(select 1 from vault.decrypted_secrets where name='deletion_journal_ready') into has_purge_config;
  if has_job_config then
   perform cron.schedule('ledger-month-end','50,55 14 28-31 * *',$month_end$select app.dispatch_job('months')$month_end$);
   perform cron.schedule('ledger-month-start','0,5,10 15 28-31 * *',$month_start$select app.dispatch_job('months')$month_start$);
   if has_purge_config then
-   perform cron.schedule('ledger-purge','20 * * * *',$purge$select app.dispatch_job('purge')$purge$);
+   perform cron.schedule('ledger-deletion-journal-reconcile','20 * * * *',$reconcile$select app.dispatch_job('purge/reconcile')$reconcile$);
+   perform cron.schedule('ledger-purge','0 16 * * *',$purge$select app.dispatch_job('purge')$purge$);
   end if;
  end if;
  if exists(select 1 from vault.decrypted_secrets where name='price_collect_secret') then

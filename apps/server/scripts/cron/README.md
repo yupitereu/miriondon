@@ -18,7 +18,7 @@
 
 ## 삭제 사건과 영구 삭제
 
-- 각 환경의 복구 대상 DB와 독립된 Supabase 프로젝트에 [journal.sql](journal.sql)을 한 번 적용한다. 서버에 해당 프로젝트의 `DELETION_JOURNAL_URL`과 서버 전용 service_role JWT인 `DELETION_JOURNAL_KEY`를 지정한다. 이를 검증한 뒤에만 업무 DB Vault에 `deletion_journal_ready`를 등록하고 SQL을 다시 실행해 삭제 사건 Cron을 추가한다. 업무 DB와 독립 저장소를 동시에 과거 상태로 복원하지 않는다.
-- 사건 저장소 설정 전의 기존 삭제 요청은 자동 영구 삭제하지 않는다. 설정 후에는 가계부 삭제 요청, 탈퇴와 복구 권한 해제, 영구 삭제 시 독립 저장소의 pending과 업무 DB의 deletion_outbox를 같은 ID로 연결한다. 매시간 20분에 DB에 남은 미확정 사건을 재전송한다. 독립 저장소에만 pending이 있으면 DB 롤백을 확인한 경우에만 운영자가 aborted 처리한다. 기존 미전달 기록과 복구 사건은 운영 전 대조한다.
+- 서울 리전의 독립 Supabase 프로젝트 `miriondon-bak`에 [journal.sql](journal.sql)을 한 번 적용한다. 이 프로젝트는 현재 PRD·DEV·LOC 삭제 사건을 보관하며, 이후 PRD DB 백업 저장소로도 사용할 계획이다. 각 서버에는 공통 `DELETION_JOURNAL_URL`과 서버 전용 service_role JWT인 `DELETION_JOURNAL_KEY`, 환경별 `DELETION_JOURNAL_TARGET`(`prd`, `dev`, `loc`)을 설정한다. 저널은 환경별로 사건 순서를 분리한다. 각 업무 DB에서 연결을 검증한 뒤 `deletion_journal_ready`를 등록하고 SQL을 다시 실행해 삭제 사건 Cron을 추가한다. 업무 DB와 독립 저장소를 동시에 과거 상태로 복원하지 않는다.
+- 사건 저장소 설정 전의 기존 삭제 요청은 자동 영구 삭제하지 않는다. 설정 후에는 가계부 삭제 요청, 탈퇴와 복구 권한 해제, 영구 삭제 시 독립 저장소의 pending과 업무 DB의 deletion_outbox를 같은 ID로 연결한다. 삭제 사건 재처리는 매시간 20분에 수행하고, 30일 경과 가계부의 영구 삭제 검사는 매일 01:00 KST에 수행한다. 독립 저장소에만 pending이 있으면 DB 롤백을 확인한 경우에만 운영자가 aborted 처리한다. 기존 미전달 기록과 복구 사건은 운영 전 대조한다.
 - [복원 정책](../../../../docs/architecture/data-retention-policy.md)에 따른 독립 기록 대조와 격리 복원 검증 후에만 `LEDGER_PURGE_ENABLED=true`로 활성화한다. 30일 경과한 가계부의 요청 시각과 마지막 사건이 일치해야 커밋한다. 독립 저장소가 없으면 삭제 작업 API는 503을 반환한다.
 - `jobs.sql`은 재실행 시 기존 작업을 먼저 제거하고 준비된 작업만 등록한다. Cron 실행 성공은 요청 등록만 의미한다. `cron.job_run_details`, `net._http_response`의 상태 코드·시간 초과, 서버 로그와 DB 반영 상태를 함께 확인한다. 401은 작업 비밀값, 503은 처리 실패·외부 의존성·미확정 사건을 점검한다.

@@ -12,7 +12,7 @@ import { PurgeService } from './purge.service';
 @Public()
 @ApiExcludeController()
 @Controller('internal/jobs')
-export class JobsController {
+export class CronJobsController {
   constructor(
     private readonly prices: PricesService,
     private readonly months: MonthsService,
@@ -33,9 +33,16 @@ export class JobsController {
     if (typeof month !== 'string' || !/^20\d\d-(0[1-9]|1[0-2])$/.test(month) || month !== getKstDateParts().yearMonth) throw new BadRequestException();
     return this.months.run(month);
   }
-  /** 만료된 가계부와 삭제 사건을 처리한다. */
+  /** 미전달 삭제·복구 사건을 독립 보관소와 대조한다. */
+  @Post('purge/reconcile')
+  @ApiOperation({ summary: '삭제 사건 재처리' })
+  reconcilePurge(@Headers('authorization') auth: string) {
+    authorize(auth);
+    return this.purge.reconcile();
+  }
+  /** 30일 유예가 지난 가계부를 삭제한다. */
   @Post('purge')
-  @ApiOperation({ summary: '삭제 유예 만료 처리' })
+  @ApiOperation({ summary: '삭제 유예 만료 가계부 정리' })
   cleanup(@Headers('authorization') auth: string) {
     authorize(auth);
     return this.purge.run();

@@ -68,7 +68,7 @@ export class PurgeService {
     private readonly db: DatabaseService,
     private readonly redis: RedisService
   ) {}
-  async run() {
+  async reconcile() {
     if (!journalConfigured()) throw new ServiceUnavailableException('독립 저장소 미설정');
     const pending = await this.db.orm
       .select()
@@ -76,8 +76,7 @@ export class PurgeService {
       .where(and(isNull(deletionOutbox.deliveredAt), inArray(deletionOutbox.eventKind, ['ledger_delete_requested', 'ledger_purged', 'recovery_revoked', 'account_withdrawal'])))
       .orderBy(asc(deletionOutbox.requestedAt))
       .limit(100);
-    let failed = 0,
-      purged = 0;
+    let failed = 0;
     for (const event of pending) {
       try {
         await commitDeletion(this.db, event);
@@ -85,6 +84,13 @@ export class PurgeService {
         failed++;
       }
     }
+    if (failed) throw new ServiceUnavailableException('삭제 사건 확인 필요');
+    return { reconciled: pending.length };
+  }
+  async run() {
+    await this.reconcile();
+    let failed = 0,
+      purged = 0;
     if (process.env.LEDGER_PURGE_ENABLED === 'true') {
       const cutoff = new Date(Date.now() - 30 * 86400000);
       const due = await this.db.orm.select({ id: ledgers.id, at: ledgers.deletedAt }).from(ledgers).where(lte(ledgers.deletedAt, cutoff));
