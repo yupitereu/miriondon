@@ -9,12 +9,12 @@ import { deletionOutbox } from './schema';
 
 type Tx = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
 type Event = typeof deletionOutbox.$inferSelect;
-export const journalConfigured = () => Boolean(process.env.DELETION_JOURNAL_URL || process.env.DELETION_JOURNAL_KEY || process.env.LEDGER_PURGE_ENABLED === 'true');
+export const journalConfigured = () => Boolean(process.env.DELETION_JOURNAL_URL || process.env.DELETION_JOURNAL_KEY);
 async function journal(event: Event, phase: 'pending' | 'committed', previous?: string) {
   const key = process.env.DELETION_JOURNAL_KEY;
   const url = process.env.DELETION_JOURNAL_URL;
-  const targetEnvironment = process.env.DELETION_JOURNAL_TARGET;
-  if (!key || !url?.startsWith('https://') || !['prd', 'dev', 'loc'].includes(targetEnvironment ?? '')) throw new ServiceUnavailableException('삭제 사건 저장소 설정 필요');
+  const targetEnvironment = process.env.LEDGER_PURGE_TARGET;
+  if (!key || !url?.startsWith('https://') || targetEnvironment !== 'prd') throw new ServiceUnavailableException('PRD 삭제 사건 저장소 설정 필요');
   const response = await fetch(new URL('/rest/v1/rpc/record_deletion', url), {
     method: 'POST',
     redirect: 'error',

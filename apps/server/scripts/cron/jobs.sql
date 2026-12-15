@@ -1,5 +1,5 @@
 -- Supabase SQL Editor, 각 환경별 실행. jobs_origin/jobs_secret 설정 전에는 월 생성 작업을 등록하지 않는다.
--- PRD 시세 수집은 price_collect_secret, 삭제 사건 정리는 deletion_journal_ready 설정 후 등록한다.
+-- PRD 삭제 사건 대조는 deletion_journal_ready, DEV·LOC 삭제 Cron은 ledger_purge_enabled 설정 후 등록한다.
 begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -21,16 +21,20 @@ revoke all on function app.dispatch_job(text) from public,anon,authenticated;
 do $$
 declare
  has_job_config boolean;
+ has_journal_config boolean;
  has_purge_config boolean;
 begin
  perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-deletion-journal-reconcile','ledger-purge','daily-prices','retry-prices');
  select count(*)=2 into has_job_config from vault.decrypted_secrets where name in ('jobs_origin','jobs_secret');
- select exists(select 1 from vault.decrypted_secrets where name='deletion_journal_ready') into has_purge_config;
+ select exists(select 1 from vault.decrypted_secrets where name='deletion_journal_ready') into has_journal_config;
+ select exists(select 1 from vault.decrypted_secrets where name='ledger_purge_enabled' and decrypted_secret='true') into has_purge_config;
  if has_job_config then
   perform cron.schedule('ledger-month-end','50,55 14 28-31 * *',$month_end$select app.dispatch_job('months')$month_end$);
   perform cron.schedule('ledger-month-start','0,5,10 15 28-31 * *',$month_start$select app.dispatch_job('months')$month_start$);
-  if has_purge_config then
+  if has_journal_config then
    perform cron.schedule('ledger-deletion-journal-reconcile','20 * * * *',$reconcile$select app.dispatch_job('purge/reconcile')$reconcile$);
+  end if;
+  if has_journal_config or has_purge_config then
    perform cron.schedule('ledger-purge','0 16 * * *',$purge$select app.dispatch_job('purge')$purge$);
   end if;
  end if;
