@@ -5,6 +5,7 @@ on:
     branches:
       - deploy/dev
       - deploy/prd
+      - deploy/loc
   workflow_dispatch:
     inputs:
       environment:
@@ -15,16 +16,17 @@ on:
         options:
           - dev
           - prd
+          - loc
 
 concurrency:
-  group: deploy-${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+  group: deploy-${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }}
   cancel-in-progress: false
 
 jobs:
   migrate:
-    name: DB 마이그레이션 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }})
+    name: DB 마이그레이션 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }})
     runs-on: ubuntu-latest
-    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }}
     steps:
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
@@ -70,21 +72,28 @@ jobs:
           ./node_modules/.bin/drizzle-kit migrate
 
   deploy:
-    name: Vercel 배포 트리거 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }})
+    name: Vercel 배포 트리거 (${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }})
     runs-on: ubuntu-latest
     needs: migrate
-    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || 'dev' }}
+    environment: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }}
     steps:
       - name: Vercel Deploy Hooks 호출 (Server & Client)
         env:
           VERCEL_SERVER_DEPLOY_HOOK: ${{ secrets.VERCEL_SERVER_DEPLOY_HOOK }}
           VERCEL_CLIENT_DEPLOY_HOOK: ${{ secrets.VERCEL_CLIENT_DEPLOY_HOOK }}
+          DEPLOY_ENVIRONMENT: ${{ (github.ref_name == 'deploy/prd' || inputs.environment == 'prd') && 'prd' || (github.ref_name == 'deploy/loc' || inputs.environment == 'loc') && 'loc' || 'dev' }}
         run: |
-          if [ -z "${VERCEL_SERVER_DEPLOY_HOOK:-}" ] || [ -z "${VERCEL_CLIENT_DEPLOY_HOOK:-}" ]; then
-            echo "::error::VERCEL_SERVER_DEPLOY_HOOK 또는 VERCEL_CLIENT_DEPLOY_HOOK 시크릿이 설정되지 않았습니다."
+          if [ -z "${VERCEL_SERVER_DEPLOY_HOOK:-}" ]; then
+            echo "::error::VERCEL_SERVER_DEPLOY_HOOK 시크릿이 설정되지 않았습니다."
             exit 1
           fi
           curl -fsS -X POST "$VERCEL_SERVER_DEPLOY_HOOK"
           echo ""
-          curl -fsS -X POST "$VERCEL_CLIENT_DEPLOY_HOOK"
-          echo ""
+          if [ "$DEPLOY_ENVIRONMENT" != "loc" ]; then
+            if [ -z "${VERCEL_CLIENT_DEPLOY_HOOK:-}" ]; then
+              echo "::error::VERCEL_CLIENT_DEPLOY_HOOK 시크릿이 설정되지 않았습니다."
+              exit 1
+            fi
+            curl -fsS -X POST "$VERCEL_CLIENT_DEPLOY_HOOK"
+            echo ""
+          fi
