@@ -200,6 +200,14 @@ export interface LedgerMonthKeysDto {
   createdMonthKeys: string[];
 }
 
+export interface SettlementMonthPreviewDto {
+  previous: boolean;
+  incomeCount: number;
+  expenseCount: number;
+  installmentCount: number;
+  previewToken: string;
+}
+
 export interface SettlementMonthSaveDto {
   ok: boolean;
   firstMonthChanged: boolean;
@@ -235,6 +243,18 @@ export interface GetAnnualSettlementQuery {
 export interface CreateSettlementMonthRequest {
   year: number;
   month: number;
+  previewToken?: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/months/preview — path params */
+export interface PreviewSettlementMonthParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/months/preview — query params */
+export interface PreviewSettlementMonthQuery {
+  month: number;
+  year: number;
 }
 
 /** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — request body */

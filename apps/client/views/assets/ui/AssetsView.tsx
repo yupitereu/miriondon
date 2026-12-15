@@ -1,6 +1,6 @@
 'use client';
 
-import { type AssetKind } from '@repo/domain';
+import { getKstDateParts, type AssetKind } from '@repo/domain';
 import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard } from '@repo/ui-composition';
 import {
   Badge,
@@ -118,8 +118,7 @@ const AssetOwnerDescription = ({
 );
 
 const getCurrentKstMonthLabel = (): string => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return `${kstNow.getUTCMonth() + 1}월`;
+  return `${getKstDateParts().month}월`;
 };
 
 export const AssetsView = ({

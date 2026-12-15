@@ -1,5 +1,6 @@
 'use client';
 
+import { getKstYearMonth } from '@repo/domain';
 import { dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,11 +11,7 @@ import { ReceivablesView } from './ReceivablesView';
 
 import { assetStatesQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import {
-  invalidateExpenseRelatedQueries,
-  monthlyExpensesQueryOptions,
-  useExpenseEditorController
-} from '@/features/ledger-expense';
+import { invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import { bulkReceiveRequest, receivablesQueryOptions, toReceivableOccurrenceRecord, type ReceivableTabKey } from '@/features/ledger-receivables';
 import { apiClient } from '@/shared/api';
@@ -23,16 +20,11 @@ import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/wi
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 
-const getSeoulCurrentPeriod = (): PeriodMonthValue => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return { year: kstNow.getUTCFullYear(), month: kstNow.getUTCMonth() + 1 };
-};
-
 /** 1/N 정산 화면의 목록 조회, 지출 수정/추가, 일괄 회수 처리 흐름을 조율한다. */
 export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKey }) => {
   const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
-  const currentPeriod = useMemo(() => getSeoulCurrentPeriod(), []);
+  const currentPeriod = useMemo(() => getKstYearMonth(), []);
   const [editingRecord, setEditingRecord] = useState<ReceivableRecordDto | null>(null);
 
   const profile = useQuery({
@@ -87,14 +79,8 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
     }
   });
 
-  const fixedExpenseRules = useMemo(
-    () => (ledgerSettingsQuery.data?.recurringRules ?? []).filter((rule) => rule.kind === 'expense'),
-    [ledgerSettingsQuery.data?.recurringRules]
-  );
-  const appliedFixedExpenseRuleIds = useMemo(
-    () => (expensesQuery.data?.expenses ?? []).flatMap((item) => (item.sourceRuleId ? [item.sourceRuleId] : [])),
-    [expensesQuery.data?.expenses]
-  );
+  const fixedExpenseRules = useMemo(() => (ledgerSettingsQuery.data?.recurringRules ?? []).filter((rule) => rule.kind === 'expense'), [ledgerSettingsQuery.data?.recurringRules]);
+  const appliedFixedExpenseRuleIds = useMemo(() => (expensesQuery.data?.expenses ?? []).flatMap((item) => (item.sourceRuleId ? [item.sourceRuleId] : [])), [expensesQuery.data?.expenses]);
 
   const editor = useExpenseEditorController({
     activeLedgerId,

@@ -13,7 +13,7 @@ const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock('@/shared/api', () => ({ apiClient: { get, patch } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/widgets/app-shell', () => ({ AppShell: () => null, AppShellSpinner: () => null, useOpenAssistant: () => null }));
-vi.mock('@/features/settlement-budget', () => ({ BudgetEditOverlay: () => null }));
+vi.mock('@/features/settlement-budget', async (original) => ({ ...(await original<typeof import('@/features/settlement-budget')>()), BudgetEditOverlay: () => null }));
 vi.mock('./IncomeView', () => ({
   IncomeView: ({ data, onEditIncome, overlays }: { data: IncomesMonthlyResponseDto; onEditIncome: (item: IncomeRecordDto) => void; overlays: React.ReactNode }) => (
     <>

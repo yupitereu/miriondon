@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { PLAN_SEAT_LIMITS } from '@repo/domain';
+import { getKstDateParts, PLAN_SEAT_LIMITS } from '@repo/domain';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
@@ -21,15 +21,6 @@ const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 600, pl
 const CREDIT_PACKS: Record<CreditPackCode, { credits: number; price: number }> = {
   '500': { credits: 500, price: 2500 },
   '1500': { credits: 1500, price: 6900 }
-};
-
-const toKstDateParts = (date: Date) => {
-  const shifted = new Date(date.getTime() + 9 * 60 * 60 * 1000);
-  const year = shifted.getUTCFullYear();
-  const month = shifted.getUTCMonth() + 1;
-  const day = shifted.getUTCDate();
-  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  return { year, month, day, iso };
 };
 
 const addMonthsClamped = (year: number, month: number, anchorDay: number) => {
@@ -84,7 +75,7 @@ export class LedgerPlanService {
           title: g.sourceKind === 'ledger_creation' ? '가계부 생성 무료 크레딧' : g.sourceKind === 'welcome' ? '이벤트 참여' : '프로모션 혜택',
           issued: Number(g.granted),
           remaining: Number(g.remaining),
-          expiresAt: g.expiresAt ? toKstDateParts(g.expiresAt).iso : null,
+          expiresAt: g.expiresAt?.toISOString() ?? null,
           active: !g.expiresAt || g.expiresAt > now
         }));
 
@@ -138,7 +129,7 @@ export class LedgerPlanService {
     try {
       if (row.role !== 'owner') throw new ForbiddenException('가계부 소유자만 무료 체험을 시작할 수 있습니다.');
       const now = new Date();
-      const kstToday = toKstDateParts(now);
+      const kstToday = getKstDateParts(now);
       const nextBillingDate = addMonthsClamped(kstToday.year, kstToday.month, kstToday.day);
 
       await this.db.orm.transaction(async (tx) => {
@@ -220,7 +211,7 @@ export class LedgerPlanService {
     try {
       if (row.role !== 'owner') throw new ForbiddenException('가계부 소유자만 플랜을 변경할 수 있습니다.');
       const now = new Date();
-      const kstToday = toKstDateParts(now);
+      const kstToday = getKstDateParts(now);
 
       return await this.db.orm.transaction(async (tx) => {
         const [subscription] = await tx.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledgerId)).for('update');
@@ -252,7 +243,7 @@ export class LedgerPlanService {
           let supersedesGrantId: string | null = null;
 
           if (isMidCycleUpgrade && subscription?.periodStart && subscription.nextBillingDate) {
-            const periodStartIso = toKstDateParts(subscription.periodStart).iso;
+            const periodStartIso = getKstDateParts(subscription.periodStart).iso;
             const totalDays = Math.max(1, diffDaysKst(periodStartIso, subscription.nextBillingDate));
             const elapsedDays = Math.min(totalDays, diffDaysKst(periodStartIso, kstToday.iso));
             const remainingDays = Math.max(0, totalDays - elapsedDays);

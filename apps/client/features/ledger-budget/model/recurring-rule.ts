@@ -1,3 +1,4 @@
+import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import type { ExpenseTaxInfo } from './expense-tax';
@@ -37,10 +38,11 @@ export type RecurringRuleFormState = {
   deductions: IncomeLineDraft[];
 };
 
-export const parseYearMonth = (ym: string): PeriodMonthValue => ({
-  year: Number(ym.slice(0, 4)) || new Date().getFullYear(),
-  month: Number(ym.slice(5, 7)) || new Date().getMonth() + 1
-});
+export const parseYearMonth = (ym: string): PeriodMonthValue => {
+  const year = Number(ym.slice(0, 4));
+  const month = Number(ym.slice(5, 7));
+  return year && month ? { year, month } : getKstYearMonth();
+};
 
 export const formatYearMonth = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
 
@@ -120,8 +122,7 @@ export const sanitizeExpenseDetails = (details?: ExpenseTaxInfo): Record<string,
 
 /** 기존 규칙 또는 기본값으로부터 고정 거래 편집 폼 초기 상태를 생성한다. */
 export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind: 'income' | 'expense'; memberId: string; rule?: RecurringRule }): RecurringRuleFormState => {
-  const now = new Date();
-  const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const defaultStart = getKstDateParts().yearMonth;
   const initialKind = resolveIncomeKind(rule?.incomeType);
   const initialLines = kind === 'income' ? toInitialLines(rule, initialKind) : { payments: [], deductions: [] };
 

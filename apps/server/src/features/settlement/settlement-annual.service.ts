@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { INCOME_TYPE_LABELS } from '@repo/domain';
+import { getKstDateParts, INCOME_TYPE_LABELS } from '@repo/domain';
 import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -12,12 +12,6 @@ import { SettlementTotalsService } from './settlement-totals.service';
 import type { AnnualQueryInput, AnnualSettlementExpenseItemDto, AnnualSettlementIncomeItemDto, AnnualSettlementResponseDto, SettlementMonthlyIncomeTotalsDto } from './settlement.dto';
 
 const INCOME_TYPE_LABEL_BY_CODE: Record<string, string> = INCOME_TYPE_LABELS;
-
-const getSeoulToday = () => {
-  const formatted = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const [y, m] = formatted.split('-').map((part) => Number.parseInt(part, 10));
-  return { year: y || 2026, month: m || 1 };
-};
 
 const toMonthDate = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}-01`;
 const parseMonthNumber = (dateStr: string) => Number.parseInt(dateStr.slice(5, 7), 10);
@@ -40,7 +34,7 @@ export class SettlementAnnualService {
   async getAnnual(auth: AuthenticatedRequest['authenticated'], ledgerId: string, query: AnnualQueryInput, secret: string): Promise<AnnualSettlementResponseDto> {
     const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const seoulToday = getSeoulToday();
+      const seoulToday = getKstDateParts();
       const year = query.year ?? seoulToday.year;
       const prevYear = year - 1;
       const yearStartDate = toMonthDate(year, 1);

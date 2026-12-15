@@ -1,5 +1,6 @@
 'use client';
 
+import { getKstDateParts } from '@repo/domain';
 import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayFooter, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
 import { Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, cn } from '@repo/ui-core';
 
@@ -35,7 +36,7 @@ export const EventCreditsDialog = ({ open, onOpenChange, credits }: { open: bool
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">
                     <span className="inline-flex items-center justify-end gap-1.5">
-                      <span>{credit.expiresAt ? formatDateDots(credit.expiresAt) : '없음'}</span>
+                      <span>{credit.expiresAt ? formatDateDots(getKstDateParts(new Date(credit.expiresAt)).iso) : '없음'}</span>
                       {!credit.active ? (
                         <Badge variant="neutral" size="sm">
                           만료

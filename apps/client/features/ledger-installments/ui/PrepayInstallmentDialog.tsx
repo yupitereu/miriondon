@@ -1,5 +1,6 @@
 'use client';
 
+import { getKstDateParts } from '@repo/domain';
 import type { ExpensePaymentStatusCode } from '@repo/domain';
 import { DatePicker, type PeriodMonthValue } from '@repo/ui-composition';
 import {
@@ -79,7 +80,10 @@ export const PrepayInstallmentDialog = ({ open, onOpenChange, plan, remainingReg
 
   const [payoffAmount, setPayoffAmount] = useState<number | null>(selectedTotal);
   const [budgetMonth, setBudgetMonth] = useState<string>(() => toYearMonthKey(defaultPeriod));
-  const [payoffDate, setPayoffDate] = useState<Date | null>(() => new Date());
+  const [payoffDate, setPayoffDate] = useState<Date | null>(() => {
+    const { year, month, day } = getKstDateParts();
+    return new Date(year, month - 1, day);
+  });
   const [status, setStatus] = useState<ExpensePaymentStatusCode>('paid');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -140,9 +144,7 @@ export const PrepayInstallmentDialog = ({ open, onOpenChange, plan, remainingReg
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="break-keep">{plan.merchant} · 선결제</DialogTitle>
-            <DialogDescription className="break-keep">
-              선결제할 회차를 선택하면 단일 선결제 거래로 합쳐 처리해요.
-            </DialogDescription>
+            <DialogDescription className="break-keep">선결제할 회차를 선택하면 단일 선결제 거래로 합쳐 처리해요.</DialogDescription>
           </DialogHeader>
 
           <DialogBody className="flex flex-col gap-3 pt-4">
@@ -152,11 +154,7 @@ export const PrepayInstallmentDialog = ({ open, onOpenChange, plan, remainingReg
                   선결제할 회차 ({selectedRounds.length}/{remainingRegularRounds.length})
                 </span>
                 {selectableRounds.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={handleToggleAll}
-                    className="cursor-pointer text-xs font-semibold text-primary hover:underline"
-                  >
+                  <button type="button" onClick={handleToggleAll} className="cursor-pointer text-xs font-semibold text-primary hover:underline">
                     {isAllSelectableSelected ? '전체 해제' : '전체 선택'}
                   </button>
                 ) : null}
@@ -177,12 +175,7 @@ export const PrepayInstallmentDialog = ({ open, onOpenChange, plan, remainingReg
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
-                        <Checkbox
-                          id={checkboxId}
-                          checked={checked}
-                          disabled={Boolean(disabledReason) || isPending}
-                          onCheckedChange={(next) => handleToggleRound(round.id, next === true)}
-                        />
+                        <Checkbox id={checkboxId} checked={checked} disabled={Boolean(disabledReason) || isPending} onCheckedChange={(next) => handleToggleRound(round.id, next === true)} />
                         <span className="font-semibold text-foreground tabular-nums">
                           {round.roundNumber}/{round.totalMonths}회차
                         </span>

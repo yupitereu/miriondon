@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { normalizeIncomeItemTaxClasses, type IncomeTypeCode } from '@repo/domain';
+import { getKstDateParts, getKstYearMonth, normalizeIncomeItemTaxClasses, type IncomeTypeCode } from '@repo/domain';
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -34,19 +34,10 @@ import type {
 
 const DEPOSIT_ACCOUNT_SUBTYPES = new Set(['bank_account', 'foreign_currency_account']);
 
-const getKstCurrentYearMonth = (): { year: number; month: number } => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return {
-    year: kstNow.getUTCFullYear(),
-    month: kstNow.getUTCMonth() + 1
-  };
-};
-
 const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
   if (status !== 'received') return;
 
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  const todayIso = getKstDateParts().iso;
   if (paymentDate > todayIso) throw new BadRequestException('미래 입금일은 입금 예정으로만 등록할 수 있습니다.');
 };
 
@@ -82,7 +73,7 @@ export class IncomesService {
   async getMonthlyIncomes(auth: AuthenticatedRequest['authenticated'], ledgerId: string, query: IncomesQueryInput, secret: string): Promise<IncomesMonthlyResponseDto> {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const kstNow = getKstCurrentYearMonth();
+      const kstNow = getKstYearMonth();
       const year = query.year ?? kstNow.year;
       const month = query.month ?? kstNow.month;
       const targetMonthDate = `${year}-${String(month).padStart(2, '0')}-01`;

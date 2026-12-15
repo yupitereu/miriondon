@@ -1,6 +1,6 @@
 'use client';
 
-import { INCOME_TYPE_LABELS } from '@repo/domain';
+import { getKstDateParts, INCOME_TYPE_LABELS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -79,10 +79,7 @@ export const RecurringRuleDialog = ({
   const [applyToExistingMonths, setApplyToExistingMonths] = useState(false);
   const [pendingBalanceConfirmation, setPendingBalanceConfirmation] = useState(false);
   const [reflectBackfillBalance, setReflectBackfillBalance] = useState(true);
-  const [todayIso] = useState(() => {
-    const now = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
-  });
+  const [todayIso] = useState(() => getKstDateParts().iso);
   const [invalid, setInvalid] = useState<string[]>([]);
   const hasChanges = JSON.stringify(form) !== initialFormJson;
   useUnsavedChanges(hasChanges);

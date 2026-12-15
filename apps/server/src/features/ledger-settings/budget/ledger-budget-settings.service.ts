@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeTypeCode } from '@repo/domain';
+import { getKstDateParts, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeTypeCode } from '@repo/domain';
 import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
@@ -59,17 +59,6 @@ const addMonths = ({ year, month }: YearMonth, delta: number): YearMonth => {
   return { year: Math.floor(total / 12), month: (total % 12) + 1 };
 };
 const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
-const getKstToday = (): { todayIso: string; monthDate: string } => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const year = kstNow.getUTCFullYear();
-  const month = kstNow.getUTCMonth() + 1;
-  const day = kstNow.getUTCDate();
-  return {
-    todayIso: `${year}-${pad2(month)}-${pad2(day)}`,
-    monthDate: `${year}-${pad2(month)}-01`
-  };
-};
-
 @Injectable()
 export class LedgerBudgetSettingsService {
   constructor(
@@ -95,7 +84,7 @@ export class LedgerBudgetSettingsService {
 
       const budgetCipher = this.crypto.encrypt(key, input.defaultBudget, `ledger:${ledgerId}:categories:${categoryId}:default_budget:${nameVersion}`, nameVersion);
       const now = new Date();
-      const effectiveMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const effectiveMonth = getKstDateParts(now).monthDate;
 
       await this.db.orm.transaction(async (tx) => {
         await tx
@@ -146,7 +135,7 @@ export class LedgerBudgetSettingsService {
 
       const id = randomUUID();
       const now = new Date();
-      const effectiveMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const effectiveMonth = getKstDateParts(now).monthDate;
       const defaultBudgetCipher = this.crypto.encrypt(key, input.defaultBudget, `ledger:${ledgerId}:categories:${id}:default_budget:${nameVersion}`, nameVersion);
 
       await this.db.orm.transaction(async (tx) => {
@@ -192,8 +181,7 @@ export class LedgerBudgetSettingsService {
       if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 기본 예산을 저장할 수 있습니다.');
 
       const now = new Date();
-      const kstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-      const effectiveMonth = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const effectiveMonth = getKstDateParts(now).monthDate;
 
       await this.db.orm.transaction(async (tx) => {
         const existingRows = await tx
@@ -330,8 +318,7 @@ export class LedgerBudgetSettingsService {
       if (access.role === 'member') throw new ForbiddenException('소유자 또는 관리자만 분류를 비활성화할 수 있습니다.');
 
       const now = new Date();
-      const kstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-      const currentMonthIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const currentMonthIso = getKstDateParts(now).monthDate;
 
       await this.db.orm.transaction(async (tx) => {
         const [category] = await tx
@@ -637,7 +624,7 @@ export class LedgerBudgetSettingsService {
       const enc = (value: string | null, field: string) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:recurring_rules:${ruleId}:${field}:${nameVersion}`, nameVersion);
       const now = new Date();
-      const effectiveMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const effectiveMonth = getKstDateParts(now).monthDate;
       const revisionId = randomUUID();
       const snapshot = { ...input, items, version: (rule.version + BigInt(1)).toString() };
       const snapshotCipher = this.crypto.encrypt(key, JSON.stringify(snapshot), `ledger:${ledgerId}:recurring_rule_revisions:${revisionId}:snapshot:${nameVersion}`, nameVersion);
@@ -740,7 +727,7 @@ export class LedgerBudgetSettingsService {
       const enc = (field: string, value: string | null) => (value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:recurring_rules:${id}:${field}:${nameVersion}`, nameVersion));
       const { reflectAccountBalance: _reflectAccountBalance, balanceAccountVersion: _balanceAccountVersion, ...ruleInput } = input;
       const snapshot = { ...ruleInput, items, status: 'active', version: '1' };
-      const effectiveMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const effectiveMonth = getKstDateParts(now).monthDate;
 
       let targetMonthsForIncome: string[] = [];
       let todayKstIso = '';
@@ -759,8 +746,8 @@ export class LedgerBudgetSettingsService {
           throw new BadRequestException(`결산에서 ${startYm.year}년 ${startYm.month}월 장부를 먼저 생성해 주세요.`);
         }
 
-        const kst = getKstToday();
-        todayKstIso = kst.todayIso;
+        const kst = getKstDateParts(now);
+        todayKstIso = kst.iso;
         const createdSet = new Set(monthRows.map((row) => row.month));
         const latestCreated = monthRows.at(-1)!.month;
         const checkEnd = kst.monthDate > latestCreated ? kst.monthDate : latestCreated;

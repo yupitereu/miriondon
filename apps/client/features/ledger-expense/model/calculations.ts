@@ -1,4 +1,4 @@
-import { CARD_DISCOUNT_PERFORMANCE_RULES, EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
+import { getKstDateParts, CARD_DISCOUNT_PERFORMANCE_RULES, EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import {
@@ -24,8 +24,7 @@ import { formatWon } from '@/shared/lib';
 import type { CreateExpenseRequest, ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseOccurrenceRecordDto, UpdateExpenseRequest } from '@/shared/types';
 
 export const isFutureTransactionDate = (date: Date): boolean => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const todayStr = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  const todayStr = getKstDateParts().iso;
   return formatIsoDate(date) > todayStr;
 };
 
@@ -739,8 +738,7 @@ export const computeRecoveryBalanceDeltas = (prevRecoveries: readonly ExpenseRec
 export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: ExpenseFormContext, myMemberId: string): ExpenseFormDraft => {
   const methods = buildPaymentMethodOptions(context.cards, context.accounts, context.memberNamesById);
   const firstMethod = methods[0];
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const defaultDay = Math.min(kstNow.getUTCDate(), new Date(viewedMonth.year, viewedMonth.month, 0).getDate());
+  const defaultDay = Math.min(getKstDateParts().day, new Date(viewedMonth.year, viewedMonth.month, 0).getDate());
   const defaultDate = new Date(viewedMonth.year, viewedMonth.month - 1, defaultDay);
   const defaultStatus = firstMethod ? getDefaultPaymentStatusForMethod(firstMethod, defaultDate) : '납부 준비 필요';
   const defaultCategoryId = context.categories.find((c) => c.status === 'active')?.id ?? context.categories[0]?.id ?? '';

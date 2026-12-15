@@ -351,6 +351,13 @@
       "when": 1797200806468,
       "tag": "0049_settlement_cache_calculation_version",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797347528912,
+      "tag": "0050_daily_price_snapshot",
+      "breakpoints": true
     }
   ]
 }

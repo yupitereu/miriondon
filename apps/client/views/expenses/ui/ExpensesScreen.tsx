@@ -1,9 +1,9 @@
 'use client';
 
-import { dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
+import { getKstYearMonth } from '@repo/domain';
+import { toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -20,32 +20,36 @@ import {
   type LedgerIconKey,
   type LedgerSummary
 } from '@/entities/ledger';
-import { formatMonthKey, invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
+import { formatMonthKey, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
-import { START_MONTH_CHANGED_NOTICE, canSelectLedgerMonth, getMonthCreationDescription, getLedgerMonthCellStatus, resolveAccessibleLedgerPeriod } from '@/features/settlement-budget';
+import {
+  START_MONTH_CHANGED_NOTICE,
+  canSelectLedgerMonth,
+  confirmMonthCreation,
+  createLedgerMonth,
+  refreshCreatedMonth,
+  showMonthCreationError,
+  getLedgerMonthCellStatus,
+  resolveAccessibleLedgerPeriod
+} from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto, SettlementMonthSaveDto } from '@/shared/types';
+import type { ProfileSettingsDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
-
-const getSeoulCurrentPeriod = (): PeriodMonthValue => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return { year: kstNow.getUTCFullYear(), month: kstNow.getUTCMonth() + 1 };
-};
 
 /** 지출 내역 화면의 조회, 월 전환/생성, CRUD 및 잔액 반영 흐름을 조율한다. */
 export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getSeoulCurrentPeriod());
+  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getKstYearMonth());
 
   useEffect(() => {
     const handlePopState = () => {
       const value = new URLSearchParams(window.location.search).get('month');
       const match = value ? /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.exec(value) : null;
-      setPeriodMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : getSeoulCurrentPeriod());
+      setPeriodMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : getKstYearMonth());
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -103,8 +107,9 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
   const memberNamesById = useMemo(() => new Map((memberProfiles.data?.profiles ?? []).map((member) => [member.id, member.name])), [memberProfiles.data?.profiles]);
 
   const createMonthMutation = useMutation({
-    mutationFn: async ({ ledgerId, period }: { ledgerId: string; period: PeriodMonthValue }) => (await apiClient.post<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/months`, period)).data,
+    mutationFn: createLedgerMonth,
     onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
+      await refreshCreatedMonth(queryClient, ledgerId);
       let createdMonthKeys: string[];
       try {
         const refreshedMonths = await queryClient.fetchQuery({ ...ledgerMonthKeysQueryOptions(ledgerId), staleTime: 0 });
@@ -119,21 +124,13 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
         return;
       }
 
-      await invalidateExpenseRelatedQueries(queryClient, ledgerId);
       if (activeLedgerId === ledgerId) {
         setPeriodMonth(period);
         pushPeriodQuery(period);
       }
       if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
     },
-    onError: (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      if (axios.isAxiosError(error) && error.response?.status === 409) {
-        void dialog.alert({ title: '인접한 월부터 만들 수 있어요', description: '미생성 월을 한 달씩 차례로 만들어 주세요.' });
-        return;
-      }
-      void dialog.alert({ title: '월별 예산을 만들지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
-    }
+    onError: showMonthCreationError
   });
 
   const fixedExpenseRules = useMemo(() => (ledgerSettingsQuery.data?.recurringRules ?? []).filter((rule) => rule.kind === 'expense'), [ledgerSettingsQuery.data?.recurringRules]);
@@ -225,12 +222,8 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
       return;
     }
     if (!canSelectLedgerMonth(next, createdMonthKeys) || createMonthMutation.isPending) return;
-    const confirmed = await dialog.confirm({
-      title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
-      description: await getMonthCreationDescription(activeLedgerId, next),
-      confirmText: '만들기'
-    });
-    if (confirmed) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next });
+    const previewToken = await confirmMonthCreation(activeLedgerId, next);
+    if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next, previewToken });
   };
 
   return (

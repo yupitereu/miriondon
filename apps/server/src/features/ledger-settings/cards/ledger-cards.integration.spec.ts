@@ -12,6 +12,8 @@ import { DatabaseService } from '../../../infra/database/database.service';
 import { assets, cardConditions, cardConditionTiers, cardPerformanceRules, cardProducts, cards, expenseOccurrences, expenses, ledgerMembers, userKeys, users } from '../../../infra/database/schema';
 import type { RedisService } from '../../../infra/redis/redis.service';
 import type { AuthenticatedRequest } from '../../auth/session.guard';
+import { LedgerMonthsService } from '../../ledger-months/ledger-months.service';
+import { SettlementTotalsService } from '../../settlement/settlement-totals.service';
 import { OnboardingService } from '../../onboarding/onboarding.service';
 import { SettlementMonthlyService } from '../../settlement/settlement-monthly.service';
 import { LedgerAccessService } from '../access/ledger-access.service';
@@ -72,6 +74,8 @@ integration('card catalog and registration PostgreSQL', () => {
     }
   ]);
   const discovery = { find } as unknown as CardDiscoveryService;
+  const totals = new SettlementTotalsService(db, crypto);
+  const months = new LedgerMonthsService(db, crypto, new LedgerAccessService(db, crypto, cache), totals);
   const service = new LedgerCardsService(db, crypto, redis, new LedgerAccessService(db, crypto, cache), discovery);
   let auth: AuthenticatedRequest['authenticated'];
   let accountId: string;
@@ -90,7 +94,7 @@ integration('card catalog and registration PostgreSQL', () => {
       .returning();
     await db.orm.insert(userKeys).values({ id: randomUUID(), userId, keyVersion: 1, kmsKeyRef: 'test', wrappedKey: Buffer.from('wrapped'), status: 'active' });
     auth = { id: 'test', key: 'test', user, userRef: 'test' } as AuthenticatedRequest['authenticated'];
-    const onboarding = new OnboardingService(db, crypto, cache);
+    const onboarding = new OnboardingService(db, crypto, cache, months);
     await onboarding.create(auth, { ledgerId, name: '테스트', icon: 'home', taxEnabled: false, invitees: [], outsiders: [], assets: [{ kind: 'bank_account', name: '계좌', balance: 0 }] });
     const [account] = await db.orm.select().from(assets).where(eq(assets.ledgerId, ledgerId));
     accountId = account!.id;
@@ -137,7 +141,7 @@ integration('card catalog and registration PostgreSQL', () => {
     expect(condition!.productId).toBe(productId);
     expect(condition!.exclusionText).toBe('세금 제외');
     expect(condition!.performanceDescription).toBe('전월 30만원 이상');
-    const settlement = new SettlementMonthlyService(db, crypto, new LedgerAccessService(db, crypto, cache));
+    const settlement = new SettlementMonthlyService(db, crypto, new LedgerAccessService(db, crypto, cache), totals, months);
     const report = await settlement.getMonthly(auth, ledgerId, { year: 2026, month: 12 }, 'secret');
     expect(report.cards.find((item) => item.id === result.id)).toMatchObject({ needsReview: true, rules: [] });
     expect(
@@ -377,7 +381,7 @@ integration('card catalog and registration PostgreSQL', () => {
         updatedAt: now
       });
     }
-    const report = await new SettlementMonthlyService(db, crypto, new LedgerAccessService(db, crypto, cache)).getMonthly(auth, ledgerId, { year: 2026, month: 1 }, 'secret');
+    const report = await new SettlementMonthlyService(db, crypto, new LedgerAccessService(db, crypto, cache), totals, months).getMonthly(auth, ledgerId, { year: 2026, month: 1 }, 'secret');
     expect(report.cards.find((item) => item.id === card.id)?.rules.find((item) => item.id === rule.id)).toMatchObject({
       currentAmount: 900000,
       applied: { amount: 3000000, basisLabel: '직전 분기 2025.10~2025.12' }

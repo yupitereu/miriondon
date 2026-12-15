@@ -11,13 +11,6 @@ export const annualQuerySchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100).optional()
 });
 
-export const createMonthSchema = z
-  .object({
-    year: z.number().int().min(2000).max(2100),
-    month: z.number().int().min(1).max(12)
-  })
-  .strict();
-
 export const updateMonthlyBudgetsSchema = z
   .object({
     year: z.number().int().min(2000).max(2100),
@@ -56,21 +49,13 @@ export const updateOnboardingGuideSchema = z
 
 export type MonthlyQueryInput = z.infer<typeof monthlyQuerySchema>;
 export type AnnualQueryInput = z.infer<typeof annualQuerySchema>;
-export type CreateMonthInput = z.infer<typeof createMonthSchema>;
+
 export type UpdateMonthlyBudgetsInput = z.infer<typeof updateMonthlyBudgetsSchema>;
 export type UpdateInitialCarryoversInput = z.infer<typeof updateInitialCarryoversSchema>;
 export type UpdateOnboardingGuideInput = z.infer<typeof updateOnboardingGuideSchema>;
 
 export class SettlementOkDto {
   @ApiProperty() ok!: boolean;
-}
-
-export class SettlementMonthSaveDto extends SettlementOkDto {
-  @ApiProperty() firstMonthChanged!: boolean;
-}
-
-export class LedgerMonthKeysDto {
-  @ApiProperty({ type: [String] }) createdMonthKeys!: string[];
 }
 
 class SettlementInitialCarryoverChangeDto {

@@ -20,7 +20,7 @@ import { Component, Suspense, useId, useRef, useState, type ReactNode } from 're
 import { parseProfileAvatarColor, useProfileEditorSubView } from './useProfileEditorSubView';
 
 import type { MemberTaxProfile } from '@/entities/ledger';
-import { PROFILE_QUERY_KEY, TAX_PROFILE_QUERY_KEY, useCachedLedgerProfile } from '@/features/auth-session';
+import { PROFILE_QUERY_KEY, TAX_PROFILE_QUERY_KEY, useCachedLedgerProfile, useWithdrawAccount } from '@/features/auth-session';
 import { useMemberBusinessSubView } from '@/features/ledger-members';
 import { apiAssetUrl, apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
@@ -135,6 +135,7 @@ const ProfileContent = ({
   const [taxBoundaryKey, setTaxBoundaryKey] = useState(0);
   const selectId = useId();
   const profileEditor = useProfileEditorSubView();
+  const { withdraw, confirmAndWithdraw } = useWithdrawAccount({ onSuccess: () => onOpenChange(false) });
   const defaultSave = useMutation({
     scope: { id: 'personal-default-ledger' },
     mutationFn: async (defaultLedgerId: string | null) => {
@@ -257,10 +258,13 @@ const ProfileContent = ({
                   </TaxProfileErrorBoundary>
                 </Suspense>
               )}
-              <section aria-label="계정 작업" className="border-t border-border pt-4">
-                <Button type="button" variant="outline" size="sm" disabled={logoutPending} onClick={onLogout}>
+              <section aria-label="계정 작업" className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                <Button type="button" variant="outline" size="sm" disabled={logoutPending || withdraw.isPending} onClick={onLogout}>
                   <LogOut className="size-3.5" />
                   로그아웃
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={logoutPending || withdraw.isPending} onClick={() => void confirmAndWithdraw()}>
+                  {withdraw.isPending ? '탈퇴 중…' : '회원 탈퇴'}
                 </Button>
               </section>
             </div>

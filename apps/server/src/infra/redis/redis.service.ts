@@ -213,6 +213,17 @@ return 1`,
     );
   }
 
+  async clearLedgerKeys(ledgerId: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Redis 미설정');
+    let cursor = '0';
+    do {
+      const [next, keys] = await client.scan(cursor, { match: 'dek-ledger:*:*:' + ledgerId + ':*', count: 200 });
+      if (keys.length) await client.del(...keys);
+      cursor = String(next);
+    } while (cursor !== '0');
+  }
+
   async delete(key: string) {
     const client = this.getClient();
     if (!client) {

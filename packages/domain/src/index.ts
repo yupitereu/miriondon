@@ -55,6 +55,8 @@ export {
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeKind, type IncomeTypeCode } from './income';
 
+export { getKstDateParts, getKstYearMonth } from './kst';
+
 export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';
 
 export const MAX_INITIAL_CARRYOVER_AMOUNT = 999_999_999_999;

@@ -247,6 +247,15 @@ export class LedgerMemberSettingsService {
     }
   }
 
+  private async detachMemberFromLedger(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, targetMemberId: string, isJoined: boolean) {
+    if (isJoined)
+      await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
+    await tx
+      .update(ledgerInvitations)
+      .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() })
+      .where(and(eq(ledgerInvitations.ledgerId, ledgerId), eq(ledgerInvitations.memberId, targetMemberId), inArray(ledgerInvitations.status, ['pending', 'expired'])));
+  }
+
   async removeMember(auth: AuthenticatedRequest['authenticated'], ledgerId: string, targetMemberId: string, secret: string) {
     const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
     try {
@@ -260,12 +269,28 @@ export class LedgerMemberSettingsService {
           .for('update');
         if (!target || target.role === 'owner' || target.id === access.memberId) throw new NotFoundException('구성원을 찾을 수 없습니다.');
         if (target.role === 'admin' && access.role !== 'owner') throw new ForbiddenException('소유자만 관리자를 내보낼 수 있습니다.');
-        if (target.status === 'joined')
-          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
-        await tx
-          .update(ledgerInvitations)
-          .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() })
-          .where(and(eq(ledgerInvitations.ledgerId, ledgerId), eq(ledgerInvitations.memberId, targetMemberId), inArray(ledgerInvitations.status, ['pending', 'expired'])));
+        await this.detachMemberFromLedger(tx, ledgerId, targetMemberId, target.status === 'joined');
+      });
+      return { ok: true };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  async leaveLedger(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string) {
+    const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role === 'owner') throw new ForbiddenException('소유자는 가계부를 나갈 수 없습니다. 가계부 삭제를 이용해 주세요.');
+      await this.db.orm.transaction(async (tx) => {
+        await tx.select({ id: ledgers.id }).from(ledgers).where(and(eq(ledgers.id, ledgerId), isNull(ledgers.deletedAt))).for('update');
+        const [target] = await tx
+          .select()
+          .from(ledgerMembers)
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, access.memberId), eq(ledgerMembers.status, 'joined')))
+          .for('update');
+        if (!target) throw new NotFoundException('구성원을 찾을 수 없습니다.');
+        if (target.role === 'owner') throw new ForbiddenException('소유자는 가계부를 나갈 수 없습니다. 가계부 삭제를 이용해 주세요.');
+        await this.detachMemberFromLedger(tx, ledgerId, target.id, true);
       });
       return { ok: true };
     } finally {

@@ -1,3 +1,4 @@
+import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -43,14 +44,6 @@ const PAYMENT_ACCOUNT_SUBTYPES = new Set(['bank_account', 'cash']);
 const SOURCE_ACCOUNT_SUBTYPES = new Set(['bank_account', 'cash', 'savings']);
 
 type DbTransaction = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
-
-const getKstCurrentYearMonth = (): { year: number; month: number } => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return {
-    year: kstNow.getUTCFullYear(),
-    month: kstNow.getUTCMonth() + 1
-  };
-};
 
 const parseIntAmount = (raw: string | null | undefined): number => {
   if (!raw) return 0;
@@ -99,7 +92,7 @@ export class FundsService {
   async getFunds(auth: AuthenticatedRequest['authenticated'], ledgerId: string, query: FundsQueryInput, secret: string): Promise<FundsMonthlyResponseDto> {
     const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const kstNow = getKstCurrentYearMonth();
+      const kstNow = getKstYearMonth();
       const year = query.year ?? kstNow.year;
       const month = query.month ?? kstNow.month;
       const targetMonthDate = `${year}-${String(month).padStart(2, '0')}-01`;
@@ -445,8 +438,7 @@ export class FundsService {
 
         const changedRows = input.items.map((reqItem) => rowById.get(reqItem.occurrenceId)!).filter((row) => row.occurrence.status !== input.targetStatus);
         if (input.targetStatus === 'paid') {
-          const kstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-          const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+          const todayIso = getKstDateParts(now).iso;
           if (changedRows.some((row) => row.expense.transactionDate > todayIso)) {
             throw new BadRequestException('미래 거래일은 납부 완료로 변경할 수 없습니다.');
           }

@@ -1,13 +1,27 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { ledgerKeys, ledgerMembers, ledgerSubscriptions, ledgers, userBusinesses, userKeys, users } from '../../infra/database/schema';
+import { commitDeletion, journalConfigured, stageDeletion } from '../../infra/database/deletion-journal';
+import {
+  auditEvents,
+  deletionOutbox,
+  freeCreditEligibilityEvents,
+  ledgerInvitations,
+  ledgerKeys,
+  ledgerMembers,
+  ledgerSubscriptions,
+  ledgers,
+  trialUses,
+  userBusinesses,
+  userKeys,
+  users
+} from '../../infra/database/schema';
 import { StorageService } from '../../infra/storage/storage.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { taxProfile } from '../onboarding/onboarding.dto';
@@ -348,6 +362,134 @@ export class ProfileService {
     } finally {
       record.key.fill(0);
     }
+    return { ok: true };
+  }
+
+  /** 회원 탈퇴: 단독 소유 가계부 정리·참여 가계부 분리·계정 식별/프로필 파기·아웃박스 기록 */
+  async withdraw(auth: Auth, secret?: string) {
+    const userId = auth.user.id;
+    let avatarObjectKey: string | null = null;
+    if (auth.user.profileSettingsCipher) {
+      try {
+        const settings = await this.readSettings(auth, secret, auth.user.profileSettingsCipher);
+        avatarObjectKey = settings.avatarObjectKey ?? null;
+      } catch (error) {
+        this.logger.warn(`Failed to read profile settings during withdrawal for ${userId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    const now = new Date();
+    const events: Array<typeof deletionOutbox.$inferSelect> = [];
+    const newlyDeleted = new Set<string>();
+    await this.db.orm.transaction(async (tx) => {
+      const [lockedUser] = await tx
+        .select({ id: users.id, authVersion: users.authVersion })
+        .from(users)
+        .where(and(eq(users.id, userId), eq(users.accountStatus, 'active')))
+        .for('update');
+      if (!lockedUser) throw new ConflictException('이미 탈퇴 처리된 계정이에요.');
+
+      const memberships = await tx
+        .select({ memberId: ledgerMembers.id, ledgerId: ledgerMembers.ledgerId, role: ledgerMembers.role, status: ledgerMembers.status })
+        .from(ledgerMembers)
+        .where(eq(ledgerMembers.userId, userId))
+        .orderBy(asc(ledgerMembers.ledgerId));
+
+      const ledgerIds = [...new Set(memberships.map((m) => m.ledgerId))];
+      const lockedLedgers = new Map<string, { id: string; deletedAt: Date | null; version: bigint }>();
+      for (const ledgerId of ledgerIds) {
+        const [ledger] = await tx.select({ id: ledgers.id, deletedAt: ledgers.deletedAt, version: ledgers.version }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('update');
+        if (ledger) lockedLedgers.set(ledgerId, ledger);
+      }
+
+      for (const membership of memberships) {
+        const ledger = lockedLedgers.get(membership.ledgerId);
+        if (!ledger) continue;
+
+        if (ledger.deletedAt === null && membership.role === 'owner') {
+          const [otherMember] = await tx
+            .select({ id: ledgerMembers.id })
+            .from(ledgerMembers)
+            .where(and(eq(ledgerMembers.ledgerId, membership.ledgerId), eq(ledgerMembers.status, 'joined'), ne(ledgerMembers.userId, userId)))
+            .limit(1);
+          if (otherMember) {
+            throw new ConflictException('다른 구성원이 참여 중인 가계부의 소유자는 먼저 가계부를 삭제한 뒤 탈퇴할 수 있어요.');
+          }
+          newlyDeleted.add(membership.ledgerId);
+          await tx
+            .update(ledgers)
+            .set({ deletedAt: now, deletedOwnerUserId: userId, recoveryAllowed: false, updatedAt: now, version: ledger.version + BigInt(1) })
+            .where(eq(ledgers.id, membership.ledgerId));
+          await tx
+            .update(ledgerInvitations)
+            .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: now })
+            .where(and(eq(ledgerInvitations.ledgerId, membership.ledgerId), inArray(ledgerInvitations.status, ['pending', 'expired'])));
+        } else {
+          await tx
+            .update(ledgerInvitations)
+            .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: now })
+            .where(and(eq(ledgerInvitations.ledgerId, membership.ledgerId), eq(ledgerInvitations.memberId, membership.memberId), inArray(ledgerInvitations.status, ['pending', 'expired'])));
+        }
+
+        if (membership.status === 'joined') {
+          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: now, updatedAt: now }).where(eq(ledgerMembers.id, membership.memberId));
+        }
+      }
+
+      if (journalConfigured()) {
+        for (const id of newlyDeleted) events.push(await stageDeletion(tx, id, 'ledger_delete_requested', now));
+        const revocations = await tx
+          .select({ id: ledgers.id })
+          .from(ledgers)
+          .where(and(eq(ledgers.deletedOwnerUserId, userId), eq(ledgers.recoveryAllowed, true)))
+          .for('update');
+        for (const row of revocations) events.push(await stageDeletion(tx, row.id, 'recovery_revoked', now));
+      }
+      await tx.update(ledgers).set({ recoveryAllowed: false, updatedAt: now }).where(eq(ledgers.deletedOwnerUserId, userId));
+      await tx.delete(userBusinesses).where(eq(userBusinesses.userId, userId));
+      await tx.update(trialUses).set({ userId: null }).where(eq(trialUses.userId, userId));
+      await tx.update(freeCreditEligibilityEvents).set({ userId: null }).where(eq(freeCreditEligibilityEvents.userId, userId));
+      await tx
+        .update(auditEvents)
+        .set({ actorKind: 'account_deleted', actorUserId: null, actorRef: randomBytes(32) })
+        .where(and(eq(auditEvents.actorUserId, userId), eq(auditEvents.actorKind, 'account')));
+
+      await tx
+        .update(users)
+        .set({
+          kakaoSubjectCipher: randomBytes(32),
+          kakaoLookupHash: randomBytes(32),
+          displayNameCipher: null,
+          emailCipher: null,
+          taxProfileCipher: null,
+          profileSettingsCipher: null,
+          authVersion: lockedUser.authVersion + BigInt(1),
+          sessionUserRef: randomBytes(32),
+          accountStatus: 'withdrawn',
+          updatedAt: now
+        })
+        .where(eq(users.id, userId));
+
+      if (journalConfigured()) events.push(await stageDeletion(tx, userId, 'account_withdrawal', now));
+      else
+        await tx.insert(deletionOutbox).values({
+          id: randomUUID(),
+          targetKind: 'account',
+          targetId: userId,
+          requestedAt: now,
+          targetSeq: BigInt(1),
+          eventKind: 'account_withdrawal',
+          idempotencyKey: randomUUID()
+        });
+    });
+
+    if (avatarObjectKey) {
+      await this.storage.deleteObject(avatarObjectKey).catch((error) => {
+        this.logger.warn(`Failed to delete avatar ${avatarObjectKey} during withdrawal: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
+
+    for (const event of events) await commitDeletion(this.db, event);
     return { ok: true };
   }
 }

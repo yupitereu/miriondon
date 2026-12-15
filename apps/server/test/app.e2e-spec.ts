@@ -35,16 +35,12 @@ describe('App HTTP routes (e2e)', () => {
     await request(app.getHttpServer()).get('/').expect(200).expect({ status: 'ok' });
   });
 
-  it('blocks user and security routes before accessing storage', async () => {
+  it('returns 404 for removed user and security stub routes', async () => {
     const server = app.getHttpServer();
     auth.authenticate.mockResolvedValue({ id: 'valid' });
-    await request(server).get('/users').expect(503);
-    await request(server).get('/users/test/security').expect(503);
-    await request(server).post('/users/test/security/failed-login').set('Origin', 'https://client.example').expect(503);
-    await request(server).delete('/users/test/security').set('Origin', 'https://client.example').expect(503);
-    expect(database.query).not.toHaveBeenCalled();
-    expect(redis.getJson).not.toHaveBeenCalled();
-    expect(redis.setJson).not.toHaveBeenCalled();
-    expect(redis.delete).not.toHaveBeenCalled();
+    await request(server).get('/users').expect(404);
+    await request(server).get('/users/test/security').expect(404);
+    await request(server).post('/users/test/security/failed-login').set('Origin', 'https://client.example').expect(404);
+    await request(server).delete('/users/test/security').set('Origin', 'https://client.example').expect(404);
   });
 });

@@ -178,6 +178,17 @@ export const useCachedLedgerProfile = (enabled = true) =>
     queryFn: fetchLedgerProfile
   });
 
+const resetClientSessionState = (queryClient: ReturnType<typeof useQueryClient>) => {
+  setSessionTransition('ended');
+  clearSessionHint();
+  clearProfileHint();
+  useLedgerSelection.getState().selectLedger(null);
+  queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
+  queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
+  queryClient.removeQueries({ queryKey: TAX_PROFILE_QUERY_KEY });
+  queryClient.removeQueries({ queryKey: ASSET_STATES_QUERY_KEY });
+};
+
 export const useLogout = (options?: { onSuccess?: () => void }) => {
   const queryClient = useQueryClient();
   const logout = useMutation({
@@ -186,14 +197,7 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
       await apiClient.post('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' });
     },
     onSuccess: () => {
-      setSessionTransition('ended');
-      clearSessionHint();
-      clearProfileHint();
-      useLedgerSelection.getState().selectLedger(null);
-      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
-      queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
-      queryClient.removeQueries({ queryKey: TAX_PROFILE_QUERY_KEY });
-      queryClient.removeQueries({ queryKey: ASSET_STATES_QUERY_KEY });
+      resetClientSessionState(queryClient);
       toast({ title: '로그아웃했어요' });
       options?.onSuccess?.();
     },
@@ -214,6 +218,49 @@ export const useLogout = (options?: { onSuccess?: () => void }) => {
   };
 
   return { logout, confirmAndLogout };
+};
+
+export const useWithdrawAccount = (options?: { onSuccess?: () => void }) => {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const withdraw = useMutation({
+    mutationFn: async () => {
+      setSessionTransition('ending');
+      await apiClient.delete('/profile', { errorNotice: 'handled' });
+    },
+    onSuccess: async () => {
+      resetClientSessionState(queryClient);
+      options?.onSuccess?.();
+      await dialog.alert({ title: '회원 탈퇴가 완료되었어요', description: '그동안 이용해 주셔서 감사해요.' });
+      router.replace('/auth');
+    },
+    onError: (error: unknown) => {
+      setSessionTransition('active');
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const message = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+      void dialog.alert({
+        title: '탈퇴할 수 없어요',
+        description: message ?? '잠시 후 다시 시도해 주세요.'
+      });
+    }
+  });
+
+  const confirmAndWithdraw = async () => {
+    const phrase = '회원 탈퇴';
+    const input = await dialog.prompt({
+      title: '정말 탈퇴할까요?',
+      description: `확인을 위해 아래에 '${phrase}'를 입력해 주세요.`,
+      notice: '탈퇴 시 계정 정보와 개인 프로필은 파기되며, 다른 구성원이 참여 중인 가계부의 소유자는 먼저 가계부를 삭제해야 탈퇴할 수 있어요.',
+      label: '탈퇴 확인 문구',
+      placeholder: phrase,
+      confirmText: '탈퇴',
+      variant: 'destructive',
+      validate: (value) => (value.trim() === phrase ? null : `'${phrase}'를 정확히 입력해 주세요.`)
+    });
+    if (input !== null) withdraw.mutate();
+  };
+
+  return { withdraw, confirmAndWithdraw };
 };
 
 export const AuthGuard = ({ children, fallback, profileHint }: { children: ReactNode; fallback?: ReactNode; profileHint?: ProfileHint }) => {

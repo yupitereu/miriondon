@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
+import { commitDeletion, journalConfigured, stageDeletion } from '../../infra/database/deletion-journal';
 import { auditEvents, ledgerInvitations, ledgers } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 
@@ -63,7 +64,7 @@ export class LedgerBasicSettingsService {
     try {
       if (row.role !== 'owner') throw new ForbiddenException('가계부 소유자만 삭제할 수 있습니다.');
       const now = new Date();
-      await this.db.orm.transaction(async (tx) => {
+      const event = await this.db.orm.transaction(async (tx) => {
         const [updated] = await tx
           .update(ledgers)
           .set({
@@ -100,7 +101,9 @@ export class LedgerBasicSettingsService {
           occurredAt: now,
           actorKind: 'member'
         });
+        if (journalConfigured()) return stageDeletion(tx, ledgerId, 'ledger_delete_requested', now);
       });
+      if (event) await commitDeletion(this.db, event);
       return { ok: true };
     } finally {
       key.fill(0);

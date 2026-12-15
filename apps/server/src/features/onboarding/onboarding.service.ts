@@ -1,3 +1,5 @@
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { getKstDateParts } from '@repo/domain';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -41,7 +43,8 @@ export class OnboardingService {
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
-    private readonly keyCache: DataKeyCacheService
+    private readonly keyCache: DataKeyCacheService,
+    private readonly months: LedgerMonthsService
   ) {}
 
   async create(auth: AuthenticatedRequest['authenticated'], input: OnboardingInput) {
@@ -272,7 +275,7 @@ export class OnboardingService {
         }
       }
       const categoryNow = new Date();
-      const effectiveMonth = `${categoryNow.getUTCFullYear()}-${String(categoryNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const { year, month, monthDate: effectiveMonth } = getKstDateParts(categoryNow);
       for (let sortOrder = 0; sortOrder < DEFAULT_ONBOARDING_CATEGORIES.length; sortOrder += 1) {
         const defaultCat = DEFAULT_ONBOARDING_CATEGORIES[sortOrder]!;
         const categoryId = randomUUID();
@@ -301,6 +304,7 @@ export class OnboardingService {
           revision: BigInt(1)
         });
       }
+      await this.months.prepareMonth(tx, { ledgerId, key: key.key, nameVersion: 1, now: categoryNow }, { year, month });
       return { ledgerId };
     });
   }

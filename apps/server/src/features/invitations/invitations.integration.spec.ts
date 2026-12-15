@@ -10,6 +10,9 @@ import { assets, ledgerInvitations, ledgerMembers, ledgerSubscriptions, userKeys
 import { MailService } from '../../infra/mail/mail.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { SettlementTotalsService } from '../settlement/settlement-totals.service';
+import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
 
 import { InvitationsService } from './invitations.service';
@@ -22,7 +25,9 @@ integration('invitation lifecycle in PostgreSQL', () => {
   const db = new DatabaseService(config);
   const crypto = new CryptoService(config);
   const mail = new MailService(config);
-  const onboarding = new OnboardingService(db, crypto, {} as DataKeyCacheService);
+  const totals = new SettlementTotalsService(db, crypto);
+  const months = new LedgerMonthsService(db, crypto, new LedgerAccessService(db, crypto, {} as DataKeyCacheService), totals);
+  const onboarding = new OnboardingService(db, crypto, {} as DataKeyCacheService, months);
   const redis = { reserveInvitationDelivery: jest.fn().mockResolvedValue(true) } as unknown as RedisService;
   const service = new InvitationsService(db, crypto, mail, config, redis);
   const ledgerId = randomUUID();

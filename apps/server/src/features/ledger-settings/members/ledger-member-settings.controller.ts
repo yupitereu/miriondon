@@ -136,4 +136,15 @@ export class LedgerMemberSettingsController {
 
     return this.members.removeMember(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
   }
+
+  /** 소유자가 아닌 참여 구성원이 스스로 가계부에서 나간다. */
+  @Post('leave')
+  @ApiOperation({ operationId: 'leaveLedger', summary: '가계부 나가기' })
+  @ApiOkResponse({ type: LedgerOkDto })
+  leaveLedger(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
+    const parsedId = ledgerIdSchema.safeParse(ledgerId);
+    if (!parsedId.success) throw new BadRequestException('가계부 정보를 확인해 주세요.');
+
+    return this.members.leaveLedger(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
+  }
 }

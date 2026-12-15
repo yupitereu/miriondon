@@ -72,27 +72,31 @@ export const LedgerSettingsView = () => {
     }
   });
 
+  const clearRemovedLedgerState = (targetId: string) => {
+    const remaining = ledgers.filter((ledger) => ledger.id !== targetId);
+    queryClient.setQueryData<ProfileSettingsDto>(['profile'], (previous) =>
+      previous
+        ? {
+            ...previous,
+            ledgers: previous.ledgers.filter((ledger) => ledger.id !== targetId),
+            defaultLedgerId: previous.defaultLedgerId === targetId ? (remaining[0]?.id ?? null) : previous.defaultLedgerId
+          }
+        : previous
+    );
+    queryClient.removeQueries({ queryKey: ['ledger-settings', targetId] });
+    queryClient.removeQueries({ queryKey: ledgerMemberProfilesQueryKey(targetId) });
+    setEditBasicOpen(false);
+    setSelectedLedgerId(remaining[0]?.id ?? null);
+    return remaining;
+  };
+
   const deleteLedger = useMutation({
     mutationFn: async (deletedName: string) => {
       await apiClient.delete(`/ledgers/${activeLedgerId}`);
       return deletedName;
     },
     onSuccess: async (deletedName) => {
-      const deletedId = activeLedgerId;
-      const remaining = ledgers.filter((ledger) => ledger.id !== deletedId);
-      queryClient.setQueryData<ProfileSettingsDto>(['profile'], (previous) =>
-        previous
-          ? {
-              ...previous,
-              ledgers: previous.ledgers.filter((ledger) => ledger.id !== deletedId),
-              defaultLedgerId: previous.defaultLedgerId === deletedId ? (remaining[0]?.id ?? null) : previous.defaultLedgerId
-            }
-          : previous
-      );
-      queryClient.removeQueries({ queryKey: ['ledger-settings', deletedId] });
-      queryClient.removeQueries({ queryKey: ledgerMemberProfilesQueryKey(deletedId) });
-      setEditBasicOpen(false);
-      setSelectedLedgerId(remaining[0]?.id ?? null);
+      const remaining = clearRemovedLedgerState(activeLedgerId);
       await dialog.alert({
         title: '가계부가 삭제되었어요',
         description: `${deletedName} 가계부 삭제가 완료되었어요.`
@@ -104,6 +108,27 @@ export const LedgerSettingsView = () => {
     onError: (error: unknown) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
       void dialog.alert({ title: '삭제하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+    }
+  });
+
+  const leaveLedger = useMutation({
+    mutationFn: async (leftName: string) => {
+      await apiClient.post(`/ledgers/${activeLedgerId}/leave`);
+      return leftName;
+    },
+    onSuccess: async (leftName) => {
+      const remaining = clearRemovedLedgerState(activeLedgerId);
+      await dialog.alert({
+        title: '가계부에서 나갔어요',
+        description: `${leftName} 가계부에서 나왔어요.`
+      });
+      if (remaining.length === 0) {
+        router.replace('/onboarding/basic');
+      }
+    },
+    onError: (error: unknown) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '가계부를 나가지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     }
   });
 
@@ -313,7 +338,7 @@ export const LedgerSettingsView = () => {
               <dd className="font-semibold tabular-nums">
                 {(() => {
                   const parsed = new Date(current.createdAt);
-                  return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(parsed);
+                  return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }).format(parsed);
                 })()}
               </dd>
             </div>
@@ -436,7 +461,33 @@ export const LedgerSettingsView = () => {
               </Button>
             </div>
           </section>
-        ) : null}
+        ) : (
+          <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold">가계부 나가기</h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-destructive"
+                disabled={leaveLedger.isPending}
+                onClick={async () => {
+                  const confirmed = await dialog.confirm({
+                    title: '가계부에서 나갈까요?',
+                    description: `'${current.name}' 가계부에서 나가면 다시 초대를 받아야 참여할 수 있어요.`,
+                    confirmText: '나가기',
+                    variant: 'destructive'
+                  });
+                  if (confirmed) {
+                    leaveLedger.mutate(current.name);
+                  }
+                }}
+              >
+                {leaveLedger.isPending ? '나가는 중…' : '나가기'}
+              </Button>
+            </div>
+          </section>
+        )}
       </div>
 
       <LedgerBasicEditOverlay

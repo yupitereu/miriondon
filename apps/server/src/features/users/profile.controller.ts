@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Patch, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Patch, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -136,6 +136,18 @@ export class ProfileController {
   @ApiOkResponse({ type: SavedDto })
   tax(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     return this.profile.saveTax(req.authenticated, this.parse(profileTaxInput, body), this.secret(req, res));
+  }
+
+  /** 회원 탈퇴를 처리하고 현재 세션 쿠키를 정리한다. */
+  @Delete()
+  @ApiOperation({ operationId: 'withdrawAccount', summary: '회원 탈퇴' })
+  @ApiOkResponse({ type: SavedDto })
+  async withdraw(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
+    await this.profile.withdraw(req.authenticated, this.secret(req, res));
+    await this.auth.logout(req.authenticated.id).catch(() => undefined);
+    res.clearCookie('session', this.auth.cookieOptions(0));
+    res.clearCookie('key_cache', this.auth.cookieOptions(0));
+    return { ok: true };
   }
 
   private parse<T>(schema: z.ZodType<T>, body: unknown): T {

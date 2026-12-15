@@ -1,3 +1,4 @@
+import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import { getIncomeKindLabel } from '@/features/ledger-income';
@@ -51,11 +52,7 @@ export const toSettlementIncomeEntry = (income: IncomeRecordDto): SettlementInco
   deductions: mapIncomeItems(income.deductions)
 });
 
-export const getSeoulCurrentPeriod = (): PeriodMonthValue => {
-  const formatted = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date());
-  const [y, m] = formatted.split('-').map((part) => Number.parseInt(part, 10));
-  return { year: y || 2026, month: m || 1 };
-};
+export const getSeoulCurrentPeriod = getKstYearMonth;
 
 export const addMonthsToPeriod = (period: PeriodMonthValue, delta: number): PeriodMonthValue => {
   const date = new Date(period.year, period.month - 1 + delta, 1);
@@ -75,8 +72,7 @@ export const isBillDueDatePassed = (period: PeriodMonthValue, bill?: SettlementC
   const day = Number(match[2]);
   const date = new Date(period.year, month - 1, day);
   if (month < 1 || month > 12 || day < 1 || date.getMonth() !== month - 1 || month !== period.month) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  date.setHours(0, 0, 0, 0);
+  const kst = getKstDateParts();
+  const today = new Date(kst.year, kst.month - 1, kst.day);
   return date.getTime() < today.getTime();
 };

@@ -2944,3 +2944,17 @@ export const freeCreditEligibilityEvents = app.table(
     check('free_credit_eligibility_kind_check', sql`${t.kind} IN ('issued', 'qualifying_payment')`)
   ]
 );
+
+/** 한국 날짜별 공통 시세 수집권과 검증된 재전송 원본 */
+export const priceSnapshots = app.table('price_snapshots', {
+  /** 수집일 (KST) */
+  day: date('day').primaryKey(),
+  /** 최초 수집 시작 시각 */
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 검증된 시세 묶음, 수집 중에는 null */
+  payload: jsonb('payload'),
+  /** 개발 환경 저장 확인 시각 */
+  devAt: timestamp('dev_at', { withTimezone: true }),
+  /** 로컬 환경 저장 확인 시각 */
+  locAt: timestamp('loc_at', { withTimezone: true })
+});

@@ -1,4 +1,4 @@
-import { INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type IncomeKind, type IncomeTypeCode } from '@repo/domain';
+import { getKstDateParts, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type IncomeKind, type IncomeTypeCode } from '@repo/domain';
 
 import { EMPLOYMENT_OPTIONS, createDefaultIncomeLines, type IncomeDetails, type IncomeLineDraft } from '@/features/ledger-budget';
 import type { IncomeDetailsDto, IncomeItemDto, IncomeRecordDto } from '@/shared/types';
@@ -21,8 +21,7 @@ export const sumIncomeItemDtos = (items: readonly IncomeItemDto[]): number => it
 export const netIncomeRecord = (record: Pick<IncomeRecordDto, 'payments' | 'deductions'>): number => sumIncomeItemDtos(record.payments) - sumIncomeItemDtos(record.deductions);
 
 export const isPastTransactionDate = (date: Date): boolean => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const todayStr = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  const todayStr = getKstDateParts().iso;
   const targetStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   return targetStr <= todayStr;
 };

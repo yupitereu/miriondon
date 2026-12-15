@@ -1,5 +1,6 @@
 'use client';
 
+import { getKstYearMonth } from '@repo/domain';
 import { dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,17 +32,12 @@ import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/wi
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 
-const getSeoulCurrentPeriod = (): PeriodMonthValue => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return { year: kstNow.getUTCFullYear(), month: kstNow.getUTCMonth() + 1 };
-};
-
 /** 할부 현황 화면의 데이터 조회, 회차 수정/삭제, 선결제(계좌 잔액 반영 포함), 할부 삭제 흐름을 조율한다. */
 export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTabKey }) => {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
-  const currentPeriod = useMemo(() => getSeoulCurrentPeriod(), []);
+  const currentPeriod = useMemo(() => getKstYearMonth(), []);
   const [editingRound, setEditingRound] = useState<InstallmentRoundDto | null>(null);
   const [pendingPrepayReflection, setPendingPrepayReflection] = useState<{
     payload: PrepayInstallmentSubmitPayload;
@@ -272,9 +268,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
               onConfirm={(selectedIds, _selectedAdjustmentIds, selectedAccountOverrides) => {
                 const balanceReflections = pendingPrepayReflection.plan.resolveSelection(selectedIds, selectedAccountOverrides);
                 const { payload } = pendingPrepayReflection;
-                void prepayMutation
-                  .mutateAsync({ ledgerId: activeLedgerId, ...payload, balanceReflections })
-                  .finally(() => setPendingPrepayReflection(null));
+                void prepayMutation.mutateAsync({ ledgerId: activeLedgerId, ...payload, balanceReflections }).finally(() => setPendingPrepayReflection(null));
               }}
             />
           ) : null}

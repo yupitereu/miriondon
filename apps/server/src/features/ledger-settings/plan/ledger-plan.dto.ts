@@ -25,7 +25,7 @@ class LedgerPlanEventGrantDto {
   @ApiProperty() title!: string;
   @ApiProperty() issued!: number;
   @ApiProperty() remaining!: number;
-  @ApiProperty({ type: String, nullable: true }) expiresAt!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt!: string | null;
   @ApiProperty() active!: boolean;
 }
 

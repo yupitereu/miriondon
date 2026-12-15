@@ -1,0 +1,57 @@
+import { Controller, Body, Headers, Post, BadRequestException } from '@nestjs/common';
+import { ApiExcludeController, ApiOperation } from '@nestjs/swagger';
+import { getKstDateParts } from '@repo/domain';
+
+import { Public } from '../auth/session.guard';
+
+import { authorize } from './authorize';
+import { MonthsService } from './months.service';
+import { PricesService } from './prices.service';
+import { PurgeService } from './purge.service';
+
+@Public()
+@ApiExcludeController()
+@Controller('internal/jobs')
+export class JobsController {
+  constructor(
+    private readonly prices: PricesService,
+    private readonly months: MonthsService,
+    private readonly purge: PurgeService
+  ) {}
+  /** 월 경계 창에서만 가계부를 준비한다. */
+  @Post('months')
+  @ApiOperation({ summary: '월별 장부 생성' })
+  generate(@Headers('authorization') auth: string) {
+    authorize(auth);
+    return this.months.run();
+  }
+  /** 실행 창 이후 누락된 당월을 수동 복구한다. */
+  @Post('months/replay')
+  @ApiOperation({ summary: '누락 월 복구' })
+  replay(@Headers('authorization') auth: string, @Body('month') month: unknown) {
+    authorize(auth);
+    if (typeof month !== 'string' || !/^20\d\d-(0[1-9]|1[0-2])$/.test(month) || month !== getKstDateParts().yearMonth) throw new BadRequestException();
+    return this.months.run(month);
+  }
+  /** 만료된 가계부와 삭제 사건을 처리한다. */
+  @Post('purge')
+  @ApiOperation({ summary: '삭제 유예 만료 처리' })
+  cleanup(@Headers('authorization') auth: string) {
+    authorize(auth);
+    return this.purge.run();
+  }
+  /** 중앙 환경에서 수집을 시작한다. */
+  @Post('prices')
+  @ApiOperation({ summary: '공통 시세 수집' })
+  collect(@Headers('authorization') auth: string) {
+    authorize(auth, 'PRICE_COLLECT_SECRET');
+    return this.prices.collect();
+  }
+  /** 미전달 시세만 다시 전송한다. */
+  @Post('prices/retry')
+  @ApiOperation({ summary: '시세 재전송' })
+  retry(@Headers('authorization') auth: string) {
+    authorize(auth, 'PRICE_COLLECT_SECRET');
+    return this.prices.deliver();
+  }
+}

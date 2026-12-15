@@ -13,6 +13,9 @@ import {
   cards,
   ledgerKeys,
   ledgerMembers,
+  ledgerMonths,
+  monthlyBudgets,
+  categories,
   ledgers,
   marketPrices,
   operations,
@@ -29,6 +32,8 @@ import { ProfileService } from '../users/profile.service';
 import type { StorageService } from '../../infra/storage/storage.service';
 
 import type { OnboardingInput } from './onboarding.dto';
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 import { OnboardingService } from './onboarding.service';
 
 const url = process.env.ONBOARDING_TEST_DATABASE_URL;
@@ -38,7 +43,9 @@ integration('onboarding PostgreSQL transaction', () => {
   const config = new ConfigService({ DATABASE_URL: url, SESSION_HMAC_KEY: Buffer.alloc(32, 5).toString('base64') });
   const db = new DatabaseService(config);
   const crypto = new CryptoService(config);
-  const service = new OnboardingService(db, crypto, {} as DataKeyCacheService);
+  const totals = new SettlementTotalsService(db, crypto);
+  const months = new LedgerMonthsService(db, crypto, new LedgerAccessService(db, crypto, {} as DataKeyCacheService), totals);
+  const service = new OnboardingService(db, crypto, {} as DataKeyCacheService, months);
   const profile = new ProfileService(db, crypto, {} as DataKeyCacheService, {} as StorageService);
   const userId = randomUUID();
   const id = randomUUID();
@@ -77,7 +84,7 @@ integration('onboarding PostgreSQL transaction', () => {
     await expect(service.create(auth, input)).resolves.toEqual({ ledgerId: id });
     await expect(service.create(auth, input)).resolves.toEqual({ ledgerId: id });
     const [person] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.id, inputOwner));
-    expect(person.status).toBe('inactive');
+    expect(person.status).toBe('unjoined');
     expect(person.userId).toBeNull();
     const legacyInput = { ...input, outsiders: input.outsiders.map(({ id: _id, ...item }) => item) };
     const legacyHash = crypto.hash('SESSION_HMAC_KEY', `onboarding:v1:${userId}:${JSON.stringify(legacyInput)}`);
@@ -88,6 +95,12 @@ integration('onboarding PostgreSQL transaction', () => {
     expect(crypto.decrypt(key, ledger.nameCipher, `ledger:${id}:ledgers:${id}:name:1`)).toBe(input.name);
     expect(await db.orm.select().from(ledgerKeys).where(eq(ledgerKeys.ledgerId, id))).toHaveLength(1);
     expect(await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.ledgerId, id))).toHaveLength(2);
+    const firstMonths = await db.orm.select().from(ledgerMonths).where(eq(ledgerMonths.ledgerId, id));
+    expect(firstMonths).toHaveLength(1);
+    const budgets = await db.orm.select().from(monthlyBudgets).where(eq(monthlyBudgets.monthId, firstMonths[0]!.id));
+    const initialCategories = await db.orm.select().from(categories).where(eq(categories.ledgerId, id));
+    expect(budgets.length).toBeGreaterThan(0);
+    expect(budgets.map((row) => row.categoryId).sort()).toEqual(initialCategories.map((row) => row.id).sort());
     const actualAssets = await db.orm.select().from(assets).where(eq(assets.ledgerId, id));
     expect(actualAssets).toHaveLength(2);
     expect(actualAssets.find((asset) => asset.ownerMemberId === inputOwner)).toBeDefined();

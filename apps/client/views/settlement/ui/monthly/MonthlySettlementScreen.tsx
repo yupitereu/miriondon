@@ -13,13 +13,12 @@ import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShel
 
 import { MonthlySettlementView } from './MonthlySettlementView';
 
-import { ledgerMonthKeysQueryKey, MemberAvatar, useLedgerMemberProfiles, useLedgerMonthKeys } from '@/entities/ledger';
-import { invalidateExpenseRelatedQueries } from '@/features/ledger-expense';
-import { ledgerIncomesQueryKey, monthlyIncomesQueryOptions } from '@/features/ledger-income';
+import { MemberAvatar, useLedgerMemberProfiles, useLedgerMonthKeys } from '@/entities/ledger';
+import { monthlyIncomesQueryOptions } from '@/features/ledger-income';
 import {
   BudgetEditOverlay,
   canSelectLedgerMonth,
-  getMonthCreationDescription,
+  confirmMonthCreation, createLedgerMonth, refreshCreatedMonth, showMonthCreationError,
   getLedgerMonthCellStatus,
   resolveAccessibleLedgerPeriod,
   START_MONTH_CHANGED_NOTICE
@@ -79,15 +78,9 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })]);
   };
   const createMonthMutation = useMutation({
-    mutationFn: async ({ ledgerId, period }: { ledgerId: string; period: PeriodMonthValue }) => (await apiClient.post<SettlementMonthSaveDto>(`/ledgers/${ledgerId}/settlement/months`, period)).data,
+    mutationFn: createLedgerMonth,
     onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      queryClient.removeQueries({ queryKey: ledgerIncomesQueryKey(ledgerId), type: 'inactive' });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ledgerMonthKeysQueryKey(ledgerId) }),
-        invalidateExpenseRelatedQueries(queryClient, ledgerId),
-        queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })
-      ]);
+      await refreshCreatedMonth(queryClient,ledgerId);
       if (activeLedgerId === ledgerId) {
         setPeriodMonth(period);
         const params = new URLSearchParams(window.location.search);
@@ -97,10 +90,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
       }
       if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
     },
-    onError: (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      void dialog.alert({ title: '월별 예산을 만들지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
-    }
+    onError: showMonthCreationError
   });
 
   const saveBudgetsMutation = useMutation({
@@ -224,13 +214,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
     if (!createdMonthKeys.has(monthKey(next))) {
       if (!canSelectLedgerMonth(next, createdMonthKeys)) return;
-      const ok = await dialog.confirm({
-        title: `${next.year}년 ${next.month}월 가계부를 만들까요?`,
-        description: await getMonthCreationDescription(activeLedgerId, next),
-        confirmText: '만들기'
-      });
-      if (!ok) return;
-      createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next });
+      const previewToken = await confirmMonthCreation(activeLedgerId,next);
+    if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next,previewToken });
       return;
     }
     selectPeriod();
@@ -380,7 +365,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         onChangeCardCompanies={setCardCompanies}
         onEditBudget={handleEditBudget}
         initialCarryover={data.initialCarryover}
-        onCreateMonth={() => createMonthMutation.mutate({ ledgerId: activeLedgerId, period: periodMonth })}
+        onCreateMonth={() => void handlePeriodChange(periodMonth)}
         creatingMonth={createMonthMutation.isPending}
       />
       <BudgetEditOverlay

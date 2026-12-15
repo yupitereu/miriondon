@@ -18,9 +18,9 @@ import { LedgerCardsModule } from './features/ledger-settings/cards/ledger-cards
 import { LedgerSettingsModule } from './features/ledger-settings/ledger-settings.module';
 import { LedgerMembersModule } from './features/ledger-settings/members/ledger-members.module';
 import { LedgerPlanModule } from './features/ledger-settings/plan/ledger-plan.module';
+import { LedgerMonthsModule } from './features/ledger-months/ledger-months.module';
 import { OnboardingModule } from './features/onboarding/onboarding.module';
 import { ReceivablesModule } from './features/receivables/receivables.module';
-import { SecurityModule } from './features/security/security.module';
 import { SettlementModule } from './features/settlement/settlement.module';
 import { UsersModule } from './features/users/users.module';
 
@@ -36,7 +36,6 @@ const DOMAIN_MODULES = {
   onboarding: OnboardingModule,
   receivables: ReceivablesModule,
   users: UsersModule,
-  security: SecurityModule,
   settlement: SettlementModule
 } as const;
 
@@ -52,7 +51,12 @@ async function exportOpenApi() {
   }
 
   for (const [domain, moduleClass] of Object.entries(DOMAIN_MODULES)) {
-    const include = domain === 'ledgerSettings' ? [moduleClass, LedgerAssetsModule, LedgerBudgetModule, LedgerCardsModule, LedgerMembersModule, LedgerPlanModule] : [moduleClass];
+    const include =
+      domain === 'ledgerSettings'
+        ? [moduleClass, LedgerAssetsModule, LedgerBudgetModule, LedgerCardsModule, LedgerMembersModule, LedgerPlanModule]
+        : domain === 'settlement'
+          ? [moduleClass, LedgerMonthsModule]
+          : [moduleClass];
     const document = createSwaggerDocument(app, { include });
     const outputPath = path.join(outputDir, `${domain}.json`);
     writeFileSync(outputPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');

@@ -1,3 +1,4 @@
+import { resolvePaymentMethod } from './expense-payment';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import {
@@ -53,7 +54,7 @@ describe('ExpensesService', () => {
       }
     };
     const service = new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
-    const method = await service['resolvePaymentMethod']('ledger-1', 'card-1', null);
+    const method = await resolvePaymentMethod(db.orm as never, 'ledger-1', 'card-1', null);
     const input = {
       cardId: 'card-1',
       userMemberId: 'member-1',
@@ -637,13 +638,11 @@ describe('ExpensesService', () => {
             }
             if (table === expenses)
               return {
-                where: jest
-                  .fn()
-                  .mockReturnValue({
-                    limit: jest
-                      .fn()
-                      .mockResolvedValue([{ id: 'exp-1', version: 1n, cardId: 'card-1', approvedAmountCipher: Buffer.from(String(totalCount * 100000)), discountAmountCipher: Buffer.from('0') }])
-                  })
+                where: jest.fn().mockReturnValue({
+                  limit: jest
+                    .fn()
+                    .mockResolvedValue([{ id: 'exp-1', version: 1n, cardId: 'card-1', approvedAmountCipher: Buffer.from(String(totalCount * 100000)), discountAmountCipher: Buffer.from('0') }])
+                })
               };
             if (table === cards) {
               return {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
+import { getKstDateParts, ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -54,13 +54,6 @@ const toSafeNumber = (value: string | null | undefined): number | null => {
   return Number.isFinite(num) ? num : null;
 };
 
-const getKstMonthIso = (): string => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const year = kstNow.getUTCFullYear();
-  const month = String(kstNow.getUTCMonth() + 1).padStart(2, '0');
-  return `${year}-${month}-01`;
-};
-
 const formatMonthDayLabel = (isoDate: string | null | undefined): string => {
   if (!isoDate) return '예정일 미정';
   const parts = isoDate.split('-');
@@ -83,12 +76,23 @@ export class AssetsService {
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
 
-      const currentMonthIso = getKstMonthIso();
-      const nextMonthDate = new Date(`${currentMonthIso}T00:00:00.000Z`);
-      nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
-      const nextMonthIso = nextMonthDate.toISOString().slice(0, 10);
+      const { year: currentMonthYear, month: currentMonthNumber, monthDate: currentMonthIso } = getKstDateParts();
+      const nextMonthIso = new Date(Date.UTC(currentMonthYear, currentMonthNumber, 1)).toISOString().slice(0, 10);
 
-      const [[ledgerRow], assetRows, exchangeRateRows, goldRateRows, pendingIncomeRows, pendingExpenseRows, receivableRows, receiptRows, activeCategoryRows, [currentMonthRow], adjustmentRows, adjustmentAllocationRows] = await Promise.all([
+      const [
+        [ledgerRow],
+        assetRows,
+        exchangeRateRows,
+        goldRateRows,
+        pendingIncomeRows,
+        pendingExpenseRows,
+        receivableRows,
+        receiptRows,
+        activeCategoryRows,
+        [currentMonthRow],
+        adjustmentRows,
+        adjustmentAllocationRows
+      ] = await Promise.all([
         this.db.orm.select({ nameCipher: ledgers.nameCipher }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
         this.db.orm
           .select()
@@ -171,8 +175,6 @@ export class AssetsService {
           : Promise.resolve([])
       ]);
 
-      const currentMonthYear = Number(currentMonthIso.slice(0, 4));
-      const currentMonthNumber = Number(currentMonthIso.slice(5, 7));
       const currentMonthSources = currentMonthRow ? [{ id: currentMonthRow.id, month: currentMonthIso, totalsVersion: currentMonthRow.totalsVersion }] : [];
       const [{ carry: currentMonthCarryOverByCategory }, currentMonthTotals] = await Promise.all([
         this.settlementTotals.readCarryOver(ledgerId, currentMonthYear, currentMonthNumber, key, nameVersion),

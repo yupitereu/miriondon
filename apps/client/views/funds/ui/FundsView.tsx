@@ -1,6 +1,6 @@
 'use client';
 
-import { EXPENSE_PAYMENT_STATUS_LABELS, type ExpensePaymentStatusCode, type ExpensePaymentStatusLabel } from '@repo/domain';
+import { getKstDateParts, EXPENSE_PAYMENT_STATUS_LABELS, type ExpensePaymentStatusCode, type ExpensePaymentStatusLabel } from '@repo/domain';
 import {
   EmptyState,
   FilterChipGroup,
@@ -61,8 +61,7 @@ import { AppShell } from '@/widgets/app-shell';
 const getAdjustmentTextClass = (adjustment: number) => (adjustment !== 0 ? 'font-semibold text-foreground' : 'text-muted-foreground');
 
 const isFutureIsoDate = (isoDate: string): boolean => {
-  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const todayIso = `${kstNow.getUTCFullYear()}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-${String(kstNow.getUTCDate()).padStart(2, '0')}`;
+  const todayIso = getKstDateParts().iso;
   return isoDate > todayIso;
 };
 
@@ -659,9 +658,7 @@ export const FundsView = ({
                           </span>
                           <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                             <span>거래 합계 {formatWon(group.total)}</span>
-                            <span className={cn(getAdjustmentTextClass(group.adjustment), 'text-right')}>
-                              조정 금액 {formatSignedWon(group.adjustment)}
-                            </span>
+                            <span className={cn(getAdjustmentTextClass(group.adjustment), 'text-right')}>조정 금액 {formatSignedWon(group.adjustment)}</span>
                           </span>
                         </button>
                       </li>
@@ -980,11 +977,7 @@ export const FundsView = ({
             setReleaseDialogOpen(false);
           }}
           onConfirm={(selectedIds, selectedAdjustmentIds, selectedAccountOverrides) => {
-            const { balanceReflections, adjustmentReflections } = activeReflectionConfig.config.resolveResult(
-              selectedIds,
-              selectedAdjustmentIds,
-              selectedAccountOverrides
-            );
+            const { balanceReflections, adjustmentReflections } = activeReflectionConfig.config.resolveResult(selectedIds, selectedAdjustmentIds, selectedAccountOverrides);
             if (activeReflectionConfig.mode === 'prepare') {
               void handleConfirmPrepare(balanceReflections, adjustmentReflections);
             } else if (activeReflectionConfig.mode === 'complete') {

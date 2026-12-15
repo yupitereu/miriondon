@@ -1,3 +1,4 @@
+import { getKstDateParts } from '@repo/domain';
 import { Injectable } from '@nestjs/common';
 import { asc, and, eq, inArray, isNull, ne } from 'drizzle-orm';
 
@@ -191,9 +192,7 @@ export class LedgerSettingsQueryService {
           version: card.version.toString()
         };
       });
-      const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-      const currentYear = kstNow.getUTCFullYear();
-      const currentMonthIso = `${currentYear}-${String(kstNow.getUTCMonth() + 1).padStart(2, '0')}-01`;
+      const { year: currentYear, monthDate: currentMonthIso } = getKstDateParts();
       const currentYearStartIso = `${currentYear}-01-01`;
       const lastYearStartIso = `${currentYear - 1}-01-01`;
       const lastYearEndIso = `${currentYear - 1}-12-01`;

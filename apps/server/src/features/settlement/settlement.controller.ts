@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
@@ -6,19 +6,17 @@ import { AuthService } from '../auth/auth.service';
 import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/access/ledger-access.service';
 
+import { SettlementMonthSaveDto } from '../ledger-months/ledger-months.dto';
 import { SettlementAnnualService } from './settlement-annual.service';
 import { SettlementMonthlyService } from './settlement-monthly.service';
 import { SettlementOnboardingService } from './settlement-onboarding.service';
 import {
   AnnualSettlementResponseDto,
-  LedgerMonthKeysDto,
   MonthlySettlementResponseDto,
   ONBOARDING_STEP_IDS,
-  SettlementMonthSaveDto,
   SettlementOkDto,
   UpdateInitialCarryoversRequestDto,
   annualQuerySchema,
-  createMonthSchema,
   monthlyQuerySchema,
   updateInitialCarryoversSchema,
   updateMonthlyBudgetsSchema,
@@ -58,36 +56,6 @@ export class SettlementController {
     const parsedQuery = annualQuerySchema.safeParse(query);
     if (!parsedId.success || !parsedQuery.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
     return this.annual.getAnnual(req.authenticated, parsedId.data, parsedQuery.data, ensureRequestKeySecret(this.auth, req, res));
-  }
-
-  /** 월 선택 셀렉터가 공통으로 사용하는 생성월 목록을 반환합니다. */
-  @Get('months')
-  @ApiOperation({ operationId: 'getLedgerMonthKeys', summary: '가계부 생성월 목록 조회' })
-  @ApiOkResponse({ type: LedgerMonthKeysDto })
-  getLedgerMonthKeys(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
-    const parsedId = ledgerIdSchema.safeParse(ledgerId);
-    if (!parsedId.success) throw new BadRequestException('가계부 정보를 확인해 주세요.');
-    return this.monthly.getLedgerMonthKeys(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
-  }
-
-  @Post('months')
-  @ApiOperation({ operationId: 'createSettlementMonth', summary: '월별 예산 생성' })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['year', 'month'],
-      properties: {
-        year: { type: 'integer' },
-        month: { type: 'integer' }
-      }
-    }
-  })
-  @ApiOkResponse({ type: SettlementMonthSaveDto })
-  createMonth(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const parsedId = ledgerIdSchema.safeParse(ledgerId);
-    const parsedBody = createMonthSchema.safeParse(body);
-    if (!parsedId.success || !parsedBody.success) throw new BadRequestException('입력한 정보를 확인해 주세요.');
-    return this.monthly.createMonth(req.authenticated, parsedId.data, parsedBody.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
   @Patch('monthly/budgets')

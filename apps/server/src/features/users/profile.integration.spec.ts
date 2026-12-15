@@ -10,6 +10,9 @@ import { ledgerMembers, userBusinesses, userKeys, users } from '../../infra/data
 import type { RedisService } from '../../infra/redis/redis.service';
 import { StorageService } from '../../infra/storage/storage.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { SettlementTotalsService } from '../settlement/settlement-totals.service';
+import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
 
 import { ProfileService } from './profile.service';
@@ -29,7 +32,9 @@ integration('profile account settings', () => {
     }
   } as unknown as RedisService;
   const keyCache = new DataKeyCacheService(redis, crypto);
-  const onboarding = new OnboardingService(db, crypto, keyCache);
+  const totals = new SettlementTotalsService(db, crypto);
+  const months = new LedgerMonthsService(db, crypto, new LedgerAccessService(db, crypto, keyCache), totals);
+  const onboarding = new OnboardingService(db, crypto, keyCache, months);
   const storage = { uploadProfileImage: jest.fn(), signedReadUrl: jest.fn(), deleteObject: jest.fn() } as unknown as StorageService;
   const profile = new ProfileService(db, crypto, keyCache, storage);
   const userId = randomUUID();

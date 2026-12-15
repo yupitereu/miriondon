@@ -43,8 +43,7 @@ export class StorageService {
   }
 
   private objectKey(userId: string, extension: string) {
-    const prefix = this.read('SUPABASE_STORAGE_PREFIX')?.replace(/^\/+|\/+$/g, '');
-    return [prefix, userId, `${randomUUID()}.${extension}`].filter(Boolean).join('/');
+    return `${userId}/${randomUUID()}.${extension}`;
   }
 
   /** 사용자가 올린 프로필 이미지를 비공개 버킷에 저장하고 DB용 객체 경로를 반환한다. */
