@@ -60,39 +60,76 @@ export async function exchange(day: string): Promise<Snapshot['rows']> {
 }
 
 export async function gold(day: string): Promise<Snapshot['rows']> {
-  const key = process.env.GEMINI_API_KEY;
-  const model = process.env.GOLD_SEARCH_MODEL;
-  if (!key || !model || !/^gemini-[a-z0-9.-]+$/.test(model)) throw new Error('검색 설정 누락');
-  const response = await read('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+  const key = process.env.OPENAI_API_KEY;
+  const model = process.env.OPENAI_GOLD_SEARCH_MODEL?.trim() || 'gpt-6-luna';
+  if (!key || !/^gpt-[a-z0-9.-]+$/.test(model)) throw new Error('검색 설정 누락');
+  const response = await read('https://api.openai.com/v1/responses', {
     method: 'POST',
-    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      tools: [{ google_search: {} }],
-      contents: [
+      model,
+      reasoning: { effort: 'low' },
+      store: false,
+      max_output_tokens: 700,
+      max_tool_calls: 2,
+      tools: [{ type: 'web_search', filters: { allowed_domains: ['obank.kbstar.com'] } }],
+      tool_choice: 'required',
+      include: ['web_search_call.action.sources'],
+      input: [
         {
-          parts: [
-            {
-              text:
-                day +
-                ' KST 한국 KB국민은행 골드 가격조회 ' +
-                kb +
-                ' 를 Google 검색하여 당일 최신 기준가격(원/gram)만 JSON {"url":"' +
-                kb +
-                '","date":"YYYY-MM-DD","time":"HH:mm:ss","price":"쉼표 없는 숫자"}로 반환. 매입 매도 금지. 확인 불가 시 null.'
-            }
-          ]
+          role: 'system',
+          content:
+            '웹 검색으로 지정된 KB국민은행 금시세 페이지를 찾아 당일 고시 기준가격(원/gram)을 확인하세요. 날짜·시각·가격은 검색 결과에 표시된 값만 반환하고 다른 출처의 값을 섞거나 추측하지 마세요. 확인할 수 없으면 price를 null로 반환하세요.'
+        },
+        {
+          role: 'user',
+          content: day + ' KST 기준. ' + kb + '에서 해당 날짜의 기준가격(원/gram) 한 건을 찾아 JSON 스키마에 맞게 반환하세요. 매입가·매도가가 아닌 기준가격만 사용하세요.'
         }
-      ]
+      ],
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'kb_gold_quote',
+          strict: true,
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              url: { type: 'string', enum: [kb] },
+              date: { type: 'string', enum: [day] },
+              time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$' },
+              price: { type: ['string', 'null'], pattern: '^\\d{1,9}(\\.\\d{1,10})?$' }
+            },
+            required: ['url', 'date', 'time', 'price']
+          }
+        }
+      }
     })
   });
   const result = z
-    .object({ candidates: z.array(z.object({ groundingMetadata: z.object({ groundingChunks: z.array(z.unknown()).min(1) }), content: z.object({ parts: z.array(z.object({ text: z.string() })) }) })) })
+    .object({ status: z.literal('completed'), output: z.array(z.object({ type: z.string(), action: z.unknown().optional(), content: z.array(z.unknown()).optional() }).passthrough()) })
+    .passthrough()
     .parse(await response.json());
-  const raw = result.candidates[0]!.content.parts.map((p) => p.text)
-    .join('')
-    .trim()
-    .replace(/^```(?:json)?\s*|\s*```$/g, '');
-  const value = z.object({ url: z.literal(kb), date: z.literal(day), time: z.iso.time({ precision: 0 }), price: amount }).parse(JSON.parse(raw));
+  const cited = new Set<string>();
+  let raw = '';
+  for (const item of result.output) {
+    if (item.type === 'web_search_call') {
+      const action = z
+        .object({ sources: z.array(z.object({ url: z.string().url() }).passthrough()).optional() })
+        .passthrough()
+        .safeParse(item.action);
+      for (const source of action.success ? (action.data.sources ?? []) : []) cited.add(source.url);
+    }
+    if (item.type === 'message') {
+      for (const content of item.content ?? []) {
+        const text = z.object({ type: z.string(), text: z.string().optional() }).passthrough().safeParse(content);
+        if (text.success && text.data.type === 'output_text') raw += text.data.text ?? '';
+      }
+    }
+  }
+  if (![...cited].some((url) => new URL(url).hostname === 'obank.kbstar.com')) throw new Error('KB 출처 확인 실패');
+  const value = z.object({ url: z.literal(kb), date: z.literal(day), time: z.iso.time({ precision: 0 }), price: amount.nullable() }).parse(JSON.parse(raw));
+  if (value.price === null) throw new Error('금 고시값 미확인');
   const page = await read(kb);
   const bytes = await page.arrayBuffer();
   const charset = page.headers.get('content-type')?.match(/charset=([\w-]+)/i)?.[1] ?? 'utf-8';

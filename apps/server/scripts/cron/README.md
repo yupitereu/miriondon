@@ -10,7 +10,7 @@
 
 ## 시세
 
-- PRD에만 `PRICE_COLLECT_SECRET`과 같은 값의 Vault `price_collect_secret`을 등록한다. PRD 서버에 `KOREAEXIM_API_KEY`, `GEMINI_API_KEY`, Google 검색을 지원하는 `GOLD_SEARCH_MODEL`을 설정한다. KB 원문 접근과 이용 조건을 확인한다.
+- PRD에만 `PRICE_COLLECT_SECRET`과 같은 값의 Vault `price_collect_secret`을 등록한다. PRD 서버에 `KOREAEXIM_API_KEY`, 기존 `OPENAI_API_KEY`, Google Search를 지원하는 OpenAI Responses 모델용 `OPENAI_GOLD_SEARCH_MODEL`을 설정한다. 기본 모델은 `gpt-6-luna`다. KB 원문 접근과 이용 조건을 확인한다.
 - PRD에 `PRICE_DEV_URL`, `PRICE_LOC_URL`을 각각 해당 서버의 `https://<host>/internal/jobs/prices/receive`로 지정한다. `PRICE_DEV_SECRET`, `PRICE_LOC_SECRET`은 각 수신 환경의 `PRICE_RECEIVE_SECRET`과 일치시킨다.
 - LOC에 상시 서버가 없으면 같은 서버 코드를 별도 Vercel 프로젝트에 `PRICE_RECEIVER_ONLY=true`로 배포한다. LOC의 `DATABASE_URL`과 `PRICE_RECEIVE_SECRET`만 추가한다. 이 모드에서는 월 생성과 삭제 작업을 받을 수 없다. 해당 작업까지 실행하려면 LOC 전용 전체 서버를 배포하고 그 주소를 Vault에 등록한다. PRD에서 localhost로 직접 전송할 수 없다.
 - 정오 KST에 수집하며, 12시 15분부터 23시 45분까지 매시 15·45분에 미전달 환경만 다시 처리한다. 원본 통화 단위를 보존하고 자산 조회에서 100단위를 한 번만 환산한다. 일환율의 기준 시각은 고시일의 KST 자정으로 기록한다. 금은 고시 시각을 사용한다. 기존 동일 단위 대비 20% 초과 변동은 반영을 보류한다.
