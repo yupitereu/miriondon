@@ -1,12 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { getKstDateParts, PLAN_SEAT_LIMITS } from '@repo/domain';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
-import { billingPeriods, creditGrants, ledgerMembers, ledgerSubscriptions, payments, subscriptionChanges, trialUses } from '../../../infra/database/schema';
+import { billingPeriods, creditGrants, ledgerMembers, ledgerSubscriptions, payments, subscriptionChanges, trialUses, userPasses } from '../../../infra/database/schema';
 import type { AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerAccessService } from '../access/ledger-access.service';
 
@@ -16,16 +16,17 @@ export type { CreditPackCode, PlanCode } from './ledger-plan.dto';
 
 const PLAN_RANK: Record<PlanCode, number> = { free: 0, basic: 1, plus: 2, family: 3 };
 const PLAN_LIMITS = PLAN_SEAT_LIMITS;
-const PLAN_PRICES: Record<PlanCode, number> = { free: 0, basic: 2900, plus: 5900, family: 9900 };
-const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 600, plus: 1500, family: 3500 };
-const CREDIT_PACKS: Record<CreditPackCode, { credits: number; price: number }> = {
+export const PLAN_PRICES: Record<PlanCode, number> = { free: 0, basic: 2900, plus: 5900, family: 9900 };
+export const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 600, plus: 1500, family: 3500 };
+export const CREDIT_PACKS: Record<CreditPackCode, { credits: number; price: number }> = {
   '500': { credits: 500, price: 2500 },
   '1500': { credits: 1500, price: 6900 }
 };
 
-const addMonthsClamped = (year: number, month: number, anchorDay: number) => {
-  const targetYear = month === 12 ? year + 1 : year;
-  const targetMonth = month === 12 ? 1 : month + 1;
+const addMonthsClamped = (year: number, month: number, anchorDay: number, months = 1) => {
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const targetYear = target.getUTCFullYear();
+  const targetMonth = target.getUTCMonth() + 1;
   const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
   const day = Math.min(anchorDay, lastDay);
   return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -39,8 +40,25 @@ const diffDaysKst = (fromIso: string, toIso: string) => {
   return Math.max(0, Math.round((toMs - fromMs) / 86_400_000));
 };
 
+const signupPass = (userId: string) =>
+  and(
+    eq(userPasses.userId, userId),
+    eq(userPasses.benefitKind, 'signup_trial'),
+    eq(userPasses.targetPlan, 'plus')
+  );
+
+const availablePass = (userId: string) =>
+  and(
+    signupPass(userId),
+    isNull(userPasses.trialUseId),
+    isNull(userPasses.revokedAt),
+    sql`(${userPasses.expiresAt} IS NULL OR ${userPasses.expiresAt} > clock_timestamp())`
+  );
+
 @Injectable()
 export class LedgerPlanService {
+  private readonly logger = new Logger(LedgerPlanService.name);
+
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
@@ -48,7 +66,7 @@ export class LedgerPlanService {
   ) {}
 
   async getPlan(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string) {
-    const { key } = await this.access.resolve(auth, ledgerId, secret);
+    const { row, key } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const [subscription] = await this.db.orm.select().from(ledgerSubscriptions).where(eq(ledgerSubscriptions.ledgerId, ledgerId)).limit(1);
       const currentPlan = (subscription?.plan as PlanCode | undefined) ?? 'free';
@@ -60,14 +78,20 @@ export class LedgerPlanService {
         .where(and(eq(subscriptionChanges.ledgerId, ledgerId), eq(subscriptionChanges.status, 'pending')))
         .limit(1);
 
-      const [ledgerTrial, userTrial] = await Promise.all([
-        this.db.orm.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1),
-        this.db.orm.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.userId, auth.user.id)).limit(1)
+      // 이용권 조회 장애가 구독과 크레딧 조회를 막지 않도록 한다. 체험 이력을 확인할 수 없으면 시작을 허용하지 않는다.
+      const [trialResult, passResult] = await Promise.allSettled([
+        this.db.orm.select({ expiresOn: trialUses.expiresOn }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1),
+        row.role === 'owner' ? this.db.orm.select().from(userPasses).where(signupPass(auth.user.id)).limit(1) : []
       ]);
+      if (trialResult.status === 'rejected') this.logger.warn('가계부 체험 이력 조회 실패');
+      if (passResult.status === 'rejected') this.logger.warn('가입 이용권 조회 실패');
+      const ledgerTrial = trialResult.status === 'fulfilled' ? trialResult.value[0] : undefined;
+      const pass = passResult.status === 'fulfilled' ? passResult.value[0] : undefined;
 
       const grants = await this.db.orm.select().from(creditGrants).where(eq(creditGrants.ledgerId, ledgerId)).orderBy(desc(creditGrants.createdAt));
 
       const now = new Date();
+      const trialPassStatus = !pass ? null : pass.trialUseId ? 'used' : pass.revokedAt ? 'revoked' : pass.expiresAt && pass.expiresAt <= now ? 'expired' : 'available';
       const eventGrants = grants
         .filter((g) => g.kind === 'event')
         .map((g) => ({
@@ -100,7 +124,11 @@ export class LedgerPlanService {
         seatLimit: PLAN_LIMITS[currentPlan],
         monthlyCreditQuota: PLAN_MONTHLY_CREDITS[currentPlan],
         nextBillingDate: subscription?.nextBillingDate ?? null,
-        trialEligible: currentPlan === 'free' && ledgerTrial.length === 0 && userTrial.length === 0,
+        trialEligible: currentPlan === 'free' && trialResult.status === 'fulfilled' && !ledgerTrial && trialPassStatus === 'available',
+        trialPassStatus,
+        trialMonths: pass?.durationMonths ?? null,
+        trialPassExpiresAt: pass?.expiresAt?.toISOString() ?? null,
+        trialEndsOn: currentStatus === 'trial' ? ledgerTrial?.expiresOn ?? null : null,
         scheduledChange: pendingChange
           ? {
               targetPlan: pendingChange.targetPlan as 'free' | 'basic' | 'plus',
@@ -137,16 +165,16 @@ export class LedgerPlanService {
         if (subscription && subscription.plan !== 'free') {
           throw new ConflictException('무료 플랜 가계부에서만 플러스 무료 체험을 시작할 수 있습니다.');
         }
-        const [ledgerTrial, userTrial] = await Promise.all([
-          tx.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1),
-          tx.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.userId, auth.user.id)).limit(1)
-        ]);
-        if (ledgerTrial.length > 0 || userTrial.length > 0) {
-          throw new ConflictException('이미 무료 체험을 사용했거나 체험 이력이 있는 가계부입니다.');
-        }
+        const [pass] = await tx.select().from(userPasses).where(availablePass(auth.user.id)).for('update');
+        if (!pass) throw new ConflictException('사용 가능한 무료 체험 이용권이 없어요.');
+        const [ledgerTrial] = await tx.select({ id: trialUses.id }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1);
+        if (ledgerTrial) throw new ConflictException('이미 무료 체험을 사용한 가계부예요.');
 
         const trialId = randomUUID();
-        await tx.insert(trialUses).values({ id: trialId, ledgerId, userId: auth.user.id, startedAt: now });
+        const expiresOn = addMonthsClamped(kstToday.year, kstToday.month, kstToday.day, pass.durationMonths);
+        await tx.insert(trialUses).values({ id: trialId, ledgerId, userId: auth.user.id, startedAt: now, expiresOn });
+        const [used] = await tx.update(userPasses).set({ trialUseId: trialId }).where(availablePass(auth.user.id)).returning({ id: userPasses.id });
+        if (!used) throw new ConflictException('무료 체험 이용권이 만료됐어요.');
 
         await tx
           .update(billingPeriods)
@@ -194,6 +222,7 @@ export class LedgerPlanService {
           remaining: BigInt(PLAN_MONTHLY_CREDITS.plus),
           subscriptionPeriodStart: now,
           sourceKind: 'trial',
+          expiresAt: new Date(`${nextBillingDate}T00:00:00+09:00`),
           issuanceKey: randomUUID(),
           trialUseId: trialId,
           createdAt: now
@@ -409,7 +438,10 @@ export class LedgerPlanService {
           throw new BadRequestException('패밀리 플랜은 하향 전환 대상이 아닙니다.');
         }
 
-        const effectiveDate = subscription?.nextBillingDate ?? addMonthsClamped(kstToday.year, kstToday.month, kstToday.day);
+        const [activeTrial] = currentStatus === 'trial'
+          ? await tx.select({ expiresOn: trialUses.expiresOn }).from(trialUses).where(eq(trialUses.ledgerId, ledgerId)).limit(1)
+          : [];
+        const effectiveDate = activeTrial?.expiresOn ?? subscription?.nextBillingDate ?? addMonthsClamped(kstToday.year, kstToday.month, kstToday.day);
         let retainMemberId: string | null = null;
 
         if (input.targetPlan === 'plus' && currentPlan === 'family') {

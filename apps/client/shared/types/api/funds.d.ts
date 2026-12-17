@@ -3,6 +3,44 @@
  * Do not make direct changes to the file.
  */
 
+export interface FundConfirmationDto {
+  preparationCount: number;
+  pendingCount: number;
+  token: string;
+  kind: "income" | "expense";
+  date: string;
+  title: string;
+  amount: string;
+  accountId: string;
+}
+
+export interface FundSourceAccountDto {
+  id: string;
+  name: string;
+  kind: string;
+  subtype: string;
+  isCash: boolean;
+  balance: string;
+  version: string;
+}
+
+export interface FundConfirmationsDto {
+  items: FundConfirmationDto[];
+  accounts: FundSourceAccountDto[];
+}
+
+export interface FundAdjustedAccountDto {
+  id: string;
+  balance: string;
+  version: string;
+}
+
+export interface FundTransitionResponseDto {
+  ok: boolean;
+  updatedIds: string[];
+  adjustedAccounts: FundAdjustedAccountDto[];
+}
+
 export interface FundTransactionItemDto {
   id: string;
   expenseId: string;
@@ -32,16 +70,6 @@ export interface FundAccountMetaDto {
   adjustmentMemo?: string;
 }
 
-export interface FundSourceAccountDto {
-  id: string;
-  name: string;
-  kind: string;
-  subtype: string;
-  isCash: boolean;
-  balance: string;
-  version: string;
-}
-
 export interface FundAdjustmentSummaryDto {
   assetId: string;
   sourceAssetId?: string | null;
@@ -66,16 +94,28 @@ export interface FundAdjustmentResponseDto {
   adjustment: string;
 }
 
-export interface FundAdjustedAccountDto {
-  id: string;
-  balance: string;
-  version: string;
+/** GET /ledgers/{ledgerId}/funds/confirmations — path params */
+export interface GetFundConfirmationsParams {
+  ledgerId: string;
 }
 
-export interface FundTransitionResponseDto {
-  ok: boolean;
-  updatedIds: string[];
-  adjustedAccounts: FundAdjustedAccountDto[];
+/** PUT /ledgers/{ledgerId}/funds/confirmations — path params */
+export interface ConfirmTransactionsParams {
+  ledgerId: string;
+}
+
+/** PUT /ledgers/{ledgerId}/funds/confirmations — request body */
+export interface ConfirmTransactionsRequest {
+  tokens: string[];
+  accounts: {
+    id: string;
+    version: string;
+  }[];
+}
+
+/** GET /ledgers/{ledgerId}/funds — path params */
+export interface GetMonthlyFundsParams {
+  ledgerId: string;
 }
 
 /** GET /ledgers/{ledgerId}/funds — query params */
@@ -84,12 +124,22 @@ export interface GetMonthlyFundsQuery {
   year?: number;
 }
 
+/** PUT /ledgers/{ledgerId}/funds/adjustments — path params */
+export interface SaveFundAdjustmentParams {
+  ledgerId: string;
+}
+
 /** PUT /ledgers/{ledgerId}/funds/adjustments — request body */
 export interface SaveFundAdjustmentRequest {
   assetId: string;
   sourceAssetId?: string | null;
   amount: string;
   memo?: string;
+}
+
+/** POST /ledgers/{ledgerId}/funds/transition — path params */
+export interface TransitionFundStatusParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/funds/transition — request body */

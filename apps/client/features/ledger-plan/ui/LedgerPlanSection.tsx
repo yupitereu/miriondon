@@ -113,7 +113,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       </section>
     );
   }
-  if (planQuery.isError || !planQuery.data) {
+  if (!planQuery.data) {
     return (
       <section className="rounded-xl border border-border bg-card p-4 sm:p-5" aria-label="플랜과 AI 사용량">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -136,7 +136,30 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   const currentOption = PLAN_OPTION_MAP[data.plan];
   const keptMember = data.scheduledChange?.retainMemberId ? nonOwnerParticipants.find((member) => member.id === data.scheduledChange?.retainMemberId) : undefined;
   const hasAiAccess = data.credits.totalAvailable > 0;
-  const hasAnyCreditTrack = data.credits.monthlyProvided > 0 || data.credits.eventGranted > 0 || data.credits.totalCharged > 0 || data.credits.eventGrants.length > 0;
+  const creditTracks = [
+    {
+      label: '무료(이벤트)',
+      remaining: data.credits.eventRemaining,
+      total: data.credits.eventGranted,
+      ariaLabel: '무료 크레딧 잔여 비율',
+      actionLabel: '상세',
+      onAction: () => setEventDetailsOpen(true)
+    },
+    {
+      label: '월간',
+      hint: '결제일 초기화',
+      remaining: data.credits.monthlyRemaining,
+      total: data.credits.monthlyProvided,
+      ariaLabel: '월간 크레딧 잔여 비율'
+    },
+    {
+      label: '충전',
+      hint: '유효기간 없음',
+      remaining: data.credits.chargedRemaining,
+      total: data.credits.totalCharged,
+      ariaLabel: '충전 크레딧 잔여 비율'
+    }
+  ].filter((track) => track.total > 0);
   const aiStatusBadge = hasAiAccess ? { variant: 'positive' as const, label: '이용 가능' } : { variant: 'neutral' as const, label: '크레딧 없음' };
 
   const openPlanModal = (defaultTarget?: PlanCode) => {
@@ -186,7 +209,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
             </PopoverTrigger>
             <PopoverContent align="start" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] space-y-1.5 p-3 text-xs leading-relaxed text-foreground break-keep">
               <p>요금제와 AI 크레딧은 이 가계부 단위로 적용되며 참여 구성원이 함께 사용해요.</p>
-              <p className="text-muted-foreground">차감 순서: 만료가 빠른 무료(이벤트) → 월간 → 충전 크레딧</p>
+              <p className="text-muted-foreground">만료일이 가까운 크레딧부터 사용하고, 유효기간이 없는 크레딧은 마지막에 사용해요.</p>
               <p className="text-muted-foreground">수동 입력과 카드 상품 AI 탐색은 크레딧 없이 무료로 이용할 수 있어요.</p>
             </PopoverContent>
           </Popover>
@@ -235,7 +258,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
               </p>
             </div>
             <div className="flex items-center justify-between gap-2 py-2.5">
-              <span className="text-muted-foreground">월간 AI 크레딧</span>
+              <span className="text-muted-foreground">월간 AI 크레딧 제공량</span>
               <span className="font-semibold text-foreground tabular-nums">{data.monthlyCreditQuota > 0 ? `${data.monthlyCreditQuota.toLocaleString()}C` : '미제공'}</span>
             </div>
             <div className="flex items-center justify-between gap-2 py-2.5">
@@ -244,10 +267,18 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                 무료
               </Badge>
             </div>
+            {isOwner && data.trialPassStatus ? (
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className="text-muted-foreground">내 플러스 {data.trialMonths}개월 체험권</span>
+                <span className="font-semibold">{{ available: '보유 중', used: '사용 완료', expired: '기간 만료', revoked: '회수' }[data.trialPassStatus]}</span>
+              </div>
+            ) : null}
             {data.plan !== 'free' && data.nextBillingDate ? (
               <div className="flex items-center justify-between gap-2 py-2.5">
                 <span className="text-muted-foreground">{data.status === 'trial' ? '체험 종료일' : '다음 결제일'}</span>
-                <span className="font-semibold text-foreground tabular-nums">{formatDateDots(data.nextBillingDate)}</span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {data.status === 'trial' ? (data.trialEndsOn ? formatDateDots(data.trialEndsOn) : '확인 불가') : formatDateDots(data.nextBillingDate)}
+                </span>
               </div>
             ) : null}
           </div>
@@ -282,8 +313,13 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
           <div>
             {isOwner ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-                {data.plan === 'free' && data.trialEligible ? (
+                {data.plan === 'free' && data.trialEligible && data.trialMonths ? (
                   <>
+                    {data.trialPassExpiresAt ? (
+                      <p className="w-full text-sm text-muted-foreground sm:text-right">
+                        이용권 사용 기한 {new Date(data.trialPassExpiresAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 전까지 (한국 시간)
+                      </p>
+                    ) : null}
                     <Button
                       type="button"
                       size="lg"
@@ -292,7 +328,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                       onClick={async () => {
                         if (
                           await dialog.confirm({
-                            title: '플러스를 1개월 체험할까요?',
+                            title: `플러스를 ${data.trialMonths}개월 체험할까요?`,
                             description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
                             confirmText: '체험 시작'
                           })
@@ -302,7 +338,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                       }}
                     >
                       <Sparkles aria-hidden="true" />
-                      플러스 1개월 무료 체험
+                      플러스 {data.trialMonths}개월 무료 체험
                     </Button>
                     <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('basic')}>
                       플랜 업그레이드
@@ -334,7 +370,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                 </Badge>
                 <span className="text-xs text-muted-foreground">구성원 공동 사용</span>
               </div>
-              <p className="mt-1 text-xl font-extrabold tracking-tight text-foreground tabular-nums">{data.credits.totalAvailable.toLocaleString()}C</p>
+              <p className="mt-1 text-xl font-extrabold tracking-tight text-foreground tabular-nums">잔여 {data.credits.totalAvailable.toLocaleString()}C</p>
             </div>
             {data.plan !== 'free' && isOwner ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setChargeModalOpen(true)}>
@@ -343,32 +379,16 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
             ) : null}
           </div>
 
-          {hasAnyCreditTrack ? (
+          {creditTracks.length > 0 ? (
             <div className="space-y-3 border-t border-border pt-3">
-              <CreditTrack
-                order={1}
-                label="무료(이벤트)"
-                remaining={data.credits.eventRemaining}
-                total={data.credits.eventGranted}
-                ariaLabel="무료 크레딧 잔여 비율"
-                actionLabel="상세"
-                onAction={() => setEventDetailsOpen(true)}
-              />
-              {data.plan !== 'free' ? (
-                <CreditTrack order={2} label="월간" hint="결제일 초기화" remaining={data.credits.monthlyRemaining} total={data.credits.monthlyProvided} ariaLabel="월간 크레딧 잔여 비율" />
-              ) : null}
-              <CreditTrack
-                order={data.plan !== 'free' ? 3 : 2}
-                label="충전"
-                hint="유효기간 없음"
-                remaining={data.credits.chargedRemaining}
-                total={data.credits.totalCharged}
-                ariaLabel="충전 크레딧 잔여 비율"
-              />
+              {creditTracks.map((track, index) => (
+                <CreditTrack key={track.label} order={creditTracks.length > 1 ? index + 1 : undefined} {...track} />
+              ))}
+              {creditTracks.length > 1 ? <p className="text-xs text-muted-foreground break-keep">유효기간이 짧게 남은 크레딧부터 자동으로 사용돼요.</p> : null}
             </div>
           ) : (
             <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-muted-foreground break-keep">
-              사용 가능한 크레딧이 없어요. 플러스 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.
+              사용 가능한 크레딧이 없어요. {data.trialEligible ? '플러스 무료 체험이나 플랜 업그레이드로 월간 AI 크레딧을 이용할 수 있어요.' : '플랜과 크레딧 충전 조건을 확인해 주세요.'}
             </p>
           )}
         </div>

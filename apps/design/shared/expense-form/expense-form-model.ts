@@ -361,18 +361,19 @@ export const createEmptyExpensePreset = (viewedMonth: PeriodMonthValue = DEFAULT
 
 export const computeAutoBudgetMonth = (draft: ExpenseDraft) => {
   const viewed = draft.viewedMonth ?? DEFAULT_VIEWED_MONTH;
+  const dateMonth = draft.transactionDate ? { year: draft.transactionDate.getFullYear(), month: draft.transactionDate.getMonth() + 1 } : viewed;
   if (draft.paymentPlan === 'installment') {
-    const months = Math.max(2, Math.min(36, Math.trunc(draft.installmentMonths ?? 3)));
+    const months = Math.max(2, Math.min(120, Math.trunc(draft.installmentMonths ?? 3)));
     const round = Math.max(1, Math.min(months, Math.trunc(draft.installmentRound ?? 1)));
+    const current = addMonthsToPeriod(dateMonth, round - 1);
     const firstRemainText =
-      round < months ? ` · 잔여 ${round + 1}~${months}회차 ${formatYearMonth(addMonthsToPeriod(viewed, 1))}~${formatYearMonth(addMonthsToPeriod(viewed, months - round))}` : ' · 마지막 회차';
+      round < months ? ` · 잔여 ${round + 1}~${months}회차 ${formatYearMonth(addMonthsToPeriod(current, 1))}~${formatYearMonth(addMonthsToPeriod(current, months - round))}` : ' · 마지막 회차';
     return {
-      monthText: formatYearMonth(viewed),
+      monthText: formatYearMonth(current),
       detailText: `${round}/${months}회차 반영월${firstRemainText}`
     };
   }
 
-  const dateMonth = draft.transactionDate ? { year: draft.transactionDate.getFullYear(), month: draft.transactionDate.getMonth() + 1 } : viewed;
   return {
     monthText: formatYearMonth(dateMonth),
     detailText: draft.isFixedExpenseGenerated ? '예정일 기준 자동 산정' : '거래일 기준 자동 산정'

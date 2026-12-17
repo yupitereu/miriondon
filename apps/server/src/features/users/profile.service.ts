@@ -18,6 +18,7 @@ import {
   ledgerSubscriptions,
   ledgers,
   trialUses,
+  userPasses,
   userBusinesses,
   userKeys,
   users
@@ -432,7 +433,7 @@ export class ProfileService {
         }
 
         if (membership.status === 'joined') {
-          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: now, updatedAt: now }).where(eq(ledgerMembers.id, membership.memberId));
+          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, aiRulesCipher: null, role: null, leftAt: now, updatedAt: now }).where(eq(ledgerMembers.id, membership.memberId));
         }
       }
 
@@ -447,6 +448,7 @@ export class ProfileService {
       }
       await tx.update(ledgers).set({ recoveryAllowed: false, updatedAt: now }).where(eq(ledgers.deletedOwnerUserId, userId));
       await tx.delete(userBusinesses).where(eq(userBusinesses.userId, userId));
+      await tx.delete(userPasses).where(eq(userPasses.userId, userId));
       await tx.update(trialUses).set({ userId: null }).where(eq(trialUses.userId, userId));
       await tx.update(freeCreditEligibilityEvents).set({ userId: null }).where(eq(freeCreditEligibilityEvents.userId, userId));
       await tx

@@ -64,7 +64,7 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
   sourceKind: 'manual',
   sourceRuleId: null,
   viewedMonth: { year: 2026, month: 12 },
-  approvedAmount: 300000,
+  paymentAmount: 300000,
   cardDiscount: 0,
   discountPerformanceRule: null,
   cardPoints: 0,

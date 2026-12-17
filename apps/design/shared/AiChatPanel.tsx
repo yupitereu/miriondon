@@ -1,7 +1,8 @@
 'use client';
 
 import { Button, cn } from '@repo/ui-core';
-import { ArrowUp, MessageCircle, Paperclip, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Paperclip, Sparkles, X } from 'lucide-react';
+import Image from 'next/image';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useState } from 'react';
 
@@ -45,10 +46,10 @@ const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
   income: ['이번 달 급여명세서 등록', '부수입 300,000원 들어왔어', '이번 달 수입 알려줘'],
   'fixed-expense': ['매월 10일 월세 65만원 고정 지출 등록', '매월 25일 통신비 55,000원 등록', '고정 지출 목록 보여줘'],
   'fixed-income': ['매월 25일 급여 고정 수입 등록', '매월 15일 배당금 고정 수입 등록', '고정 수입 확인해줘'],
-  asset: ['신한 입출금 통장 350만원 추가', '잔액 캡처 이미지로 자산 등록', '내 총자산·순자산 알려줘']
+  asset: ['생활비 통장을 자산으로 등록하고 싶어', '내 자산 현황 알려줘', '카드 결제 계좌는 어떻게 설정해?']
 };
 
-const DEFAULT_SUGGESTIONS = ['오늘 점심 12,000원 썼어', '이번 달 지출 알려줘', '카드 내역을 등록하고 싶어'] as const;
+const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '내 자산 현황 알려줘', '생활비 통장을 자산으로 등록하고 싶어', '식비 예산은 어떻게 설정해?', '가계부에 가족을 초대하고 싶어'] as const;
 
 export const useAiChat = () => {
   const chat = useSyncExternalStore(
@@ -133,7 +134,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
       {chat.open ? (
         <section
           id="ai-chat-panel"
-          aria-label="AI 비서"
+          aria-label="AI 비서 꿀이"
           className={cn(
             'fixed inset-x-0 top-0 bottom-bottom-nav z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl md:inset-auto md:h-[min(40rem,calc(100dvh-2rem))] md:w-[min(26rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl',
             placement === 'sidebar' ? 'md:top-4 md:left-[calc(4.75rem+1rem)] lg:left-[calc(14.75rem+1rem)]' : 'md:right-6 md:bottom-6'
@@ -144,26 +145,24 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-bold">AI 비서</h2>
+              <h2 className="text-sm font-bold">AI 비서 꿀이</h2>
               <p className="truncate text-xs text-muted-foreground">{ledgerName}</p>
               <p className="text-xs text-muted-foreground tabular-nums">잔여 크레딧 {totalCredits.toLocaleString()}C</p>
             </div>
-            <Button variant="ghost" size="icon" aria-label="AI 비서 닫기" onClick={() => update({ open: false })}>
+            <Button variant="ghost" size="icon" aria-label="AI 비서 꿀이 닫기" onClick={() => update({ open: false })}>
               <X />
             </Button>
           </header>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live="polite">
             {chat.messages.length === 0 ? (
               <div className="my-auto flex flex-col items-center gap-3 text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-primary-tint text-primary">
-                  <MessageCircle className="size-6" />
-                </span>
+                <Image src="/kkuli.webp" alt="" width={48} height={48} unoptimized className="size-12 shrink-0 object-contain" />
                 <div>
-                  <p className="font-bold">무엇을 도와드릴까요?</p>
+                  <p className="font-bold">안녕하세요, AI 비서 꿀이예요!</p>
                   <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    가계부 입력부터 내역 확인까지
+                    영수증 정리부터 월별 지출 비교까지,
                     <br />
-                    편하게 이야기해 주세요.
+                    가계부 일은 뭐든 맡겨 보세요!
                   </p>
                 </div>
                 <div className="mt-2 flex flex-wrap justify-center gap-2">
@@ -367,7 +366,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
             ) : null}
             <div className="rounded-xl border border-border-strong bg-card p-2 focus-within:border-primary">
               <textarea
-                aria-label="AI 비서 메시지"
+                aria-label="AI 비서 꿀이 메시지"
                 value={chat.draft}
                 disabled={!hasAiAccess}
                 onChange={(event) => update({ draft: event.target.value })}

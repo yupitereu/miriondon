@@ -6,9 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { InvitationDialog } from './InvitationDialog';
 
-const { get, post, alert, toast, push } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), alert: vi.fn().mockResolvedValue(undefined), toast: vi.fn(), push: vi.fn() }));
+const { get, post, alert, toast, push, setSessionTransition } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  alert: vi.fn().mockResolvedValue(undefined),
+  toast: vi.fn(),
+  push: vi.fn(),
+  setSessionTransition: vi.fn()
+}));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push }) }));
-vi.mock('@/shared/api', () => ({ apiClient: { get, post } }));
+vi.mock('@/shared/api', () => ({ apiClient: { get, post }, setSessionTransition }));
 vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
 vi.mock('@repo/ui-composition', () => ({ dialog: { alert }, toast }));
 

@@ -54,11 +54,18 @@ export class CronJobsController {
     authorize(auth, 'PRICE_COLLECT_SECRET');
     return this.prices.collect();
   }
-  /** 미전달 시세만 다시 전송한다. */
+  /** 누락된 출처를 수집하고 미전달 시세를 전송한다. */
   @Post('prices/retry')
-  @ApiOperation({ summary: '시세 재전송' })
+  @ApiOperation({ summary: '시세 재수집 및 재전송' })
   retry(@Headers('authorization') auth: string) {
     authorize(auth, 'PRICE_COLLECT_SECRET');
-    return this.prices.deliver();
+    return this.prices.collect();
+  }
+  /** 수출입은행 응답의 통화 코드와 앱 지원 여부를 로그로 확인한다. */
+  @Post('prices/source-check')
+  @ApiOperation({ summary: '환율 원본 응답 확인' })
+  sourceCheck(@Headers('authorization') auth: string) {
+    authorize(auth, 'PRICE_COLLECT_SECRET');
+    return this.prices.inspectExchange();
   }
 }

@@ -47,6 +47,9 @@ export interface InstallmentRoundRecordDto {
   cardDiscount: string;
   discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
+  prepaidAmount?: string | null;
+  prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  prepaidReceiptAmount?: string | null;
   cardId?: string | null;
   assetId?: string | null;
   ownerMemberId: string;
@@ -137,6 +140,17 @@ export interface DeleteInstallmentResponseDto {
   deletedOccurrenceIds: string[];
 }
 
+/** GET /ledgers/{ledgerId}/installments — path params */
+export interface GetInstallmentsParams {
+  ledgerId: string;
+}
+
+/** POST /ledgers/{ledgerId}/installments/{installmentId}/prepay — path params */
+export interface PrepayInstallmentParams {
+  ledgerId: string;
+  installmentId: string;
+}
+
 /** POST /ledgers/{ledgerId}/installments/{installmentId}/prepay — request body */
 export interface PrepayInstallmentRequest {
   occurrenceIds: string[];
@@ -149,4 +163,10 @@ export interface PrepayInstallmentRequest {
     delta: string;
     accountVersion: string;
   }[];
+}
+
+/** DELETE /ledgers/{ledgerId}/installments/{installmentId} — path params */
+export interface DeleteInstallmentParams {
+  ledgerId: string;
+  installmentId: string;
 }

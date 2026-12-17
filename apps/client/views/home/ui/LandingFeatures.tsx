@@ -101,7 +101,7 @@ export const LandingFeatures = () => (
         <FeatureCard
           icon={Sparkles}
           title="말로 입력하고, 확인 후 저장"
-          description="AI와 자유롭게 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요."
+          description="AI 비서 꿀이와 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요."
           tone="text-income ring-income/15"
           className="bg-linear-to-br from-income-tint/75 via-income-tint/30 to-card ring-income/15 md:col-span-5"
         >
@@ -110,7 +110,7 @@ export const LandingFeatures = () => (
               <span className="flex size-7 items-center justify-center rounded-full bg-income-tint text-income">
                 <MessageCircle aria-hidden="true" className="size-3.5" />
               </span>
-              <span className="font-semibold">AI 비서</span>
+              <span className="font-semibold">AI 비서 꿀이</span>
               <span className="ml-auto text-[11px] text-muted-foreground">대화 예시</span>
             </div>
             <div className="flex justify-end py-2">

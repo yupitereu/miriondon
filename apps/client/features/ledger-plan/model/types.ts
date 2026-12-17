@@ -10,6 +10,10 @@ export type LedgerPlanDto = {
   monthlyCreditQuota: number;
   nextBillingDate: string | null;
   trialEligible: boolean;
+  trialPassStatus: 'available' | 'used' | 'expired' | 'revoked' | null;
+  trialMonths: number | null;
+  trialPassExpiresAt: string | null;
+  trialEndsOn: string | null;
   scheduledChange: {
     targetPlan: 'free' | 'basic' | 'plus';
     effectiveDate: string;

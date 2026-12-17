@@ -5,8 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
 import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -15,10 +14,7 @@ const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.fin
 export const useSettlementLedgerShell = () => {
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = ledgers.find((ledger) => ledger.id === selectedLedgerId)?.id ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';

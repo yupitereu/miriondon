@@ -10,11 +10,12 @@ import { AppShell } from './AppShell';
 import type { LedgerSummary } from '@/entities/ledger';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
 
-const { mockPathname, mockPush, mockReplace, get, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
+const { mockPathname, mockPush, mockReplace, get, put, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
   mockPathname: vi.fn<() => string | null>(() => '/settlement'),
   mockPush: vi.fn(),
   mockReplace: vi.fn(),
   get: vi.fn(),
+  put: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
   toast: vi.fn(),
@@ -26,7 +27,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname(),
   useRouter: () => ({ push: mockPush, replace: mockReplace })
 }));
-vi.mock('@/shared/api', () => ({ apiClient: { get, post, patch } }));
+vi.mock('@/shared/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/api')>()),
+  apiClient: { get, put, post, patch }
+}));
 vi.mock('@repo/ui-composition', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@repo/ui-composition')>()),
   toast,
@@ -75,6 +79,7 @@ describe('AppShell', () => {
   afterEach(() => {
     cleanup();
     mockPathname.mockReturnValue('/settlement');
+    vi.unstubAllGlobals();
     vi.resetAllMocks();
   });
 
@@ -207,7 +212,7 @@ describe('AppShell', () => {
     const backLinks = screen.getAllByRole('link', { name: /가계부 설정/ });
     expect(backLinks.some((link) => link.getAttribute('href') === '/settings')).toBe(true);
 
-    const confirmationButtons = screen.getAllByRole('button', { name: /입출금 확인/ });
+    const confirmationButtons = screen.getAllByRole('button', { name: /확인할 거래/ });
     expect(confirmationButtons.length).toBeGreaterThan(0);
     fireEvent.click(confirmationButtons[0]!);
     expect(onOpenConfirmations).toHaveBeenCalledTimes(1);
@@ -215,6 +220,57 @@ describe('AppShell', () => {
     const profileButtons = screen.getAllByRole('button', { name: '내 정보' });
     fireEvent.click(profileButtons[0]!);
     expect(onOpenProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('모바일 입출금 알림에서 순증감을 검토하고 잔액 반영 없이 일괄 완료한다', async () => {
+    vi.stubGlobal('innerWidth', 375);
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
+    const client = createTestQueryClient();
+    client.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    client.setQueryData(PROFILE_QUERY_KEY, { ledgers: [] });
+    const path = '/ledgers/ledger-home/funds/confirmations';
+    const items = [
+      { token: 'a', preparationCount: 0, pendingCount: 1, kind: 'income', date: '2026-03-02', title: '입금 예시', amount: '3000', accountId: 'one' },
+      { token: 'b', preparationCount: 1, pendingCount: 1, kind: 'expense', date: '2026-02-02', title: '지출 예시', amount: '1000', accountId: 'one' }
+    ];
+    get.mockImplementation(async (url: string) => ({ data: url === path ? { items, accounts: [{ id: 'one', name: '예시 계좌', balance: '5000', version: '1' }] } : {} }));
+    put.mockImplementation(async () => {
+      items.length = 0;
+      return { data: { ok: true } };
+    });
+    confirm.mockResolvedValueOnce(true);
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgerId="ledger-home" ledgers={SAMPLE_LEDGERS}>
+        <div>본문</div>
+      </AppShell>,
+      client
+    );
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '확인할 거래가 있어요' })));
+    expect(await screen.findByRole('dialog', { name: '확인할 거래' })).toBeTruthy();
+    expect(screen.getByText(/입출금 예정일이 지난 거래 중 완료 처리할 내역/)).toBeTruthy();
+    expect(screen.getByText('입금 예정 → 입금 완료')).toBeTruthy();
+    expect(screen.getByText('납부 준비 필요 · 납부 대기 → 납부 완료')).toBeTruthy();
+    const selectAll = screen.getByRole('checkbox', { name: '전체 선택' });
+    expect(screen.getByText('2건 선택')).toBeTruthy();
+    fireEvent.click(selectAll);
+    expect(screen.getByText('0건 선택')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '확인' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(selectAll);
+    fireEvent.click(await screen.findByRole('button', { name: '확인' }));
+    expect(await screen.findByText('자산 현황에 어떻게 반영할까요?')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '자산 현황에 어떻게 반영할까요?' }).classList.contains('bottom-0')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(await screen.findByRole('button', { name: '확인' }));
+    expect(screen.getByText('+2,000원')).toBeTruthy();
+    expect(screen.queryByText('상태 변경')).toBeNull();
+    expect(screen.getByText('입금 1건')).toBeTruthy();
+    expect(screen.getByText('지출 1건')).toBeTruthy();
+    expect(screen.getByText('7,000원')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: '계좌 잔액에 바로 반영' }));
+    fireEvent.click(screen.getByRole('button', { name: '완료 처리' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith(path, { tokens: ['a', 'b'], accounts: [] }));
+    await waitFor(() => expect(screen.queryByText('자산 현황에 어떻게 반영할까요?')).toBeNull());
+    expect(screen.queryByRole('button', { name: /확인할 거래/ })).toBeNull();
   });
 
   it('reuses cached auth-session and profile queries without refetching when profile prop is omitted', () => {

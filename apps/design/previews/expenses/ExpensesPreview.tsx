@@ -565,7 +565,15 @@ export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: {
     <DesignAppShell
       activeNav="expenses"
       title="지출 내역"
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)} />}
+      periodControl={
+        <PeriodPicker
+          mode="month"
+          valueWeight="semibold"
+          value={periodMonth}
+          onChange={(val) => void handlePeriodChange(val)}
+          getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)}
+        />
+      }
       mobilePeriodInTitle
     >
       <SummaryHeroCard
@@ -746,7 +754,7 @@ export const ExpensesPreview = ({ initialPeriod = { year: 2026, month: 11 } }: {
 
         {filteredExpenses.length === 0 ? (
           <EmptyState
-            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 AI 비서에 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
+            description={expenses.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 꿀이에게 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
             actions={
               expenses.length === 0 ? undefined : (
                 <Button variant="outline" size="md" onClick={handleResetFilters}>

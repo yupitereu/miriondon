@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, HttpException, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCookieAuth,
@@ -29,13 +29,19 @@ export class AuthController {
   @ApiQuery({ name: 'prompt', required: false, enum: ['login'], description: '다른 계정으로 로그인할 때 카카오 재인증 요청' })
   @ApiResponse({ status: 302, description: 'oauth_state 쿠키 발급 후 카카오 인가 화면으로 이동' })
   @ApiServiceUnavailableResponse({ type: AuthErrorResponseDto, description: '로그인 시작 실패 (카카오 설정 누락 또는 상태 저장 실패)' })
-  async start(@Res() res: Response, @Query('prompt') prompt?: string) {
+  async start(@Req() req: Request, @Res() res: Response, @Query('prompt') prompt?: string) {
     try {
+      const forwarded = req.headers['x-forwarded-for'];
+      const clientIp = (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) || req.ip || 'unknown';
+      await this.auth.enforceStartRateLimit(clientIp);
       const result = await this.auth.start(prompt === 'login');
       res.setHeader('Cache-Control', 'no-store');
       res.cookie('oauth_state', result.state, this.auth.cookieOptions(300000));
       return res.redirect(302, result.url);
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 429) {
+        return res.status(429).json({ message: error.message });
+      }
       return res.status(503).json({ message: '로그인을 시작할 수 없습니다.' });
     }
   }

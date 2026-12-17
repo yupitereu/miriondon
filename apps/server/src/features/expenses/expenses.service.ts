@@ -1,4 +1,3 @@
-import { computeRoundPerformanceAmount, hasCardPerformanceCondition, PAYMENT_ACCOUNT_SUBTYPES, resolvePaymentMethod, type ResolvedPaymentMethod } from './expense-payment';
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -33,6 +32,8 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
+import { computeRoundPerformanceAmount, hasCardPerformanceCondition, PAYMENT_ACCOUNT_SUBTYPES, resolvePaymentMethod, type ResolvedPaymentMethod } from './expense-payment';
+import { decodePrepaidDetails, encodePrepaidDetails } from './expense-prepaid';
 import type {
   CreateExpenseInput,
   DeleteExpenseQueryInput,
@@ -351,6 +352,7 @@ export class ExpensesService {
           approvedAmount: approvedAmountStr,
           cardDiscount: discountAmountStr,
           discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
+          ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
           cardPoints: decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points'),
           cardId: expense.cardId,
           assetId: expense.assetId,
@@ -489,7 +491,6 @@ export class ExpensesService {
 
       const now = new Date();
       const expenseId = randomUUID();
-      const baseMonthDate = toMonthDate(input.budgetMonth);
       const isCard = method.kind === 'card';
       const approved = parseIntAmount(input.approvedAmount);
       const discount = isCard ? parseIntAmount(input.cardDiscount) : 0;
@@ -498,6 +499,7 @@ export class ExpensesService {
       const isInstallment = input.paymentPlan === 'installment';
       const totalMonths = isInstallment ? (input.installmentMonths ?? 3) : 1;
       const initialRound = isInstallment ? (input.installmentRound ?? 1) : 1;
+      const baseMonthDate = isInstallment ? addMonthsToMonthDate(input.transactionDate, initialRound - 1) : toMonthDate(input.budgetMonth);
       const installmentKind: InstallmentKindCode = input.installmentKind ?? 'interest_free';
       const firstRoundPrincipal = isInstallment ? parseIntAmount(input.installmentPrincipal) : actualPaid;
       const firstRoundFee = isInstallment && installmentKind === 'interest_bearing' ? parseIntAmount(input.installmentFee) : 0;
@@ -528,6 +530,7 @@ export class ExpensesService {
           createdAt: now,
           updatedAt: now,
           deletedAt: null,
+          prepaidDetailsCipher: enc('expenses', expenseId, 'prepaid_details', encodePrepaidDetails(input)),
           cardPointsCipher: points !== null ? enc('expenses', expenseId, 'card_points', String(points)) : null
         });
 
@@ -601,7 +604,7 @@ export class ExpensesService {
             ledgerId,
             expenseId,
             budgetMonth,
-            scheduledOn: roundCfg.isFirst ? input.transactionDate : budgetMonth,
+            scheduledOn: (roundCfg.roundNo ?? 1) === 1 ? input.transactionDate : budgetMonth,
             installmentNo: roundCfg.roundNo,
             status: roundCfg.status,
             fundingAssetId,
@@ -644,7 +647,7 @@ export class ExpensesService {
           entityType: 'expense',
           entityId: expenseId,
           action: 'created',
-          afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ expenseId, occurrenceId: primaryOccurrenceId, budgetMonth: input.budgetMonth })),
+          afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ expenseId, occurrenceId: primaryOccurrenceId, budgetMonth: fromMonthDate(baseMonthDate) })),
           occurredAt: now,
           actorKind: 'member'
         });
@@ -685,18 +688,25 @@ export class ExpensesService {
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
 
+      const previousPrepaid = decodePrepaidDetails(decrypt(existingExpense.prepaidDetailsCipher, 'expenses', existingExpense.id, 'prepaid_details'));
+      const prepaidChanged = input.prepaidAmount !== undefined && parseIntAmount(input.prepaidAmount) !== parseIntAmount(previousPrepaid.prepaidAmount);
       const isPaidLocked = existingOcc.status === 'paid' && input.status === 'paid';
       if (isPaidLocked) {
         const prevApproved = decrypt(existingExpense.approvedAmountCipher, 'expenses', existingExpense.id, 'approved_amount') ?? '0';
         const prevDiscount = decrypt(existingExpense.discountAmountCipher, 'expenses', existingExpense.id, 'discount_amount') ?? '0';
         if (
+          prepaidChanged ||
           prevApproved !== input.approvedAmount ||
           prevDiscount !== input.cardDiscount ||
           (existingExpense.cardId ?? null) !== (input.cardId ?? null) ||
           (existingExpense.assetId ?? null) !== (input.assetId ?? null) ||
-          existingExpense.transactionDate !== input.transactionDate
+          (existingOcc.installmentNo === null && existingExpense.transactionDate !== input.transactionDate)
         ) {
-          throw new BadRequestException('납부 완료된 지출의 금액·결제수단·거래일은 납부 상태를 되돌린 뒤 수정해 주세요.');
+          throw new BadRequestException(
+            existingOcc.installmentNo === null
+              ? '납부 완료된 지출의 금액·결제수단·거래일은 납부 상태를 되돌린 뒤 수정해 주세요.'
+              : '납부 완료된 할부의 금액·결제수단은 납부 상태를 되돌린 뒤 수정해 주세요.'
+          );
         }
       }
 
@@ -715,7 +725,9 @@ export class ExpensesService {
       const roundPrincipal = isInstallment ? parseIntAmount(input.installmentPrincipal) : actualPaid;
       const roundFee = isInstallment && input.installmentKind === 'interest_bearing' ? parseIntAmount(input.installmentFee) : 0;
       const payable = roundPrincipal + roundFee;
-      const nextBudgetMonthDate = isInstallment ? existingOcc.budgetMonth : toMonthDate(input.budgetMonth);
+      const dateChanged = existingExpense.transactionDate !== input.transactionDate;
+      const moveRounds = isInstallment && (dateChanged || targetNo !== existingOcc.installmentNo);
+      const nextBudgetMonthDate = moveRounds ? addMonthsToMonthDate(input.transactionDate, targetNo! - 1) : isInstallment ? existingOcc.budgetMonth : toMonthDate(input.budgetMonth);
       const sameCard = !!method.cardId && method.cardId === existingExpense.cardId;
       const paymentAssetId = sameCard ? existingOcc.paymentAssetId : method.paymentAssetId;
       const fundingAssetId = input.fundingAssetId ?? (sameCard ? existingOcc.fundingAssetId : null) ?? method.defaultFundingAssetId;
@@ -762,7 +774,8 @@ export class ExpensesService {
         const locked = (existingOcc.installmentNo ?? 1) !== 1 || existingOcc.status === 'paid' || others.some((row) => row.status !== 'needs_preparation');
         const originalChanged =
           hasPlan &&
-          (existingExpense.cardId !== method.cardId ||
+          (prepaidChanged ||
+            existingExpense.cardId !== method.cardId ||
             parseIntAmount(decrypt(existingExpense.approvedAmountCipher, 'expenses', existingExpense.id, 'approved_amount')) !== approved ||
             parseIntAmount(decrypt(existingExpense.discountAmountCipher, 'expenses', existingExpense.id, 'discount_amount')) !== discount);
         if ((structureChanged || originalChanged) && locked) throw new ConflictException('납부 상태나 회차가 변경되어 할부 조건을 수정할 수 없어요.');
@@ -802,7 +815,7 @@ export class ExpensesService {
           .set({
             installmentNo: targetNo,
             budgetMonth: nextBudgetMonthDate,
-            scheduledOn: isInstallment ? existingOcc.scheduledOn : input.transactionDate,
+            scheduledOn: !isInstallment || targetNo === 1 ? input.transactionDate : moveRounds ? nextBudgetMonthDate : existingOcc.scheduledOn,
             status: input.status,
             fundingAssetId,
             paymentAssetId,
@@ -834,6 +847,7 @@ export class ExpensesService {
             approvedAmountCipher: enc('expenses', existingExpense.id, 'approved_amount', String(approved))!,
             discountAmountCipher: enc('expenses', existingExpense.id, 'discount_amount', String(discount))!,
             discountPerformanceRule: isCard && discount > 0 ? (input.discountPerformanceRule ?? null) : null,
+            ...(input.prepaidAmount !== undefined ? { prepaidDetailsCipher: enc('expenses', existingExpense.id, 'prepaid_details', encodePrepaidDetails(input)) } : {}),
             cardPointsCipher: points !== null ? enc('expenses', existingExpense.id, 'card_points', String(points)) : null,
             conditionId: method.kind === 'card' ? method.conditionId : null,
             version: nextExpenseVersion,
@@ -847,7 +861,25 @@ export class ExpensesService {
         await tx.delete(expenseSplits).where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, existingOcc.id)));
         await this.insertSplits(tx, key, nameVersion, ledgerId, existingOcc.id, input.splits, recoveryTotal);
 
-        if (isInstallment && targetNo !== null) {
+        // 날짜만 바꿀 때는 회차별로 조정한 원금·이자와 분류를 재배분하지 않는다.
+        const moveOnly =
+          moveRounds && !structureChanged && !originalChanged && roundPrincipal === parseIntAmount(decrypt(existingOcc.principalCipher, 'expense_occurrences', existingOcc.id, 'principal'));
+        if (moveRounds) {
+          if (input.transactionDate > getKstDateParts(now).iso && others.some((row) => row.status === 'paid')) throw new BadRequestException('납부 완료된 회차가 있어 미래 거래일로 변경할 수 없어요.');
+          for (const row of others) {
+            const no = row.installmentNo;
+            // 조기 완납 거래는 별도로 지정한 반영월을 유지한다. 재배분할 회차는 아래에서 함께 갱신한다.
+            if (no === null || structureChanged || (!moveOnly && no > targetNo! && row.status === 'needs_preparation')) continue;
+            const budgetMonth = addMonthsToMonthDate(input.transactionDate, no - 1);
+            affectedMonths.add(row.budgetMonth);
+            affectedMonths.add(budgetMonth);
+            await tx
+              .update(expenseOccurrences)
+              .set({ budgetMonth, scheduledOn: no === 1 ? input.transactionDate : budgetMonth, version: row.version + BigInt(1), updatedAt: now })
+              .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, row.id)));
+          }
+        }
+        if (isInstallment && targetNo !== null && !moveOnly) {
           const initialNo = structureChanged ? targetNo : (instRow?.initialNo ?? targetNo);
           const priorPrincipal = computePriorInstallmentPrincipal(actualPaid, totalCount, initialNo);
           const fixedPrincipalSum =
@@ -961,8 +993,24 @@ export class ExpensesService {
           entityType: 'expense',
           entityId: existingExpense.id,
           action: 'updated',
-          beforeCipher: enc('audit_events', auditId, 'before', JSON.stringify({ occurrenceId: existingOcc.id, status: existingOcc.status, version: existingOcc.version.toString() })),
-          afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ occurrenceId: existingOcc.id, status: input.status, version: nextOccVersion.toString() })),
+          beforeCipher: enc(
+            'audit_events',
+            auditId,
+            'before',
+            JSON.stringify({
+              occurrenceId: existingOcc.id,
+              transactionDate: existingExpense.transactionDate,
+              budgetMonth: existingOcc.budgetMonth,
+              status: existingOcc.status,
+              version: existingOcc.version.toString()
+            })
+          ),
+          afterCipher: enc(
+            'audit_events',
+            auditId,
+            'after',
+            JSON.stringify({ occurrenceId: existingOcc.id, transactionDate: input.transactionDate, budgetMonth: nextBudgetMonthDate, status: input.status, version: nextOccVersion.toString() })
+          ),
           occurredAt: now,
           actorKind: 'member'
         });

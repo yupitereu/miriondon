@@ -133,7 +133,9 @@ export class SettlementAccountPaymentDto {
   @ApiProperty({ format: 'uuid' }) accountId!: string;
   @ApiProperty() accountName!: string;
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
-  @ApiProperty() totalDue!: number;
+  @ApiProperty({ description: '선택 월의 남은 납부 예정액 (신용카드 출금 예정일, 그 외 거래일 기준)' }) totalDue!: number;
+  @ApiProperty({ description: '직전 납부월의 미납액' }) previousMonthUnpaid!: number;
+  @ApiProperty({ type: [SettlementAccountPaymentItemDto] }) previousMonthEntries!: SettlementAccountPaymentItemDto[];
   @ApiProperty({ type: [SettlementAccountPaymentItemDto] }) entries!: SettlementAccountPaymentItemDto[];
 }
 

@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ExpensesView } from './ExpensesView';
 
 import { useAssetStates } from '@/entities/asset';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import {
   LEDGER_ICON_OPTIONS,
   ledgerMonthKeysQueryOptions,
@@ -65,10 +66,7 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
     router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
   };
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId && ledgers.some((l) => l.id === selectedLedgerId) ? selectedLedgerId : (profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '');

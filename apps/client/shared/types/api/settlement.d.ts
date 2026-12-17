@@ -3,6 +3,23 @@
  * Do not make direct changes to the file.
  */
 
+export interface LedgerMonthKeysDto {
+  createdMonthKeys: string[];
+}
+
+export interface SettlementMonthPreviewDto {
+  previous: boolean;
+  incomeCount: number;
+  expenseCount: number;
+  installmentCount: number;
+  previewToken: string;
+}
+
+export interface SettlementMonthSaveDto {
+  ok: boolean;
+  firstMonthChanged: boolean;
+}
+
 export interface SettlementIncomeAmountsDto {
   payments: number;
   deductions: number;
@@ -51,6 +68,8 @@ export interface SettlementAccountPaymentDto {
   accountName: string;
   ownerMemberId: string;
   totalDue: number;
+  previousMonthUnpaid: number;
+  previousMonthEntries: SettlementAccountPaymentItemDto[];
   entries: SettlementAccountPaymentItemDto[];
 }
 
@@ -196,23 +215,6 @@ export interface AnnualSettlementResponseDto {
   onboarding: SettlementOnboardingStateDto;
 }
 
-export interface LedgerMonthKeysDto {
-  createdMonthKeys: string[];
-}
-
-export interface SettlementMonthPreviewDto {
-  previous: boolean;
-  incomeCount: number;
-  expenseCount: number;
-  installmentCount: number;
-  previewToken: string;
-}
-
-export interface SettlementMonthSaveDto {
-  ok: boolean;
-  firstMonthChanged: boolean;
-}
-
 export interface SettlementInitialCarryoverChangeDto {
   categoryId: string;
   amount: number;
@@ -228,15 +230,14 @@ export interface SettlementOkDto {
   ok: boolean;
 }
 
-/** GET /ledgers/{ledgerId}/settlement/monthly — query params */
-export interface GetMonthlySettlementQuery {
-  month?: number;
-  year?: number;
+/** GET /ledgers/{ledgerId}/settlement/months — path params */
+export interface GetLedgerMonthKeysParams {
+  ledgerId: string;
 }
 
-/** GET /ledgers/{ledgerId}/settlement/annual — query params */
-export interface GetAnnualSettlementQuery {
-  year?: number;
+/** POST /ledgers/{ledgerId}/settlement/months — path params */
+export interface CreateSettlementMonthParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/settlement/months — request body */
@@ -257,6 +258,32 @@ export interface PreviewSettlementMonthQuery {
   year: number;
 }
 
+/** GET /ledgers/{ledgerId}/settlement/monthly — path params */
+export interface GetMonthlySettlementParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/monthly — query params */
+export interface GetMonthlySettlementQuery {
+  month?: number;
+  year?: number;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/annual — path params */
+export interface GetAnnualSettlementParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/annual — query params */
+export interface GetAnnualSettlementQuery {
+  year?: number;
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — path params */
+export interface UpdateMonthlyBudgetsParams {
+  ledgerId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — request body */
 export interface UpdateMonthlyBudgetsRequest {
   year: number;
@@ -265,6 +292,16 @@ export interface UpdateMonthlyBudgetsRequest {
     categoryId: string;
     amount: number;
   }[];
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/monthly/initial-carryovers — path params */
+export interface UpdateInitialCarryoversParams {
+  ledgerId: string;
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/onboarding — path params */
+export interface UpdateSettlementOnboardingGuideParams {
+  ledgerId: string;
 }
 
 /** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */

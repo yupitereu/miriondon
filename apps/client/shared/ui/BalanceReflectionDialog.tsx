@@ -1,16 +1,21 @@
 'use client';
 
-import { dialog } from '@repo/ui-composition';
-import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@repo/ui-core';
+import {
+  dialog,
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import { Button, Checkbox } from '@repo/ui-core';
 import { Info } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { BalanceReflectionItemCard } from './balance-reflection/BalanceReflectionItemCard';
-import {
-  BalanceReflectionSummaryCard,
-  type CombinedAdjustmentSummary,
-  type CombinedBalanceSummary
-} from './balance-reflection/BalanceReflectionSummaryCard';
+import { BalanceReflectionSummaryCard, type CombinedAdjustmentSummary, type CombinedBalanceSummary } from './balance-reflection/BalanceReflectionSummaryCard';
 import {
   resolveItemPreviews,
   type BalanceReflectionAccountOption,
@@ -20,17 +25,13 @@ import {
   type BalanceReflectionPreview
 } from './balance-reflection/types';
 
-export type {
-  BalanceReflectionAccountOption,
-  BalanceReflectionAdjustmentOption,
-  BalanceReflectionItem,
-  BalanceReflectionMode,
-  BalanceReflectionPreview
-};
+export type { BalanceReflectionAccountOption, BalanceReflectionAdjustmentOption, BalanceReflectionItem, BalanceReflectionMode, BalanceReflectionPreview };
 
 /** 거래 저장·삭제·상태 변경 시 자산 현황 반영 여부를 선택하는 공통 확인 다이얼로그. */
 export const BalanceReflectionDialog = ({
   items,
+  summary,
+  selectAllLabel,
   title = '자산 현황에 어떻게 반영할까요?',
   description = '내역을 저장할 때 계좌 잔액에도 반영할 항목을 선택해 주세요.',
   confirmLabel = '저장',
@@ -44,6 +45,8 @@ export const BalanceReflectionDialog = ({
   onConfirm
 }: {
   items: BalanceReflectionItem[];
+  summary?: ReactNode;
+  selectAllLabel?: string;
   title?: string;
   description?: string;
   confirmLabel?: string;
@@ -146,18 +149,27 @@ export const BalanceReflectionDialog = ({
   };
 
   return (
-    <Dialog
+    <ResponsiveOverlay
       open
       onOpenChange={(open) => {
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent size="lg" className="gap-0" onEscapeKeyDown={(event) => saving && event.preventDefault()}>
-        <DialogHeader className="gap-2">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="mt-4 flex max-h-[min(65vh,32rem)] flex-col gap-2.5 overflow-y-auto">
+      <ResponsiveOverlayContent size="lg" className="gap-0" onEscapeKeyDown={(event) => saving && event.preventDefault()}>
+        <ResponsiveOverlayHeader className="gap-2">
+          <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription>
+        </ResponsiveOverlayHeader>
+        <ResponsiveOverlayBody className="mt-4 gap-2.5" dialogClassName="flex max-h-[min(65vh,32rem)] flex-col overflow-y-auto">
+          {summary}
+          {selectAllLabel && items.length > 1 ? (
+            <Checkbox
+              label={selectAllLabel}
+              disabled={saving}
+              checked={selectedBalanceIds.length === items.length}
+              onCheckedChange={(checked) => setModes(new Map(items.map((item) => [item.id, checked === true && !item.unavailableReason && !item.staticNotice ? 'balance' : 'none'])))}
+            />
+          ) : null}
           {items.map((item) => (
             <BalanceReflectionItemCard
               key={item.id}
@@ -188,16 +200,16 @@ export const BalanceReflectionDialog = ({
               <span>차감 후 잔액이 마이너스가 되는 계좌가 있어요. 반드시 확인 후 반영해 주세요.</span>
             </div>
           ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
+        </ResponsiveOverlayBody>
+        <ResponsiveOverlayFooter sheetClassName="grid grid-cols-2" className="mt-4">
           <Button type="button" variant="outline" size="md" disabled={saving} onClick={onClose}>
             취소
           </Button>
           <Button type="button" variant={confirmVariant} size="md" disabled={saving} onClick={() => void handleConfirmClick()}>
             {confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ResponsiveOverlayFooter>
+      </ResponsiveOverlayContent>
+    </ResponsiveOverlay>
   );
 };

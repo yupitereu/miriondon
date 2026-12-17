@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
 
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import type { LedgerSettingsResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
@@ -44,7 +44,7 @@ const toLedgerSummary = (ledger: ProfileSettingsDto['ledgers'][number], active?:
 export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const activeTab = SETTING_MENU.find(({ value }) => pathname === `/settings/${value}`)?.value ?? 'assets';
-  const profile = useQuery({ queryKey: ['profile'], queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data });
+  const profile = useRequiredLedgerProfile();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const ledgers = profile.data?.ledgers ?? [];

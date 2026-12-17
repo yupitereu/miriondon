@@ -21,7 +21,7 @@ export const DEFAULT_PREVIEW_ROUTE: PreviewRoute = {
 
 export const PREVIEW_ROUTES: PreviewRoute[] = [
   DEFAULT_PREVIEW_ROUTE,
-  { id: 'ai-flows', label: 'AI 비서 · 흐름', path: '/preview/ai-flows', description: '채팅 · 파일 첨부 · 복합 요청 · 카드 검토 · 조회 응답 시안' },
+  { id: 'ai-flows', label: 'AI 비서 꿀이 · 흐름', path: '/preview/ai-flows', description: '채팅 · 파일 첨부 · 복합 요청 · 카드 검토 · 조회 응답 시안' },
   { id: 'landing', label: '랜딩 페이지', path: '/preview/landing', description: '미리온돈 서비스 소개 · 핵심 강점 · 1분 시작 안내 · 보안·FAQ 랜딩 시안' },
   { id: 'auth', label: '로그인 · 가입', path: '/preview/auth', description: '카카오 가입·로그인 · 첫 가계부 생성 및 초대 참여 분기 시안' },
   { id: 'onboarding', label: '초기 설정 · 온보딩', path: '/preview/onboarding', description: '최초 가입 후 3단계 1분 온보딩 (기본 정보 · 구성원 · 생활비 계좌) 시안' },

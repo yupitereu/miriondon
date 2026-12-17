@@ -34,6 +34,8 @@ import {
   availableDesignEventCredits,
   availableDesignTotalCredits,
   canStartDesignTrial,
+  designSignupPass,
+  designPassStatus,
   isDesignEventCreditActive,
   isPlanUpgrade,
   PLAN_LIMITS,
@@ -59,7 +61,7 @@ const PRESET_PAYMENT_METHODS: readonly DesignPaymentMethod[] = [
 ];
 
 type CreditTrackProps = {
-  order: number;
+  order?: number;
   label: string;
   hint?: string;
   remaining: number;
@@ -77,7 +79,7 @@ const CreditTrack = ({ order, label, hint, remaining, total, ariaLabel, actionLa
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="text-xs font-semibold text-foreground">
-            <span className="mr-1 text-muted-foreground tabular-nums">{order}.</span>
+            {order != null ? <span className="mr-1 text-muted-foreground tabular-nums">{order}.</span> : null}
             {label}
           </span>
           {hint ? <span className="text-[11px] text-muted-foreground">{hint}</span> : null}
@@ -93,7 +95,7 @@ const CreditTrack = ({ order, label, hint, remaining, total, ariaLabel, actionLa
           ) : null}
         </div>
         <span className="ml-auto shrink-0 text-right text-xs tabular-nums">
-          <strong className="font-semibold text-foreground">{remaining.toLocaleString()}</strong>
+          <strong className="font-semibold text-foreground">잔여 {remaining.toLocaleString()}C</strong>
           <span className="text-muted-foreground"> / {total.toLocaleString()}C</span>
         </span>
       </div>
@@ -129,7 +131,30 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
   const activeEventGranted = state.eventCredits.filter(isDesignEventCreditActive).reduce((sum, credit) => sum + credit.issued, 0);
   const totalCredits = availableDesignTotalCredits(state);
   const hasAiAccess = totalCredits > 0;
-  const hasAnyCreditTrack = plan.credits > 0 || activeEventGranted > 0 || state.totalChargedCredits > 0 || state.eventCredits.length > 0;
+  const creditTracks = [
+    {
+      label: '무료(이벤트)',
+      remaining: eventCredits,
+      total: activeEventGranted,
+      ariaLabel: '무료 크레딧 잔여 비율',
+      actionLabel: '상세',
+      onAction: () => setEventDetailsOpen(true)
+    },
+    {
+      label: '월간',
+      hint: '결제일 초기화',
+      remaining: state.monthlyCredits,
+      total: plan.credits,
+      ariaLabel: '월간 크레딧 잔여 비율'
+    },
+    {
+      label: '충전',
+      hint: '유효기간 없음',
+      remaining: state.chargedCredits,
+      total: state.totalChargedCredits,
+      ariaLabel: '충전 크레딧 잔여 비율'
+    }
+  ].filter((track) => track.total > 0);
   const canTryBasic = isOwner && state.plan === '무료' && canStartDesignTrial(ledgerId);
   const showBillingInfo = state.plan !== '무료' || Boolean(state.paymentMethod) || Boolean(state.nextBillingDate);
 
@@ -236,7 +261,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
             </PopoverTrigger>
             <PopoverContent align="start" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] space-y-1.5 p-3 text-xs leading-relaxed text-foreground break-keep">
               <p>요금제와 AI 크레딧은 이 가계부 단위로 적용되며 참여 구성원이 함께 사용해요.</p>
-              <p className="text-muted-foreground">차감 순서: 만료가 빠른 무료(이벤트) → 월간 → 충전 크레딧</p>
+              <p className="text-muted-foreground">만료일이 가까운 크레딧부터 사용하고, 유효기간이 없는 크레딧은 마지막에 사용해요.</p>
               <p className="text-muted-foreground">수동 입력과 카드 상품 AI 탐색은 크레딧 없이 무료로 이용할 수 있어요.</p>
             </PopoverContent>
           </Popover>
@@ -244,7 +269,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
         {hasAiAccess ? (
           <Button type="button" variant="outline" size="sm" onClick={() => openAiChat()}>
             <Sparkles aria-hidden="true" className="text-primary" />
-            AI 비서
+            AI 비서 꿀이
           </Button>
         ) : null}
       </div>
@@ -291,7 +316,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
               </p>
             </div>
             <div className="flex items-center justify-between gap-2 py-2.5">
-              <span className="text-muted-foreground">월간 AI 크레딧</span>
+              <span className="text-muted-foreground">월간 AI 크레딧 제공량</span>
               <span className="font-semibold text-foreground tabular-nums">{plan.credits > 0 ? `${plan.credits.toLocaleString()}C` : '미제공'}</span>
             </div>
             <div className="flex items-center justify-between gap-2 py-2.5">
@@ -300,6 +325,12 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                 무료
               </Badge>
             </div>
+            {isOwner ? (
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className="text-muted-foreground">내 플러스 {designSignupPass.months}개월 체험권</span>
+                <span className="font-semibold">{designPassStatus()}</span>
+              </div>
+            ) : null}
             {showBillingInfo ? (
               <div className="space-y-2 py-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -368,6 +399,11 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
                 {canTryBasic ? (
                   <>
+                    {designSignupPass.expiresAt ? (
+                      <p className="w-full text-sm text-muted-foreground sm:text-right">
+                        이용권 사용 기한 {new Date(designSignupPass.expiresAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 전까지 (한국 시간)
+                      </p>
+                    ) : null}
                     <Button
                       type="button"
                       size="lg"
@@ -375,7 +411,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                       onClick={async () => {
                         if (
                           await dialog.confirm({
-                            title: '플러스를 1개월 체험할까요?',
+                            title: `플러스를 ${designSignupPass.months}개월 체험할까요?`,
                             description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
                             confirmText: '체험 시작'
                           })
@@ -384,7 +420,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                       }}
                     >
                       <Sparkles aria-hidden="true" />
-                      플러스 1개월 무료 체험
+                      플러스 {designSignupPass.months}개월 무료 체험
                     </Button>
                     <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('베이직')}>
                       플랜 업그레이드
@@ -416,7 +452,7 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
                 </Badge>
                 <span className="text-xs text-muted-foreground">구성원 공동 사용</span>
               </div>
-              <p className="mt-1 text-xl font-extrabold tracking-tight text-foreground tabular-nums">{totalCredits.toLocaleString()}C</p>
+              <p className="mt-1 text-xl font-extrabold tracking-tight text-foreground tabular-nums">잔여 {totalCredits.toLocaleString()}C</p>
             </div>
             {state.plan !== '무료' && isOwner ? (
               <Button
@@ -435,26 +471,12 @@ export const SettingsPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: 
             ) : null}
           </div>
 
-          {hasAnyCreditTrack ? (
+          {creditTracks.length > 0 ? (
             <div className="space-y-3 border-t border-border pt-3">
-              <CreditTrack
-                order={1}
-                label="무료(이벤트)"
-                remaining={eventCredits}
-                total={activeEventGranted}
-                ariaLabel="무료 크레딧 잔여 비율"
-                actionLabel="상세"
-                onAction={() => setEventDetailsOpen(true)}
-              />
-              {state.plan !== '무료' ? <CreditTrack order={2} label="월간" hint="결제일 초기화" remaining={state.monthlyCredits} total={plan.credits} ariaLabel="월간 크레딧 잔여 비율" /> : null}
-              <CreditTrack
-                order={state.plan !== '무료' ? 3 : 2}
-                label="충전"
-                hint="유효기간 없음"
-                remaining={state.chargedCredits}
-                total={state.totalChargedCredits}
-                ariaLabel="충전 크레딧 잔여 비율"
-              />
+              {creditTracks.map((track, index) => (
+                <CreditTrack key={track.label} order={creditTracks.length > 1 ? index + 1 : undefined} {...track} />
+              ))}
+              {creditTracks.length > 1 ? <p className="text-xs text-muted-foreground break-keep">유효기간이 짧게 남은 크레딧부터 자동으로 사용돼요.</p> : null}
             </div>
           ) : (
             <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-muted-foreground break-keep">

@@ -98,6 +98,9 @@ export interface ExpenseOccurrenceRecordDto {
   cardDiscount: string;
   discountPerformanceRule: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints: string | null;
+  prepaidAmount?: string | null;
+  prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  prepaidReceiptAmount?: string | null;
   cardId: string | null;
   assetId: string | null;
   ownerMemberId: string;
@@ -156,10 +159,20 @@ export interface ExpenseDeleteResponseDto {
   deletedOccurrenceIds: string[];
 }
 
+/** GET /ledgers/{ledgerId}/expenses — path params */
+export interface GetMonthlyExpensesParams {
+  ledgerId: string;
+}
+
 /** GET /ledgers/{ledgerId}/expenses — query params */
 export interface GetMonthlyExpensesQuery {
   month?: number;
   year?: number;
+}
+
+/** POST /ledgers/{ledgerId}/expenses — path params */
+export interface CreateExpenseParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/expenses — request body */
@@ -174,6 +187,9 @@ export interface CreateExpenseRequest {
   approvedAmount: string;
   cardDiscount: string;
   discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
+  prepaidAmount?: string | null;
+  prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  prepaidReceiptAmount?: string | null;
   cardPoints?: string | null;
   paymentPlan: "lump_sum" | "installment";
   installmentKind?: "interest_free" | "interest_bearing";
@@ -191,6 +207,12 @@ export interface CreateExpenseRequest {
   balanceReflections?: Record<string, unknown>[];
 }
 
+/** PATCH /ledgers/{ledgerId}/expenses/{occurrenceId} — path params */
+export interface UpdateExpenseParams {
+  ledgerId: string;
+  occurrenceId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/expenses/{occurrenceId} — request body */
 export interface UpdateExpenseRequest {
   cardId?: string | null;
@@ -203,6 +225,9 @@ export interface UpdateExpenseRequest {
   approvedAmount: string;
   cardDiscount: string;
   discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
+  prepaidAmount?: string | null;
+  prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  prepaidReceiptAmount?: string | null;
   cardPoints?: string | null;
   paymentPlan: "lump_sum" | "installment";
   installmentKind?: "interest_free" | "interest_bearing";
@@ -217,6 +242,12 @@ export interface UpdateExpenseRequest {
   recoveries: Record<string, unknown>[];
   balanceReflections?: Record<string, unknown>[];
   version: string;
+}
+
+/** DELETE /ledgers/{ledgerId}/expenses/{occurrenceId} — path params */
+export interface DeleteExpenseParams {
+  ledgerId: string;
+  occurrenceId: string;
 }
 
 /** DELETE /ledgers/{ledgerId}/expenses/{occurrenceId} — query params */

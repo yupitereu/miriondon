@@ -14,8 +14,7 @@ import { AssetsView } from './AssetsView';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -25,10 +24,7 @@ export const AssetsScreen = () => {
   const queryClient = useQueryClient();
   const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';

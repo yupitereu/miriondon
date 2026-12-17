@@ -18,6 +18,7 @@ import { LedgerPlanModule } from './plan/ledger-plan.module';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, LedgerAssetsModule, LedgerBudgetModule, LedgerCardsModule, LedgerMembersModule, LedgerPlanModule],
   controllers: [LedgerSettingsController, LedgerBasicSettingsController],
-  providers: [LedgerSettingsQueryService, LedgerBasicSettingsService]
+  providers: [LedgerSettingsQueryService, LedgerBasicSettingsService],
+  exports: [LedgerSettingsQueryService, LedgerPlanModule]
 })
 export class LedgerSettingsModule {}

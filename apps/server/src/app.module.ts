@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 
 import { AppController } from './app.controller';
+import { AiModule } from './features/ai/ai.module';
 import { AssetsModule } from './features/assets/assets.module';
 import { AuthModule } from './features/auth/auth.module';
 import { SessionGuard } from './features/auth/session.guard';
@@ -30,6 +31,7 @@ const envFilePath = [path.resolve(appRoot, '.env.local'), path.resolve(appRoot, 
       isGlobal: true,
       envFilePath
     }),
+    AiModule,
     AuthModule,
     AssetsModule,
     ExpensesModule,

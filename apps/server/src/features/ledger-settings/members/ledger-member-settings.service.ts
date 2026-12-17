@@ -249,7 +249,7 @@ export class LedgerMemberSettingsService {
 
   private async detachMemberFromLedger(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, targetMemberId: string, isJoined: boolean) {
     if (isJoined)
-      await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
+      await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, aiRulesCipher: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
     await tx
       .update(ledgerInvitations)
       .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() })

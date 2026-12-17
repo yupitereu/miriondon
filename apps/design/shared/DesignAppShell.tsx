@@ -2,7 +2,7 @@
 
 import { ProfileAvatar, dialog } from '@repo/ui-composition';
 import { Button, Popover, PopoverContent, PopoverTrigger, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ArrowLeft, Check, ClipboardCheck, ChevronDown, ChevronRight, Landmark, LayoutGrid, List, Menu, Plus, Settings, Sparkles, Wallet, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ClipboardCheck, Landmark, LayoutGrid, List, Menu, Plus, Settings, Sparkles, Wallet, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -356,7 +356,7 @@ export const DesignAppShell = ({
           <div className="w-full px-2">
             <button
               type="button"
-              aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+              aria-label={chatOpen ? 'AI 비서 꿀이 닫기' : 'AI 비서 꿀이 열기'}
               aria-expanded={chatOpen}
               aria-controls="ai-chat-panel"
               onClick={() => setChatOpen(!chatOpen)}
@@ -400,7 +400,7 @@ export const DesignAppShell = ({
           {confirmationItems.length > 0 ? (
             <button
               type="button"
-              aria-label={`입출금 확인 (${confirmationItems.length}건)`}
+              aria-label={`확인할 거래 (${confirmationItems.length}건)`}
               onClick={() => setConfirmationOpen(true)}
               className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -438,7 +438,7 @@ export const DesignAppShell = ({
 
           <button
             type="button"
-            aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-label={chatOpen ? 'AI 비서 꿀이 닫기' : 'AI 비서 꿀이 열기'}
             aria-expanded={chatOpen}
             aria-controls="ai-chat-panel"
             onClick={() => setChatOpen(!chatOpen)}
@@ -450,7 +450,7 @@ export const DesignAppShell = ({
             )}
           >
             <Sparkles className="size-5 shrink-0" />
-            <span>AI 비서</span>
+            <span>AI 비서 꿀이</span>
             {chatOpen ? <X className="ml-auto size-4 shrink-0" /> : null}
           </button>
 
@@ -512,7 +512,7 @@ export const DesignAppShell = ({
               className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <ClipboardCheck className="size-5 shrink-0 text-primary" />
-              <span>입출금 확인</span>
+              <span>확인할 거래</span>
               <span className="ml-auto">
                 <ConfirmationCountBadge count={confirmationItems.length} />
               </span>
@@ -580,7 +580,7 @@ export const DesignAppShell = ({
                 {confirmationItems.length > 0 ? (
                   <button
                     type="button"
-                    aria-label={`입출금 확인 (${confirmationItems.length}건)`}
+                    aria-label={`확인할 거래 (${confirmationItems.length}건)`}
                     onClick={() => setConfirmationOpen(true)}
                     className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
@@ -735,7 +735,7 @@ export const DesignAppShell = ({
 
         <button
           type="button"
-          aria-label={chatOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+          aria-label={chatOpen ? 'AI 비서 꿀이 닫기' : 'AI 비서 꿀이 열기'}
           aria-expanded={chatOpen}
           aria-controls="ai-chat-panel"
           onClick={() => setChatOpen(!chatOpen)}

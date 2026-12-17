@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module';
 import { createSwaggerDocument } from './app.setup';
+import { AiModule } from './features/ai/ai.module';
 import { AssetsModule } from './features/assets/assets.module';
 import { AuthModule } from './features/auth/auth.module';
 import { ExpensesModule } from './features/expenses/expenses.module';
@@ -25,6 +26,7 @@ import { SettlementModule } from './features/settlement/settlement.module';
 import { UsersModule } from './features/users/users.module';
 
 const DOMAIN_MODULES = {
+  ai: AiModule,
   assets: AssetsModule,
   auth: AuthModule,
   expenses: ExpensesModule,

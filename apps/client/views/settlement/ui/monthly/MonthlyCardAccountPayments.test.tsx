@@ -23,12 +23,16 @@ it('같은 계좌 캐시의 잔액이 바뀌면 월별 결산이 납부 부족�
     <QueryClientProvider client={queryClient}>
       <MonthlyCardAccountPayments
         ledgerId={ledgerId}
-        accountPayments={[{ accountId, accountName: '테스트 통장', ownerMemberId: 'member-1', totalDue: 20_000, entries: [] }]}
+        accountPayments={[{ accountId, accountName: '테스트 통장', ownerMemberId: 'member-1', totalDue: 20_000, entries: [], previousMonthUnpaid: 0, previousMonthEntries: [] }]}
         period={{ year: 2026, month: 12 }}
         selectedOwnerMemberIds={null}
       />
     </QueryClientProvider>
   );
+  expect(screen.queryByText('납부 예정 총액')).toBeNull();
+  expect(screen.queryByText('전월 미납액')).toBeNull();
+  expect(screen.getByText('12월 계좌별 납부 예정 금액')).toBeTruthy();
+  expect(screen.getByText('12월 납부 예정액')).toBeTruthy();
   expect(screen.getByText('10,000원 부족')).toBeTruthy();
 
   await act(async () => updateAssetState(queryClient, ledgerId, { id: accountId, balance: '25000', version: '2' }));
@@ -37,4 +41,36 @@ it('같은 계좌 캐시의 잔액이 바뀌면 월별 결산이 납부 부족�
   expect(screen.getByText('충분')).toBeTruthy();
   expect(screen.queryByText('10,000원 부족')).toBeNull();
   expect(get).not.toHaveBeenCalled();
+});
+
+it('전월 미납액은 따로 표시하고 이번 달 예정액과 합산한 금액으로 부족액을 계산한다', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
+  client.setQueryData(assetStatesQueryKey('ledger-1'), { bank: { id: 'bank', balance: '500000', version: '1' } });
+  render(
+    <QueryClientProvider client={client}>
+      <MonthlyCardAccountPayments
+        ledgerId="ledger-1"
+        period={{ year: 2027, month: 1 }}
+        selectedOwnerMemberIds={null}
+        accountPayments={[
+          {
+            accountId: 'bank',
+            accountName: '통장',
+            ownerMemberId: 'member-1',
+            totalDue: 450000,
+            entries: [{ id: 'rent', name: '월세', kind: 'transfer', date: '01.14', amount: 450000 }],
+            previousMonthUnpaid: 100000,
+            previousMonthEntries: [{ id: 'prev', name: '테스트카드', kind: 'card', date: '12.25', amount: 100000 }]
+          }
+        ]}
+      />
+    </QueryClientProvider>
+  );
+  expect(screen.getByText('납부 예정 총액').nextElementSibling?.textContent).toBe('550,000원');
+  expect(screen.getByText('전월 미납액').nextElementSibling?.textContent).toBe('100,000원');
+  expect(screen.getByText('1월 납부 예정액').nextElementSibling?.textContent).toBe('450,000원');
+  expect(screen.getByText('50,000원 부족')).toBeTruthy();
+  expect(screen.getByText('월세')).toBeTruthy();
+  expect(screen.getByText('01.14 · 자동이체')).toBeTruthy();
+  expect(screen.getByText('전월 미납 · 12.25 · 카드')).toBeTruthy();
 });

@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 
 import { resolveIconKey, useSettingsData } from '../shared/SettingsFrame';
 
+import { AiRulesOverlay } from './AiRulesOverlay';
 import { LedgerBasicEditOverlay } from './LedgerBasicEditOverlay';
 import { LedgerMemberEditOverlay, LedgerOutsiderEditOverlay } from './LedgerMemberOverlays';
 
@@ -42,6 +43,7 @@ export const LedgerSettingsView = () => {
     queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
   const membersSectionRef = useRef<HTMLElement>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [editBasicOpen, setEditBasicOpen] = useState(false);
   const [memberEditor, setMemberEditor] = useState<LedgerMember | null>(null);
   const [memberRole, setMemberRole] = useState<LedgerRole>('구성원');
@@ -361,6 +363,14 @@ export const LedgerSettingsView = () => {
               <dt className="text-muted-foreground">기준 통화</dt>
               <dd className="font-semibold">원 (KRW)</dd>
             </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-muted-foreground">꿀이 규칙</dt>
+              <dd>
+                <Button type="button" variant="outline" size="sm" aria-label="꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
+                  설정
+                </Button>
+              </dd>
+            </div>
           </dl>
           <div className="mt-2 border-t border-border pt-3">
             <Checkbox
@@ -490,6 +500,7 @@ export const LedgerSettingsView = () => {
         )}
       </div>
 
+      {rulesOpen ? <AiRulesOverlay key={current.memberId} ledgerId={activeLedgerId} memberId={current.memberId} canManage={canManageSettings} onClose={() => setRulesOpen(false)} /> : null}
       <LedgerBasicEditOverlay
         open={editBasicOpen}
         onOpenChange={setEditBasicOpen}

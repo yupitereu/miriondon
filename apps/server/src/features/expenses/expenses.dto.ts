@@ -14,6 +14,8 @@ import {
 } from '@repo/domain';
 import { z } from 'zod';
 
+import { prepaidFields, validPrepaidReceipt } from './expense-prepaid';
+
 const yearMonthRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 const amountRegex = /^\d{1,15}$/;
@@ -100,6 +102,7 @@ const expenseMutationBaseSchema = z
     approvedAmount: z.string().regex(amountRegex),
     cardDiscount: z.string().regex(amountRegex),
     discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
+    ...prepaidFields.shape,
     cardPoints: z.string().regex(amountRegex).nullable().optional(),
     paymentPlan: z.enum(['lump_sum', 'installment']),
     installmentKind: z.enum(INSTALLMENT_KIND_CODES).optional(),
@@ -119,7 +122,8 @@ const expenseMutationBaseSchema = z
   })
   .strict();
 
-export const createExpenseSchema = expenseMutationBaseSchema.refine((input) => Boolean(input.cardId) !== Boolean(input.assetId), {
+const prepaidError = { message: '선불금 현금영수증 발급 유형과 금액을 확인해 주세요. 발급 금액은 선불금 사용액을 넘을 수 없어요.' };
+export const createExpenseSchema = expenseMutationBaseSchema.refine(validPrepaidReceipt, prepaidError).refine((input) => Boolean(input.cardId) !== Boolean(input.assetId), {
   message: '결제 수단을 카드 또는 자산 중 하나로 선택해 주세요.'
 });
 
@@ -129,6 +133,7 @@ export const updateExpenseSchema = expenseMutationBaseSchema
   .extend({
     version: z.string().regex(/^\d+$/)
   })
+  .refine(validPrepaidReceipt, prepaidError)
   .refine((input) => Boolean(input.cardId) !== Boolean(input.assetId), {
     message: '결제 수단을 카드 또는 자산 중 하나로 선택해 주세요.'
   });
@@ -249,6 +254,15 @@ export class ExpenseOccurrenceRecordDto {
 
   @ApiProperty({ type: String, nullable: true })
   cardPoints!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  prepaidAmount?: string | null;
+
+  @ApiPropertyOptional({ enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true })
+  prepaidReceiptType?: (typeof EXPENSE_CASH_RECEIPT_OPTIONS)[number] | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  prepaidReceiptAmount?: string | null;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   cardId!: string | null;

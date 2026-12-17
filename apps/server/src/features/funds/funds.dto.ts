@@ -228,3 +228,26 @@ export class FundTransitionResponseDto {
   @ApiProperty({ type: [FundAdjustedAccountDto] })
   adjustedAccounts!: FundAdjustedAccountDto[];
 }
+
+export const confirmTransactionsSchema = z
+  .object({
+    tokens: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1),
+    accounts: z.array(z.object({ id: z.uuid(), version: z.string().regex(/^\d+$/) }).strict())
+  })
+  .strict();
+export type ConfirmTransactionsInput = z.infer<typeof confirmTransactionsSchema>;
+
+export class FundConfirmationDto {
+  @ApiProperty() preparationCount!: number;
+  @ApiProperty() pendingCount!: number;
+  @ApiProperty() token!: string;
+  @ApiProperty({ enum: ['income', 'expense'] }) kind!: 'income' | 'expense';
+  @ApiProperty() date!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() amount!: string;
+  @ApiProperty() accountId!: string;
+}
+export class FundConfirmationsDto {
+  @ApiProperty({ type: [FundConfirmationDto] }) items!: FundConfirmationDto[];
+  @ApiProperty({ type: [FundSourceAccountDto] }) accounts!: FundSourceAccountDto[];
+}

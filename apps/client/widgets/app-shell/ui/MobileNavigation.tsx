@@ -2,7 +2,7 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, Plus, Sparkles, Wallet, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, Plus, Wallet, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -107,7 +107,7 @@ export const MobileHeader = ({ title, back, periodControl, mobilePeriodInTitle, 
           {showConfirmations ? (
             <button
               type="button"
-              aria-label={`입출금 확인 (${confirmationCount}건)`}
+              aria-label={`확인할 거래 (${confirmationCount}건)`}
               onClick={onOpenConfirmations}
               className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -135,6 +135,7 @@ type MobileBottomNavProps = {
   activeNav: AppNavKey;
   primaryAction: ResolvedMobilePrimaryAction | null;
   assistantOpen: boolean;
+  assistantIndicator: { label: string; icon: ReactNode };
   onToggleAssistant: () => void;
   ledgers: readonly LedgerSummary[];
   currentLedger: LedgerSummary | null;
@@ -149,6 +150,7 @@ export const MobileBottomNav = ({
   activeNav,
   primaryAction,
   assistantOpen,
+  assistantIndicator,
   onToggleAssistant,
   ledgers,
   currentLedger,
@@ -218,7 +220,7 @@ export const MobileBottomNav = ({
 
         <button
           type="button"
-          aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+          aria-label={assistantIndicator.label}
           aria-expanded={assistantOpen}
           aria-controls="ai-chat-panel"
           onClick={() => {
@@ -233,7 +235,7 @@ export const MobileBottomNav = ({
               assistantOpen ? 'border border-primary/45 bg-primary-tint text-primary shadow-xs' : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_4px_12px_-3px_hsl(var(--primary)/0.28)]')
             )}
           >
-            {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+            {assistantOpen ? <X aria-hidden="true" className="size-5" /> : assistantIndicator.icon}
           </span>
           <span className="translate-y-0.5 whitespace-nowrap">{assistantOpen ? '닫기' : 'AI 비서'}</span>
         </button>

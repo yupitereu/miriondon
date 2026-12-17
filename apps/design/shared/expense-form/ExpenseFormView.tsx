@@ -1193,6 +1193,9 @@ export const ExpenseFormFields = ({
           <h3 className="text-sm font-bold text-foreground">반영 미리보기</h3>
           <Badge variant="neutral">{metrics.autoBudgetMonth.monthText} 반영</Badge>
         </div>
+        {draft.paymentPlan === 'installment' ? (
+          <p className="text-xs text-muted-foreground break-keep">거래일이 속한 달이 1회차예요. 거래일을 바꾸면 납부 완료분을 포함한 모든 회차의 반영월이 함께 바뀌어요.</p>
+        ) : null}
         <div className="flex flex-col gap-1.5 text-xs tabular-nums">
           <div className="flex items-start justify-between gap-2">
             <span className="shrink-0 text-muted-foreground">실결제 금액</span>

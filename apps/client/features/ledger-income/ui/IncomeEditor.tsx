@@ -12,22 +12,7 @@ import {
   ResponsiveOverlayTitle,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import {
-  Button,
-  Checkbox,
-  FormField,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  cn,
-  useIsMobileView
-} from '@repo/ui-core';
+import { Button, Checkbox, FormField, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -112,12 +97,18 @@ const Field = ({ label, help, children }: { label: string; help?: ReactNode; chi
   );
 };
 
-const validLineAmount = (amount: number | null) => amount === null || (Number.isSafeInteger(amount) && amount >= 0);
+const validLineAmount = (amount: number | null, payment = false) => amount === null || (Number.isSafeInteger(amount) && (payment || amount >= 0));
 const hasPositiveLine = (rows: readonly IncomeLineDraft[]) => rows.some((row) => row.amount !== null && row.amount > 0);
 const validLines = (rows: readonly IncomeLineDraft[], section: 'payments' | 'deductions', taxEnabled: boolean) =>
   rows.every((row) => {
-    if (row.templateCode) return validLineAmount(row.amount);
-    return Boolean(row.label.trim() && row.amount !== null && row.amount > 0 && Number.isSafeInteger(row.amount) && (section === 'deductions' || !taxEnabled || row.taxClass));
+    if (row.templateCode) return validLineAmount(row.amount, section === 'payments');
+    return Boolean(
+      row.label.trim() &&
+      row.amount !== null &&
+      (section === 'payments' ? row.amount !== 0 : row.amount > 0) &&
+      Number.isSafeInteger(row.amount) &&
+      (section === 'deductions' || !taxEnabled || row.taxClass)
+    );
   }) && Number.isSafeInteger(sumIncomeLines(rows));
 
 const toMemberTaxProfile = (member: IncomeMemberDto | undefined): MemberTaxProfile | undefined => {
@@ -130,6 +121,8 @@ const toMemberTaxProfile = (member: IncomeMemberDto | undefined): MemberTaxProfi
 export type IncomeEditorProps = {
   ledgerId: string;
   initialDraft: IncomeEditorDraft;
+  reviewDraft?: IncomeEditorDraft;
+  fromAssistant?: boolean;
   members: readonly IncomeMemberDto[];
   depositAccounts: readonly IncomeDepositAccountDto[];
   assetStates: AssetStates;
@@ -151,11 +144,14 @@ export type IncomeEditorProps = {
       reflectAccountBalance?: boolean;
       balanceAccountVersion?: string;
       previousBalanceAccountVersion?: string;
-    }
+    },
+    draft?: IncomeEditorDraft
   ) => Promise<void>;
   onDelete?: (draft: IncomeEditorDraft, options?: { confirmed?: boolean; reflectAccountBalance?: boolean; balanceAccountVersion?: string }) => Promise<void>;
   onApplyFixedIncomes?: (rules: readonly LedgerSettingsResponseDto['recurringRules'][number][], reflectRuleIds: readonly string[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
+  submitLabel?: '저장' | '적용';
+  reviewContent?: ReactNode;
 };
 
 type PendingBalanceConfirmation =
@@ -165,6 +161,8 @@ type PendingBalanceConfirmation =
 export const IncomeEditor = ({
   ledgerId,
   initialDraft,
+  reviewDraft,
+  fromAssistant = false,
   members,
   depositAccounts,
   assetStates,
@@ -179,7 +177,9 @@ export const IncomeEditor = ({
   onSave,
   onDelete,
   onApplyFixedIncomes,
-  onOpenAssistant
+  onOpenAssistant,
+  submitLabel = '저장',
+  reviewContent
 }: IncomeEditorProps) => {
   const isMobile = useIsMobileView();
   const [open, setOpen] = useState(true);
@@ -200,7 +200,7 @@ export const IncomeEditor = ({
     closeTimerRef.current = setTimeout(done, 220);
   };
 
-  const [draft, setDraft] = useState<IncomeEditorDraft>(() => initialDraft);
+  const [draft, setDraft] = useState<IncomeEditorDraft>(() => reviewDraft ?? initialDraft);
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIncomeIds, setSelectedFixedIncomeIds] = useState<Set<string>>(() => new Set());
   const [pendingFixedIncomeRules, setPendingFixedIncomeRules] = useState<readonly LedgerSettingsResponseDto['recurringRules'][number][] | null>(null);
@@ -242,7 +242,7 @@ export const IncomeEditor = ({
   const paymentSum = sumIncomeLines(draft.payments);
   const deductionSum = sumIncomeLines(draft.deductions);
   const net = paymentSum - deductionSum;
-  const hasPositivePayment = hasPositiveLine(draft.payments);
+  const hasPositivePayment = paymentSum > 0;
   const hasAmounts = hasPositivePayment && validLines(draft.payments, 'payments', incomeTaxEnabled) && validLines(draft.deductions, 'deductions', incomeTaxEnabled) && net >= 0;
   const eligibleFixedIncomeRules = fixedIncomeRules.filter(
     (rule) => rule.kind === 'income' && rule.status === 'active' && rule.assetId && rule.incomeType && rule.startMonth.slice(0, 7) <= draft.month
@@ -290,7 +290,7 @@ export const IncomeEditor = ({
       .filter(
         (row) =>
           !hasPositivePayment ||
-          (row.templateCode ? !validLineAmount(row.amount) : row.amount === null || row.amount <= 0 || !Number.isSafeInteger(row.amount)) ||
+          (row.templateCode ? !validLineAmount(row.amount, true) : row.amount === null || row.amount === 0 || !Number.isSafeInteger(row.amount)) ||
           (paymentsOverflow && row.amount !== null)
       )
       .map((row) => row.id)
@@ -412,6 +412,10 @@ export const IncomeEditor = ({
       previousStatus: draft.existingStatus
     };
 
+    if (submitLabel === '적용') {
+      await onSave(payload, options, { ...draft, status: finalStatus });
+      return;
+    }
     const previousTakeHome = sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions);
     const nextTakeHome = sumIncomeLines(draft.payments) - sumIncomeLines(draft.deductions);
     const receivedAccountChanged = draft.existing && draft.existingStatus === 'received' && finalStatus === 'received' && draft.accountId !== initialDraft.accountId;
@@ -423,7 +427,8 @@ export const IncomeEditor = ({
       return;
     }
 
-    await onSave(payload, options);
+    if (fromAssistant) await onSave(payload, options, draft);
+    else await onSave(payload, options);
   };
 
   const title = draft.existing ? '수입 수정' : '수입 추가';
@@ -471,7 +476,7 @@ export const IncomeEditor = ({
       return;
     }
     if (pendingSave) {
-      void onSave(pendingSave.payload, {
+      const options = {
         ...pendingSave.options,
         ...(shouldReflect && canReflectBalance && balanceAdjustmentState
           ? {
@@ -480,7 +485,9 @@ export const IncomeEditor = ({
               ...(isAccountSwitch && previousAccountState ? { previousBalanceAccountVersion: previousAccountState.version } : {})
             }
           : {})
-      });
+      };
+      if (fromAssistant) void onSave(pendingSave.payload, options, { ...draft, status: pendingSave.payload.status });
+      else void onSave(pendingSave.payload, options);
     }
   };
 
@@ -500,13 +507,14 @@ export const IncomeEditor = ({
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
         <ResponsiveOverlayBody className="gap-3.5">
+          {reviewContent}
           {!draft.existing && onOpenAssistant ? (
             <div className="mt-1">
               <AiChatEntryBanner source="income" prompt="명세서·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
             </div>
           ) : null}
 
-          {!draft.existing ? (
+          {!draft.existing && onApplyFixedIncomes ? (
             <div role="tablist" aria-label="수입 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
               {(
                 [
@@ -765,6 +773,7 @@ export const IncomeEditor = ({
               </section>
 
               <IncomeLineItemsEditor
+                manualEntry={!draft.existing && !fromAssistant}
                 kind={draft.kind}
                 key={draft.kind}
                 payments={draft.payments}
@@ -866,7 +875,7 @@ export const IncomeEditor = ({
               disabled={saving || (entryMode === 'fixed' ? selectedFixedIncomeRules.length === 0 : draft.existing && !isDirty)}
               onClick={() => (entryMode === 'fixed' ? beginFixedIncomeSave() : void handleSave(showConfirmDepositButton))}
             >
-              {entryMode === 'fixed' ? '선택한 고정 수입 저장' : showConfirmDepositButton ? '입금 완료' : '저장'}
+              {entryMode === 'fixed' ? '선택한 고정 수입 저장' : showConfirmDepositButton && submitLabel === '저장' ? '입금 완료' : submitLabel}
             </Button>
           </div>
         </ResponsiveOverlayFooter>
@@ -930,7 +939,7 @@ export const IncomeEditor = ({
                     ? '변경된 금액이나 입금 계좌에 맞춰 계좌 잔액에 반영해 주세요.'
                     : '실제 입금을 확인한 후 계좌 잔액에 반영해 주세요.'
             }
-            confirmLabel={pendingDelete ? '삭제' : '저장'}
+            confirmLabel={pendingDelete ? '삭제' : submitLabel}
             confirmVariant={pendingDelete ? 'destructive' : 'income'}
             saving={saving}
             unselectedNotice={

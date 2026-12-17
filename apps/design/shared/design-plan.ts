@@ -30,13 +30,14 @@ const formatKstDateAfterDays = (days: number) => {
   return `${year}-${month}-${day}`;
 };
 
-const formatNextMonthBillingDate = () => {
+const formatNextMonthBillingDate = (months = 1) => {
   const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
   const year = kstNow.getUTCFullYear();
   const month = kstNow.getUTCMonth() + 1; // 1-12
   const day = kstNow.getUTCDate();
-  const targetYear = month === 12 ? year + 1 : year;
-  const targetMonth = month === 12 ? 1 : month + 1;
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const targetYear = target.getUTCFullYear();
+  const targetMonth = target.getUTCMonth() + 1;
   const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
   const clampedDay = Math.min(day, lastDay);
   return `${targetYear}.${String(targetMonth).padStart(2, '0')}.${String(clampedDay).padStart(2, '0')}`;
@@ -74,6 +75,7 @@ const INITIAL_FREE_CREDITS_EXAMPLE = 300;
 
 let plans: Record<string, PlanState> = { home: PLUS, personal: FREE };
 export const getDesignPlan = (ledgerId: string) => plans[ledgerId] ?? FREE;
+export const designSignupPass = { months: 1, expiresAt: null as string | null };
 let trialUsed = false;
 const trialLedgers = new Set<string>();
 const listeners = new Set<() => void>();
@@ -90,7 +92,8 @@ export const updateDesignPlan = (ledgerId: string, patch: Partial<PlanState>) =>
   plans = { ...plans, [ledgerId]: { ...(plans[ledgerId] ?? FREE), ...patch } };
   listeners.forEach((listener) => listener());
 };
-export const canStartDesignTrial = (ledgerId: string) => !trialUsed && !trialLedgers.has(ledgerId);
+export const designPassStatus = () => trialUsed ? '사용 완료' : designSignupPass.expiresAt && Date.parse(designSignupPass.expiresAt) <= Date.now() ? '기간 만료' : '보유 중';
+export const canStartDesignTrial = (ledgerId: string) => designPassStatus() === '보유 중' && !trialLedgers.has(ledgerId);
 export const startDesignTrial = (ledgerId: string) => {
   if (!canStartDesignTrial(ledgerId)) return false;
   trialUsed = true;
@@ -99,7 +102,7 @@ export const startDesignTrial = (ledgerId: string) => {
     plan: '플러스',
     trial: true,
     monthlyCredits: PLAN_MONTHLY_CREDITS.플러스,
-    nextBillingDate: formatNextMonthBillingDate(),
+    nextBillingDate: formatNextMonthBillingDate(designSignupPass.months),
     scheduledPlan: null,
     keepMemberId: null
   });

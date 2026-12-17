@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { EXPENSE_CASH_RECEIPT_OPTIONS } from '@repo/domain';
 import type { Response } from 'express';
 import { z } from 'zod';
 
@@ -56,6 +57,9 @@ export class ExpensesController {
         approvedAmount: { type: 'string' },
         cardDiscount: { type: 'string' },
         discountPerformanceRule: { type: 'string', enum: ['approved_amount', 'actual_paid', 'excluded'], nullable: true },
+        prepaidAmount: { type: 'string', nullable: true },
+        prepaidReceiptType: { type: 'string', enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true },
+        prepaidReceiptAmount: { type: 'string', nullable: true },
         cardPoints: { type: 'string', nullable: true },
         paymentPlan: { type: 'string', enum: ['lump_sum', 'installment'] },
         installmentKind: { type: 'string', enum: ['interest_free', 'interest_bearing'] },
@@ -111,6 +115,9 @@ export class ExpensesController {
         approvedAmount: { type: 'string' },
         cardDiscount: { type: 'string' },
         discountPerformanceRule: { type: 'string', enum: ['approved_amount', 'actual_paid', 'excluded'], nullable: true },
+        prepaidAmount: { type: 'string', nullable: true },
+        prepaidReceiptType: { type: 'string', enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true },
+        prepaidReceiptAmount: { type: 'string', nullable: true },
         cardPoints: { type: 'string', nullable: true },
         paymentPlan: { type: 'string', enum: ['lump_sum', 'installment'] },
         installmentKind: { type: 'string', enum: ['interest_free', 'interest_bearing'] },

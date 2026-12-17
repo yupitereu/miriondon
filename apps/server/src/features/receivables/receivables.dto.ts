@@ -157,6 +157,15 @@ export class ReceivableOccurrenceRecordDto {
   cardPoints!: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
+  prepaidAmount?: string | null;
+
+  @ApiPropertyOptional({ enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true })
+  prepaidReceiptType?: (typeof EXPENSE_CASH_RECEIPT_OPTIONS)[number] | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  prepaidReceiptAmount?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
   cardId!: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })

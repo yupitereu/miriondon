@@ -9,12 +9,13 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, cn } from '@repo/ui-core';
+import { Button, Checkbox, cn } from '@repo/ui-core';
 import { CheckCircle2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { BalanceReflectionDialog } from '@/shared/BalanceReflectionDialog';
 import { INITIAL_DESIGN_ASSETS } from '@/shared/design-assets-store';
-import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { formatWon } from '@/shared/design-format';
 import { completeConfirmationItems, useConfirmationItems } from '@/shared/design-transaction-confirmation';
 
 const ACCOUNT_ASSET_ID_BY_NAME: Record<string, string> = {
@@ -38,7 +39,6 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
   const items = useConfirmationItems();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(items.map((item) => item.id)));
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [accountSelection, setAccountSelection] = useState<Set<string>>(() => new Set());
 
   const selectedItems = items.filter((item) => selected.has(item.id));
   const sections = [
@@ -71,8 +71,8 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
     <>
       <ResponsiveOverlayContent size="lg">
         <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>입출금 확인</ResponsiveOverlayTitle>
-          <ResponsiveOverlayDescription>예정일이 지난 내역을 확인하면 지출·수입 상태와 계좌 잔액에 함께 반영돼요.</ResponsiveOverlayDescription>
+          <ResponsiveOverlayTitle>확인할 거래</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription>입출금 예정일이 지난 거래 중 완료 처리할 내역을 선택해 주세요.</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
 
         <ResponsiveOverlayBody className="flex flex-col gap-3">
@@ -80,7 +80,7 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
             <>
               <div className="flex shrink-0 items-center justify-between gap-3">
                 <Checkbox
-                  label={`전체 선택 (${items.length}건)`}
+                  label="전체 선택"
                   checked={selected.size === items.length}
                   onCheckedChange={(checked) =>
                     toggleIds(
@@ -111,6 +111,9 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
                             <div className="text-[11px] font-medium text-muted-foreground tabular-nums">{formatConfirmationDate(item.date)}</div>
                             <div className="mt-0.5 text-sm font-semibold break-keep">{item.title}</div>
                             <div className="mt-0.5 text-xs text-muted-foreground">{item.account}</div>
+                            <div className="mt-1 text-xs font-medium break-keep">
+                              {item.status} → {item.kind === 'income' ? '입금 완료' : '납부 완료'}
+                            </div>
                           </div>
                           <strong className={cn('shrink-0 text-sm tabular-nums', item.kind === 'income' ? 'text-income' : 'text-expense')}>{formatWon(item.amount)}</strong>
                         </div>
@@ -123,7 +126,7 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
           ) : (
             <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
               <CheckCircle2 className="size-9 text-primary" />
-              <p className="font-bold">확인할 입출금이 없어요</p>
+              <p className="font-bold">확인할 거래가 없어요</p>
             </div>
           )}
         </ResponsiveOverlayBody>
@@ -133,27 +136,36 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
             닫기
           </Button>
           {items.length > 0 ? (
-            <Button
-              type="button"
-              disabled={!selected.size}
-              onClick={() => {
-                setAccountSelection(new Set(accounts.map(([account]) => account)));
-                setReviewOpen(true);
-              }}
-            >
-              선택한 {selected.size}건 확인
+            <Button type="button" disabled={!selected.size} onClick={() => setReviewOpen(true)}>
+              확인
             </Button>
           ) : null}
         </ResponsiveOverlayFooter>
       </ResponsiveOverlayContent>
 
-      <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>실제로 입출금되었나요?</DialogTitle>
-            <DialogDescription>완료 처리하면 선택한 예정 내역이 실제 입출금으로 확정돼요.</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
+      {reviewOpen ? (
+        <BalanceReflectionDialog
+          title="자산 현황에 어떻게 반영할까요?"
+          confirmLabel="완료 처리"
+          items={accounts.map(([account, delta]) => ({
+            kind: 'registration',
+            id: account,
+            title: account,
+            amount: delta,
+            signedAmount: true,
+            defaultChecked: true,
+            preview: { accountId: account, accountName: account, before: getAccountBalance(account), delta }
+          }))}
+          onConfirm={() => {
+            completeConfirmationItems(selected);
+            setSelected(new Set());
+            setReviewOpen(false);
+            if (selected.size === items.length) onClose();
+          }}
+          description="계좌 잔액에 반영하지 않아도 선택한 내역의 상태는 변경돼요."
+          selectAllLabel="계좌 전체 선택"
+          onClose={() => setReviewOpen(false)}
+          summary={
             <div className="shrink-0 rounded-lg bg-muted/50 p-4">
               <div className="flex justify-between gap-4 py-1 text-sm">
                 <span>입금 {selectedItems.filter((item) => item.kind === 'income').length}건</span>
@@ -164,72 +176,9 @@ const ConfirmationModalInner = ({ onClose }: ConfirmationModalInnerProps) => {
                 <strong className="text-expense tabular-nums">{formatWon(expense)}</strong>
               </div>
             </div>
-            <div className="flex shrink-0 flex-col gap-2">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="text-sm font-bold">계좌 잔액을 수정할까요?</h3>
-                <p className="text-xs text-muted-foreground break-keep">이미 자산 현황을 수정했다면 체크하지 마세요.</p>
-              </div>
-              <div className="rounded-lg border border-border bg-card px-3">
-                {accounts.length > 0 ? (
-                  <div className="flex items-center justify-between gap-3 border-b border-border py-1.5">
-                    <Checkbox
-                      label={<span className="text-xs font-semibold text-muted-foreground">전체 선택</span>}
-                      checked={accounts.length > 0 && accounts.every(([account]) => accountSelection.has(account))}
-                      onCheckedChange={(checked) => setAccountSelection(checked === true ? new Set(accounts.map(([account]) => account)) : new Set())}
-                    />
-                  </div>
-                ) : null}
-                {accounts.map(([account, amount]) => {
-                  const isChecked = accountSelection.has(account);
-                  const currentBalance = getAccountBalance(account);
-                  const nextBalance = currentBalance + amount;
-                  return (
-                    <div key={account} className="flex items-center justify-between gap-3 border-b border-border py-2 last:border-0">
-                      <Checkbox
-                        label={account}
-                        checked={isChecked}
-                        onCheckedChange={(checked) =>
-                          setAccountSelection((previous) => {
-                            const next = new Set(previous);
-                            if (checked === true) next.add(account);
-                            else next.delete(account);
-                            return next;
-                          })
-                        }
-                      />
-                      <div className="flex shrink-0 flex-col items-end gap-0.5 text-right tabular-nums">
-                        <span className={cn('text-sm font-semibold', amount > 0 ? 'text-income' : amount < 0 ? 'text-expense' : '')}>{formatSignedWon(amount)}</span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {formatWon(currentBalance)} → <strong className={cn('font-semibold', isChecked ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(nextBalance)}</strong>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </DialogBody>
-          <DialogFooter className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
-            <Button type="button" variant="outline" onClick={() => setReviewOpen(false)}>
-              취소
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                const completingAll = selected.size === items.length;
-                completeConfirmationItems(selected);
-                setSelected(new Set());
-                setReviewOpen(false);
-                if (completingAll) {
-                  onClose();
-                }
-              }}
-            >
-              완료 처리
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          }
+        />
+      ) : null}
     </>
   );
 };

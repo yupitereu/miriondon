@@ -43,8 +43,9 @@ export class LedgerMonthsService {
       const month = toMonthDate(input.year, input.month);
       return await this.db.orm.transaction(
         async (tx) => {
-          const [first] = await tx.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
-          const plan = await planMonth(tx, ledgerId, month, Boolean(first && month < first.month), key);
+          const state = await this.checkMonth(tx, ledgerId, month, new Date());
+          if (state.existingId) throw new ConflictException('이미 생성된 장부예요.');
+          const plan = await planMonth(tx, ledgerId, month, state.firstMonthChanged, key);
           return plan.preview;
         },
         { isolationLevel: 'repeatable read', accessMode: 'read only' }
@@ -136,12 +137,32 @@ export class LedgerMonthsService {
   private async ensureMonth(tx: DbTransaction, ledgerId: string, month: string, now: Date) {
     // 같은 가계부의 월 생성 요청을 직렬화해 기존 시작월과 비교한다.
     await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('no key update');
+    const { existingId, firstMonthChanged } = await this.checkMonth(tx, ledgerId, month, now);
+    if (existingId) return { id: existingId, firstMonthChanged: false, created: false };
+
+    const id = randomUUID();
+    await tx.insert(ledgerMonths).values({
+      id,
+      ledgerId,
+      month,
+      budgetState: 'ready',
+      scheduledState: 'ready',
+      generation: 1,
+      createdAt: now,
+      updatedAt: now,
+      totalsVersion: BigInt(0)
+    });
+    return { id, created: true, firstMonthChanged };
+  }
+
+  /** 미리보기와 저장 모두 같은 월 범위와 연속성 규칙을 적용한다. */
+  private async checkMonth(tx: DbTransaction, ledgerId: string, month: string, now: Date) {
     const [existing] = await tx
       .select({ id: ledgerMonths.id })
       .from(ledgerMonths)
       .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, month)))
       .limit(1);
-    if (existing) return { id: existing.id, firstMonthChanged: false, created: false };
+    if (existing) return { existingId: existing.id, firstMonthChanged: false };
 
     const current = getKstDateParts(now);
     const latest = shiftMonth(current.year, current.month, 2);
@@ -159,18 +180,6 @@ export class LedgerMonthsService {
       .limit(1);
     if (firstMonth && adjacentMonths.length === 0) throw new ConflictException('가계부 월은 기존 월에 이어서 한 달씩 만들 수 있어요.');
 
-    const id = randomUUID();
-    await tx.insert(ledgerMonths).values({
-      id,
-      ledgerId,
-      month,
-      budgetState: 'ready',
-      scheduledState: 'ready',
-      generation: 1,
-      createdAt: now,
-      updatedAt: now,
-      totalsVersion: BigInt(0)
-    });
-    return { id, created: true, firstMonthChanged: Boolean(firstMonth && month < firstMonth.month) };
+    return { existingId: null, firstMonthChanged: Boolean(firstMonth && month < firstMonth.month) };
   }
 }

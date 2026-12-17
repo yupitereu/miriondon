@@ -381,7 +381,15 @@ export const IncomePreview = ({ initialPeriod = { year: 2026, month: 11 } }: { i
     <DesignAppShell
       activeNav="income"
       title="수입 내역"
-      periodControl={<PeriodPicker mode="month" value={month} onChange={(next) => void handlePeriodChange(next)} getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)} />}
+      periodControl={
+        <PeriodPicker
+          mode="month"
+          valueWeight="semibold"
+          value={month}
+          onChange={(next) => void handlePeriodChange(next)}
+          getCellStatus={(target) => getDesignMonthCellStatus(target, createdMonthKeys)}
+        />
+      }
       mobilePeriodInTitle
     >
       {monthIncomes.length > 0 ? (

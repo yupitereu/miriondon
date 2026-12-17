@@ -27,6 +27,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { computePriorInstallmentPrincipal } from '../expenses/installment.calculator';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
@@ -299,6 +300,7 @@ export class InstallmentsService {
                 approvedAmount,
                 cardDiscount,
                 discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
+                ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
                 cardPoints,
                 cardId: expense.cardId,
                 assetId: expense.assetId,

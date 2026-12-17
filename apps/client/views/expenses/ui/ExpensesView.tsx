@@ -52,7 +52,6 @@ type ExpenseRowViewModel = {
   userMemberId: string;
   userName: string;
   statusLabel: ExpensePaymentStatusLabel;
-  displayAmount: number;
   actualPaidAmount: number;
   livingAmount: number;
   uncollectedAmount: number;
@@ -61,6 +60,18 @@ type ExpenseRowViewModel = {
   monthlyDiscount: number;
   beforeDiscountAmount: number;
 };
+
+const renderExpenseAmount = ({ livingAmount, actualPaidAmount, recoveryTargetTotal }: ExpenseRowViewModel) => (
+  <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+    <span className="text-sm font-extrabold text-expense">{formatWon(livingAmount)}</span>
+    {recoveryTargetTotal > 0 ? (
+      <div className="flex flex-col items-end text-[11px] font-medium leading-tight text-muted-foreground">
+        <span>실결제 {formatWon(actualPaidAmount)}</span>
+        <span>회수 총액 {formatWon(recoveryTargetTotal)}</span>
+      </div>
+    ) : null}
+  </div>
+);
 
 const formatDateLabel = (date: string) => (date.length >= 10 ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—');
 
@@ -168,7 +179,6 @@ export const ExpensesView = ({
         userMemberId: record.userMemberId,
         userName,
         statusLabel,
-        displayAmount: isInstallment ? payable : livingAmount > 0 ? livingAmount : payable,
         actualPaidAmount: payable,
         livingAmount,
         uncollectedAmount,
@@ -256,7 +266,7 @@ export const ExpensesView = ({
 
   const livingExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
   const savingLivingTotal = filteredExpenses.reduce((sum, item) => sum + item.savingLivingAmount, 0);
-  const consumptionLivingTotal = Math.max(0, livingExpenseTotal - savingLivingTotal);
+  const consumptionLivingTotal = livingExpenseTotal - savingLivingTotal;
   const paidExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.actualPaidAmount, 0);
   const expenseDetails = filteredExpenses.reduce(
     (totals, item) => ({
@@ -305,7 +315,7 @@ export const ExpensesView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
+      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       mobilePeriodInTitle
       overlays={overlays}
     >
@@ -317,7 +327,7 @@ export const ExpensesView = ({
           hasActiveFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
         }
         helpLabel="생활비 지출 안내"
-        helpText="실결제 금액에서 회수 대상 금액을 뺀 값이에요."
+        helpText="지출 금액은 실결제액에서 회수 대상액을 뺀 값이에요. 아직 받지 못한 금액도 회수 대상액에 포함돼요."
         value={filteredExpenses.length ? formatWon(livingExpenseTotal) : '—'}
         subContent={
           filteredExpenses.length && savingLivingTotal > 0 ? (
@@ -327,7 +337,7 @@ export const ExpensesView = ({
           ) : null
         }
         mobileSummary={[
-          { label: '실결제 금액', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' },
+          { label: '실결제 합계', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' },
           { label: '회수 대상 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—' }
         ]}
         groups={[
@@ -358,7 +368,7 @@ export const ExpensesView = ({
           {
             key: 'actual-paid',
             hideOnMobileDetails: true,
-            items: [{ label: '실결제 금액', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' }]
+            items: [{ label: '실결제 합계', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' }]
           }
         ]}
       />
@@ -460,7 +470,7 @@ export const ExpensesView = ({
 
         {filteredExpenses.length === 0 ? (
           <EmptyState
-            description={rows.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 AI 비서에 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
+            description={rows.length === 0 ? '이번 달 지출 내역이 없어요. 지출을 추가하거나 꿀이에게 카드 내역을 첨부해 보세요.' : '조건에 맞는 지출 내역이 없어요.'}
             actions={
               rows.length === 0 ? undefined : (
                 <Button variant="outline" size="md" onClick={handleResetFilters}>
@@ -489,12 +499,7 @@ export const ExpensesView = ({
                       {item.record.memo ? <span className="truncate text-xs text-muted-foreground">{item.record.memo}</span> : null}
                     </div>
                   }
-                  amount={
-                    <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-                      <span className="text-sm font-extrabold text-expense">{formatWon(item.displayAmount)}</span>
-                      {item.uncollectedAmount > 0 ? <span className="text-[11px] font-semibold text-warning">미회수 {formatWon(item.uncollectedAmount)}</span> : null}
-                    </div>
-                  }
+                  amount={renderExpenseAmount(item)}
                   metadata={
                     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                       <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
@@ -527,7 +532,7 @@ export const ExpensesView = ({
                       납부 상태
                     </th>
                     <th scope="col" className="w-28 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap">
-                      금액
+                      지출 금액
                     </th>
                   </tr>
                 </thead>
@@ -564,12 +569,7 @@ export const ExpensesView = ({
                       <td className="px-3 py-3.5 text-center whitespace-nowrap">
                         <Badge {...STATUS_BADGE_PROPS[item.statusLabel]}>{item.statusLabel}</Badge>
                       </td>
-                      <td className="py-3.5 pl-3 pr-4 text-right tabular-nums whitespace-nowrap">
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span className="font-extrabold text-expense">{formatWon(item.displayAmount)}</span>
-                          {item.uncollectedAmount > 0 ? <span className="text-[11px] font-semibold text-warning">미회수 {formatWon(item.uncollectedAmount)}</span> : null}
-                        </div>
-                      </td>
+                      <td className="py-3.5 pl-3 pr-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
                     </tr>
                   ))}
                 </tbody>

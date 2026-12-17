@@ -2,8 +2,9 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
-import { ChevronRight, ClipboardCheck, Sparkles, X } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, X } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, isRouteActive, type AppNavKey, type AppShellUserProfile } from '../model/navigation';
 
@@ -28,6 +29,7 @@ type DesktopSidebarProps = {
   confirmationCount: number;
   onOpenConfirmations?: () => void;
   assistantOpen: boolean;
+  assistantIndicator: { label: string; icon: ReactNode };
   onToggleAssistant: () => void;
 };
 
@@ -44,6 +46,7 @@ export const DesktopSidebar = ({
   confirmationCount,
   onOpenConfirmations,
   assistantOpen,
+  assistantIndicator,
   onToggleAssistant
 }: DesktopSidebarProps) => {
   const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
@@ -64,7 +67,7 @@ export const DesktopSidebar = ({
           <div className="w-full px-2">
             <button
               type="button"
-              aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+              aria-label={assistantIndicator.label}
               aria-expanded={assistantOpen}
               aria-controls="ai-chat-panel"
               onClick={onToggleAssistant}
@@ -75,7 +78,7 @@ export const DesktopSidebar = ({
                   : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
               )}
             >
-              {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+              {assistantOpen ? <X aria-hidden="true" className="size-5" /> : assistantIndicator.icon}
               <span>{assistantOpen ? '닫기' : 'AI 비서'}</span>
             </button>
           </div>
@@ -112,7 +115,7 @@ export const DesktopSidebar = ({
           {showConfirmations ? (
             <button
               type="button"
-              aria-label={`입출금 확인 (${confirmationCount}건)`}
+              aria-label={`확인할 거래 (${confirmationCount}건)`}
               onClick={onOpenConfirmations}
               className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -151,7 +154,7 @@ export const DesktopSidebar = ({
 
           <button
             type="button"
-            aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-label={assistantIndicator.label}
             aria-expanded={assistantOpen}
             aria-controls="ai-chat-panel"
             onClick={onToggleAssistant}
@@ -162,8 +165,8 @@ export const DesktopSidebar = ({
                 : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
             )}
           >
-            <Sparkles aria-hidden="true" className="size-5 shrink-0" />
-            <span>AI 비서</span>
+            {assistantIndicator.icon}
+            <span>AI 비서 꿀이</span>
             {assistantOpen ? <X aria-hidden="true" className="ml-auto size-4 shrink-0" /> : null}
           </button>
 
@@ -225,7 +228,7 @@ export const DesktopSidebar = ({
               className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
-              <span>입출금 확인</span>
+              <span>확인할 거래</span>
               <span className="ml-auto">
                 <ConfirmationCountBadge count={confirmationCount} />
               </span>

@@ -24,6 +24,7 @@ declare
  has_journal_config boolean;
  has_purge_config boolean;
 begin
+ perform cron.schedule('plus-trial-periods','0,5 15 * * *',$trial$select app.advance_trial_periods()$trial$);
  perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-deletion-journal-reconcile','ledger-purge','daily-prices','retry-prices');
  select count(*)=2 into has_job_config from vault.decrypted_secrets where name in ('jobs_origin','jobs_secret');
  select exists(select 1 from vault.decrypted_secrets where name='deletion_journal_ready') into has_journal_config;

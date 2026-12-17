@@ -1,4 +1,4 @@
-export { confirmMonthCreation, createLedgerMonth, refreshCreatedMonth, showMonthCreationError } from './model/month-preview';
+export { confirmMonthCreation, createLedgerMonth, describeMonthPreview, fetchMonthPreview, refreshCreatedMonth, showMonthCreationError } from './model/month-preview';
 export type { BudgetEditCategoryItem, BudgetEditPeriodTab } from './model/types';
 export { canSelectLedgerMonth, getLedgerMonthCellStatus, resolveAccessibleLedgerPeriod } from './model/month-selection';
 export { BudgetEditOverlay } from './ui/BudgetEditOverlay';

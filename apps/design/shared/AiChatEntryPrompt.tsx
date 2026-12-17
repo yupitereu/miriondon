@@ -29,7 +29,7 @@ export const AiChatEntryPrompt = ({ source, isDirty, onBeforeNavigate, className
   const handleClick = async () => {
     if (isDirty) {
       const confirmed = await dialog.confirm({
-        title: 'AI 비서로 이동할까요?',
+        title: 'AI 비서 꿀이와 대화할까요?',
         description: '입력 중인 내용은 저장되지 않고 사라집니다.',
         confirmText: '이동',
         cancelText: '취소',

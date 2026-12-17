@@ -149,7 +149,7 @@ export const IncomeView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
+      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       mobilePeriodInTitle
       overlays={overlays}
     >
@@ -250,7 +250,7 @@ export const IncomeView = ({
                       amount={<strong className="shrink-0 text-sm font-extrabold text-income tabular-nums">{formatWon(netIncomeRecord(record))}</strong>}
                       metadata={
                         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          {owner ? <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" /> : null}
+                          {owner ? <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" /> : null}
                           <span className="truncate">{depositAccountName ?? '—'}</span>
                         </div>
                       }
@@ -307,7 +307,7 @@ export const IncomeView = ({
                             <p className="truncate text-xs font-medium text-foreground">{depositAccountName ?? '—'}</p>
                             {owner ? (
                               <div className="flex min-w-0 items-center gap-1.5">
-                                <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" />
+                                <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
                               </div>
                             ) : null}
                           </div>

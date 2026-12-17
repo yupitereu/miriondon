@@ -17,10 +17,15 @@ const { patch, del, alert, confirm, toast } = vi.hoisted(() => ({
   toast: vi.fn()
 }));
 
-vi.mock('@/shared/api', () => ({ apiClient: { patch, delete: del } }));
-vi.mock('@/entities/ledger', () => ({ MemberAvatar: ({ name }: { name: string }) => <span>{name}</span> }));
+vi.mock('@/shared/api', () => ({ apiClient: { patch, delete: del }, apiAssetUrl: (value: string | null) => value ?? '' }));
+vi.mock('@/entities/ledger', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/entities/ledger')>()),
+  MemberAvatar: ({ name }: { name: string }) => <span>{name}</span>,
+  useLedgerMemberProfiles: () => ({ data: { profiles: [] } })
+}));
 vi.mock('./CardRegistrationDialog', () => ({ CardRegistrationDialog: () => null }));
 vi.mock('@repo/ui-composition', () => ({
+  ProfileAvatar: ({ name }: { name: string }) => <span>{name}</span>,
   dialog: { alert, confirm },
   toast,
   ResponsiveOverlay: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
@@ -88,6 +93,7 @@ const createSettings = (): LedgerSettingsResponseDto =>
     outsiders: [],
     assets: [
       { id: 'bank-1', name: '생활비 통장', institution: '국민은행', kind: 'cash_account', subtype: 'bank_account', ownerMemberId: 'member-1', inactive: false, balance: '0', memo: '', version: '1' },
+      { id: 'bank-2', name: '서연 통장', institution: '신한은행', kind: 'cash_account', subtype: 'bank_account', ownerMemberId: 'member-2', inactive: false, balance: '0', memo: '', version: '1' },
       { id: 'cash-1', name: '지갑 현금', institution: '', kind: 'cash_account', subtype: 'cash', ownerMemberId: 'member-1', inactive: false, balance: '0', memo: '', version: '1' },
       { id: 'debt-1', name: '주담대', institution: '신한은행', kind: 'liability', subtype: 'loan_payable', ownerMemberId: 'member-2', inactive: false, balance: '0', memo: '', version: '1' }
     ],
@@ -120,7 +126,7 @@ const createSettings = (): LedgerSettingsResponseDto =>
         cardType: 'debit',
         lastFour: '1234',
         ownerMemberId: 'member-2',
-        paymentAssetId: 'bank-1',
+        paymentAssetId: 'bank-2',
         fundingAssetId: 'bank-1',
         paymentDay: null,
         status: 'active',
@@ -165,13 +171,12 @@ describe('ledger-assets settings', () => {
     expect(patch).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('카드 표시명'), { target: { value: '  현대 MM  ' } });
-    fireEvent.change(screen.getByLabelText('소유자'), { target: { value: 'member-2' } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith('/ledgers/ledger-1/cards/card-credit', {
         name: '현대 MM',
-        ownerMemberId: 'member-2',
+        ownerMemberId: 'member-1',
         lastFour: '8706',
         paymentAssetId: 'bank-1',
         fundingAssetId: 'bank-1',
@@ -201,8 +206,8 @@ describe('ledger-assets settings', () => {
         name: 'KB 체크카드',
         ownerMemberId: 'member-2',
         lastFour: '1234',
-        paymentAssetId: 'bank-1',
-        fundingAssetId: 'bank-1',
+        paymentAssetId: 'bank-2',
+        fundingAssetId: 'bank-2',
         paymentDay: null,
         version: '2'
       })
@@ -215,7 +220,7 @@ describe('ledger-assets settings', () => {
     patch.mockResolvedValue({ data: { ok: true, version: '3' } });
 
     const bank = settings.assets[0]!;
-    const cash = settings.assets[1]!;
+    const cash = settings.assets.find((asset) => asset.id === 'cash-1')!;
     const { unmount } = renderWithQuery(<AssetEditDialog asset={bank} assetState={bank} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '사용 중지' }));
 
@@ -293,7 +298,7 @@ describe('ledger-assets settings', () => {
 
     unmountInactiveCard();
 
-    const inactiveAsset = { ...settings.assets[1]!, inactive: true };
+    const inactiveAsset = { ...settings.assets.find((asset) => asset.id === 'cash-1')!, inactive: true };
     renderWithQuery(<AssetEditDialog asset={inactiveAsset} assetState={inactiveAsset} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
 

@@ -24,6 +24,8 @@ type PendingBalanceState = {
 
 export type UseExpenseEditorControllerParams = {
   activeLedgerId: string;
+  initialDraft?: ExpenseFormDraft;
+  initialNotice?: ExpenseFormOverlayProps['reviewContent'];
   periodMonth: PeriodMonthValue;
   expenseMeta: ExpensesMonthlyResponseDto | undefined;
   memberNamesById: Map<string, string>;
@@ -38,12 +40,15 @@ export type UseExpenseEditorControllerParams = {
   invalidateAfterMutation?: (ledgerId: string) => Promise<void>;
   onSaveSuccess?: (info: { occurrenceId: string; isEdit: boolean; payload: CreateExpenseRequest | UpdateExpenseRequest }) => Promise<void> | void;
   onResetEditingContext?: () => void;
+  review?: { directSave?: boolean; content: ExpenseFormOverlayProps['reviewContent']; draft?: ExpenseFormDraft; onApply: (draft: ExpenseFormDraft, payload: UpdateExpenseRequest) => void };
   FormOverlayComponent?: ComponentType<ExpenseFormOverlayProps>;
 };
 
 /** 지출 내역·할부 현황·납부 관리·1/N 정산 화면이 공유하는 지출 등록/수정/삭제, 고정 지출 적용 및 자산 현황 반영 모달 컨트롤러. */
 export const useExpenseEditorController = ({
   activeLedgerId,
+  initialDraft,
+  initialNotice,
   periodMonth,
   expenseMeta,
   memberNamesById,
@@ -58,6 +63,7 @@ export const useExpenseEditorController = ({
   invalidateAfterMutation,
   onSaveSuccess,
   onResetEditingContext,
+  review,
   FormOverlayComponent = ExpenseFormOverlay
 }: UseExpenseEditorControllerParams) => {
   const queryClient = useQueryClient();
@@ -68,8 +74,8 @@ export const useExpenseEditorController = ({
   const myMemberId = expenseMeta?.myMemberId ?? '';
   const taxRecordingEnabled = expenseMeta?.taxRecordingEnabled ?? false;
   const runInvalidate = invalidateAfterMutation ?? ((ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId));
-  const [formOpen, setFormOpen] = useState(false);
-  const [formDraft, setFormDraft] = useState<ExpenseFormDraft | null>(null);
+  const [formOpen, setFormOpen] = useState(Boolean(initialDraft));
+  const [formDraft, setFormDraft] = useState<ExpenseFormDraft | null>(initialDraft ?? null);
   const [pendingBalance, setPendingBalance] = useState<PendingBalanceState | null>(null);
   const balanceResolverRef = useRef<((selected: PendingBalanceSelection | null) => void) | null>(null);
 
@@ -164,7 +170,8 @@ export const useExpenseEditorController = ({
   };
 
   const openEdit = (record: ExpenseOccurrenceRecordDto, viewedPeriod: PeriodMonthValue = periodMonth) => {
-    setFormDraft(toExpenseFormDraft(record, viewedPeriod));
+    const pending = review?.draft;
+    setFormDraft(pending?.id === record.id && pending.version === record.version ? pending : toExpenseFormDraft(record, viewedPeriod));
     setFormOpen(true);
   };
 
@@ -197,6 +204,13 @@ export const useExpenseEditorController = ({
     }
 
     const payload = toExpenseMutationPayload(effectiveDraft, methods, balanceReflections, adjustmentReflections);
+    if (review && !review.directSave) {
+      if (isEdit && 'version' in payload) {
+        review.onApply(effectiveDraft, payload);
+        resetEditor();
+      }
+      return;
+    }
     await saveExpenseMutation.mutateAsync({
       ledgerId: activeLedgerId,
       occurrenceId: isEdit ? savedDraft.id : undefined,
@@ -337,8 +351,10 @@ export const useExpenseEditorController = ({
           createdMonthKeys={createdMonthKeys}
           saving={saveExpenseMutation.isPending || deleteExpenseMutation.isPending}
           onSave={handleSaveExpense}
-          onDelete={handleDeleteExpense}
-          onApplyFixedExpenses={handleApplyFixedExpenses}
+          reviewContent={review?.content ?? initialNotice}
+          submitLabel={review && !review.directSave ? '적용' : '저장'}
+          onDelete={review ? undefined : handleDeleteExpense}
+          onApplyFixedExpenses={review || initialDraft ? undefined : handleApplyFixedExpenses}
         />
       ) : null}
       {pendingBalance ? (
@@ -346,6 +362,7 @@ export const useExpenseEditorController = ({
           items={pendingBalance.items}
           description={pendingBalance.description}
           confirmVariant="expense"
+          confirmLabel={review && !review.directSave ? '적용' : undefined}
           saving={saveExpenseMutation.isPending}
           onClose={() => completeBalanceReflection(null)}
           onConfirm={(balanceIds, adjustmentIds, accountOverrides) => completeBalanceReflection({ balanceIds, adjustmentIds, accountOverrides })}

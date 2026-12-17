@@ -85,6 +85,9 @@ const INCOME_TEMPLATES: Record<IncomeKind, { payments: TemplateItem[]; deduction
   근로소득: {
     payments: [
       { code: 'base-pay', label: '기본급', taxClass: 'taxable' },
+      { code: 'overtime-pay', label: '연장근로수당', taxClass: 'taxable' },
+      { code: 'night-work-pay', label: '야간근로수당', taxClass: 'taxable' },
+      { code: 'holiday-work-pay', label: '휴일근로수당', taxClass: 'taxable' },
       { code: 'bonus', label: '상여금', taxClass: 'taxable' },
       { code: 'performance-pay', label: '성과급', taxClass: 'taxable' },
       { code: 'meal-nontaxable', label: '식대', taxClass: 'non_taxable' },
@@ -190,6 +193,33 @@ export const createDefaultIncomeLines = (kind: IncomeKind): { payments: IncomeLi
       taxClass: null
     }))
   };
+};
+
+// 야간·휴일이 섞인 복합 수당은 어느 한쪽에 임의로 합산하지 않는다.
+export const workAllowanceLabel = (label: string) => {
+  const key = label.replace(/\s+/g, '');
+  if (/^(차량유지비|자가운전보조금)$/.test(key)) return '자가운전보조금';
+  if (/^(연장|시간외|초과)((근로|근무)(수당)?|수당)$/.test(key)) return '연장근로수당';
+  if (/^(야간|심야)((근로|근무)(수당)?|수당)$/.test(key)) return '야간근로수당';
+  if (/^휴일((근로|근무|특근)(수당)?|수당)$/.test(key)) return '휴일근로수당';
+  return undefined;
+};
+
+// 이전에 직접 추가한 수당도 편집할 때 기본 칸에 복원한다. 비과세로 기록한 수당은 별도로 유지한다.
+export const restoreEmploymentPayments = (rows: readonly IncomeLineDraft[]) => {
+  const { payments } = createDefaultIncomeLines('근로소득');
+  for (const row of rows) {
+    const allowance = workAllowanceLabel(row.label);
+    const template = payments.find((line) => line.templateCode && (row.templateCode ? row.templateCode === line.templateCode : line.label === (allowance ?? row.label)));
+    if (!template || (allowance && allowance !== '자가운전보조금' && row.taxClass === 'non_taxable' && !row.templateCode)) {
+      payments.push(row);
+      continue;
+    }
+    if (template.amount === null) template.id = row.id;
+    if (row.amount !== null) template.amount = (template.amount ?? 0) + row.amount;
+    if (row.taxClass && allowance !== '자가운전보조금') template.taxClass = row.taxClass;
+  }
+  return payments;
 };
 
 export const sumIncomeLines = (rows: readonly IncomeLineDraft[]) => rows.reduce((sum, row) => sum + (row.amount ?? 0), 0);

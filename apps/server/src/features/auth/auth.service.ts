@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
 
@@ -85,6 +85,14 @@ export class AuthService {
     const details = this.keySecretDetails(sessionId, created);
     if (!details) throw new Error('Unable to create key cache secret');
     return { raw: details.raw, token: created, issued: true };
+  }
+
+  async enforceStartRateLimit(clientIp: string) {
+    const ipHash = createHash('sha256').update(clientIp || 'unknown').digest('hex').slice(0, 32);
+    const result = await this.redis.consumeRateLimit(`ratelimit:auth-start:${ipHash}`, 30, 60);
+    if (!result.allowed) {
+      throw new HttpException('로그인 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
   }
 
   async start(forceLogin = false): Promise<{ state: string; url: string }> {
@@ -172,7 +180,9 @@ export class AuthService {
         newAccount
       };
       stage = 'session-store';
-      await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
+      const sessionKey = this.sessionKey(id);
+      await this.redis.setWithExpiry(sessionKey, session, SESSION_IDLE_SECONDS);
+      await this.redis.registerUserSession(session.userRef, sessionKey, SESSION_IDLE_SECONDS);
       return { id, keySecret };
     } catch (error) {
       throw new AuthFinishError(stage, error);
@@ -246,5 +256,10 @@ export class AuthService {
 
   async logout(id: string | undefined) {
     if (this.validRandom(id)) await this.redis.deleteSession(this.sessionKey(id));
+  }
+
+  async revokeAllSessions(userRef: string, fallbackSessionId?: string) {
+    await this.redis.deleteAllUserSessions(userRef);
+    if (this.validRandom(fallbackSessionId)) await this.redis.deleteSession(this.sessionKey(fallbackSessionId));
   }
 }

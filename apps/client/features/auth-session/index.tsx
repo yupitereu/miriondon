@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
 import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient, setSessionTransition } from '@/shared/api';
-import { parseProfileHint, type ProfileHint } from '@/shared/lib';
+import { clearChatFiles, parseProfileHint, type ProfileHint } from '@/shared/lib';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
@@ -123,6 +123,7 @@ const fetchSession = async () => {
     return data;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
+      clearChatFiles();
       clearSessionHint();
       clearProfileHint();
     }
@@ -158,18 +159,46 @@ export const useCachedSession = (enabled = true) =>
     queryFn: fetchSession
   });
 
-export const useLedgerProfile = (enabled: boolean) =>
-  useQuery({
+const fetchRequiredLedgerProfile = async () => {
+  const { data } = await apiClient.get<ProfileSettingsDto>('/profile');
+  setProfileHint(data.avatarSrc, data.avatarColor);
+  return data;
+};
+
+const useHasProfileError = () => useQueryClient().getQueryState(PROFILE_QUERY_KEY)?.status === 'error';
+
+export const useLedgerProfile = (enabled: boolean) => {
+  const hasError = useHasProfileError();
+  return useQuery({
     queryKey: PROFILE_QUERY_KEY,
-    enabled,
+    enabled: enabled && !hasError,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
     queryFn: fetchLedgerProfile
   });
+};
 
-export const useCachedLedgerProfile = (enabled = true) =>
-  useQuery({
+export const useRequiredLedgerProfile = () => {
+  const hasError = useHasProfileError();
+  return useQuery({
     queryKey: PROFILE_QUERY_KEY,
-    enabled,
+    enabled: !hasError,
+    staleTime: 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    queryFn: fetchRequiredLedgerProfile
+  });
+};
+
+export const useCachedLedgerProfile = (enabled = true) => {
+  const hasError = useHasProfileError();
+  return useQuery({
+    queryKey: PROFILE_QUERY_KEY,
+    enabled: enabled && !hasError,
     staleTime: Infinity,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
@@ -177,11 +206,19 @@ export const useCachedLedgerProfile = (enabled = true) =>
     retry: false,
     queryFn: fetchLedgerProfile
   });
+};
 
 const resetClientSessionState = (queryClient: ReturnType<typeof useQueryClient>) => {
   setSessionTransition('ended');
+  clearChatFiles();
   clearSessionHint();
   clearProfileHint();
+  if (typeof window !== 'undefined') {
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const key = window.sessionStorage.key(i);
+      if (key?.startsWith('miriondon-ai-chat:')) window.sessionStorage.removeItem(key);
+    }
+  }
   useLedgerSelection.getState().selectLedger(null);
   queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
   queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });

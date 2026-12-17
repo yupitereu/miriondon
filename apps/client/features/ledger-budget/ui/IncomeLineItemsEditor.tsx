@@ -19,6 +19,7 @@ type IncomeLineErrors = {
 
 type IncomeLineItemsEditorProps = {
   kind: IncomeKind;
+  manualEntry: boolean;
   payments: IncomeLineDraft[];
   deductions: IncomeLineDraft[];
   taxEnabled: boolean;
@@ -28,7 +29,7 @@ type IncomeLineItemsEditorProps = {
   errors?: Partial<Record<SectionKey, IncomeLineErrors>>;
 };
 
-export const IncomeLineItemsEditor = ({ kind, payments, deductions, taxEnabled, onChange, expandedSections, onExpandedChange, errors }: IncomeLineItemsEditorProps) => {
+export const IncomeLineItemsEditor = ({ kind, manualEntry, payments, deductions, taxEnabled, onChange, expandedSections, onExpandedChange, errors }: IncomeLineItemsEditorProps) => {
   const [internalExpanded, setInternalExpanded] = useState<Record<SectionKey, boolean>>({ payments: true, deductions: true });
   const expanded = {
     payments: expandedSections?.payments ?? internalExpanded.payments,
@@ -152,11 +153,11 @@ export const IncomeLineItemsEditor = ({ kind, payments, deductions, taxEnabled, 
                       <div className={cn('min-w-0', isCustom && 'flex items-center gap-1.5')}>
                         <NumberInput
                           aria-label={`${row.label || label} 금액`}
-                          placeholder="금액 (원)"
+                          placeholder={!manualEntry || isCustom ? '금액 (원)' : row.templateCode === 'base-pay' ? '' : '0'}
                           invalid={Boolean(errors?.[key]?.amount?.has(row.id))}
                           className="w-full min-w-0 text-right tabular-nums"
                           wrapperClassName={isCustom ? 'min-w-0 flex-1' : undefined}
-                          allowNegative={false}
+                          allowNegative={isPayment}
                           value={row.amount}
                           onValueChange={(value) => patchRow(row.id, { amount: value })}
                         />

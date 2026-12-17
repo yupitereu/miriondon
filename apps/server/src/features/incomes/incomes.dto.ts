@@ -17,11 +17,15 @@ export const incomeItemInputSchema = z
   .object({
     itemType: z.enum(['payment', 'deduction']),
     label: z.string().trim().min(1).max(30),
-    amount: z.string().regex(amountRegex).nullable(),
+    amount: z
+      .string()
+      .regex(/^-?\d{1,15}$/)
+      .nullable(),
     taxClass: z.enum(['taxable', 'non_taxable']).nullable().optional(),
     templateCode: z.string().trim().max(60).nullable().optional()
   })
-  .strict();
+  .strict()
+  .refine((item) => item.itemType === 'payment' || !item.amount?.startsWith('-'), { path: ['amount'], message: '공제액은 음수일 수 없어요.' });
 
 export type IncomeItemInput = z.infer<typeof incomeItemInputSchema>;
 

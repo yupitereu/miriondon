@@ -73,7 +73,7 @@ const makeDraft = (overrides: Partial<ExpenseFormDraft> = {}): ExpenseFormDraft 
   sourceKind: 'manual',
   sourceRuleId: null,
   viewedMonth: { year: 2026, month: 12 },
-  approvedAmount: 300000,
+  paymentAmount: 300000,
   cardDiscount: 0,
   discountPerformanceRule: null,
   cardPoints: 0,
@@ -132,4 +132,85 @@ describe('ExpenseFormFields', () => {
     expect(updatedDraft.installmentPrincipal).toBe(100000);
     expect(updatedDraft.splits.map((s) => s.amount)).toEqual([33334, 33333, 33333]);
   });
+});
+
+it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현금영수증은 세무 정보에서 입력한다', () => {
+  const client = new QueryClient();
+  const onChange = vi.fn();
+  const draft = makeDraft({ paymentPlan: 'lump-sum', paymentAmount: 40680, splits: [{ id: 'food', categoryId: 'cat-1', amount: 40680, discount: 0, installmentFee: 0 }] });
+  const form = (value: ExpenseFormDraft) => (
+    <QueryClientProvider client={client}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={value}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled
+        onChange={onChange}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(form(draft));
+  fireEvent.click(screen.getByRole('button', { name: '선불금' }));
+  const help = screen.getByRole('button', { name: '선불금·포인트 사용 안내' });
+  fireEvent.click(help);
+  expect(screen.getByText('37,220원')).toBeTruthy();
+  expect(screen.getByText(/메가커피에서/)).toBeTruthy();
+  fireEvent.click(help);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('선불금·포인트 사용'), { target: { value: '3460' } });
+  const next = onChange.mock.lastCall?.[0];
+  expect(next).toMatchObject({ paymentAmount: 40680, prepaidAmount: 3460, splits: [{ amount: 37220 }] });
+  rerender(form(next));
+  expect(screen.getByLabelText('결제 금액')).toBe(screen.getByDisplayValue('40,680'));
+  expect(screen.getByLabelText('선불금 차감 후 금액').textContent).toBe('37,220원');
+  fireEvent.click(screen.getByRole('button', { name: '할인' }));
+  const discountHelp = screen.getByRole('button', { name: '할인 금액 안내' });
+  expect(screen.queryByText('메가커피 결제 예시')).toBeNull();
+  fireEvent.click(discountHelp);
+  expect(screen.getByText('할인 금액에 1,400원')).toBeTruthy();
+  expect(screen.getByText('5,600원')).toBeTruthy();
+  fireEvent.click(discountHelp);
+  expect(screen.queryByText('메가커피 결제 예시')).toBeNull();
+  const summaries = screen.getAllByText('실결제 금액').length;
+  rerender(form({ ...next, cardDiscount: 1000 }));
+  expect(screen.getAllByText('실결제 금액')).toHaveLength(summaries + 1);
+  expect(screen.getByLabelText('선불금 차감 후 금액').textContent).toBe('37,220원');
+  rerender(form(next));
+  expect(screen.queryByLabelText('발급 금액')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /세무 정보/ }));
+  expect(screen.getByLabelText('발급 금액')).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: '닫기' })[0]!);
+  expect(onChange.mock.lastCall?.[0]).toMatchObject({ paymentAmount: 40680, prepaidAmount: null, splits: [{ amount: 40680 }] });
+});
+
+it('미확정 결제 수단은 일치하는 카드만 기존 순서대로 상단에 추천하고 직접 선택한다', async () => {
+  const onChange = vi.fn();
+  HTMLElement.prototype.scrollIntoView ??= vi.fn();
+  const options = ['1', '2', '3', '4'].map((id) => ({ ...methods[0]!, key: 'card:' + id, cardId: id, label: '카드' + id, ownerMemberId: '' }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={makeDraft({ mode: 'create', sourceKind: 'payment_assist', paymentMethodKey: '', recommendedCardIds: ['4', '2', 'missing'] })}
+        methods={options}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={onChange}
+      />
+    </QueryClientProvider>
+  );
+  const trigger = screen.getByRole('combobox', { name: '결제 수단' });
+  expect(trigger.textContent).toContain('결제 수단 선택');
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  const items = await screen.findAllByRole('option');
+  expect(items.map((item) => item.textContent)).toEqual(['카드2추천', '카드4추천', '카드1', '카드3']);
+  fireEvent.keyDown(items[1]!, { key: 'Enter' });
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodKey: 'card:4' }));
 });

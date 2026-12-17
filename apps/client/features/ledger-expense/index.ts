@@ -12,6 +12,7 @@ export {
   buildPaymentMethodOptions,
   computeExpenseBodyBalanceDeltas,
   computeExpensePreview,
+  getExpenseApprovedAmount,
   computeRecoveryBalanceDeltas,
   createEmptyExpenseDraft,
   getDefaultFundingAssetForMethod,
@@ -21,6 +22,8 @@ export {
   syncSingleSplitDraft,
   toExpenseFormDraft,
   toExpenseMutationPayload,
+  toPrepaidDraft,
+  toPrepaidPayload,
   toPaymentStatusLabel,
   validateExpenseDraftDetailed,
   withAutoInstallmentPrincipal
@@ -44,12 +47,7 @@ export {
   type PaymentStatus,
   type ResolvedPaymentMethod
 } from './model/types';
-export {
-  prepareExpenseSaveReflectionPlan,
-  type ExpenseSaveAdjustmentItem,
-  type ExpenseSaveReflectionPlan,
-  type PendingBalanceSelection
-} from './model/expenseSaveReflection';
+export { prepareExpenseSaveReflectionPlan, type ExpenseSaveAdjustmentItem, type ExpenseSaveReflectionPlan, type PendingBalanceSelection } from './model/expenseSaveReflection';
 export { useExpenseEditorController, type UseExpenseEditorControllerParams } from './model/useExpenseEditorController';
 export { BalanceReflectionDialog, type BalanceReflectionItem } from '@/shared/ui';
 export { ExpenseFormOverlay, type ExpenseFormOverlayProps } from './ui/ExpenseFormOverlay';

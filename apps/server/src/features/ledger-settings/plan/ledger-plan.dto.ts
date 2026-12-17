@@ -47,7 +47,11 @@ export class LedgerPlanResponseDto {
   @ApiProperty() seatLimit!: number;
   @ApiProperty() monthlyCreditQuota!: number;
   @ApiProperty({ type: String, nullable: true }) nextBillingDate!: string | null;
+  @ApiProperty({ type: String, enum: ['available', 'used', 'expired', 'revoked'], nullable: true }) trialPassStatus!: string | null;
   @ApiProperty() trialEligible!: boolean;
+  @ApiProperty({ type: Number, nullable: true }) trialMonths!: number | null;
+  @ApiProperty({ type: String, nullable: true }) trialPassExpiresAt!: string | null;
+  @ApiProperty({ type: String, nullable: true }) trialEndsOn!: string | null;
   @ApiPropertyOptional({ type: LedgerPlanScheduledChangeDto, nullable: true }) scheduledChange!: LedgerPlanScheduledChangeDto | null;
   @ApiProperty({ type: LedgerPlanCreditsDto }) credits!: LedgerPlanCreditsDto;
 }

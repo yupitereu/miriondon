@@ -90,6 +90,8 @@ export const ledgers = app.table(
     id: uuid('id').primaryKey(),
     /** 암호화된 가계부 이름 */
     nameCipher: bytea('name_cipher').notNull(),
+    /** 가계부 참여자에게 공통으로 적용하는 암호화된 AI 비서 규칙 */
+    aiRulesCipher: bytea('ai_rules_cipher'),
     /** 가계부 아이콘 식별 키 */
     icon: text('icon').notNull(),
     /** 세무 정보(연말정산·사업자 경비) 기록 사용 여부 */
@@ -180,6 +182,8 @@ export const ledgerMembers = app.table(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 암호화된 가계부 내 표시명 */
     displayNameCipher: bytea('display_name_cipher').notNull(),
+    /** 해당 참여자 본인에게만 적용하는 암호화된 AI 비서 규칙 */
+    aiRulesCipher: bytea('ai_rules_cipher'),
     /** 암호화된 가계부 내 참여 구성원 이메일 사본 */
     emailCipher: bytea('email_cipher'),
     /** 암호화된 가계부 구성원 아바타 설정({ avatarColor, avatarObjectKey }) */
@@ -1524,6 +1528,8 @@ export const expenses = app.table(
     memoCipher: bytea('memo_cipher'),
     /** 원결제 전체 승인 금액 암호문 */
     approvedAmountCipher: bytea('approved_amount_cipher').notNull(),
+    /** 승인 전 선불금·포인트 사용액과 해당 현금영수증 유형·발급액 암호문. 승인금액에서 다시 차감하지 않음 */
+    prepaidDetailsCipher: bytea('prepaid_details_cipher'),
     /** 원결제 카드사 할인 총액 암호문 */
     discountAmountCipher: bytea('discount_amount_cipher').notNull(),
     /** 할인 거래의 사용자 확인 실적 기준: 승인액 전체, 할인 후 결제액, 실적 제외 */
@@ -2513,6 +2519,8 @@ export const trialUses = app.table(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 기록 시각 */
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 한국 시간 기준 체험 종료일 */
+    expiresOn: date('expires_on').notNull().default(sql`((now() AT TIME ZONE 'Asia/Seoul') + interval '1 month')::date`),
     /** 해당 시각 */
     endedAt: timestamp('ended_at', { withTimezone: true })
   },
@@ -2526,6 +2534,69 @@ export const trialUses = app.table(
       .where(sql`${t.userId} IS NOT NULL`)
   ]
 );
+
+// 발급된 이용권의 조건은 프로모션을 수정해도 변경되지 않는다.
+const passTerms = () => ({
+  /** 가입 체험, 정률 할인, 정액 할인 */
+  benefitKind: text('benefit_kind').notNull(),
+  /** 적용할 유료 플랜 */
+  targetPlan: text('target_plan').notNull(),
+  /** 혜택 적용 개월 수 */
+  durationMonths: smallint('duration_months').notNull(),
+  /** 정률 할인율. 100bp = 1% */
+  discountBps: smallint('discount_bps'),
+  /** 정액 할인 금액 (원) */
+  discountWon: integer('discount_won')
+});
+
+const validPassTerms = sql`target_plan IN ('basic','plus','family') AND duration_months > 0 AND (
+  (benefit_kind = 'signup_trial' AND target_plan = 'plus' AND discount_bps IS NULL AND discount_won IS NULL)
+  OR (benefit_kind = 'percent_discount' AND discount_bps IS NOT NULL AND discount_bps BETWEEN 1 AND 10000 AND discount_won IS NULL)
+  OR (benefit_kind = 'fixed_discount' AND discount_won IS NOT NULL AND discount_won > 0 AND discount_bps IS NULL)
+)`;
+
+/** 가입 체험과 플랜 할인 프로모션 */
+export const promotions = app.table('promotions', {
+  /** 발급 정책 코드 */
+  code: text('code').primaryKey(),
+  /** 이용권 표시 이름 */
+  name: text('name').notNull(),
+  ...passTerms(),
+  /** 발급 대상 시작 시각 */
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  /** 발급 대상 종료 시각 (미포함) */
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  /** 미사용 이용권 사용 기한 */
+  expiresAt: timestamp('expires_at', { withTimezone: true })
+}, (t) => [
+  check('promotion_terms', validPassTerms),
+  check('promotion_window', sql`(${t.startsAt} IS NULL AND ${t.endsAt} IS NULL) OR
+    (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.endsAt} > ${t.startsAt})`)
+]);
+
+/** 계정별 이용권과 발급 당시 적용 조건 */
+export const userPasses = app.table('user_passes', {
+  /** 이용권 식별자 */
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** 발급 대상 계정 */
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** 발급 근거 */
+  promotionCode: text('promotion_code').notNull().references(() => promotions.code),
+  ...passTerms(),
+  /** 발급 시각 */
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 미사용 만료 시각 */
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  /** 회수 시각 */
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  /** 사용한 가계부와 사용 시각을 기록한 체험 이력 */
+  trialUseId: uuid('trial_use_id').unique().references(() => trialUses.id)
+}, (t) => [
+  uniqueIndex('one_signup_pass_per_user').on(t.userId).where(sql`${t.benefitKind} = 'signup_trial'`),
+  index('pass_user_promotion').on(t.userId, t.promotionCode),
+  check('pass_terms', validPassTerms),
+  check('pass_trial_link', sql`${t.trialUseId} IS NULL OR (${t.benefitKind} = 'signup_trial' AND ${t.revokedAt} IS NULL)`)
+]);
 
 /** 계정에 귀속된 결제수단 */
 export const paymentMethods = app.table(
@@ -2600,6 +2671,10 @@ export const payments = app.table(
     kind: text('kind').notNull(),
     /** 청구 대상 플랜. 크레딧 충전 시에는 NULL */
     targetPlan: text('target_plan'),
+    /** 결제에 적용한 할인 이용권 */
+    discountPassId: uuid('discount_pass_id').references(() => userPasses.id, { onDelete: 'set null' }),
+    /** 해당 결제에 실제 적용한 할인액 암호문 */
+    discountAmountCipher: bytea('discount_amount_cipher'),
     /** 실제 결제금액 암호문 */
     amountCipher: bytea('amount_cipher').notNull(),
     /** 상태 또는 구분 */
@@ -2626,6 +2701,8 @@ export const payments = app.table(
     succeededAt: timestamp('succeeded_at', { withTimezone: true })
   },
   (t) => [
+    index('payments_discount_pass').on(t.discountPassId).where(sql`${t.discountPassId} IS NOT NULL`),
+    check('payments_discount_origin', sql`${t.discountPassId} IS NULL OR (${t.kind} IN ('subscription','upgrade') AND ${t.discountAmountCipher} IS NOT NULL)`),
     unique('payments_ledger_id_id_unique').on(t.ledgerId, t.id),
     unique('payments_confirmed_basic_unique').on(t.ledgerId, t.billingPeriodId, t.confirmedBasicPaymentId),
     foreignKey({ name: 'payments_ledger_billingPeriodId_fk', columns: [t.ledgerId, t.billingPeriodId], foreignColumns: [billingPeriods.ledgerId, billingPeriods.id] })
@@ -2766,7 +2843,7 @@ export const creditGrants = app.table(
       .on(t.paymentId)
       .where(sql`${t.kind} = 'monthly' AND ${t.paymentId} IS NOT NULL`),
     uniqueIndex('credit_grants_monthly_trial_unique')
-      .on(t.trialUseId)
+      .on(t.trialUseId, sql`coalesce(${t.subscriptionPeriodStart}, '-infinity'::timestamptz)`)
       .where(sql`${t.kind} = 'monthly' AND ${t.trialUseId} IS NOT NULL`),
     index('credit_grants_kind_expiry_idx').on(t.ledgerId, t.kind, t.expiresAt),
     check('credit_grants_kind_check', sql`${t.kind} IN ('event', 'monthly', 'purchased')`),

@@ -2,6 +2,8 @@ export {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
   createDefaultIncomeLines,
+  workAllowanceLabel,
+  restoreEmploymentPayments,
   resolveIncomeKind,
   sumIncomeLines,
   type IncomeDetailKey,
@@ -28,3 +30,13 @@ export { CategoryEditDialog } from './ui/CategoryEditDialog';
 export { CategoryAddOverlay, CategoryBlockingOverlay, CategoryDisableOverlay, CategoryEditOverlay } from './ui/CategoryFormOverlays';
 export { CategoryReorderList } from './ui/CategoryReorderList';
 export { RecurringRuleDialog } from './ui/RecurringRuleDialog';
+export {
+  countReceivedMonths,
+  buildRecurringPayload,
+  toInitialIncomeDetails,
+  createInitialRecurringRuleForm,
+  parseYearMonth,
+  saveRecurringRuleRequest,
+  type RecurringRule,
+  type RecurringSubmission
+} from './model/recurring-rule';

@@ -31,10 +31,10 @@ export const AiFlowsPreview = () => {
       <div className="mx-auto max-w-3xl space-y-5">
         <header>
           <p className="text-xs font-semibold text-primary">미리온돈 디자인 시안</p>
-          <h1 className="mt-1 text-xl font-bold">AI 비서 흐름</h1>
+          <h1 className="mt-1 text-xl font-bold">AI 비서 꿀이 흐름</h1>
           <p className="mt-1 text-sm text-muted-foreground">상황을 선택해 채팅과 검토 화면을 살펴보세요.</p>
         </header>
-        <nav aria-label="AI 비서 예시" className="flex flex-wrap gap-2">
+        <nav aria-label="AI 비서 꿀이 예시" className="flex flex-wrap gap-2">
           {scenarios.map((item) => (
             <Button
               key={item.id}
@@ -57,7 +57,7 @@ export const AiFlowsPreview = () => {
               <Sparkles className="size-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-sm font-bold">AI 비서</h2>
+              <h2 className="text-sm font-bold">AI 비서 꿀이</h2>
               <p className="text-xs text-muted-foreground">우리집 가계부 · 잔여 크레딧 3,400C</p>
             </div>
           </div>
@@ -178,7 +178,7 @@ export const AiFlowsPreview = () => {
           </div>
           <div className="border-t border-border p-3">
             <div className="flex items-center justify-between rounded-lg border border-border-strong px-3 py-2 text-sm text-muted-foreground">
-              <span>무엇을 도와드릴까요?</span>
+              <span>안녕하세요, AI 비서 꿀이예요!</span>
               <span className="flex gap-3">
                 <Paperclip className="size-4" aria-hidden="true" />
                 <ArrowUp className="size-4" aria-hidden="true" />

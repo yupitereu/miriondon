@@ -22,6 +22,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import type {
@@ -308,6 +309,7 @@ export class ReceivablesService {
             approvedAmount,
             cardDiscount,
             discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
+            ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
             cardPoints,
             cardId: expense.cardId,
             assetId: expense.assetId,

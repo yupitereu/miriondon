@@ -12,6 +12,7 @@ import { IncomeView } from './IncomeView';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerMonthKeys, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { resolveIncomeKind } from '@/features/ledger-budget';
 import {
   IncomeEditor,
@@ -44,7 +45,7 @@ import {
 } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatWon } from '@/shared/lib';
-import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, ProfileSettingsDto, SettlementMonthSaveDto } from '@/shared/types';
+import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -96,10 +97,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
   };
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
@@ -201,6 +199,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   const invalidateIncomeAndSettlement = async (ledgerId = activeLedgerId, refreshExpectedIncome = false) => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
+      queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'funds', 'confirmations'] }),
       queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }),
       refreshExpectedIncome ? queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) }) : undefined
     ]);

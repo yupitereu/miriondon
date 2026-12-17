@@ -135,12 +135,14 @@ const Choice = <T extends string>({
   </Select>
 );
 
-const validAmount = (amount: string) => /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount));
+const validAmount = (amount: string, payment = false) => (payment ? /^-?\d+$/ : /^\d+$/).test(amount) && Number.isSafeInteger(Number(amount));
 const hasPositiveLine = (rows: IncomeLine[]) => rows.some((row) => row.amount !== '' && Number(row.amount) > 0);
 const validLines = (rows: IncomeLine[], section: 'payments' | 'deductions', taxRecordingEnabled: boolean) =>
   rows.every((row) => {
-    if (row.itemId) return !row.amount || validAmount(row.amount);
-    return Boolean(row.label?.trim() && row.amount && validAmount(row.amount) && Number(row.amount) > 0 && (section === 'deductions' || !taxRecordingEnabled || row.taxStatus));
+    if (row.itemId) return !row.amount || validAmount(row.amount, section === 'payments');
+    return Boolean(
+      row.label?.trim() && row.amount && validAmount(row.amount, section === 'payments') && Number(row.amount) !== 0 && (section === 'deductions' || !taxRecordingEnabled || row.taxStatus)
+    );
   }) && Number.isSafeInteger(sumIncomeLines(rows));
 
 export const IncomeEditor = ({
@@ -237,7 +239,7 @@ export const IncomeEditor = ({
   const title = existing ? '수입 수정' : '수입 추가';
   const showDeleteButton = existing && Boolean(onDelete);
   const net = netIncome(draft);
-  const hasPositivePayment = draft.payments.some((row) => row.amount !== '' && validAmount(row.amount) && Number(row.amount) > 0);
+  const hasPositivePayment = draft.payments.reduce((sum, row) => sum + Number(row.amount), 0) > 0;
   const hasAmounts = hasPositivePayment && validLines(draft.payments, 'payments', taxRecordingEnabled) && validLines(draft.deductions, 'deductions', taxRecordingEnabled) && net >= 0;
   const depositAccounts = getIncomeDepositAccounts(draft.owner);
   const update = <K extends keyof IncomeRecord>(key: K, value: IncomeRecord[K]) => setDraft((current) => ({ ...current, [key]: value }));
@@ -298,7 +300,7 @@ export const IncomeEditor = ({
       .filter(
         (row) =>
           !hasPositivePayment ||
-          (row.itemId ? Boolean(row.amount && !validAmount(row.amount)) : !row.amount || !validAmount(row.amount) || Number(row.amount) <= 0) ||
+          (row.itemId ? Boolean(row.amount && !validAmount(row.amount, true)) : !row.amount || !validAmount(row.amount, true) || Number(row.amount) === 0) ||
           (paymentsOverflow && Boolean(row.amount))
       )
       .map((row) => row.id)

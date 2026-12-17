@@ -70,8 +70,10 @@ export const isBillDueDatePassed = (period: PeriodMonthValue, bill?: SettlementC
   if (!match) return false;
   const month = Number(match[1]);
   const day = Number(match[2]);
-  const date = new Date(period.year, month - 1, day);
-  if (month < 1 || month > 12 || day < 1 || date.getMonth() !== month - 1 || month !== period.month) return false;
+  // 월말 휴일로 출금이 다음 달로 밀리면 12월 청구분의 결제 연도도 함께 넘어간다.
+  const duePeriod = month === period.month ? period : addMonthsToPeriod(period, 1);
+  const date = new Date(duePeriod.year, month - 1, day);
+  if (month < 1 || month > 12 || day < 1 || date.getMonth() !== month - 1 || month !== duePeriod.month) return false;
   const kst = getKstDateParts();
   const today = new Date(kst.year, kst.month - 1, kst.day);
   return date.getTime() < today.getTime();

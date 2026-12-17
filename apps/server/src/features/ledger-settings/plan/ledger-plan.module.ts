@@ -11,6 +11,7 @@ import { LedgerPlanService } from './ledger-plan.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule],
   controllers: [LedgerPlanController],
-  providers: [LedgerPlanService]
+  providers: [LedgerPlanService],
+  exports: [LedgerPlanService]
 })
 export class LedgerPlanModule {}

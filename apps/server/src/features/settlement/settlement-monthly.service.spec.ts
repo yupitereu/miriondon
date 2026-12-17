@@ -1,4 +1,5 @@
-import { hasIncompleteCardConditions } from './settlement-monthly.service';
+import { resolveCardBilling } from './card-billing.calculator';
+import { groupAccountPayments, hasIncompleteCardConditions } from './settlement-monthly.service';
 
 describe('card condition completeness', () => {
   const condition = { installmentRule: 'monthly', performancePeriod: 'month', performanceDescription: null };
@@ -18,4 +19,53 @@ describe('card condition completeness', () => {
     expect(hasIncompleteCardConditions({ ...condition, performancePeriod: 'unknown', performanceDescription: '전월 실적 조건 없음' }, 'credit', false)).toBe(false);
     expect(hasIncompleteCardConditions({ ...condition, performancePeriod: 'unknown' }, 'credit', true)).toBe(false);
   });
+});
+
+it('출금월별로 같은 카드와 계좌의 미납 거래만 합산하고 비신용 거래는 거래일별 원본을 유지한다', () => {
+  const cycle = { startMonthOffset: -1, startDay: 1, endMonthOffset: -1, endDay: 0 };
+  const purchase = (transactionDate: string) => ({
+    transactionDate,
+    billing: resolveCardBilling({ transactionDate, budgetMonth: '2026-11-01', installmentNo: null }, 15, cycle)
+  });
+  const base = { occurrenceId: 'dec', paymentAssetId: 'a', status: 'pending', cardId: 'card', amount: 100, ...purchase('2026-11-30') };
+  const accounts = groupAccountPayments(
+    [
+      base,
+      { ...base, occurrenceId: 'jan', ...purchase('2026-12-01'), amount: 450, status: 'needs_preparation' },
+      { ...base, occurrenceId: 'jan2', ...purchase('2026-12-31') },
+      { ...base, occurrenceId: 'other', cardId: 'other', ...purchase('2026-12-20') },
+      { ...base, occurrenceId: 'other-account', paymentAssetId: 'b' },
+      { ...base, occurrenceId: 'transfer', paymentAssetId: 'b', cardId: null, billing: undefined, transactionDate: '2026-12-20' },
+      { ...base, occurrenceId: 'debit', cardId: 'debit', billing: undefined, transactionDate: '2027-01-02' },
+      { ...base, occurrenceId: 'debit2', cardId: 'debit', billing: undefined, transactionDate: '2027-01-02' },
+      { ...base, occurrenceId: 'paid', status: 'paid' },
+      { ...base, occurrenceId: 'older', ...purchase('2026-10-01') },
+      { ...base, occurrenceId: 'next', ...purchase('2027-01-01') }
+    ],
+    '2027-01-01',
+    '2026-12-01',
+    new Map(),
+    new Map([
+      ['card', { name: '카드' }],
+      ['other', { name: '다른 카드' }],
+      ['debit', { name: '체크카드' }]
+    ]),
+    (occ) => occ.amount,
+    () => '실손보험료'
+  );
+  expect(accounts).toMatchObject([
+    {
+      accountId: 'a',
+      totalDue: 850,
+      previousMonthUnpaid: 100,
+      entries: [
+        { date: '01.02', id: 'debit' },
+        { date: '01.02', id: 'debit2' },
+        { date: '01.15', name: '카드', amount: 550 },
+        { date: '01.15', name: '다른 카드', amount: 100 }
+      ],
+      previousMonthEntries: [{ date: '12.15' }]
+    },
+    { accountId: 'b', totalDue: 0, previousMonthUnpaid: 200, entries: [], previousMonthEntries: [{ date: '12.15' }, { date: '12.20', kind: 'transfer', name: '실손보험료' }] }
+  ]);
 });

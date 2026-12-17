@@ -11,7 +11,7 @@ import {
   dialog
 } from '@repo/ui-composition';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn, useIsMobileView } from '@repo/ui-core';
-import { useMemo, useState, type SubmitEvent } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { buildPaymentMethodOptions, resolvePaymentMethodFromDraft, validateExpenseDraftDetailed } from '../model/calculations';
 import type { ExpenseFormDraft } from '../model/types';
@@ -46,6 +46,8 @@ export type ExpenseFormOverlayProps = {
   onDelete?: (draft: ExpenseFormDraft) => Promise<void>;
   onApplyFixedExpenses?: (rules: readonly FixedExpenseRule[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
+  submitLabel?: '저장' | '적용';
+  reviewContent?: ReactNode;
 };
 
 /** 단건 지출 추가/수정 및 고정 지출 불러오기를 담당하는 오버레이. */
@@ -68,12 +70,15 @@ export const ExpenseFormOverlay = ({
   onSave,
   onDelete,
   onApplyFixedExpenses,
-  onOpenAssistant
+  onOpenAssistant,
+  submitLabel = '저장',
+  reviewContent
 }: ExpenseFormOverlayProps) => {
   const isMobile = useIsMobileView();
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIds, setSelectedFixedIds] = useState<Set<string>>(() => new Set());
   const [showFieldErrors, setShowFieldErrors] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [baselineSession, setBaselineSession] = useState<{ key: string; json: string } | null>(null);
 
   const sessionKey = open ? `${draft.mode}:${draft.id ?? 'new'}` : null;
@@ -154,10 +159,19 @@ export const ExpenseFormOverlay = ({
     event.preventDefault();
     if (saving) return;
 
-    const { errors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
+    const { errors, fieldErrors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
     if (errors.length > 0) {
       setShowFieldErrors(true);
       await showValidationAlert(errors);
+      if (fieldErrors.prepaidAmount) {
+        formRef.current?.querySelector<HTMLInputElement>('[id$="-prepaid"]')?.focus();
+      } else if (fieldErrors.prepaidReceiptAmount) {
+        formRef.current?.querySelector<HTMLInputElement>('[id$="-prepaid-issued"]')?.focus();
+      } else if (fieldErrors.discountPerformanceRule) {
+        const trigger = formRef.current?.querySelector<HTMLElement>('[id$="-card-perf"][aria-invalid="true"],[aria-label="할인 거래 실적 반영 기준"]');
+        trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.setTimeout(() => trigger?.focus(), 0);
+      }
       return;
     }
 
@@ -166,7 +180,7 @@ export const ExpenseFormOverlay = ({
       const confirmed = await dialog.confirm({
         title: '이 달 내역만 수정할까요?',
         description: '변경 사항은 이 달 내역에만 반영되고 고정 지출 설정은 바뀌지 않아요.',
-        confirmText: '저장',
+        confirmText: submitLabel,
         cancelText: '취소'
       });
       if (!confirmed) return;
@@ -179,13 +193,14 @@ export const ExpenseFormOverlay = ({
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
-        <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
+        <form ref={formRef} onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
 
           <ResponsiveOverlayBody className="gap-3.5" sheetClassName="pr-0.5" dialogClassName="pr-1">
+            {reviewContent}
             {showCreateExtras && onOpenAssistant ? (
               <div className="mt-1">
                 <AiChatEntryBanner source="expense" prompt="영수증·캡처·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
@@ -251,7 +266,7 @@ export const ExpenseFormOverlay = ({
                 </Button>
               ) : (
                 <Button type="submit" variant="primary" size="md" disabled={saving}>
-                  {saving ? '저장 중...' : '저장'}
+                  {saving ? '저장 중...' : submitLabel}
                 </Button>
               )}
             </div>

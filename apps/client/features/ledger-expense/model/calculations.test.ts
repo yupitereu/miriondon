@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeExpenseBodyBalanceDeltas, computeExpensePreview, distributeInstallmentRemainingPrincipal, validateExpenseDraftDetailed } from './calculations';
+import {
+  computeAutoBudgetMonth,
+  computeExpenseBodyBalanceDeltas,
+  computeExpensePreview,
+  distributeInstallmentRemainingPrincipal,
+  toExpenseMutationPayload,
+  validateExpenseDraftDetailed
+} from './calculations';
 import type { ExpenseFormDraft, ResolvedPaymentMethod } from './types';
 
 const cardMethod: ResolvedPaymentMethod = {
@@ -25,7 +32,7 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
   sourceKind: 'manual',
   sourceRuleId: null,
   viewedMonth: { year: 2026, month: 12 },
-  approvedAmount: 300000,
+  paymentAmount: 300000,
   cardDiscount: 0,
   discountPerformanceRule: null,
   cardPoints: 0,
@@ -53,7 +60,7 @@ describe('installment calculations & validation', () => {
     const method = { ...cardMethod, hasPerformanceCondition: false };
     const draft = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 10000,
+      paymentAmount: 10000,
       cardDiscount: 1000,
       installmentPrincipal: null,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 10000, discount: 1000, installmentFee: 0 }]
@@ -70,7 +77,7 @@ describe('installment calculations & validation', () => {
   it('computes available balance excluding fixed prior principal (S3-1, S8-2)', () => {
     const draft = makeInstallmentDraft({
       mode: 'edit',
-      approvedAmount: 400000,
+      paymentAmount: 400000,
       installmentMonths: 4,
       installmentRound: 2,
       installmentPrincipal: 120000,
@@ -88,7 +95,7 @@ describe('installment calculations & validation', () => {
   it('blocks lump-sum expense in uncreated ledger month while allowing installment round 1 in created month', () => {
     const draft = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 10000,
+      paymentAmount: 10000,
       installmentPrincipal: null,
       transactionDate: new Date(2027, 0, 15),
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 10000, discount: 0, installmentFee: 0 }]
@@ -130,7 +137,7 @@ describe('installment calculations & validation', () => {
   it('computes body balance deltas for create/update status transitions', () => {
     const lumpSumBase = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 50000,
+      paymentAmount: 50000,
       paymentStatus: '납부 준비 필요',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 50000, discount: 0, installmentFee: 0 }]
     });
@@ -205,7 +212,7 @@ describe('installment calculations & validation', () => {
     const cashPrep = makeInstallmentDraft({
       paymentMethodKey: 'asset:asset-cash',
       paymentPlan: 'lump-sum',
-      approvedAmount: 20000,
+      paymentAmount: 20000,
       paymentStatus: '납부 준비 필요',
       fundingAssetId: 'asset-fund',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 20000, discount: 0, installmentFee: 0 }]
@@ -269,13 +276,13 @@ describe('installment calculations & validation', () => {
     const pending120k = {
       ...lumpSumBase,
       paymentStatus: '납부 대기' as const,
-      approvedAmount: 120000,
+      paymentAmount: 120000,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 120000, discount: 0, installmentFee: 0 }]
     };
     const pending100k = {
       ...lumpSumBase,
       paymentStatus: '납부 대기' as const,
-      approvedAmount: 100000,
+      paymentAmount: 100000,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 100000, discount: 0, installmentFee: 0 }]
     };
     expect(computeExpenseBodyBalanceDeltas(pending120k, pending100k, methods)).toEqual({
@@ -307,7 +314,7 @@ describe('installment calculations & validation', () => {
     const samePrep = makeInstallmentDraft({
       paymentMethodKey: 'card:same',
       paymentPlan: 'lump-sum',
-      approvedAmount: 40000,
+      paymentAmount: 40000,
       paymentStatus: '납부 준비 필요',
       fundingAssetId: 'asset-pay',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 40000, discount: 0, installmentFee: 0 }]
@@ -351,4 +358,35 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
   });
+});
+
+it('선불금과 현금영수증 발급액을 지출·분류·실적에 중복 반영하지 않는다', () => {
+  const draft = makeInstallmentDraft({
+    paymentPlan: 'lump-sum',
+    paymentAmount: 40680,
+    prepaidAmount: 3460,
+    prepaidReceiptType: '소득공제용',
+    prepaidReceiptAmount: 2000,
+    splits: [{ id: 's', categoryId: 'cat', amount: 37220, discount: 0, installmentFee: 0 }]
+  });
+  expect(computeExpensePreview(draft, cardMethod, memberNames)).toMatchObject({ approved: 37220, actualPaid: 37220, livingBudgetExpense: 37220, cardPerformanceAmount: 37220 });
+  expect(toExpenseMutationPayload(draft, methods, [])).toMatchObject({
+    approvedAmount: '37220',
+    prepaidAmount: '3460',
+    prepaidReceiptAmount: '2000',
+    cardDiscount: '0',
+    splits: [{ grossAmount: '37220' }]
+  });
+  expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
+  expect(validateExpenseDraftDetailed({ ...draft, splits: [{ ...draft.splits[0]!, amount: 40680 }] }, methods, memberNames).fieldErrors.splitAmounts.s).toBe(true);
+  expect(validateExpenseDraftDetailed({ ...draft, prepaidReceiptAmount: 3461 }, methods, memberNames).fieldErrors.prepaidReceiptAmount).toBe(true);
+});
+
+it('할부 반영월 미리보기와 저장값은 거래월부터 회차별로 계산한다', () => {
+  const draft = makeInstallmentDraft({ transactionDate: new Date(2026, 10, 30), installmentRound: 3 });
+  expect(computeAutoBudgetMonth(draft).monthText).toBe('2027.01');
+  expect(toExpenseMutationPayload(draft, methods, []).budgetMonth).toBe('2027-01');
+  const original = makeInstallmentDraft({ mode: 'edit', initialTransactionDate: '2026-11-30', transactionDate: new Date(2026, 10, 30), initialBudgetMonth: '2026-12', initialInstallmentRound: 1 });
+  expect(toExpenseMutationPayload(original, methods, []).budgetMonth).toBe('2026-12');
+  expect(toExpenseMutationPayload({ ...original, transactionDate: new Date(2026, 9, 31) }, methods, []).budgetMonth).toBe('2026-10');
 });

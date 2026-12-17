@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthView } from './AuthView';
 
-const { get, replace } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn() }));
+const { get, replace, setSessionTransition } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn(), setSessionTransition: vi.fn() }));
 
-vi.mock('@/shared/api', () => ({ apiClient: { get } }));
+vi.mock('@/shared/api', () => ({ apiClient: { get }, setSessionTransition }));
 vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('@repo/ui-composition', () => ({ dialog: { alert: vi.fn() } }));

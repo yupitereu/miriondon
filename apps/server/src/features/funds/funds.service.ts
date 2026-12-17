@@ -1,9 +1,9 @@
-import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import type { ExpensePaymentStatusCode } from '@repo/domain';
-import { and, asc, desc, eq, inArray, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
@@ -13,6 +13,10 @@ import {
   assets,
   auditEvents,
   cards,
+  cardIssuerBillingCycles,
+  incomes,
+  incomeItems,
+  incomeTransitions,
   expenseOccurrences,
   expenses,
   fundAdjustmentAllocations,
@@ -23,9 +27,13 @@ import {
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
+import { cycleKey, resolveCardBilling } from '../settlement/card-billing.calculator';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
+import { groupConfirmations, resolveConfirmation } from './confirmations.calculator';
 import type {
+  ConfirmTransactionsInput,
+  FundConfirmationsDto,
   FundAccountMetaDto,
   FundAdjustedAccountDto,
   FundAdjustmentResponseDto,
@@ -405,20 +413,162 @@ export class FundsService {
     }
   }
 
-  async transitionStatus(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: TransitionFundStatusInput, secret: string): Promise<FundTransitionResponseDto> {
+  /** 조회와 완료 시 같은 예정일·청구 기준으로 확인 대상을 계산한다. */
+  private async loadConfirmations(db: DbTransaction | DatabaseService['orm'], ledgerId: string, key: Buffer, nameVersion: number) {
+    const today = getKstDateParts().iso;
+    const decrypt = (cipher: Buffer, table: string, id: string, field: string) => this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`);
+    const [deposits, charges] = await Promise.all([
+      db
+        .select({
+          id: incomes.id,
+          version: incomes.version,
+          accountId: incomes.assetId,
+          date: incomes.paymentDate,
+          title: incomes.titleCipher,
+          itemId: incomeItems.id,
+          type: incomeItems.itemType,
+          amount: incomeItems.amountCipher
+        })
+        .from(incomes)
+        .innerJoin(incomeItems, and(eq(incomeItems.ledgerId, incomes.ledgerId), eq(incomeItems.incomeId, incomes.id)))
+        .where(and(eq(incomes.ledgerId, ledgerId), eq(incomes.status, 'pending'), isNull(incomes.deletedAt), lt(incomes.paymentDate, today))),
+      db
+        .select({
+          id: expenseOccurrences.id,
+          version: expenseOccurrences.version,
+          accountId: expenseOccurrences.paymentAssetId,
+          status: expenseOccurrences.status,
+          scheduledOn: expenseOccurrences.scheduledOn,
+          amount: expenseOccurrences.payableCipher,
+          installmentNo: expenseOccurrences.installmentNo,
+          budgetMonth: expenseOccurrences.budgetMonth,
+          transactionDate: expenses.transactionDate,
+          expenseId: expenses.id,
+          merchant: expenses.merchantCipher,
+          cardId: expenses.cardId
+        })
+        .from(expenseOccurrences)
+        .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+        .where(
+          and(
+            eq(expenseOccurrences.ledgerId, ledgerId),
+            isNull(expenseOccurrences.deletedAt),
+            isNull(expenses.deletedAt),
+            inArray(expenseOccurrences.status, ['pending', 'needs_preparation']),
+            lt(expenses.transactionDate, today)
+          )
+        )
+    ]);
+    const net = new Map<string, bigint>();
+    for (const row of deposits) {
+      const amount = row.amount ? BigInt(decrypt(row.amount, 'income_items', row.itemId, 'amount')) : BigInt(0);
+      net.set(row.id, (net.get(row.id) ?? BigInt(0)) + (row.type === 'payment' ? amount : -amount));
+    }
+    const entries: Parameters<typeof groupConfirmations>[0] = [];
+    for (const row of deposits) {
+      if (!net.has(row.id) || !row.date) continue;
+      entries.push({
+        id: row.id,
+        version: String(row.version),
+        kind: 'income',
+        status: 'pending',
+        accountId: row.accountId,
+        date: row.date,
+        title: decrypt(row.title, 'incomes', row.id, 'title'),
+        amount: String(net.get(row.id))
+      });
+      net.delete(row.id);
+    }
+    const cardIds = [...new Set(charges.flatMap((row) => (row.cardId ? [row.cardId] : [])))];
+    const [cardRows, cycles] = cardIds.length
+      ? await Promise.all([
+          db
+            .select({ id: cards.id, day: cards.paymentDay, name: cards.displayNameCipher, issuer: cards.issuerCipher })
+            .from(cards)
+            .where(and(eq(cards.ledgerId, ledgerId), inArray(cards.id, cardIds), eq(cards.cardType, 'credit'))),
+          db.select().from(cardIssuerBillingCycles)
+        ])
+      : [[], []];
+    const byCycle = new Map(cycles.map((c) => [cycleKey(c.issuer, c.paymentDay), c]));
+    const byCard = new Map(
+      cardRows.map((c) => [c.id, { name: decrypt(c.name, 'cards', c.id, 'display_name'), day: c.day, cycle: byCycle.get(cycleKey(decrypt(c.issuer, 'cards', c.id, 'issuer'), c.day ?? 0)) }])
+    );
+    for (const row of charges) {
+      const card = row.cardId ? byCard.get(row.cardId) : undefined;
+      const bill = card?.day ? resolveCardBilling(row, card.day, card.cycle) : undefined;
+      const date = bill ? bill.withdrawalMonth.slice(0, 5) + bill.withdrawalDate.replace('.', '-') : (row.scheduledOn ?? row.transactionDate);
+      if (date >= today) continue;
+      entries.push({
+        id: row.id,
+        version: String(row.version),
+        kind: 'expense',
+        status: row.status,
+        accountId: row.accountId,
+        date,
+        cardId: card ? (row.cardId ?? undefined) : undefined,
+        title: card ? card.name + ' 결제대금' : decrypt(row.merchant, 'expenses', row.expenseId, 'merchant'),
+        amount: decrypt(row.amount, 'expense_occurrences', row.id, 'payable')
+      });
+    }
+    return groupConfirmations(entries, today, key);
+  }
+
+  /** 미확인 거래와 잔액 반영이 가능한 계좌만 반환한다. */
+  async getConfirmations(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<FundConfirmationsDto> {
+    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      const items = (await this.loadConfirmations(this.db.orm, ledgerId, key, nameVersion)).map((group) => group.item);
+      const ids = [...new Set(items.map((item) => item.accountId))];
+      const rows = ids.length
+        ? await this.db.orm
+            .select({ id: assets.id, name: assets.nameCipher, kind: assets.kind, subtype: assets.subtype, balance: assets.balanceCipher, version: assets.version })
+            .from(assets)
+            .where(
+              and(
+                eq(assets.ledgerId, ledgerId),
+                inArray(assets.id, ids),
+                ne(assets.status, 'deleted'),
+                eq(assets.valuationMode, 'manual'),
+                inArray(assets.subtype, [...SOURCE_ACCOUNT_SUBTYPES]),
+                or(isNull(assets.currency), eq(assets.currency, 'KRW'))
+              )
+            )
+        : [];
+      return {
+        items,
+        accounts: rows.map((a) => ({
+          ...a,
+          isCash: a.subtype === 'cash',
+          version: String(a.version),
+          name: this.crypto.decrypt(key, a.name, `ledger:${ledgerId}:assets:${a.id}:name:${nameVersion}`),
+          balance: a.balance ? this.crypto.decrypt(key, a.balance, `ledger:${ledgerId}:assets:${a.id}:balance:${nameVersion}`) : '0'
+        }))
+      };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  async transitionStatus(
+    auth: AuthenticatedRequest['authenticated'],
+    ledgerId: string,
+    request: TransitionFundStatusInput | ConfirmTransactionsInput,
+    secret: string
+  ): Promise<FundTransitionResponseDto> {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const requestedIds = input.items.map((item) => item.occurrenceId);
-      const uniqueIds = Array.from(new Set(requestedIds));
-      if (uniqueIds.length !== requestedIds.length) {
-        throw new BadRequestException('중복된 거래가 포함되어 있습니다.');
-      }
-
       const now = new Date();
       const enc = (table: string, rowId: string, field: string, value: string | null) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
       const result = await this.db.orm.transaction(async (tx) => {
+        const { input, deposits } = 'tokens' in request ? resolveConfirmation(await this.loadConfirmations(tx, ledgerId, key, nameVersion), request) : { input: request, deposits: [] };
+        const requestedIds = input.items.map((item) => item.occurrenceId);
+        const uniqueIds = Array.from(new Set(requestedIds));
+        if (uniqueIds.length !== requestedIds.length) {
+          throw new BadRequestException('중복된 거래가 포함되어 있습니다.');
+        }
+
         const joinRows = await tx
           .select({ occurrence: expenseOccurrences, expense: expenses })
           .from(expenseOccurrences)
@@ -449,11 +599,11 @@ export class FundsService {
         if (changedRows.length !== input.items.length && (reflections.length || adjustmentReflections.length)) {
           throw new ConflictException('이미 변경된 거래가 있어요. 다시 불러온 뒤 확인해 주세요.');
         }
-        if (changedRows.length === 0) {
+        if (changedRows.length === 0 && !deposits.length) {
           return { updatedIds: [] as string[], adjustedAccounts: [] as FundAdjustedAccountDto[] };
         }
 
-        const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'fund_status_transition', input, now);
+        const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'fund_status_transition', request, now);
         const cardIds = Array.from(new Set(changedRows.map((row) => row.expense.cardId).filter((id): id is string => Boolean(id))));
 
         const cardRows = cardIds.length
@@ -517,6 +667,18 @@ export class FundsService {
           affectedMonths.add(occurrence.budgetMonth);
         }
 
+        const incomeMonths = new Set<string>();
+        for (const deposit of deposits) {
+          const [updated] = await tx
+            .update(incomes)
+            .set({ status: 'received', updatedAt: now, version: BigInt(deposit.version) + BigInt(1) })
+            .where(and(eq(incomes.ledgerId, ledgerId), eq(incomes.id, deposit.id), eq(incomes.version, BigInt(deposit.version)), eq(incomes.status, 'pending'), isNull(incomes.deletedAt)))
+            .returning({ month: incomes.budgetMonth });
+          if (!updated) throw new ConflictException('수입 내역이 변경되었어요. 다시 확인해 주세요.');
+          await tx.insert(incomeTransitions).values({ id: randomUUID(), ledgerId, incomeId: deposit.id, operationId, fromStatus: 'pending', toStatus: 'received', createdAt: now });
+          incomeMonths.add(updated.month);
+        }
+        if (incomeMonths.size) await this.settlementTotals.markIncomeMonthsDirty(tx, ledgerId, [...incomeMonths]);
         for (const adjRef of adjustmentReflections) {
           const delta = BigInt(adjRef.delta);
           if (delta === BigInt(0)) continue;
@@ -576,7 +738,7 @@ export class FundsService {
           await this.settlementTotals.markExpenseMonthsDirty(tx, ledgerId, Array.from(affectedMonths));
         }
 
-        return { updatedIds, adjustedAccounts };
+        return { updatedIds: [...updatedIds, ...deposits.map((row) => row.id)], adjustedAccounts };
       });
 
       return { ok: true, ...result };
@@ -654,7 +816,7 @@ export class FundsService {
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
         .limit(1);
 
-      if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
+      if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual' || (asset.currency && asset.currency !== 'KRW')) {
         throw new BadRequestException('선택한 계좌의 잔액을 반영할 수 없습니다.');
       }
       if (accountVersion !== asset.version) {

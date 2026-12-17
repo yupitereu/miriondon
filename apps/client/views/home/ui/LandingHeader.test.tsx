@@ -4,9 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LandingHeader } from './LandingHeader';
 
-const { get, post, patch, toast, confirm, alert } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), toast: vi.fn(), confirm: vi.fn(), alert: vi.fn() }));
-vi.mock('@/shared/api', () => ({ apiClient: { get, post, patch } }));
-vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
+const { get, post, patch, toast, confirm, alert, apiAssetUrl, setSessionTransition } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+  toast: vi.fn(),
+  confirm: vi.fn(),
+  alert: vi.fn(),
+  apiAssetUrl: (value: string | null) => value ?? '',
+  setSessionTransition: vi.fn()
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock('@/shared/api', () => ({ apiClient: { get, post, patch }, apiAssetUrl, setSessionTransition }));
+vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null, useUnsavedChanges: vi.fn() }));
 vi.mock('@repo/ui-composition', async (importOriginal) => ({ ...(await importOriginal<typeof import('@repo/ui-composition')>()), toast, dialog: { confirm, alert } }));
 
 describe('landing session controls', () => {

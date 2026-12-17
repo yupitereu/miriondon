@@ -28,7 +28,9 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "@e965/xlsx": "0.20.3",
     "@google-cloud/kms": "^6.3.0",
+    "@hyunbinseo/holidays-kr": "5.2027.2",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.5.0",

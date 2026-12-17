@@ -138,13 +138,13 @@ export class ProfileController {
     return this.profile.saveTax(req.authenticated, this.parse(profileTaxInput, body), this.secret(req, res));
   }
 
-  /** 회원 탈퇴를 처리하고 현재 세션 쿠키를 정리한다. */
+  /** 회원 탈퇴를 처리하고 해당 계정의 모든 Redis 세션 및 쿠키를 정리한다. */
   @Delete()
   @ApiOperation({ operationId: 'withdrawAccount', summary: '회원 탈퇴' })
   @ApiOkResponse({ type: SavedDto })
   async withdraw(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
     await this.profile.withdraw(req.authenticated, this.secret(req, res));
-    await this.auth.logout(req.authenticated.id).catch(() => undefined);
+    await this.auth.revokeAllSessions(req.authenticated.userRef, req.authenticated.id).catch(() => undefined);
     res.clearCookie('session', this.auth.cookieOptions(0));
     res.clearCookie('key_cache', this.auth.cookieOptions(0));
     return { ok: true };

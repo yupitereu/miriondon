@@ -3,7 +3,7 @@ import { constants, createCipheriv, createDecipheriv, createHash, createHmac, cr
 import { KeyManagementServiceClient } from '@google-cloud/kms';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleAuth } from 'google-auth-library';
+import { GoogleAuth, IdentityPoolClient } from 'google-auth-library';
 
 import { getVercelOidcToken } from './vercel-oidc-context';
 
@@ -68,17 +68,16 @@ export class CryptoService {
     if (!config) return undefined;
 
     const audience = `//iam.googleapis.com/projects/${config.projectNumber}/locations/global/workloadIdentityPools/${config.poolId}/providers/${config.providerId}`;
-    return new GoogleAuth({
-      projectId: config.projectId,
-      credentials: {
-        type: 'external_account',
-        audience,
-        subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-        token_url: 'https://sts.googleapis.com/v1/token',
-        service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${config.serviceAccountEmail}:generateAccessToken`,
-        subject_token_supplier: { getSubjectToken: getVercelOidcToken }
-      }
+    const authClient = new IdentityPoolClient({
+      type: 'external_account',
+      audience,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+      token_url: 'https://sts.googleapis.com/v1/token',
+      service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${config.serviceAccountEmail}:generateAccessToken`,
+      subject_token_supplier: { getSubjectToken: getVercelOidcToken }
     });
+
+    return new GoogleAuth({ projectId: config.projectId, authClient });
   }
 
   wrapRecoveryKey(key: Buffer, scope: KeyScope, keyVersion: number): { wrapped: Buffer; fingerprint: string } {

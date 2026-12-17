@@ -10,6 +10,7 @@ export {
   netIncomeRecord,
   sumIncomeItemDtos,
   toIncomeEditorDraft,
+  toIncomeItemInputs,
   type IncomeEditorDraft,
   type IncomeStatusCode,
   type IncomeStatusLabel

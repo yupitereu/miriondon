@@ -635,6 +635,7 @@ export class IncomesService {
     }
     const paymentSum = items.filter((item) => item.itemType === 'payment').reduce((sum, item) => sum + parseIntAmount(item.amount), 0);
     const deductionSum = items.filter((item) => item.itemType === 'deduction').reduce((sum, item) => sum + parseIntAmount(item.amount), 0);
+    if (paymentSum <= 0 || paymentSum < deductionSum) throw new BadRequestException('지급 합계와 공제 합계를 확인해 주세요.');
     if (!Number.isSafeInteger(paymentSum) || !Number.isSafeInteger(deductionSum) || !Number.isSafeInteger(paymentSum - deductionSum)) {
       throw new BadRequestException('금액 합계가 허용 범위를 벗어났습니다.');
     }

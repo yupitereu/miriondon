@@ -25,6 +25,7 @@ export type RecurringIncomeLineErrors = {
 /** 고정 수입 추가/수정 모달의 기본 정보·지급/공제 항목·세무 입력 섹션. */
 export const RecurringIncomeFields = ({
   ledgerId,
+  manualEntry,
   form,
   createdMonthKeys,
   setForm,
@@ -42,6 +43,7 @@ export const RecurringIncomeFields = ({
   clearInvalid
 }: {
   ledgerId: string;
+  manualEntry: boolean;
   form: RecurringRuleFormState;
   createdMonthKeys: readonly string[];
   setForm: Dispatch<SetStateAction<RecurringRuleFormState>>;
@@ -254,6 +256,7 @@ export const RecurringIncomeFields = ({
     </Card>
 
     <IncomeLineItemsEditor
+      manualEntry={manualEntry}
       kind={form.incomeType}
       payments={form.payments}
       deductions={form.deductions}

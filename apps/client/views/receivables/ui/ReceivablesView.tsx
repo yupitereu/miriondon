@@ -654,7 +654,7 @@ export const ReceivablesView = ({
                     }
                     metadata={
                       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="inline-flex shrink-0 flex-wrap items-center gap-1">
+                        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
                           {peopleDescriptors.map((person) => (
                             <PersonChip key={person.personKey} person={person} size="xs" showLabel={false} showNameOnHover />
                           ))}

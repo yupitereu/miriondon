@@ -1,109 +1,893 @@
 'use client';
 
-import { ArrowUp, MessageCircle, Paperclip, Sparkles, X } from 'lucide-react';
+import { toast } from '@repo/ui-composition';
+import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger } from '@repo/ui-core';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Image as ImageIcon, Loader2, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import Image from 'next/image';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
+import { dayLabel, draftLabel } from '../model/ai-recurring-review';
+import { previousAttachments } from '../model/previous-attachments';
+
+import { AiDraftReviewModal, editTarget, getDraftMissingFields, type AiDraftReviewItem } from './AiDraftReviewModal';
+import { AiMonthPreview } from './AiMonthPreview';
+
+import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
+import { apiClient } from '@/shared/api';
+import { openChatFiles, clearChatFiles, rememberChatFiles, restoreChatFile } from '@/shared/lib';
+import type { AiChatResponseDto, AiNavigationActionDto, ChatWithAiAssistantRequest } from '@/shared/types';
 import type { AiChatEntrySource } from '@/shared/ui';
 
-const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
-  expense: ['오늘 점심 12,000원 썼어', '결제 캡처 이미지로 지출 등록', '이번 달 지출 알려줘'],
-  income: ['이번 달 급여명세서 등록', '부수입 300,000원 들어왔어', '이번 달 수입 알려줘'],
-  'fixed-expense': ['매월 10일 월세 65만원 고정 지출 등록', '매월 25일 통신비 55,000원 등록', '고정 지출 목록 보여줘'],
-  'fixed-income': ['매월 25일 급여 고정 수입 등록', '매월 15일 배당금 고정 수입 등록', '고정 수입 확인해줘'],
-  asset: ['신한 입출금 통장 350만원 추가', '잔액 캡처 이미지로 자산 등록', '내 총자산·순자산 알려줘']
+type ChatMessageItem = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  attachments?: string[];
+  attachmentIds?: string[];
+  navigation?: AiNavigationActionDto | null;
+  drafts?: AiDraftReviewItem[] | null;
+  createMonth?: string;
+  error?: boolean;
+  unread?: boolean;
 };
 
-const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '지출 등록하기', '사용법 알려줘'] as const;
+const STORAGE_KEY_PREFIX = 'miriondon-ai-chat:';
+const LONG_CHAT_TIP_THRESHOLD = 10;
+const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const ACCEPTED_FILE_ATTR = 'image/*,.pdf,.csv,.xls,.html,.htm';
+const DEFAULT_ATTACHMENT_PROMPT = '첨부한 파일에서 지출·수입 내역을 추출해 주세요.';
+const EMPTY_MESSAGES: ChatMessageItem[] = [];
+const messagesByLedger = new Map<string, ChatMessageItem[]>();
+const storeListeners = new Set<() => void>();
+
+const emitStoreChange = () => {
+  storeListeners.forEach((listener) => listener());
+};
+
+const readStoredMessages = (ledgerId: string): ChatMessageItem[] => {
+  if (typeof window === 'undefined') return EMPTY_MESSAGES;
+  try {
+    const raw = window.sessionStorage.getItem(`${STORAGE_KEY_PREFIX}${ledgerId}`);
+    if (!raw) {
+      messagesByLedger.delete(ledgerId);
+      return EMPTY_MESSAGES;
+    }
+    if (messagesByLedger.has(ledgerId)) return messagesByLedger.get(ledgerId) ?? EMPTY_MESSAGES;
+    const parsed = JSON.parse(raw, (key, value: unknown) => {
+      if (key === 'expenseDraft' && value && typeof value === 'object' && 'approvedAmount' in value && !('paymentAmount' in value)) {
+        const { approvedAmount, ...draft } = value;
+        return { ...draft, paymentAmount: approvedAmount == null ? null : Number(approvedAmount) + Number('prepaidAmount' in draft ? (draft.prepaidAmount ?? 0) : 0) };
+      }
+      if (key !== 'transactionDate' || typeof value !== 'string' || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }) as unknown;
+    if (!Array.isArray(parsed)) return EMPTY_MESSAGES;
+    const valid = parsed.filter(
+      (item): item is ChatMessageItem => Boolean(item) && typeof item === 'object' && typeof (item as ChatMessageItem).id === 'string' && typeof (item as ChatMessageItem).content === 'string'
+    );
+    messagesByLedger.set(ledgerId, valid);
+    return valid;
+  } catch {
+    return messagesByLedger.get(ledgerId) ?? EMPTY_MESSAGES;
+  }
+};
+
+const writeStoredMessages = (ledgerId: string, next: ChatMessageItem[]) => {
+  messagesByLedger.set(ledgerId, next);
+  if (typeof window !== 'undefined') {
+    try {
+      if (next.length === 0) window.sessionStorage.removeItem(`${STORAGE_KEY_PREFIX}${ledgerId}`);
+      else window.sessionStorage.setItem(`${STORAGE_KEY_PREFIX}${ledgerId}`, JSON.stringify(next.slice(-40)));
+    } catch {
+      // sessionStorage quota/access error is non-fatal
+    }
+  }
+  emitStoreChange();
+};
+
+const subscribeChatStore = (listener: () => void) => {
+  storeListeners.add(listener);
+  return () => storeListeners.delete(listener);
+};
+
+const chatMutationKey = (ledgerId?: string) => ['ledgers', ledgerId, 'ai-chat'] as const;
+
+export const useAssistantIndicator = (ledgerId: string | undefined, open: boolean, onOpen: () => void) => {
+  const pending = useIsMutating({ mutationKey: chatMutationKey(ledgerId), exact: true }) > 0;
+  const unread = useSyncExternalStore(
+    subscribeChatStore,
+    () => {
+      const last = ledgerId ? readStoredMessages(ledgerId).at(-1) : undefined;
+      return last?.unread ? last : undefined;
+    },
+    () => undefined
+  );
+  const previousId = useRef(unread?.id);
+
+  useEffect(() => {
+    const arrived = unread && previousId.current !== unread.id;
+    previousId.current = unread?.id;
+    if (!ledgerId || !unread) return;
+    if (open) {
+      writeStoredMessages(
+        ledgerId,
+        readStoredMessages(ledgerId).map((item) => (item.id === unread.id ? { ...item, unread: false } : item))
+      );
+      return;
+    }
+    if (!arrived) return;
+    const id = toast({
+      title: unread.error ? '꿀이에게 요청을 보내지 못했어요' : '꿀이의 답변이 도착했어요',
+      variant: unread.error ? 'destructive' : 'default',
+      action: (
+        <ToastAction altText="AI 비서 꿀이 열기" onClick={() => onOpen()} className="after:absolute after:inset-y-0 after:right-12 after:left-0">
+          열기
+        </ToastAction>
+      )
+    });
+    return () => toast.dismiss(id);
+  }, [ledgerId, open, unread, onOpen]);
+
+  if (!open && unread) {
+    return {
+      label: unread.error ? 'AI 비서 꿀이 열기, 요청 실패' : 'AI 비서 꿀이 열기, 읽지 않은 답변',
+      icon: (
+        <span aria-hidden="true" className="relative inline-flex shrink-0">
+          <Sparkles aria-hidden="true" className="size-5 shrink-0" />
+          <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-card" />
+        </span>
+      )
+    };
+  }
+  if (!open && pending) return { label: 'AI 비서 꿀이 열기, 응답 생성 중', icon: <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin motion-reduce:animate-none" /> };
+  return { label: open ? 'AI 비서 꿀이 닫기' : 'AI 비서 꿀이 열기', icon: <Sparkles aria-hidden="true" className="size-5 shrink-0" /> };
+};
+
+const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
+  expense: ['이번 달 지출 알려줘', '예산 대비 지출 현황 알려줘', '지출 등록 화면 열어줘'],
+  income: ['이번 달 수입 알려줘', '수입 등록 화면 열어줘', '사용법 알려줘'],
+  'fixed-expense': ['최근 3개월 반복 지출에서 고정 지출 후보 찾아줘', '고정 지출 설정 화면 열어줘', '사용법 알려줘'],
+  'fixed-income': ['최근 3개월 반복 수입에서 고정 수입 후보 찾아줘', '고정 수입 설정 화면 열어줘', '사용법 알려줘'],
+  asset: ['생활비 통장을 자산으로 등록하고 싶어', '내 자산 현황 알려줘', '카드 결제 계좌는 어떻게 설정해?']
+};
+
+const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '내 자산 현황 알려줘', '생활비 통장을 자산으로 등록하고 싶어', '식비 예산은 어떻게 설정해?', '가계부에 가족을 초대하고 싶어'] as const;
+
+const isSafeExternalHref = (href?: string) => {
+  if (!href) return false;
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
+// 네 거래 영역은 독립적이므로 첫 등장 순서를 유지한다. 선택 해제는 저장 또는 단계 건너뛰기 전까지 완료가 아니다.
+const reviewSteps = (drafts: AiDraftReviewItem[]) => {
+  const groups = new Map<string, AiDraftReviewItem[]>();
+  for (const item of drafts) {
+    const key = (item.recurring ? 'fixed-' : '') + item.kind;
+    const rows = groups.get(key);
+    if (rows) rows.push(item);
+    else groups.set(key, [item]);
+  }
+  const steps = Array.from(groups, ([key, items]) => ({
+    key,
+    items,
+    label: draftLabel(items[0]!),
+    done: items.every((row) => row.saved || row.skippedAtSave),
+    failed: items.some((row) => !row.saved && !row.skippedAtSave && row.saveError)
+  }));
+  const index = steps.findIndex((step) => !step.done);
+  return { steps, index, current: steps[index] };
+};
+
+const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onReview: () => void }) => {
+  const saved = drafts.filter((item) => item.saved);
+  const pending = drafts.filter((item) => !item.saved && item.selected);
+  const { steps, index, current } = reviewSteps(drafts);
+  const complete = !current;
+  const mixed = steps.length > 1;
+  const missing = pending.filter((item) => getDraftMissingFields(item).length > 0).length;
+  const failed = pending.filter((item) => item.saveError).length;
+  const duplicates = pending.filter((item) => item.duplicateCandidates?.length && item.duplicateDecision !== 'include').length;
+  const edits = pending.filter((item) => editTarget(item)).length;
+  const excludedDuplicates = drafts.filter((item) => !item.saved && !item.selected && (item.autoExcluded || item.duplicateDecision === 'exclude')).length;
+  const rows = mixed && !complete ? pending.slice(0, 3) : saved.length ? saved : pending.slice(0, 3);
+
+  return (
+    <div className="w-full space-y-2 rounded-xl border border-border bg-card p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {saved.length ? (
+          <span role="status" className="inline-flex items-center gap-1 font-semibold text-primary">
+            <CheckCircle2 aria-hidden="true" className="size-3.5" />
+            저장 완료 {saved.length}건
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <ClipboardList aria-hidden="true" className="size-3.5 text-primary" />
+            추출된 초안 {drafts.length}건
+          </span>
+        )}
+        <span className="text-muted-foreground">
+          {complete
+            ? drafts.length > saved.length && `적용 안 함 ${drafts.length - saved.length}건`
+            : failed
+              ? `저장 실패 ${failed}건`
+              : missing
+                ? `확인 필요 ${missing}건`
+                : pending.length
+                  ? '검토 대기'
+                  : '저장 대상 없음'}
+        </span>
+      </div>
+      {mixed && (
+        <ol className="space-y-1.5 border-y border-border py-2" aria-label="등록 단계">
+          {steps.map((step, i) => (
+            <li key={step.key} aria-current={i === index ? 'step' : undefined} className="flex items-center justify-between gap-2">
+              <span>
+                {i + 1}. {step.label} {step.items.length}건
+              </span>
+              <Badge variant={step.done ? 'neutral' : step.failed ? 'destructive' : i === index ? 'wine' : 'neutral'}>
+                {step.done ? (step.items.some((row) => row.saved) ? '저장 완료' : '건너뜀') : step.failed ? '저장 실패' : i === index ? '검토 차례' : '대기'}
+              </Badge>
+            </li>
+          ))}
+        </ol>
+      )}
+      {!complete && (duplicates > 0 || excludedDuplicates > 0) ? (
+        <p className="text-muted-foreground tabular-nums">
+          신규 {pending.length - duplicates - edits}건{edits > 0 && ` · 수정 예정 ${edits}건`} · 중복 의심 {duplicates}건 · 중복 제외 {excludedDuplicates}건
+        </p>
+      ) : null}
+      <ul className="space-y-1 text-muted-foreground">
+        {rows.map((item) => (
+          <li key={item.id} className="flex items-start justify-between gap-2">
+            <span className={item.saved ? 'min-w-0 break-words' : 'truncate'}>
+              {item.saved && <span className="tabular-nums">{item.recurring ? dayLabel(item.recurring.day) : item.date.slice(5).replace('-', '.')} </span>}[{draftLabel(item)}
+              {editTarget(item) ? (item.saved ? ' 수정' : ' 수정 예정') : ''}] {item.title}
+            </span>
+            <span className="shrink-0 text-right font-medium tabular-nums text-foreground">
+              {item.amount ? `${item.amount.toLocaleString('ko-KR')}원` : '금액 미확인'}
+              {item.cardDiscount && item.amount ? <span className="block text-muted-foreground">실결제 {(item.amount - item.cardDiscount).toLocaleString('ko-KR')}원</span> : null}
+              {item.cardPoints ? <span className="block text-primary">예상 적립 {item.cardPoints.toLocaleString('ko-KR')}P</span> : null}
+            </span>
+          </li>
+        ))}
+        {(!saved.length || mixed) && pending.length > rows.length ? <li>외 {pending.length - rows.length}건 더 있음</li> : null}
+      </ul>
+      {!complete && (
+        <Button type="button" size="sm" className="w-full" onClick={onReview}>
+          {failed ? '실패 항목 검토 및 재시도' : mixed && index > 0 ? `${index + 1}/${steps.length} ${current.label} 이어서 검토` : '초안 검토 및 저장'}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+const AssistantMessageBody = ({ content }: { content: string }) => (
+  <div className="flex flex-col gap-1.5 text-sm leading-relaxed break-words">
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
+        strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+        ul: ({ children }) => <ul className="list-disc space-y-0.5 pl-4">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal space-y-0.5 pl-4">{children}</ol>,
+        li: ({ children }) => <li>{children}</li>,
+        code: ({ children }) => <code className="rounded bg-background/70 px-1 py-0.5 text-[0.85em]">{children}</code>,
+        table: ({ children }) => (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">{children}</table>
+          </div>
+        ),
+        th: ({ children }) => <th className="border border-border bg-background/60 px-2 py-1 text-left font-semibold">{children}</th>,
+        td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
+        a: ({ href, children }) =>
+          isSafeExternalHref(href) ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+              {children}
+            </a>
+          ) : (
+            <span>{children}</span>
+          )
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  </div>
+);
 
 export const AiChatPanel = ({
   open,
   entrySource,
   onClose,
+  ledgerId,
   ledgerName
 }: {
   open: boolean;
   entrySource?: AiChatEntrySource | null;
   onClose: () => void;
+  ledgerId?: string;
   ledgerName?: string;
 }) => {
-  if (!open) return null;
+  const router = useRouter();
+  const pathname = usePathname();
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState('');
+  const [previousFiles, setPreviousFiles] = useState<{ id: string; name: string }[]>([]);
+  const [skipPrevious, setSkipPrevious] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [activeDraftMessageId, setActiveDraftMessageId] = useState<string | null>(null);
+  const [longChatTipDismissed, setLongChatTipDismissed] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const [mounted, setMounted] = useState(open);
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
+  const messages = useSyncExternalStore(
+    subscribeChatStore,
+    () => (ledgerId ? readStoredMessages(ledgerId) : EMPTY_MESSAGES),
+    () => EMPTY_MESSAGES
+  );
+
+  const { steps, index, current } = reviewSteps(messages.find((message) => message.id === activeDraftMessageId)?.drafts ?? []);
+  const planQuery = useQuery({
+    queryKey: ledgerPlanQueryKey(ledgerId ?? ''),
+    queryFn: () => fetchLedgerPlan(ledgerId!),
+    enabled: open && Boolean(ledgerId),
+    staleTime: 30_000
+  });
+  const remainingCredits = planQuery.data?.credits.totalAvailable ?? null;
+  const hasNoCredits = remainingCredits !== null && remainingCredits <= 0;
+  const showLongChatTip = Boolean(ledgerId) && !hasNoCredits && !longChatTipDismissed && messages.length >= LONG_CHAT_TIP_THRESHOLD;
+
+  const mutationKey = chatMutationKey(ledgerId);
+  const isChatPending = useIsMutating({ mutationKey, exact: true }) > 0;
+
+  const [preparing, setPreparing] = useState(false);
+  useEffect(() => {
+    if (ledgerId) void openChatFiles(ledgerId);
+  }, [ledgerId]);
+  const resetConversation = () => {
+    if (!ledgerId || isChatPending || preparing) return;
+    clearChatFiles(ledgerId);
+    writeStoredMessages(ledgerId, []);
+    setPreviousFiles([]);
+    setSkipPrevious(false);
+    setDraft('');
+    setPendingFiles([]);
+    setFileError(null);
+    setActiveDraftMessageId(null);
+    setLongChatTipDismissed(false);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, open]);
+
+  const chatMutation = useMutation({
+    mutationKey,
+    mutationFn: async (payload: { messageId: string; targetLedgerId: string; body: ChatWithAiAssistantRequest; files?: File[] }) => {
+      if (payload.files && payload.files.length > 0) {
+        const formData = new FormData();
+        formData.append('payload', JSON.stringify(payload.body));
+        for (const file of payload.files) {
+          formData.append('files', file);
+        }
+        const { data } = await apiClient.post<AiChatResponseDto>(`/ledgers/${payload.targetLedgerId}/ai/chat-with-files`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          errorNotice: 'handled'
+        });
+        return data;
+      }
+      const { data } = await apiClient.post<AiChatResponseDto>(`/ledgers/${payload.targetLedgerId}/ai/chat`, payload.body, { errorNotice: 'handled' });
+      return data;
+    },
+    onSuccess: (data, variables) => {
+      const current = readStoredMessages(variables.targetLedgerId);
+      if (!current.some((m) => m.id === variables.messageId)) return;
+      const reviewDrafts = data.drafts && data.drafts.length > 0 ? data.drafts.map((item) => ({ ...item, selected: !item.autoExcluded })) : null;
+      writeStoredMessages(variables.targetLedgerId, [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          unread: true,
+          content: data.reply,
+          navigation: data.navigation,
+          createMonth: data.createMonth,
+          ...(reviewDrafts ? { drafts: reviewDrafts } : {})
+        }
+      ]);
+      if (typeof data.remainingCredits === 'number') {
+        queryClient.setQueryData<Awaited<ReturnType<typeof fetchLedgerPlan>>>(ledgerPlanQueryKey(variables.targetLedgerId), (prev) =>
+          prev ? { ...prev, credits: { ...prev.credits, totalAvailable: data.remainingCredits } } : prev
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(variables.targetLedgerId) });
+    },
+    onError: (error: unknown, variables) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      if (axios.isAxiosError(error) && error.response?.status === 402) {
+        void queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(variables.targetLedgerId) });
+      }
+      const serverMessage = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+      const current = readStoredMessages(variables.targetLedgerId);
+      if (!current.some((m) => m.id === variables.messageId)) return;
+      writeStoredMessages(variables.targetLedgerId, [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          unread: true,
+          content: serverMessage ?? '꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.',
+          error: true
+        }
+      ]);
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (open || !panelRef.current) return;
+    const animations = panelRef.current.getAnimations?.() ?? [];
+    let cancelled = false;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!cancelled) setMounted(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  if (open && !mounted) setMounted(true);
+  if (!open && !mounted) return null;
+
   const suggestions = entrySource ? SUGGESTIONS_BY_SOURCE[entrySource] : DEFAULT_SUGGESTIONS;
+  const canSend = Boolean(ledgerId) && !preparing && !isChatPending && !hasNoCredits;
+
+  const appendFiles = (incoming: FileList | File[]) => {
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
+
+    const oversized = list.find((file) => file.size > MAX_ATTACHMENT_BYTES);
+    if (oversized) {
+      setFileError(`파일(${oversized.name}) 크기가 8MB를 초과해요.`);
+      return;
+    }
+
+    setPendingFiles((prev) => {
+      if (prev.length + list.length > MAX_ATTACHMENTS) {
+        setFileError(`파일은 한 번에 최대 ${MAX_ATTACHMENTS}개까지 첨부할 수 있어요.`);
+        return prev;
+      }
+      setFileError(null);
+      return [...prev, ...list];
+    });
+  };
+
+  const submitMessage = async (rawText: string) => {
+    if (!ledgerId || preparing) return;
+    setPreparing(true);
+    try {
+      const trimmed = rawText.trim();
+      const reuseIds = rawText === draft && !pendingFiles.length ? previousFiles.map((file) => file.id) : [];
+      if (reuseIds.length > MAX_ATTACHMENTS) {
+        setFileError('한 번에 5개까지 사용할 수 있어요. 대화에서 필요한 파일명을 눌러 주세요.');
+        return;
+      }
+      const filesToSend = reuseIds.length ? (await Promise.all(reuseIds.map((id) => restoreChatFile(ledgerId, id)))).filter((file): file is File => !!file) : pendingFiles;
+      if (reuseIds.length !== 0 && filesToSend.length !== reuseIds.length) {
+        setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.');
+        return;
+      }
+      const attachmentPrompt =
+        entrySource === 'fixed-income'
+          ? '첨부한 파일에서 고정 수입 등록 초안을 만들어 주세요.'
+          : entrySource === 'fixed-expense'
+            ? '첨부한 파일에서 고정 지출 등록 초안을 만들어 주세요.'
+            : DEFAULT_ATTACHMENT_PROMPT;
+      const content = trimmed || (filesToSend.length > 0 ? attachmentPrompt : '');
+      if (!content || !ledgerId || hasNoCredits || queryClient.isMutating({ mutationKey, exact: true })) return;
+
+      const messageId = crypto.randomUUID();
+      const attachmentIds = filesToSend.length ? await rememberChatFiles(ledgerId, messageId, filesToSend) : [];
+      if (filesToSend.length && readStoredMessages(ledgerId) !== messages) return;
+      const historyForRequest = [...messages.filter((item) => !item.error).map((item) => ({ role: item.role, content: item.content })), { role: 'user' as const, content }].slice(-20);
+
+      writeStoredMessages(ledgerId, [
+        ...messages,
+        {
+          id: messageId,
+          role: 'user',
+          content,
+          ...(filesToSend.length > 0 ? { attachmentIds, attachments: filesToSend.map((f) => f.name) } : {})
+        }
+      ]);
+      setPreviousFiles([]);
+      setSkipPrevious(false);
+      setDraft('');
+      setPendingFiles([]);
+      setFileError(null);
+      chatMutation.mutate({
+        messageId,
+        targetLedgerId: ledgerId,
+        body: {
+          messages: historyForRequest,
+          ...(entrySource ? { entrySource } : {}),
+          ...(pathname ? { currentPath: pathname } : {})
+        },
+        ...(filesToSend.length > 0 ? { files: filesToSend } : {})
+      });
+    } catch {
+      setFileError('파일을 불러올 수 없어요. 다시 첨부해 주세요.');
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const handleDragEnter = (event: React.DragEvent<HTMLElement>) => {
+    if (!canSend || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLElement>) => {
+    if (!canSend || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (event: React.DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingFiles(false);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    if (!canSend) return;
+    if (event.dataTransfer.files.length > 0) appendFiles(event.dataTransfer.files);
+  };
 
   return (
     <section
+      ref={panelRef}
       id="ai-chat-panel"
-      aria-label="AI 비서 대화"
-      className="fixed inset-x-0 top-0 bottom-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(40rem,calc(100dvh-2rem))] md:w-[min(26rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]"
+      inert={!open}
+      data-state={open ? 'open' : 'closed'}
+      aria-label="AI 비서 꿀이 대화"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="fixed inset-x-0 top-0 bottom-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(40rem,calc(100dvh-2rem))] md:w-[min(26rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]"
     >
+      {isDraggingFiles && canSend ? (
+        <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-primary-tint/90 p-6 text-center text-primary">
+          <Upload aria-hidden="true" className="size-8" />
+          <p className="text-sm font-bold">여기에 파일을 놓아 첨부하세요</p>
+          <p className="text-xs">영수증·결제 캡처 이미지, PDF, CSV, HTML/XLS 표 파일 (최대 5개)</p>
+        </div>
+      ) : null}
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
         <span className="flex size-10 items-center justify-center rounded-full bg-primary-tint text-primary">
           <Sparkles aria-hidden="true" className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-bold">AI 비서</h2>
+          <h2 className="text-sm font-bold">AI 비서 꿀이</h2>
           {ledgerName ? <p className="truncate text-xs text-muted-foreground">{ledgerName}</p> : null}
         </div>
-        <button
-          type="button"
-          aria-label="AI 비서 닫기"
-          onClick={onClose}
-          className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
+        {messages.length > 0 && ledgerId ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="대화 지우기" disabled={isChatPending} onClick={resetConversation}>
+                <RotateCcw aria-hidden="true" className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent align="end">새 대화 시작 (대화가 길어지면 초기화해 크레딧 소모를 줄일 수 있어요)</TooltipContent>
+          </Tooltip>
+        ) : null}
+        <Button type="button" variant="ghost" size="icon" aria-label="AI 비서 꿀이 닫기" onClick={onClose}>
           <X aria-hidden="true" className="size-5" />
-        </button>
+        </Button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live="polite">
-        <div className="my-auto flex flex-col items-center gap-3 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-primary-tint text-primary">
-            <MessageCircle aria-hidden="true" className="size-6" />
-          </span>
-          <div>
-            <p className="font-bold">무엇을 도와드릴까요?</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              가계부 입력부터 내역 확인까지
-              <br />
-              편하게 이야기해 주세요.
-            </p>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
+        {messages.length === 0 ? (
+          <div className="my-auto flex flex-col items-center gap-3 text-center">
+            <Image src="/kkuli.webp" alt="" width={48} height={48} unoptimized className="size-12 shrink-0 object-contain" />
+            <div>
+              <p className="font-bold">안녕하세요, AI 비서 꿀이예요!</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                영수증 정리부터 월별 지출 비교까지,
+                <br />
+                가계부 일은 뭐든 맡겨 보세요!
+              </p>
+            </div>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              {suggestions.map((suggestion) => (
+                <Button key={suggestion} type="button" variant="outline" size="sm" disabled={!canSend} onClick={() => submitMessage(suggestion)}>
+                  {suggestion}
+                </Button>
+              ))}
+            </div>
           </div>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {suggestions.map((suggestion) => (
-              <span key={suggestion} className="inline-flex min-h-9 items-center rounded-lg border border-border bg-card px-3 text-sm text-foreground">
-                {suggestion}
-              </span>
+        ) : (
+          <>
+            {messages.map((message) => (
+              <div key={message.id} className="flex flex-col gap-2">
+                {message.role === 'user' ? (
+                  <div className="ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
+                    {message.attachments && message.attachments.length > 0 ? (
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {message.attachments.map((fileName, idx) => (
+                          <button
+                            type="button"
+                            key={`${fileName}-${idx}`}
+                            aria-label={fileName + ' 다시 첨부'}
+                            title="다시 첨부"
+                            disabled={!canSend}
+                            onClick={async () => {
+                              const id = message.attachmentIds?.[idx];
+                              const file = id && ledgerId ? await restoreChatFile(ledgerId, id) : undefined;
+                              if (file) {
+                                if (!pendingFiles.includes(file)) appendFiles([file]);
+                              } else setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.');
+                            }}
+                          >
+                            <Badge variant="neutral" size="sm" className="max-w-[12rem] gap-1 truncate">
+                              <Paperclip aria-hidden="true" className="size-2.5 shrink-0" />
+                              <span className="truncate">{fileName}</span>
+                            </Badge>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="rounded-xl bg-primary px-3 py-2 text-sm whitespace-pre-wrap break-words text-primary-foreground">{message.content}</div>
+                  </div>
+                ) : (
+                  <div className="mr-auto flex max-w-[90%] flex-col items-start gap-2">
+                    <div
+                      className={
+                        message.error
+                          ? 'rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words text-destructive'
+                          : 'rounded-xl bg-muted px-3 py-2'
+                      }
+                    >
+                      {message.error ? message.content : <AssistantMessageBody content={message.content} />}
+                    </div>
+                    {open && ledgerId && message.createMonth && message === messages.at(-1) ? (
+                      <AiMonthPreview
+                        ledgerId={ledgerId}
+                        monthKey={message.createMonth}
+                        onCreated={(content) =>
+                          writeStoredMessages(
+                            ledgerId,
+                            readStoredMessages(ledgerId).map((item) => (item.id === message.id ? { ...item, content, createMonth: undefined } : item))
+                          )
+                        }
+                      />
+                    ) : null}
+                    {message.drafts?.length ? <DraftSummary drafts={message.drafts} onReview={() => setActiveDraftMessageId(message.id)} /> : null}
+                    {message.navigation && !message.drafts?.some((item) => item.saved) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          router.push(message.navigation!.path);
+                          onClose();
+                        }}
+                      >
+                        <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                        {message.navigation.label}으로 이동
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
             ))}
-          </div>
-        </div>
+            {isChatPending ? (
+              <div className="mr-auto inline-flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground" role="status" aria-label="AI 응답 생성 중">
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                <span>답변을 정리하고 있어요…</span>
+              </div>
+            ) : null}
+            <div ref={scrollEndRef} />
+          </>
+        )}
       </div>
 
       <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
-        <div className="rounded-xl border border-border-strong bg-card p-2">
+        {!ledgerId ? <p className="mb-2 text-xs text-muted-foreground">가계부를 선택한 뒤 꿀이와 대화할 수 있어요.</p> : null}
+        {hasNoCredits ? (
+          <NoticeBox variant="error" className="mb-2 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span>AI 크레딧이 모두 소진되었어요.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 px-2 text-xs"
+                onClick={() => {
+                  router.push('/settings/ledger');
+                  onClose();
+                }}
+              >
+                플랜·크레딧 관리
+              </Button>
+            </div>
+          </NoticeBox>
+        ) : null}
+        {showLongChatTip ? (
+          <NoticeBox variant="info" className="mb-2 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 flex-1">대화가 길어지면 크레딧 소모가 늘어날 수 있어요.</span>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={isChatPending} onClick={resetConversation}>
+                  새 대화 시작
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="안내 닫기" onClick={() => setLongChatTipDismissed(true)}>
+                  <X aria-hidden="true" className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          </NoticeBox>
+        ) : null}
+        {fileError ? (
+          <NoticeBox variant="error" className="mb-2 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span>{fileError}</span>
+              <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 닫기" onClick={() => setFileError(null)}>
+                <X aria-hidden="true" className="size-3.5" />
+              </Button>
+            </div>
+          </NoticeBox>
+        ) : null}
+        <div className="rounded-xl border border-border-strong bg-card p-2 focus-within:border-primary">
+          {!pendingFiles.length && previousFiles.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
+              이전 첨부 사용
+              {previousFiles.map((file) => (
+                <Badge key={file.id} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    aria-label={file.name + ' 재사용 취소'}
+                    className="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-background/60"
+                    onClick={() => {
+                      setSkipPrevious(true);
+                      setPreviousFiles((items) => items.filter((item) => item.id !== file.id));
+                    }}
+                  >
+                    <X aria-hidden="true" className="size-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          )}
+          {pendingFiles.length > 0 ? (
+            <div className="mb-2 flex flex-wrap gap-1.5 px-1">
+              {pendingFiles.map((file, idx) => (
+                <Badge key={`${file.name}-${file.size}-${idx}`} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
+                  {file.type.startsWith('image/') ? <ImageIcon aria-hidden="true" className="size-3 shrink-0" /> : <FileText aria-hidden="true" className="size-3 shrink-0" />}
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`${file.name} 첨부 제거`}
+                    className="ml-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-background/60"
+                    onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <X aria-hidden="true" className="size-2.5" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={ACCEPTED_FILE_ATTR}
+            aria-label="첨부 파일 선택"
+            className="hidden"
+            onChange={(event) => {
+              if (event.target.files) appendFiles(event.target.files);
+              event.target.value = '';
+            }}
+          />
           <textarea
-            aria-label="AI 비서 메시지 입력"
-            disabled
-            placeholder="입력, 조회, 화면 이동을 시켜보세요"
+            aria-label="AI 비서 꿀이 메시지 입력"
+            value={draft}
+            disabled={!canSend}
+            onChange={(event) => {
+              const text = event.target.value;
+              setDraft(text);
+              if (!text.trim()) {
+                setSkipPrevious(false);
+                setPreviousFiles([]);
+              } else if (ledgerId && !skipPrevious) setPreviousFiles(previousAttachments(ledgerId, text, messages.findLast((message) => message.role === 'user')?.attachmentIds));
+            }}
+            onPaste={(event) => {
+              if (!canSend) return;
+              const items = Array.from(event.clipboardData?.items ?? []);
+              const pastedFiles = items
+                .filter((item) => item.kind === 'file')
+                .map((item) => item.getAsFile())
+                .filter((file): file is File => Boolean(file));
+              if (pastedFiles.length > 0) {
+                event.preventDefault();
+                appendFiles(pastedFiles);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                submitMessage(draft);
+              }
+            }}
+            placeholder="조회, 등록 요청 또는 영수증·카드 파일 첨부"
             rows={2}
             className="w-full resize-none bg-transparent px-1 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
           />
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              aria-label="파일 첨부"
-              disabled
-              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Paperclip aria-hidden="true" className="size-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="메시지 보내기"
-              disabled
-              className="inline-flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ArrowUp aria-hidden="true" className="size-5" />
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" aria-label="파일 첨부" disabled={!canSend} onClick={() => fileInputRef.current?.click()}>
+                  <Paperclip aria-hidden="true" className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent align="start">영수증·캡처 이미지, PDF, CSV, HTML/XLS 파일 첨부 (드래그앤드롭·붙여넣기 지원)</TooltipContent>
+            </Tooltip>
+            <div className="flex items-center gap-2">
+              {remainingCredits !== null ? (
+                <Badge variant={hasNoCredits ? 'destructive' : 'wine'} size="md" className="gap-1 tabular-nums">
+                  <Coins aria-hidden="true" className="size-3" />
+                  잔여 {remainingCredits.toLocaleString()}C
+                </Badge>
+              ) : null}
+              <Button type="button" size="icon" aria-label="메시지 보내기" disabled={!canSend || (!draft.trim() && pendingFiles.length === 0)} onClick={() => submitMessage(draft)}>
+                <ArrowUp aria-hidden="true" className="size-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
+      {open && ledgerId && activeDraftMessageId && current ? (
+        <AiDraftReviewModal
+          key={activeDraftMessageId + ':' + current.key}
+          open
+          ledgerId={ledgerId}
+          items={current.items}
+          stepLabel={steps.length > 1 ? `${index + 1}/${steps.length}단계 · ${current.label}` : undefined}
+          onChangeItems={(nextDrafts) => {
+            const updated = new Map(nextDrafts.map((row) => [row.id, row]));
+            writeStoredMessages(
+              ledgerId,
+              readStoredMessages(ledgerId).map((message) => (message.id === activeDraftMessageId ? { ...message, drafts: message.drafts?.map((row) => updated.get(row.id) ?? row) } : message))
+            );
+            if (nextDrafts.every((row) => row.saved || row.skippedAtSave)) setActiveDraftMessageId(index + 1 < steps.length ? activeDraftMessageId : null);
+          }}
+          onClose={() => setActiveDraftMessageId(null)}
+        />
+      ) : null}
     </section>
   );
 };

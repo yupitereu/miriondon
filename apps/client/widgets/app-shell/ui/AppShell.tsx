@@ -5,7 +5,7 @@ import { Button, cn } from '@repo/ui-core';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 import {
   DEFAULT_CREATE_LEDGER_HREF,
@@ -16,10 +16,12 @@ import {
   type AppShellUserProfile,
   type ResolvedMobilePrimaryAction
 } from '../model/navigation';
+import { useTransactionConfirmations } from '../model/useTransactionConfirmations';
 
-import { AiChatPanel } from './AiChatPanel';
+import { AiChatPanel, useAssistantIndicator } from './AiChatPanel';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
+import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
 import { useCachedLedgerProfile, useCachedSession, useLogout, useProfileAvatarHints } from '@/features/auth-session';
 import { PersonalProfileOverlay } from '@/features/personal-profile';
@@ -93,8 +95,8 @@ export const AppShell = ({
   createLedgerHref = DEFAULT_CREATE_LEDGER_HREF,
   profile,
   onOpenProfile,
-  confirmationCount = 0,
-  onOpenConfirmations,
+  confirmationCount: suppliedCount,
+  onOpenConfirmations: suppliedOpen,
   overlays,
   mainClassName,
   children
@@ -108,10 +110,10 @@ export const AppShell = ({
   const cachedAvatarSrc = avatarHints.profileHint?.avatarSrc ? apiAssetUrl(avatarHints.profileHint.avatarSrc) : undefined;
   const initialAvatarColor = PROFILE_AVATAR_COLORS.find(({ id }) => id === avatarHints.profileHint?.avatarColor)?.id;
 
-  const openAssistant = (source?: AiChatEntrySource) => {
+  const openAssistant = useCallback((source?: AiChatEntrySource) => {
     setAssistantSource(source ?? null);
     setAssistantOpen(true);
-  };
+  }, []);
 
   const toggleAssistant = () => {
     setAssistantOpen((open) => {
@@ -147,6 +149,10 @@ export const AppShell = ({
 
   const activeNav = controlledActiveNav ?? resolveActiveNav(pathname);
   const currentLedger = (ledgerId ? ledgers.find((item) => item.id === ledgerId) : undefined) ?? ledgers[0] ?? null;
+  const confirmations = useTransactionConfirmations(useSessionProfile && suppliedCount === undefined ? currentLedger?.id : undefined);
+  const confirmationCount = suppliedCount ?? confirmations.count;
+  const onOpenConfirmations = suppliedOpen ?? confirmations.open;
+  const assistantIndicator = useAssistantIndicator(currentLedger?.id, assistantOpen, openAssistant);
   const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
 
   const isSubPage = Boolean(back);
@@ -191,6 +197,7 @@ export const AppShell = ({
         confirmationCount={confirmationCount}
         onOpenConfirmations={onOpenConfirmations}
         assistantOpen={assistantOpen}
+        assistantIndicator={assistantIndicator}
         onToggleAssistant={toggleAssistant}
       />
 
@@ -312,6 +319,7 @@ export const AppShell = ({
         activeNav={activeNav}
         primaryAction={primaryAction}
         assistantOpen={assistantOpen}
+        assistantIndicator={assistantIndicator}
         onToggleAssistant={toggleAssistant}
         ledgers={ledgers}
         currentLedger={currentLedger}
@@ -327,7 +335,17 @@ export const AppShell = ({
       ) : null}
 
       <OpenAssistantContext value={openAssistant}>{overlays}</OpenAssistantContext>
-      <AiChatPanel open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerName={currentLedger?.name} />
+      {confirmations.data ? (
+        <TransactionConfirmationModal
+          key={confirmations.data.items.map((item) => item.token).join()}
+          data={confirmations.data}
+          selectAll={confirmations.selectAll}
+          pending={confirmations.pending}
+          onClose={confirmations.close}
+          onSave={confirmations.save}
+        />
+      ) : null}
+      <AiChatPanel key={currentLedger?.id} open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerId={currentLedger?.id} ledgerName={currentLedger?.name} />
     </div>
   );
 };

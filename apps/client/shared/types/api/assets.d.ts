@@ -86,6 +86,22 @@ export interface UpdateAssetBalanceResponseDto {
   updatedAt: string;
 }
 
+/** GET /ledgers/{ledgerId}/assets — path params */
+export interface GetAssetsOverviewParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/assets/state — path params */
+export interface GetAssetStatesParams {
+  ledgerId: string;
+}
+
+/** PATCH /ledgers/{ledgerId}/assets/{assetId}/balance — path params */
+export interface UpdateAssetBalanceParams {
+  ledgerId: string;
+  assetId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/assets/{assetId}/balance — request body */
 export interface UpdateAssetBalanceRequest {
   balance?: string;

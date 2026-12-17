@@ -353,7 +353,7 @@ export const SettingsFixedTab = ({
     const deductionSum = sumIncomeLineArray(incomeDraft.deductions);
     const netAmount = paymentSum - deductionSum;
     const hasEmptyCustomLabel =
-      incomeDraft.payments.some((line) => !line.itemId && !line.label?.trim() && (Number(line.amount) || 0) > 0) ||
+      incomeDraft.payments.some((line) => !line.itemId && !line.label?.trim() && (Number(line.amount) || 0) !== 0) ||
       incomeDraft.deductions.some((line) => !line.itemId && !line.label?.trim() && (Number(line.amount) || 0) > 0);
 
     if (hasEmptyCustomLabel) {

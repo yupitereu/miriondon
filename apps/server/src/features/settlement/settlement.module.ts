@@ -16,6 +16,6 @@ import { SettlementController } from './settlement.controller';
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, LedgerMonthsModule, SettlementTotalsModule],
   controllers: [SettlementController],
   providers: [SettlementMonthlyService, SettlementAnnualService, SettlementOnboardingService],
-  exports: [SettlementTotalsModule]
+  exports: [SettlementTotalsModule, SettlementMonthlyService, SettlementAnnualService]
 })
 export class SettlementModule {}

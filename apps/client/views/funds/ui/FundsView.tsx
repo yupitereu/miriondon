@@ -513,7 +513,7 @@ export const FundsView = ({
           <div className="space-y-2.5">
             <p className="font-bold text-foreground">납부 관리 상태 안내</p>
             <p className="text-muted-foreground">
-              생활비 통장과 결제 계좌를 나눠 쓸 때 옮겨둘 금액을 관리해요. 통장을 하나로 쓴다면 &apos;납부 대기&apos; 없이 예정일에 &apos;입출금 확인&apos;으로 바로 완료해도 돼요.
+              생활비 통장과 결제 계좌를 나눠 쓸 때 옮겨둘 금액을 관리해요. 통장을 하나로 쓴다면 &apos;납부 대기&apos; 없이 예정일이 지난 뒤 &apos;확인할 거래&apos;에서 바로 완료 처리할 수 있어요.
             </p>
             <dl className="space-y-1.5 rounded-lg bg-muted/50 p-2.5 text-[11px] leading-relaxed">
               <div>

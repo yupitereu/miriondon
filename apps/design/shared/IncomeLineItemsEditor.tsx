@@ -134,6 +134,7 @@ export const IncomeLineItemsEditor = ({
 
                       <div className={cn('min-w-0', isCustom && 'flex items-center gap-1.5')}>
                         <NumberInput
+                          allowNegative={isPayment}
                           aria-label={`${itemLabel || label} 금액`}
                           placeholder="금액 (원)"
                           className="w-full min-w-0 text-right tabular-nums"

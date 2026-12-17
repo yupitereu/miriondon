@@ -1,23 +1,16 @@
 'use client';
 
 import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  NoticeBox,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@repo/ui-core';
-import { useEffect, useRef, useState } from 'react';
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import { Button, Checkbox, NoticeBox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { MemberAvatar } from '@/shared/MemberAvatar';
 import { INITIAL_DESIGN_ASSETS, type AccountBalanceDelta } from '@/shared/design-assets-store';
@@ -32,6 +25,7 @@ export type BalanceReflectionItem = {
   defaultChecked: boolean;
   amount?: number;
   amountLabel?: string;
+  signedAmount?: boolean;
   unavailableReason?: string;
   preview?: { accountId: string; accountName: string; before: number; delta: number };
   transfer?: { sourceId: string; targetId: string; amount: number; options: { id: string; name: string; balance: number }[] };
@@ -80,11 +74,21 @@ export const useBalanceReflection = () => {
 
 export const BalanceReflectionDialog = ({
   items,
+  summary,
+  selectAllLabel,
+  title = '계좌 잔액에 반영할까요?',
+  description = '내역을 저장할 때 계좌 잔액에도 반영할 항목을 선택해 주세요.',
+  confirmLabel = '저장',
   onClose,
   onConfirm,
   confirmVariant
 }: {
   items: BalanceReflectionItem[];
+  summary?: ReactNode;
+  selectAllLabel?: string;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: (selected: string[], sources: Record<string, string>) => void;
   confirmVariant?: 'income';
@@ -109,18 +113,26 @@ export const BalanceReflectionDialog = ({
     }
   }
   return (
-    <Dialog
+    <ResponsiveOverlay
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>계좌 잔액에 반영할까요?</DialogTitle>
-          <DialogDescription>내역을 저장할 때 계좌 잔액에도 반영할 항목을 선택해 주세요.</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="flex flex-col gap-3">
+      <ResponsiveOverlayContent size="md">
+        <ResponsiveOverlayHeader>
+          <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription>
+        </ResponsiveOverlayHeader>
+        <ResponsiveOverlayBody className="flex flex-col gap-3">
+          {summary}
+          {selectAllLabel && items.length > 1 ? (
+            <Checkbox
+              label={selectAllLabel}
+              checked={selected.size === items.length}
+              onCheckedChange={(value) => setSelected(new Set(value === true ? items.filter((item) => !item.unavailableReason).map((item) => item.id) : []))}
+            />
+          ) : null}
           {(['registration', 'status', 'recovery'] as const).map((kind) => {
             const group = items.filter((item) => item.kind === kind);
             if (!group.length) return null;
@@ -141,7 +153,7 @@ export const BalanceReflectionDialog = ({
                       {item.amount !== undefined ? (
                         <div className="shrink-0 text-right">
                           <span className="block text-[10px] text-muted-foreground">{item.amountLabel}</span>
-                          <span className="text-sm font-extrabold text-primary">{item.kind === 'recovery' ? formatSignedWon(item.amount) : formatWon(item.amount)}</span>
+                          <span className="text-sm font-extrabold text-primary">{item.kind === 'recovery' || item.signedAmount ? formatSignedWon(item.amount) : formatWon(item.amount)}</span>
                         </div>
                       ) : null}
                     </div>
@@ -243,16 +255,16 @@ export const BalanceReflectionDialog = ({
               선택하지 않은 항목은 내역만 저장하며 계좌 잔액은 변경되지 않아요.
             </NoticeBox>
           ) : null}
-        </DialogBody>
-        <DialogFooter>
+        </ResponsiveOverlayBody>
+        <ResponsiveOverlayFooter sheetClassName="grid grid-cols-2">
           <Button variant="outline" onClick={onClose}>
             취소
           </Button>
           <Button variant={confirmVariant} onClick={() => onConfirm([...selected], sources)}>
-            저장
+            {confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ResponsiveOverlayFooter>
+      </ResponsiveOverlayContent>
+    </ResponsiveOverlay>
   );
 };

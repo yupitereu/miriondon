@@ -26,7 +26,7 @@ const PAIN_POINTS = [
   {
     tag: '입력 귀찮음',
     problem: '가계부 매번 손으로 적기 귀찮아서 3일 만에 포기해요.',
-    solution: '영수증·급여명세서 파일이나 카드사 이용내역 업로드 한 번이면 AI가 초안을 채워드려요.'
+    solution: '영수증·급여명세서 파일이나 카드사 이용내역 업로드 한 번이면 꿀이가 초안을 채워드려요.'
   }
 ] as const;
 
@@ -337,7 +337,7 @@ export const LandingPreview = () => {
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">말로 입력하고, 확인 후 저장</h3>
                   <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                    AI와 자유롭게 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요.
+                    AI 비서 꿀이와 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요.
                   </p>
                 </div>
 
@@ -346,7 +346,7 @@ export const LandingPreview = () => {
                     <span className="flex size-7 items-center justify-center rounded-full bg-income-tint text-income">
                       <MessageCircle aria-hidden="true" className="size-3.5" />
                     </span>
-                    <span className="font-semibold">AI 비서</span>
+                    <span className="font-semibold">AI 비서 꿀이</span>
                     <span className="ml-auto text-[11px] text-muted-foreground">대화 예시</span>
                   </div>
                   <div className="flex justify-end py-2">

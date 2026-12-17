@@ -180,7 +180,7 @@ export const OnboardingPreview = () => {
 
     await dialog.alert({
       title: `'${trimmed}' 준비를 마쳤어요`,
-      description: grantedFreeCredits ? '가계부 생성 무료 크레딧이 지급됐어요. 생성 후 7일 동안 AI 비서를 사용할 수 있어요.' : 'AI 비서 이용은 플랜과 크레딧을 확인해 주세요.'
+      description: grantedFreeCredits ? '가계부 생성 무료 크레딧이 지급됐어요. 생성 후 7일 동안 AI 비서 꿀이를 사용할 수 있어요.' : '꿀이 이용은 플랜과 크레딧을 확인해 주세요.'
     });
     const nextParams = new URLSearchParams(search);
     nextParams.delete('entry');
