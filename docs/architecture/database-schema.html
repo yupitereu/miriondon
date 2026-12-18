@@ -122,7 +122,7 @@
           두며 활동 시기와 관계 노출을 허용한다. 가계부별·계정별 데이터 키를 분리한다. 공용 시세와 공용 카드 조건은 평문으로 저장하며 개인별 사본은 암호화한다. 검색용 키 관리는 구현 전 확정한다.
         </li>
         <li>
-          KRW는 복호화 후 정수 원, 외화·금 보유량과 가격은 단위·정밀도를 명시한 십진수로 처리한다. 금융값은 부동소수점 금지. 사용자 자산의 공통 시세는 비개인 자료이나 보유량과 평가액은 암호화한다.
+          KRW는 복호화 후 정수 원, 외화·금·은 보유량과 가격은 단위·정밀도를 명시한 십진수로 처리한다. 금융값은 부동소수점 금지. 사용자 자산의 공통 시세는 비개인 자료이나 보유량과 평가액은 암호화한다.
         </li>
         <li>
           가계부별 키와 계정 식별용 암호화·검색 키는 다른 소유 범위다. 계정별 암호화 키는 user_keys에 저장하고 HMAC 검색 키의 관리·회전은 구현 전 확정한다. 세션과 쿠키 기반 암호화 키 캐시는 Redis에
@@ -2132,7 +2132,9 @@
                   <li><code>pension</code>: 연금</li>
                   <li><code>foreign_currency_account</code>: 외화 계좌</li>
                   <li><code>gold_account</code>: 금 통장</li>
-                  <li><code>physical_gold</code>: 금 실물</li>
+                  <li><code>physical_gold</code>: 금 현물</li>
+                  <li><code>silver_account</code>: 은 통장</li>
+                  <li><code>physical_silver</code>: 은 현물</li>
                   <li><code>real_estate</code>: 부동산</li>
                   <li><code>loan_receivable</code>: 대여금</li>
                   <li><code>rental_deposit_asset</code>: 임차 보증금</li>
@@ -2193,12 +2195,12 @@
             <tr>
               <td><code>quantity_cipher</code></td>
               <td><code>bytea NULL</code></td>
-              <td>외화·금 등 보유량의 정밀 십진수 암호문</td>
+              <td>외화·금·은 등 보유량의 정밀 십진수 암호문</td>
             </tr>
             <tr>
               <td><code>quantity_unit</code></td>
               <td><code>text NULL</code></td>
-              <td>금·외화 보유량을 해석할 기준 단위</td>
+              <td>금·은·외화 보유량을 해석할 기준 단위</td>
             </tr>
             <tr>
               <td><code>valuation_mode</code></td>
@@ -2307,7 +2309,7 @@
             <tr>
               <td><code>value_kind</code></td>
               <td><code>text NOT NULL</code></td>
-              <td>balance: 금액 잔액 / quantity: 외화·금 보유량 / manual_valuation: 수동 평가액</td>
+              <td>balance: 금액 잔액 / quantity: 외화·금·은 보유량 / manual_valuation: 수동 평가액</td>
             </tr>
             <tr>
               <td><code>delta_cipher</code></td>
@@ -2406,6 +2408,7 @@
                 <ul>
                   <li><code>exchange_rate</code>: 환율</li>
                   <li><code>gold</code>: 금 시세</li>
+                  <li><code>silver</code>: 은 시세</li>
                 </ul>
               </td>
             </tr>
