@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 export type AlertDialogOptions = {
   title: string;
   description?: string;
@@ -7,7 +9,7 @@ export type AlertDialogOptions = {
 
 export type ConfirmDialogOptions = {
   title: string;
-  description?: string;
+  description?: ReactNode;
   notice?: string;
   confirmText?: string;
   cancelText?: string;
@@ -44,7 +46,7 @@ export type CommonDialogRequest =
       id: number;
       kind: 'confirm';
       title: string;
-      description?: string;
+      description?: ConfirmDialogOptions['description'];
       notice?: string;
       confirmText: string;
       cancelText: string;

@@ -137,7 +137,7 @@
     --secondary: 345 16% 94%;
     --secondary-foreground: 345 12% 14%;
     --muted: 345 14% 95%;
-    --muted-foreground: 345 7% 42%;
+    --muted-foreground: 345 7% 36%;
     --accent: 306 38% 95%;
     --accent-foreground: 306 44% 29%;
     --destructive: 0 72% 51%;
@@ -199,7 +199,7 @@
     --secondary: 345 12% 16%;
     --secondary-foreground: 0 10% 97%;
     --muted: 345 12% 16%;
-    --muted-foreground: 345 8% 64%;
+    --muted-foreground: 345 8% 70%;
     --accent: 284 24% 19%;
     --accent-foreground: 284 54% 78%;
     --destructive: 0 91% 71%;

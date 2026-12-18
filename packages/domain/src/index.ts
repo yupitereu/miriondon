@@ -18,8 +18,11 @@ export {
   CARD_TYPE_VALUES,
   CURRENCY_NAMES,
   CURRENCY_OPTIONS,
-  GOLD_UNIT_OPTIONS,
-  GOLD_UNIT_VALUES,
+  metalForSubtype,
+  metalCentigrams,
+  metalValue,
+  METAL_UNIT_OPTIONS,
+  METAL_UNIT_VALUES,
   getCardTypeLabel,
   type AssetKind,
   type AssetKindOption,
@@ -30,7 +33,7 @@ export {
   type CardRulePeriod,
   type CardType,
   type CardTypeOption,
-  type GoldUnit
+  type MetalUnit
 } from './assets';
 
 export { CATEGORY_NATURE_LABELS, CATEGORY_NATURE_OPTIONS, type CategoryType } from './category';
@@ -55,6 +58,7 @@ export {
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeKind, type IncomeTypeCode } from './income';
 
+export { PREPAY_METHODS, defaultPrepayMethod, prepayFunding, prepayPrincipals, type PrepayMethod } from './installment-prepayment';
 export { getKstDateParts, getKstYearMonth } from './kst';
 
 export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';

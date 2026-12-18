@@ -26,6 +26,8 @@ export const ASSET_SUBTYPE_VALUES = [
   'foreign_cash',
   'gold_account',
   'physical_gold',
+  'silver_account',
+  'physical_silver',
   'real_estate',
   'loan_receivable',
   'rental_deposit_asset',
@@ -56,7 +58,9 @@ export const ASSET_SUBTYPES_BY_KIND: Record<AssetKind, readonly AssetSubtypeOpti
     { value: 'foreign_currency_account', label: '외화 계좌' },
     { value: 'foreign_cash', label: '외화 현금' },
     { value: 'gold_account', label: '금 통장' },
-    { value: 'physical_gold', label: '금 실물' },
+    { value: 'physical_gold', label: '금 현물' },
+    { value: 'silver_account', label: '은 통장' },
+    { value: 'physical_silver', label: '은 현물' },
     { value: 'real_estate', label: '부동산' }
   ],
   receivable_deposit: [
@@ -159,13 +163,30 @@ export const CARD_INSTALLMENT_RULE_VALUES = CARD_INSTALLMENT_RULE_OPTIONS.map(({
 
 export type CardInstallmentRule = (typeof CARD_INSTALLMENT_RULES)[keyof typeof CARD_INSTALLMENT_RULES];
 
-export const GOLD_UNIT_VALUES = ['g', '돈'] as const;
+// 기존 금 자산의 세부 유형을 그대로 유지하고, 평가에 사용할 금속만 판별한다.
+export const metalForSubtype = (subtype: string) => {
+  if (subtype === 'gold_account' || subtype === 'physical_gold') return 'gold';
+  if (subtype === 'silver_account' || subtype === 'physical_silver') return 'silver';
+  return null;
+};
+export const metalCentigrams = (unit: string) => (unit === 'kg' ? 100000n : unit === '돈' ? 375n : 100n);
 
-export type GoldUnit = (typeof GOLD_UNIT_VALUES)[number];
+/** 원/g 단가와 입력 중량을 십진 문자열로 받아 최종 평가액에서만 원 단위로 반올림한다. */
+export const metalValue = (gramPrice: string, unit: string, quantity = '1') => {
+  const [price, decimals = ''] = gramPrice.split('.');
+  const [whole, fraction = ''] = quantity.split('.');
+  const numerator = BigInt(price + decimals) * BigInt(whole + fraction) * metalCentigrams(unit);
+  const divisor = BigInt('100' + '0'.repeat(decimals.length + fraction.length));
+  return (numerator + divisor / 2n) / divisor;
+};
+export const METAL_UNIT_VALUES = ['g', '돈', 'kg'] as const;
 
-export const GOLD_UNIT_OPTIONS: readonly { value: GoldUnit; label: string }[] = [
+export type MetalUnit = (typeof METAL_UNIT_VALUES)[number];
+
+export const METAL_UNIT_OPTIONS: readonly { value: MetalUnit; label: string }[] = [
   { value: '돈', label: '돈 (3.75g)' },
-  { value: 'g', label: 'g (그램)' }
+  { value: 'g', label: 'g (그램)' },
+  { value: 'kg', label: 'kg (킬로그램)' }
 ] as const;
 
 export const CURRENCY_NAMES: Record<string, string> = {
