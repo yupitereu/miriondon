@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 4000",
+    "dev": "node ../../scripts/wait-for-server.mjs && next dev -p 4000",
     "build": "next build",
     "start": "next start",
     "test": "node --experimental-test-module-mocks --test shared/api/*.test.mjs && vitest run",
