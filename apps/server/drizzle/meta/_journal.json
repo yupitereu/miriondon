@@ -379,6 +379,13 @@
       "when": 1797475952183,
       "tag": "0053_signup_passes",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797570758644,
+      "tag": "0054_silver_assets",
+      "breakpoints": true
     }
   ]
 }

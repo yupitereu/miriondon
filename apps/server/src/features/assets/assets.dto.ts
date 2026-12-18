@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
+import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const updateAssetBalanceSchema = z
@@ -12,7 +12,7 @@ export const updateAssetBalanceSchema = z
       .string()
       .regex(/^\d{1,15}(?:\.\d{1,6})?$/)
       .optional(),
-    quantityUnit: z.enum(GOLD_UNIT_VALUES).optional(),
+    quantityUnit: z.enum(METAL_UNIT_VALUES).optional(),
     version: z.string().regex(/^\d+$/)
   })
   .strict()
@@ -23,7 +23,7 @@ export const updateAssetBalanceSchema = z
 export type UpdateAssetBalanceInput = z.infer<typeof updateAssetBalanceSchema>;
 
 export class AssetMarketQuoteDto {
-  @ApiProperty({ enum: ['fx', 'gold'] }) assetKind!: 'fx' | 'gold';
+  @ApiProperty({ enum: ['fx', 'gold', 'silver'] }) assetKind!: 'fx' | 'gold' | 'silver';
   @ApiProperty() unitLabel!: string;
   @ApiProperty() quantity!: number;
   @ApiProperty({ type: Number, nullable: true }) ratePerUnit!: number | null;
@@ -69,6 +69,7 @@ export class AssetReceivablePersonSummaryDto {
 }
 
 export class GoldReferenceRateDto {
+  @ApiProperty({ description: '평가액 계산용 1g당 원화 단가(반올림 전)' }) gramPrice!: string;
   @ApiProperty() ratePerGram!: number;
   @ApiProperty() ratePerDon!: number;
   @ApiProperty() provider!: string;
@@ -84,6 +85,7 @@ export class AssetsOverviewResponseDto {
   @ApiProperty() livingBudgetBaseline!: number;
   @ApiProperty({ type: [AssetReceivablePersonSummaryDto] }) receivablesByPerson!: AssetReceivablePersonSummaryDto[];
   @ApiProperty() totalUncollected!: number;
+  @ApiProperty({ type: GoldReferenceRateDto, nullable: true }) silverReferenceRate!: GoldReferenceRateDto | null;
   @ApiProperty({ type: GoldReferenceRateDto, nullable: true }) goldReferenceRate!: GoldReferenceRateDto | null;
 }
 

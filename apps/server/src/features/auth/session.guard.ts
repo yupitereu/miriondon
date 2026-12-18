@@ -17,6 +17,15 @@ export const cookie = (req: Request, name: string) => {
   return pair?.slice(name.length + 1);
 };
 
+/**
+ * 스푸핑 가능한 x-forwarded-for 대신 Vercel 엣지 헤더 또는 직접 연결 IP를 추출합니다.
+ */
+export const resolveClientIp = (req: Request): string => {
+  const vercelForwarded = req.headers['x-vercel-forwarded-for'];
+  const edgeIp = typeof vercelForwarded === 'string' ? vercelForwarded.split(',')[0]?.trim() : undefined;
+  return edgeIp || req.ip || 'unknown';
+};
+
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(

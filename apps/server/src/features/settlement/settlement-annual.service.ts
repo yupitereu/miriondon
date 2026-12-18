@@ -4,8 +4,9 @@ import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { cards, categories, incomeItems, incomes, ledgerMonths, ledgers, monthlyBudgets } from '../../infra/database/schema';
+import { cards, categories, expenseOccurrences, expenses, expenseSplits, incomeItems, incomes, ledgerMonths, ledgers, monthlyBudgets, receivables } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { allocateOccurrenceCategoryExpenses } from './expense-allocation';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import { SettlementTotalsService } from './settlement-totals.service';
@@ -106,7 +107,9 @@ export class SettlementAnnualService {
       const decryptedCategories = categoryRows.map((c) => ({
         id: c.id,
         name: c.name,
-        nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const)
+        nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const),
+        color: c.color,
+        iconKey: c.iconKey
       }));
 
       const [annualTotals, previousYearTotals] = await Promise.all([
@@ -132,6 +135,79 @@ export class SettlementAnnualService {
         });
       const currentExpenses = toExpenseItems(currentMonthTotals);
       const previousYearExpenses = toExpenseItems(previousMonthTotals);
+
+      // Compute fixed vs variable consumption expense breakdown for target year
+      const consumptionCategoryIds = new Set(categoryRows.filter((c) => c.categoryType !== 'saving_investment').map((c) => c.id));
+      const yearOccurrenceRows = await this.db.orm
+        .select({
+          occurrenceId: expenseOccurrences.id,
+          installmentNo: expenseOccurrences.installmentNo,
+          ownerMemberId: expenses.ownerMemberId,
+          sourceKind: expenses.sourceKind
+        })
+        .from(expenseOccurrences)
+        .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+        .where(
+          and(
+            eq(expenseOccurrences.ledgerId, ledgerId),
+            isNull(expenseOccurrences.deletedAt),
+            isNull(expenses.deletedAt),
+            gte(expenseOccurrences.budgetMonth, yearStartDate),
+            lte(expenseOccurrences.budgetMonth, yearEndDate)
+          )
+        );
+      const yearOccurrenceIds = yearOccurrenceRows.map((row) => row.occurrenceId);
+      const [yearSplitRows, yearReceivableRows] = yearOccurrenceIds.length
+        ? await Promise.all([
+            this.db.orm
+              .select()
+              .from(expenseSplits)
+              .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, yearOccurrenceIds))),
+            this.db.orm
+              .select({ id: receivables.id, occurrenceId: receivables.occurrenceId, targetCipher: receivables.targetCipher })
+              .from(receivables)
+              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, yearOccurrenceIds), eq(receivables.state, 'active')))
+          ])
+        : [[], []];
+      const receivableTargetByOcc = new Map<string, number>();
+      for (const rec of yearReceivableRows) {
+        const target = parseIntAmount(decrypt(rec.targetCipher, 'receivables', rec.id, 'target'));
+        receivableTargetByOcc.set(rec.occurrenceId, (receivableTargetByOcc.get(rec.occurrenceId) ?? 0) + target);
+      }
+      const splitsByOcc = new Map<string, Array<{ categoryId: string; amount: number }>>();
+      for (const split of yearSplitRows) {
+        const net =
+          parseIntAmount(decrypt(split.grossCipher, 'expense_splits', split.id, 'gross')) -
+          parseIntAmount(decrypt(split.discountCipher, 'expense_splits', split.id, 'discount')) +
+          parseIntAmount(decrypt(split.feeCipher, 'expense_splits', split.id, 'fee'));
+        const list = splitsByOcc.get(split.occurrenceId) ?? [];
+        list.push({ categoryId: split.categoryId, amount: net });
+        splitsByOcc.set(split.occurrenceId, list);
+      }
+      const expenseStructure = {
+        fixedSpent: 0,
+        variableSpent: 0,
+        installmentSpent: 0,
+        byMemberId: {} as Record<string, { fixedSpent: number; variableSpent: number; installmentSpent: number }>
+      };
+      for (const occ of yearOccurrenceRows) {
+        const allocated = allocateOccurrenceCategoryExpenses(splitsByOcc.get(occ.occurrenceId) ?? [], receivableTargetByOcc.get(occ.occurrenceId) ?? 0);
+        for (const split of allocated) {
+          if (!consumptionCategoryIds.has(split.categoryId)) continue;
+          const memberBucket = (expenseStructure.byMemberId[occ.ownerMemberId] ??= { fixedSpent: 0, variableSpent: 0, installmentSpent: 0 });
+          if (occ.sourceKind === 'recurring') {
+            expenseStructure.fixedSpent += split.amount;
+            memberBucket.fixedSpent += split.amount;
+          } else {
+            expenseStructure.variableSpent += split.amount;
+            memberBucket.variableSpent += split.amount;
+            if (occ.installmentNo !== null) {
+              expenseStructure.installmentSpent += split.amount;
+              memberBucket.installmentSpent += split.amount;
+            }
+          }
+        }
+      }
 
       // Decrypt income items
       const incomeIds = incomeRows.map((i) => i.id);
@@ -168,6 +244,7 @@ export class SettlementAnnualService {
           ownerMemberId: row.ownerMemberId,
           kind: INCOME_TYPE_LABEL_BY_CODE[row.incomeType] ?? row.incomeType,
           status: row.status === 'received' ? 'received' : 'pending',
+          isFixed: row.sourceRuleId !== null,
           payments: lines.payments,
           deductions: lines.deductions
         };
@@ -192,6 +269,7 @@ export class SettlementAnnualService {
         annualTotals: annualTotalsDto,
         previousYearTotals: previousYearTotalsDto,
         expenses: currentExpenses,
+        expenseStructure,
         incomes: currIncomes,
         monthlyIncomeTotals: toMonthlyIncomeTotalsDto(currentIncomeTotals),
         previousYearExpenses,

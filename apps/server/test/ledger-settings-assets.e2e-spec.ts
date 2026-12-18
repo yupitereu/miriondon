@@ -26,7 +26,7 @@ describe('ledger asset and basic settings HTTP', () => {
     createAsset: jest.fn().mockResolvedValue({ ok: true }),
     updateCard: jest.fn().mockResolvedValue({ ok: true }),
     getExchangeRate: jest.fn().mockResolvedValue({ currency: 'JPY', baseUnit: 'JPY(100)', price: '819.96' }),
-    getGoldPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
+    getMetalPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
   };
   const assetStates = {
     getAssetStates: jest.fn(),
@@ -144,6 +144,14 @@ describe('ledger asset and basic settings HTTP', () => {
 
   it('accepts gold quantities with a supported unit and rejects incomplete or invalid input', async () => {
     const endpoint = `/ledgers/${ledgerId}/assets`;
+    for (const subtype of ['physical_silver', 'silver_account', 'gold_account', 'physical_gold']) {
+      for (const quantityUnit of ['g', '돈', 'kg'])
+        await request(app.getHttpServer())
+          .post(endpoint)
+          .set('Origin', 'https://client.example')
+          .send({ ...asset, subtype, quantityUnit, quantity: '0.012345' })
+          .expect(201);
+    }
     const gold = { ...asset, subtype: 'physical_gold', quantity: '1.250000', quantityUnit: '돈' };
     await request(app.getHttpServer()).post(endpoint).set('Origin', 'https://client.example').send(gold).expect(201);
     await request(app.getHttpServer())
@@ -155,7 +163,7 @@ describe('ledger asset and basic settings HTTP', () => {
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...gold, quantityUnit: 'kg' })
+      .send({ ...gold, quantityUnit: 'oz' })
       .expect(400);
     await request(app.getHttpServer())
       .post(endpoint)
@@ -173,7 +181,9 @@ describe('ledger asset and basic settings HTTP', () => {
       .send({ ...gold, currency: 'USD' })
       .expect(400);
     await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/gold-price`).set('Origin', 'https://client.example').expect(200);
-    expect(assetSettings.getGoldPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+    expect(assetSettings.getMetalPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret', 'gold');
+    await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/silver-price`).set('Origin', 'https://client.example').expect(200);
+    expect(assetSettings.getMetalPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret', 'silver');
     await request(app.getHttpServer()).get('/ledgers/invalid/assets/gold-price').set('Origin', 'https://client.example').expect(400);
   });
 

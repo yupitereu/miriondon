@@ -330,7 +330,7 @@ export class ExpensesService {
         const discountAmountStr = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
         const actualPaid = Math.max(0, parseIntAmount(approvedAmountStr) - parseIntAmount(discountAmountStr));
         const priorPrincipal = inst && inst.initialNo > 1 ? computePriorInstallmentPrincipal(actualPaid, inst.totalCount, inst.initialNo) : 0;
-        const lockedSiblings = siblings.filter((sib) => sib.id !== occurrence.id && sib.status !== 'needs_preparation');
+        const lockedSiblings = siblings.filter((sib) => sib.id !== occurrence.id && (sib.installmentNo === null || sib.status !== 'needs_preparation'));
         const fixedPrincipalSum =
           currentNo !== null
             ? priorPrincipal +
@@ -771,7 +771,7 @@ export class ExpensesService {
           : [];
         const others = siblingRows.filter((row) => row.id !== existingOcc.id);
         const structureChanged = targetNo !== existingOcc.installmentNo || (instRow && (instRow.totalCount !== totalCount || instRow.kind !== kind));
-        const locked = (existingOcc.installmentNo ?? 1) !== 1 || existingOcc.status === 'paid' || others.some((row) => row.status !== 'needs_preparation');
+        const locked = (existingOcc.installmentNo ?? 1) !== 1 || existingOcc.status === 'paid' || others.some((row) => row.installmentNo === null || row.status !== 'needs_preparation');
         const originalChanged =
           hasPlan &&
           (prepaidChanged ||
@@ -1025,78 +1025,84 @@ export class ExpensesService {
     }
   }
 
+  /** 접근 확인을 마친 가계부에서 납부 상태·할부 회차·실제 회수액을 대조한다. 삭제 직전에도 동일하게 검사한다. */
+  async checkExpenseDeletion(ledgerId: string, occurrenceId: string, key: Buffer, nameVersion: number, version?: string) {
+    const [existingOcc] = await this.db.orm
+      .select()
+      .from(expenseOccurrences)
+      .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, occurrenceId), isNull(expenseOccurrences.deletedAt)))
+      .limit(1);
+    if (!existingOcc) throw new NotFoundException('지출 내역을 찾을 수 없습니다.');
+    if (version !== undefined && BigInt(version) !== existingOcc.version) {
+      throw new ConflictException('지출 내역이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
+    }
+    if (existingOcc.status !== 'needs_preparation') {
+      throw new BadRequestException('납부 준비 필요 상태의 지출만 삭제할 수 있어요.');
+    }
+
+    const [existingExpense] = await this.db.orm
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, existingOcc.expenseId), isNull(expenses.deletedAt)))
+      .limit(1);
+    if (!existingExpense) throw new NotFoundException('지출 원거래를 찾을 수 없습니다.');
+
+    const siblingRows = await this.db.orm
+      .select()
+      .from(expenseOccurrences)
+      .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, existingExpense.id), isNull(expenseOccurrences.deletedAt)));
+
+    if (existingOcc.installmentNo !== null) {
+      const [instRow] = await this.db.orm
+        .select({ initialNo: installments.initialNo })
+        .from(installments)
+        .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
+        .limit(1);
+      const startRound = instRow?.initialNo ?? 1;
+      if (existingOcc.installmentNo > startRound) {
+        throw new BadRequestException('첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.');
+      }
+      if (siblingRows.some((sib) => sib.id !== existingOcc.id && sib.status !== 'needs_preparation')) {
+        throw new BadRequestException('납부 대기·납부 완료 상태의 다른 할부 회차가 있어 삭제할 수 없어요.');
+      }
+    }
+
+    const occIdsToCheck = siblingRows.map((row) => row.id);
+    const activeReceivables = occIdsToCheck.length
+      ? await this.db.orm
+          .select({ id: receivables.id })
+          .from(receivables)
+          .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occIdsToCheck), eq(receivables.state, 'active')))
+      : [];
+    if (activeReceivables.length > 0) {
+      const receiptRows = await this.db.orm
+        .select({ id: receivableReceipts.id, amountCipher: receivableReceipts.amountCipher })
+        .from(receivableReceipts)
+        .where(
+          and(
+            eq(receivableReceipts.ledgerId, ledgerId),
+            inArray(
+              receivableReceipts.receivableId,
+              activeReceivables.map((r) => r.id)
+            )
+          )
+        );
+      const receivedSum = receiptRows.reduce((sum, row) => {
+        const raw = this.crypto.decrypt(key, row.amountCipher, `ledger:${ledgerId}:receivable_receipts:${row.id}:amount:${nameVersion}`);
+        return sum + parseIntAmount(raw);
+      }, 0);
+      if (receivedSum > 0) {
+        throw new BadRequestException('이미 회수한 금액이 기록된 지출은 삭제할 수 없어요.');
+      }
+    }
+
+    return { existingOcc, existingExpense, siblingRows, activeReceivables };
+  }
+
   async deleteExpense(auth: AuthenticatedRequest['authenticated'], ledgerId: string, occurrenceId: string, input: DeleteExpenseQueryInput, secret: string): Promise<ExpenseDeleteResponseDto> {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const [existingOcc] = await this.db.orm
-        .select()
-        .from(expenseOccurrences)
-        .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, occurrenceId), isNull(expenseOccurrences.deletedAt)))
-        .limit(1);
-      if (!existingOcc) throw new NotFoundException('지출 내역을 찾을 수 없습니다.');
-      if (input.version !== undefined && BigInt(input.version) !== existingOcc.version) {
-        throw new ConflictException('지출 내역이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
-      }
-      if (existingOcc.status !== 'needs_preparation') {
-        throw new BadRequestException('납부 준비 필요 상태의 지출만 삭제할 수 있어요.');
-      }
-
-      const [existingExpense] = await this.db.orm
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, existingOcc.expenseId), isNull(expenses.deletedAt)))
-        .limit(1);
-      if (!existingExpense) throw new NotFoundException('지출 원거래를 찾을 수 없습니다.');
-
-      const siblingRows = await this.db.orm
-        .select()
-        .from(expenseOccurrences)
-        .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, existingExpense.id), isNull(expenseOccurrences.deletedAt)));
-
-      if (existingOcc.installmentNo !== null) {
-        const [instRow] = await this.db.orm
-          .select({ initialNo: installments.initialNo })
-          .from(installments)
-          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
-          .limit(1);
-        const startRound = instRow?.initialNo ?? 1;
-        if (existingOcc.installmentNo > startRound) {
-          throw new BadRequestException('첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.');
-        }
-        if (siblingRows.some((sib) => sib.id !== existingOcc.id && sib.status !== 'needs_preparation')) {
-          throw new BadRequestException('납부 대기·납부 완료 상태의 다른 할부 회차가 있어 삭제할 수 없어요.');
-        }
-      }
-
-      const occIdsToCheck = siblingRows.map((row) => row.id);
-      const activeReceivables = occIdsToCheck.length
-        ? await this.db.orm
-            .select({ id: receivables.id })
-            .from(receivables)
-            .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occIdsToCheck), eq(receivables.state, 'active')))
-        : [];
-      if (activeReceivables.length > 0) {
-        const receiptRows = await this.db.orm
-          .select({ id: receivableReceipts.id, amountCipher: receivableReceipts.amountCipher })
-          .from(receivableReceipts)
-          .where(
-            and(
-              eq(receivableReceipts.ledgerId, ledgerId),
-              inArray(
-                receivableReceipts.receivableId,
-                activeReceivables.map((r) => r.id)
-              )
-            )
-          );
-        const receivedSum = receiptRows.reduce((sum, row) => {
-          const raw = this.crypto.decrypt(key, row.amountCipher, `ledger:${ledgerId}:receivable_receipts:${row.id}:amount:${nameVersion}`);
-          return sum + parseIntAmount(raw);
-        }, 0);
-        if (receivedSum > 0) {
-          throw new BadRequestException('이미 회수한 금액이 기록된 지출은 삭제할 수 없어요.');
-        }
-      }
-
+      const { existingOcc, existingExpense, siblingRows, activeReceivables } = await this.checkExpenseDeletion(ledgerId, occurrenceId, key, nameVersion, input.version);
       const now = new Date();
       const targetOccurrences = existingOcc.installmentNo !== null ? siblingRows : [existingOcc];
       const deletedOccurrenceIds = targetOccurrences.map((row) => row.id);

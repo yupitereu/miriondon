@@ -7,7 +7,17 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../infra/database/database.service';
 import { marketPrices, priceSnapshots } from '../../infra/database/schema';
 
-import { exchange, gold, QuoteError, snapshot, type ExchangeDiagnostics, type Snapshot } from './quotes';
+import { exchange, gold, silver, quoteKind, QuoteError, snapshot, type ExchangeDiagnostics, type Snapshot } from './quotes';
+
+// 원/g의 소수 단가도 기존 20% 경계에서 부동소수점 오차로 차단되지 않게 한다.
+const exceedsPriceLimit = (current: string, previous: string) => {
+  const [a, af = ''] = current.split('.');
+  const [b, bf = ''] = previous.split('.');
+  const scale = Math.max(af.length, bf.length);
+  const next = BigInt(a + af.padEnd(scale, '0'));
+  const before = BigInt(b + bf.padEnd(scale, '0'));
+  return next * 5n < before * 4n || next * 5n > before * 6n;
+};
 
 @Injectable()
 export class PricesService {
@@ -19,7 +29,7 @@ export class PricesService {
       const [current] = await tx.select().from(priceSnapshots).where(eq(priceSnapshots.day, day)).for('update');
       const prior = current?.payload ? snapshot.parse(current.payload).rows : [];
       const added = rows.filter((row) => {
-        const existing = prior.find((r) => r.baseUnit === row.baseUnit);
+        const existing = prior.find((r) => quoteKind(r) === quoteKind(row) && r.baseUnit === row.baseUnit);
         if (!central && existing && !isDeepStrictEqual(existing, row)) throw new BadRequestException();
         return !existing;
       });
@@ -32,12 +42,12 @@ export class PricesService {
       await tx.insert(marketPrices).values(
         added.map((r) => ({
           id: r.id,
-          priceKind: r.baseUnit === 'g' ? 'gold' : 'exchange_rate',
+          priceKind: quoteKind(r),
           baseUnit: r.baseUnit,
           quoteCurrency: 'KRW',
           price: r.price,
-          provider: 'KB국민은행',
-          priceType: r.baseUnit === 'g' ? '기준가격' : '매매기준율',
+          provider: quoteKind(r) === 'silver' ? 'Gold API' : 'KB국민은행',
+          priceType: quoteKind(r) === 'silver' ? '국제 은 시세' : quoteKind(r) === 'gold' ? '기준가격' : '매매기준율',
           quotedAt: new Date(r.quotedAt),
           fetchedAt: new Date(r.fetchedAt)
         }))
@@ -68,12 +78,16 @@ export class PricesService {
     const day = getKstDateParts().iso;
     const [existing] = await this.db.orm.select().from(priceSnapshots).where(eq(priceSnapshots.day, day));
     const prior = existing?.payload ? snapshot.parse(existing.payload).rows : [];
-    const missing = [exchange, gold].filter((source) => !prior.some((r) => (r.baseUnit === 'g') === (source === gold)));
-    const results = await Promise.allSettled(missing.map((source) => source(day)));
+    const missing = [
+      { kind: 'exchange_rate', label: '환율', fetch: exchange },
+      { kind: 'gold', label: '금', fetch: gold },
+      { kind: 'silver', label: '은', fetch: silver }
+    ].filter((source) => !prior.some((row) => quoteKind(row) === source.kind));
+    const results = await Promise.allSettled(missing.map((source) => source.fetch(day)));
     const rows: Snapshot['rows'] = [];
     let failed = false;
     for (const [i, result] of results.entries()) {
-      const label = missing[i] === gold ? '금' : '환율';
+      const label = missing[i]!.label;
       if (result.status === 'rejected' || !result.value.length) {
         failed = true;
         const reason: unknown = result.status === 'rejected' ? result.reason : null;
@@ -89,12 +103,12 @@ export class PricesService {
         const [last] = await this.db.orm
           .select({ price: marketPrices.price })
           .from(marketPrices)
-          .where(and(eq(marketPrices.baseUnit, row.baseUnit), eq(marketPrices.quoteCurrency, 'KRW')))
+          .where(and(eq(marketPrices.priceKind, quoteKind(row)), eq(marketPrices.baseUnit, row.baseUnit), eq(marketPrices.quoteCurrency, 'KRW')))
           .orderBy(desc(marketPrices.quotedAt))
           .limit(1);
-        if (last && Math.abs(Number(row.price) / Number(last.price) - 1) > 0.2) {
+        if (last && exceedsPriceLimit(row.price, last.price)) {
           failed = true;
-          this.logger.warn('시세 변동폭 초과 ' + row.baseUnit);
+          this.logger.warn(label + ' 시세 변동폭 초과 ' + row.baseUnit);
           continue;
         }
         rows.push(row);

@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { getKstDateParts } from '@repo/domain';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
-import { assetEvents, assets, auditEvents, cards, ledgerMembers, marketPrices, recurringRules } from '../../../infra/database/schema';
+import { assetEvents, assets, auditEvents, cards, expenseOccurrences, expenses, ledgerMembers, marketPrices, recurringRules } from '../../../infra/database/schema';
 import type { AuthenticatedRequest } from '../../auth/session.guard';
+import { toMonthDate } from '../../ledger-months/month-date';
 import { LedgerAccessService } from '../access/ledger-access.service';
 
 import type { EditableAssetInput, EditableCardInput, NewAssetInput, ReorderAssetsInput, ReorderCardsInput } from './ledger-assets.dto';
@@ -43,16 +45,16 @@ export class LedgerAssetSettingsService {
     }
   }
 
-  async getGoldPrice(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string) {
+  async getMetalPrice(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string, metal: 'gold' | 'silver') {
     const { key } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const [price] = await this.db.orm
         .select()
         .from(marketPrices)
-        .where(and(eq(marketPrices.priceKind, 'gold'), eq(marketPrices.quoteCurrency, 'KRW'), eq(marketPrices.baseUnit, 'g')))
+        .where(and(eq(marketPrices.priceKind, metal), eq(marketPrices.quoteCurrency, 'KRW'), eq(marketPrices.baseUnit, 'g')))
         .orderBy(desc(marketPrices.quotedAt), desc(marketPrices.fetchedAt), desc(marketPrices.id))
         .limit(1);
-      if (!price) throw new NotFoundException('금 시세를 찾을 수 없습니다.');
+      if (!price) throw new NotFoundException((metal === 'gold' ? '금' : '은') + ' 시세를 찾을 수 없습니다.');
       return { baseUnit: price.baseUnit, price: price.price, provider: price.provider, priceType: price.priceType, quotedAt: price.quotedAt.toISOString(), fetchedAt: price.fetchedAt.toISOString() };
     } finally {
       key.fill(0);
@@ -69,15 +71,7 @@ export class LedgerAssetSettingsService {
         .limit(1);
       if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (access.role === 'member' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 자산만 관리할 수 있습니다.');
-      if (access.role === 'member' && input.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 명의 자산만 관리할 수 있습니다.');
-      if (input.ownerMemberId !== asset.ownerMemberId) {
-        const [owner] = await this.db.orm
-          .select({ id: ledgerMembers.id })
-          .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, input.ownerMemberId), isNull(ledgerMembers.hiddenAt)))
-          .limit(1);
-        if (!owner) throw new NotFoundException('자산 소유자를 찾을 수 없습니다.');
-      }
+      if (input.ownerMemberId !== asset.ownerMemberId) throw new BadRequestException('자산 소유자는 변경할 수 없습니다.');
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
       if (
@@ -108,7 +102,6 @@ export class LedgerAssetSettingsService {
             nameCipher,
             institutionCipher,
             noteCipher,
-            ownerMemberId: input.ownerMemberId,
             kind: input.kind,
             status: input.inactive ? 'inactive' : 'active',
             updatedAt: now,
@@ -207,15 +200,8 @@ export class LedgerAssetSettingsService {
         .limit(1);
       if (!card) throw new NotFoundException('카드를 찾을 수 없습니다.');
       if (access.role === 'member' && card.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 카드만 관리할 수 있습니다.');
-      const nextOwnerMemberId = input.ownerMemberId ?? card.ownerMemberId;
-      if (access.role === 'member' && nextOwnerMemberId !== access.memberId) throw new ForbiddenException('본인 명의 카드만 관리할 수 있습니다.');
-      if (nextOwnerMemberId !== card.ownerMemberId) {
-        const [owner] = await this.db.orm
-          .select({ id: ledgerMembers.id })
-          .from(ledgerMembers)
-          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, nextOwnerMemberId), isNull(ledgerMembers.hiddenAt)))
-          .limit(1);
-        if (!owner) throw new NotFoundException('카드 소유자를 찾을 수 없습니다.');
+      if (input.ownerMemberId !== undefined && input.ownerMemberId !== card.ownerMemberId) {
+        throw new BadRequestException('카드 소유자는 변경할 수 없습니다.');
       }
       if (BigInt(input.version) !== card.version) throw new ConflictException('카드가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       const nextStatus = input.inactive === undefined ? card.status : input.inactive ? 'inactive' : 'active';
@@ -231,6 +217,14 @@ export class LedgerAssetSettingsService {
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), assetStatusFilter))
         .limit(1);
       if (!paymentAsset || !fundingAsset) throw new NotFoundException('연결할 자산을 찾을 수 없습니다.');
+      if (nextStatus === 'inactive' && card.status !== 'inactive') {
+        const [linkedRule] = await this.db.orm
+          .select({ id: recurringRules.id })
+          .from(recurringRules)
+          .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), eq(recurringRules.cardId, cardId)))
+          .limit(1);
+        if (linkedRule) throw new ConflictException('고정 지출에 연결된 카드는 사용 중지할 수 없어요.');
+      }
       const enc = (value: string, field: string) => this.crypto.encrypt(key, value, `ledger:${ledgerId}:cards:${cardId}:${field}:${nameVersion}`, nameVersion);
       const now = new Date();
       const auditId = randomUUID();
@@ -251,7 +245,6 @@ export class LedgerAssetSettingsService {
           .set({
             displayNameCipher: enc(input.name, 'display_name'),
             lastFourCipher: enc(input.lastFour, 'last_four'),
-            ownerMemberId: nextOwnerMemberId,
             paymentAssetId: input.paymentAssetId,
             fundingAssetId: input.fundingAssetId,
             paymentDay: input.paymentDay,
@@ -291,7 +284,13 @@ export class LedgerAssetSettingsService {
         .limit(1);
       if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (access.role === 'member' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 자산만 관리할 수 있습니다.');
-      if (asset.status !== 'inactive') throw new BadRequestException('사용 중지된 자산만 삭제할 수 있습니다.');
+      if (asset.valuationMode === 'market') {
+        const rawQuantity = asset.quantityCipher ? this.crypto.decrypt(key, asset.quantityCipher, `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`) : '0';
+        if (Number(rawQuantity) !== 0) throw new BadRequestException('보유량이 남아 있어 자산을 삭제할 수 없습니다.');
+      } else {
+        const rawBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`) : '0';
+        if (Number(rawBalance) !== 0) throw new BadRequestException('잔액이 남아 있어 자산을 삭제할 수 없습니다.');
+      }
 
       const [linkedCard] = await this.db.orm
         .select({ id: cards.id })
@@ -352,7 +351,37 @@ export class LedgerAssetSettingsService {
         .limit(1);
       if (!card) throw new NotFoundException('카드를 찾을 수 없습니다.');
       if (access.role === 'member' && card.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 카드만 관리할 수 있습니다.');
-      if (card.status !== 'inactive') throw new BadRequestException('사용 중지된 카드만 삭제할 수 있습니다.');
+
+      const today = getKstDateParts();
+      const currentMonthDate = toMonthDate(today.year, today.month);
+      const [futureInstallment] = await this.db.orm
+        .select({ id: expenseOccurrences.id })
+        .from(expenseOccurrences)
+        .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+        .where(
+          and(
+            eq(expenseOccurrences.ledgerId, ledgerId),
+            eq(expenses.cardId, cardId),
+            isNull(expenses.deletedAt),
+            isNull(expenseOccurrences.deletedAt),
+            isNotNull(expenseOccurrences.installmentNo),
+            gt(expenseOccurrences.budgetMonth, currentMonthDate),
+            ne(expenseOccurrences.status, 'paid')
+          )
+        )
+        .limit(1);
+      if (futureInstallment) {
+        throw new ConflictException('남은 할부 회차가 있는 카드는 삭제할 수 없어요.');
+      }
+
+      const [linkedRule] = await this.db.orm
+        .select({ id: recurringRules.id })
+        .from(recurringRules)
+        .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), eq(recurringRules.cardId, cardId)))
+        .limit(1);
+      if (linkedRule) {
+        throw new ConflictException('고정 지출에 연결된 카드는 삭제할 수 없어요.');
+      }
 
       const now = new Date();
       const auditId = randomUUID();

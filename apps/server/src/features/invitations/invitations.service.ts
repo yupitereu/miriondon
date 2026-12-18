@@ -19,6 +19,8 @@ const valid = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 
 const INVITATION_MAIL_LIMIT = 20;
 const INVITATION_MAIL_WINDOW_SECONDS = 600;
+const INVITATION_STATUS_LIMIT = 30;
+const INVITATION_STATUS_WINDOW_SECONDS = 60;
 
 @Injectable()
 export class InvitationsService {
@@ -342,7 +344,21 @@ export class InvitationsService {
     return row;
   }
 
-  async status(token: string) {
+  private async enforceStatusRateLimit(clientIp: string) {
+    const ipHash = createHash('sha256').update(clientIp).digest('hex');
+    let result: { allowed: boolean };
+    try {
+      result = await this.redis.consumeRateLimit(`ratelimit:invitation-status:${ipHash}`, INVITATION_STATUS_LIMIT, INVITATION_STATUS_WINDOW_SECONDS);
+    } catch {
+      throw new ServiceUnavailableException('초대 상태를 잠시 확인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!result.allowed) {
+      throw new HttpException('요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
+  async status(token: string, clientIp: string) {
+    await this.enforceStatusRateLimit(clientIp);
     await this.find(token);
     return { valid: true };
   }

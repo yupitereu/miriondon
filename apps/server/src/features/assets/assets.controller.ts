@@ -47,19 +47,13 @@ export class AssetsController {
       properties: {
         balance: { type: 'string' },
         quantity: { type: 'string' },
-        quantityUnit: { type: 'string', enum: ['g', '돈'] },
+        quantityUnit: { type: 'string', enum: ['g', '돈', 'kg'] },
         version: { type: 'string' }
       }
     }
   })
   @ApiOkResponse({ type: UpdateAssetBalanceResponseDto })
-  updateAssetBalance(
-    @Req() req: AuthenticatedRequest,
-    @Param('ledgerId') ledgerId: string,
-    @Param('assetId') assetId: string,
-    @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response
-  ) {
+  updateAssetBalance(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('assetId') assetId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const parsedId = ledgerIdSchema.safeParse(ledgerId);
     const parsedAssetId = ledgerIdSchema.safeParse(assetId);
     const parsedBody = updateAssetBalanceSchema.safeParse(body);

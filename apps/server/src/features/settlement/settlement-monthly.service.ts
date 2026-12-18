@@ -206,6 +206,7 @@ export class SettlementMonthlyService {
           performanceAmountCipher: expenseOccurrences.performanceAmountCipher,
           cardId: expenses.cardId,
           ownerMemberId: expenses.ownerMemberId,
+          sourceKind: expenses.sourceKind,
           merchantCipher: expenses.merchantCipher,
           transactionDate: expenses.transactionDate
         })
@@ -274,7 +275,23 @@ export class SettlementMonthlyService {
       const currMonthDays = new Date(year, month, 0).getDate();
       const prevMonthDays = new Date(prev.year, prev.month, 0).getDate();
       const currDailyTotals = new Array<number>(currMonthDays).fill(0);
+      const currDailyConsumption = new Array<number>(currMonthDays).fill(0);
+      const currDailySaving = new Array<number>(currMonthDays).fill(0);
       const prevDailyTotals = new Array<number>(prevMonthDays).fill(0);
+      const prevDailyConsumption = new Array<number>(prevMonthDays).fill(0);
+      const prevDailySaving = new Array<number>(prevMonthDays).fill(0);
+      const todayIso = `${seoulToday.year}-${String(seoulToday.month).padStart(2, '0')}-${String(seoulToday.day).padStart(2, '0')}`;
+      const includedCategoryIds = new Set(
+        categoryRows.filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id))).map((c) => c.id)
+      );
+      const consumptionCategoryIds = new Set(categoryRows.filter((c) => c.categoryType !== 'saving_investment').map((c) => c.id));
+      let plannedSpent = 0;
+      const expenseStructure = {
+        fixedSpent: 0,
+        variableSpent: 0,
+        installmentSpent: 0,
+        byMemberId: {} as Record<string, { fixedSpent: number; variableSpent: number; installmentSpent: number }>
+      };
 
       for (const occ of occurrenceRows) {
         const splits = splitsByOccurrenceId.get(occ.occurrenceId) ?? [];
@@ -285,6 +302,28 @@ export class SettlementMonthlyService {
           for (const split of splits) {
             if (occDay >= 1 && occDay <= currMonthDays) {
               currDailyTotals[occDay - 1] = (currDailyTotals[occDay - 1] ?? 0) + split.amount;
+              if (consumptionCategoryIds.has(split.categoryId)) {
+                currDailyConsumption[occDay - 1] = (currDailyConsumption[occDay - 1] ?? 0) + split.amount;
+              } else {
+                currDailySaving[occDay - 1] = (currDailySaving[occDay - 1] ?? 0) + split.amount;
+              }
+            }
+            if (occDate > todayIso && includedCategoryIds.has(split.categoryId)) {
+              plannedSpent += split.amount;
+            }
+            if (includedCategoryIds.has(split.categoryId) && consumptionCategoryIds.has(split.categoryId)) {
+              const memberBucket = (expenseStructure.byMemberId[occ.ownerMemberId] ??= { fixedSpent: 0, variableSpent: 0, installmentSpent: 0 });
+              if (occ.sourceKind === 'recurring') {
+                expenseStructure.fixedSpent += split.amount;
+                memberBucket.fixedSpent += split.amount;
+              } else {
+                expenseStructure.variableSpent += split.amount;
+                memberBucket.variableSpent += split.amount;
+                if (occ.installmentNo !== null) {
+                  expenseStructure.installmentSpent += split.amount;
+                  memberBucket.installmentSpent += split.amount;
+                }
+              }
             }
           }
         }
@@ -298,6 +337,11 @@ export class SettlementMonthlyService {
             bucket[occ.ownerMemberId] = (bucket[occ.ownerMemberId] ?? 0) + split.amount;
             if (occDay >= 1 && occDay <= prevMonthDays) {
               prevDailyTotals[occDay - 1] = (prevDailyTotals[occDay - 1] ?? 0) + split.amount;
+              if (consumptionCategoryIds.has(split.categoryId)) {
+                prevDailyConsumption[occDay - 1] = (prevDailyConsumption[occDay - 1] ?? 0) + split.amount;
+              } else {
+                prevDailySaving[occDay - 1] = (prevDailySaving[occDay - 1] ?? 0) + split.amount;
+              }
             }
           }
         }
@@ -311,6 +355,8 @@ export class SettlementMonthlyService {
             id: c.id,
             name: c.name,
             nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const),
+            color: c.color,
+            iconKey: c.iconKey,
             budget: isMonthCreated ? (targetBudgetByCategory.get(c.id) ?? 0) : fallbackDefaultBudget,
             defaultBudget: fallbackDefaultBudget,
             carryOver: carryOverByCategory.get(c.id) ?? 0,
@@ -319,23 +365,28 @@ export class SettlementMonthlyService {
           };
         });
 
+      const isFutureSeoulMonth = year > seoulToday.year || (year === seoulToday.year && month > seoulToday.month);
       const isCurrentSeoulMonth = year === seoulToday.year && month === seoulToday.month;
-      const referenceDay = isCurrentSeoulMonth ? Math.min(seoulToday.day, currMonthDays) : currMonthDays;
+      const referenceDay = isFutureSeoulMonth ? 0 : isCurrentSeoulMonth ? Math.min(seoulToday.day, currMonthDays) : currMonthDays;
 
-      const buildCumulative = (daily: number[], maxDay: number) => {
+      const buildCumulative = (daily: number[], consumptionDaily: number[], savingDaily: number[], maxDay: number) => {
         let running = 0;
-        const points: Array<{ day: number; amount: number }> = [];
+        let runningConsumption = 0;
+        let runningSaving = 0;
+        const points: Array<{ day: number; amount: number; consumptionAmount: number; savingAmount: number }> = [];
         for (let d = 1; d <= maxDay; d += 1) {
           running += daily[d - 1] ?? 0;
-          points.push({ day: d, amount: running });
+          runningConsumption += consumptionDaily[d - 1] ?? 0;
+          runningSaving += savingDaily[d - 1] ?? 0;
+          points.push({ day: d, amount: running, consumptionAmount: runningConsumption, savingAmount: runningSaving });
         }
         return points;
       };
 
       const hasAnyCurrExpense = currDailyTotals.some((v) => v !== 0);
       const hasAnyPrevExpense = prevDailyTotals.some((v) => v !== 0);
-      const dailyCumulativeCurrent = hasAnyCurrExpense ? buildCumulative(currDailyTotals, referenceDay) : [];
-      const dailyCumulativePrevious = hasAnyPrevExpense ? buildCumulative(prevDailyTotals, prevMonthDays) : [];
+      const dailyCumulativeCurrent = hasAnyCurrExpense ? buildCumulative(currDailyTotals, currDailyConsumption, currDailySaving, currMonthDays) : [];
+      const dailyCumulativePrevious = hasAnyPrevExpense ? buildCumulative(prevDailyTotals, prevDailyConsumption, prevDailySaving, prevMonthDays) : [];
 
       // 3. Income totals (target month + previous month); detailed records come from the shared incomes API.
       const incomeTotals = await this.totals.ensureMonthlyIncomeTotals(ledgerId, [targetMonthDate, prevMonthDate], key, nameVersion);
@@ -572,6 +623,8 @@ export class SettlementMonthlyService {
         previousMonthExpenseByCategoryAndMember,
         dailyCumulativeCurrent,
         dailyCumulativePrevious,
+        plannedSpent,
+        expenseStructure,
         referenceDay,
         accountPayments,
         cards: cardsResult,

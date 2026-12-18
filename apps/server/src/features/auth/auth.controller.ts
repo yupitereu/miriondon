@@ -16,7 +16,7 @@ import type { Request, Response } from 'express';
 
 import { AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
 import { AuthFinishError, AuthService, SESSION_IDLE_SECONDS } from './auth.service';
-import { cookie, Public, type AuthenticatedRequest } from './session.guard';
+import { cookie, Public, resolveClientIp, type AuthenticatedRequest } from './session.guard';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -31,8 +31,7 @@ export class AuthController {
   @ApiServiceUnavailableResponse({ type: AuthErrorResponseDto, description: '로그인 시작 실패 (카카오 설정 누락 또는 상태 저장 실패)' })
   async start(@Req() req: Request, @Res() res: Response, @Query('prompt') prompt?: string) {
     try {
-      const forwarded = req.headers['x-forwarded-for'];
-      const clientIp = (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) || req.ip || 'unknown';
+      const clientIp = resolveClientIp(req);
       await this.auth.enforceStartRateLimit(clientIp);
       const result = await this.auth.start(prompt === 'login');
       res.setHeader('Cache-Control', 'no-store');
@@ -98,9 +97,13 @@ export class AuthController {
       if (error instanceof ServiceUnavailableException) throw error;
       const status = error instanceof Error && error.name === 'UnauthorizedException' ? 401 : 503;
       if (status === 503) {
+        const isDev = process.env.NODE_ENV !== 'production';
+        const causeCode = error && typeof error === 'object' && 'code' in error ? (error as { code?: unknown }).code : undefined;
         console.error('[auth] Session profile load failed', {
           keyCacheCookiePresent: Boolean(cookie(req, 'key_cache')),
-          causeType: error instanceof Error ? error.name : 'unknown'
+          causeType: error instanceof Error ? error.name : 'unknown',
+          ...(causeCode !== undefined ? { causeCode } : {}),
+          ...(isDev ? { causeMessage: error instanceof Error ? error.message : String(error) } : {})
         });
       }
       return res.status(status).json({ message: '로그인 정보를 확인할 수 없습니다.' });

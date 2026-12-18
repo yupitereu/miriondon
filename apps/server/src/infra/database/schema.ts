@@ -345,7 +345,7 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
-    /** 암호화된 보유 수량(금·외화·투자자산 등) */
+    /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),
     /** 보유 수량 단위(g, 주, USD 등) */
     quantityUnit: text('quantity_unit'),
@@ -392,7 +392,7 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'))
+        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver', 'real_estate'))
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
@@ -825,15 +825,15 @@ export const annualCategoryTotals = app.table(
   ]
 );
 
-/** 공용 외화·금 참고 시세 */
+/** 공용 외화·금·은 참고 시세 */
 export const marketPrices = app.table(
   'market_prices',
   {
     /** 이 테이블 레코드의 전역 고유 식별자 */
     id: uuid('id').primaryKey(),
-    /** exchange_rate: 환율 gold: 금 시세 */
+    /** exchange_rate: 환율 gold: 금 시세 silver: 은 시세 */
     priceKind: text('price_kind').notNull(),
-    /** 가격을 적용할 통화·금의 기준 수량과 단위 */
+    /** 가격을 적용할 통화·귀금속의 기준 수량과 단위 */
     baseUnit: text('base_unit').notNull(),
     /** 공통 시세의 기준 통화 코드 */
     quoteCurrency: char('quote_currency', { length: 3 }).notNull(),
@@ -850,7 +850,7 @@ export const marketPrices = app.table(
   },
   (t) => [
     index('market_prices_price_kind_base_unit_quote_currency_quoted_at_idx').on(t.priceKind, t.baseUnit, t.quoteCurrency, t.quotedAt),
-    check('market_prices_rule_1_check', sql`price_kind IN ('exchange_rate', 'gold')`),
+    check('market_prices_rule_1_check', sql`price_kind IN ('exchange_rate', 'gold', 'silver')`),
     check('market_prices_rule_2_check', sql`price >= 0`)
   ]
 );
@@ -2520,7 +2520,9 @@ export const trialUses = app.table(
     /** 기록 시각 */
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     /** 한국 시간 기준 체험 종료일 */
-    expiresOn: date('expires_on').notNull().default(sql`((now() AT TIME ZONE 'Asia/Seoul') + interval '1 month')::date`),
+    expiresOn: date('expires_on')
+      .notNull()
+      .default(sql`((now() AT TIME ZONE 'Asia/Seoul') + interval '1 month')::date`),
     /** 해당 시각 */
     endedAt: timestamp('ended_at', { withTimezone: true })
   },
@@ -2556,47 +2558,66 @@ const validPassTerms = sql`target_plan IN ('basic','plus','family') AND duration
 )`;
 
 /** 가입 체험과 플랜 할인 프로모션 */
-export const promotions = app.table('promotions', {
-  /** 발급 정책 코드 */
-  code: text('code').primaryKey(),
-  /** 이용권 표시 이름 */
-  name: text('name').notNull(),
-  ...passTerms(),
-  /** 발급 대상 시작 시각 */
-  startsAt: timestamp('starts_at', { withTimezone: true }),
-  /** 발급 대상 종료 시각 (미포함) */
-  endsAt: timestamp('ends_at', { withTimezone: true }),
-  /** 미사용 이용권 사용 기한 */
-  expiresAt: timestamp('expires_at', { withTimezone: true })
-}, (t) => [
-  check('promotion_terms', validPassTerms),
-  check('promotion_window', sql`(${t.startsAt} IS NULL AND ${t.endsAt} IS NULL) OR
-    (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.endsAt} > ${t.startsAt})`)
-]);
+export const promotions = app.table(
+  'promotions',
+  {
+    /** 발급 정책 코드 */
+    code: text('code').primaryKey(),
+    /** 이용권 표시 이름 */
+    name: text('name').notNull(),
+    ...passTerms(),
+    /** 발급 대상 시작 시각 */
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    /** 발급 대상 종료 시각 (미포함) */
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    /** 미사용 이용권 사용 기한 */
+    expiresAt: timestamp('expires_at', { withTimezone: true })
+  },
+  (t) => [
+    check('promotion_terms', validPassTerms),
+    check(
+      'promotion_window',
+      sql`(${t.startsAt} IS NULL AND ${t.endsAt} IS NULL) OR
+    (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.endsAt} > ${t.startsAt})`
+    )
+  ]
+);
 
 /** 계정별 이용권과 발급 당시 적용 조건 */
-export const userPasses = app.table('user_passes', {
-  /** 이용권 식별자 */
-  id: uuid('id').primaryKey().defaultRandom(),
-  /** 발급 대상 계정 */
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  /** 발급 근거 */
-  promotionCode: text('promotion_code').notNull().references(() => promotions.code),
-  ...passTerms(),
-  /** 발급 시각 */
-  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
-  /** 미사용 만료 시각 */
-  expiresAt: timestamp('expires_at', { withTimezone: true }),
-  /** 회수 시각 */
-  revokedAt: timestamp('revoked_at', { withTimezone: true }),
-  /** 사용한 가계부와 사용 시각을 기록한 체험 이력 */
-  trialUseId: uuid('trial_use_id').unique().references(() => trialUses.id)
-}, (t) => [
-  uniqueIndex('one_signup_pass_per_user').on(t.userId).where(sql`${t.benefitKind} = 'signup_trial'`),
-  index('pass_user_promotion').on(t.userId, t.promotionCode),
-  check('pass_terms', validPassTerms),
-  check('pass_trial_link', sql`${t.trialUseId} IS NULL OR (${t.benefitKind} = 'signup_trial' AND ${t.revokedAt} IS NULL)`)
-]);
+export const userPasses = app.table(
+  'user_passes',
+  {
+    /** 이용권 식별자 */
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 발급 대상 계정 */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 발급 근거 */
+    promotionCode: text('promotion_code')
+      .notNull()
+      .references(() => promotions.code),
+    ...passTerms(),
+    /** 발급 시각 */
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 미사용 만료 시각 */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    /** 회수 시각 */
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** 사용한 가계부와 사용 시각을 기록한 체험 이력 */
+    trialUseId: uuid('trial_use_id')
+      .unique()
+      .references(() => trialUses.id)
+  },
+  (t) => [
+    uniqueIndex('one_signup_pass_per_user')
+      .on(t.userId)
+      .where(sql`${t.benefitKind} = 'signup_trial'`),
+    index('pass_user_promotion').on(t.userId, t.promotionCode),
+    check('pass_terms', validPassTerms),
+    check('pass_trial_link', sql`${t.trialUseId} IS NULL OR (${t.benefitKind} = 'signup_trial' AND ${t.revokedAt} IS NULL)`)
+  ]
+);
 
 /** 계정에 귀속된 결제수단 */
 export const paymentMethods = app.table(
@@ -2701,7 +2722,9 @@ export const payments = app.table(
     succeededAt: timestamp('succeeded_at', { withTimezone: true })
   },
   (t) => [
-    index('payments_discount_pass').on(t.discountPassId).where(sql`${t.discountPassId} IS NOT NULL`),
+    index('payments_discount_pass')
+      .on(t.discountPassId)
+      .where(sql`${t.discountPassId} IS NOT NULL`),
     check('payments_discount_origin', sql`${t.discountPassId} IS NULL OR (${t.kind} IN ('subscription','upgrade') AND ${t.discountAmountCipher} IS NOT NULL)`),
     unique('payments_ledger_id_id_unique').on(t.ledgerId, t.id),
     unique('payments_confirmed_basic_unique').on(t.ledgerId, t.billingPeriodId, t.confirmedBasicPaymentId),

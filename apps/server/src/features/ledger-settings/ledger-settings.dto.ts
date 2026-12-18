@@ -96,6 +96,7 @@ export class LedgerSettingsCardDto {
   @ApiProperty() status!: string;
   @ApiProperty() sortOrder!: number;
   @ApiProperty() version!: string;
+  @ApiProperty({ required: false }) futureInstallmentCount?: number;
 }
 
 export class LedgerSettingsCategoryDto {

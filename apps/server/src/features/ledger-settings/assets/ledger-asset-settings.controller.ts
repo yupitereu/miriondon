@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ASSET_KIND_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
+import { ASSET_KIND_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import type { Response } from 'express';
 import { z } from 'zod';
 
@@ -12,7 +12,7 @@ import { LedgerAssetSettingsService } from './ledger-asset-settings.service';
 import { ExchangeRateDto, LedgerAssetUpdatedDto, MarketPriceDto, assetSettingsSchema, cardSettingsSchema, createAssetSchema, reorderAssetsSchema, reorderCardsSchema } from './ledger-assets.dto';
 
 /**
- * 가계부 자산·카드 설정 조회(환율·금 시세) 및 생성·수정·삭제 엔드포인트를 제공합니다.
+ * 가계부 자산·카드 설정 조회(환율·금·은 시세) 및 생성·수정·삭제 엔드포인트를 제공합니다.
  */
 @ApiTags('Ledger assets & cards')
 @ApiCookieAuth('session')
@@ -48,7 +48,17 @@ export class LedgerAssetSettingsController {
   goldPrice(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
     const parsed = ledgerIdSchema.safeParse(ledgerId);
     if (!parsed.success) throw new BadRequestException('가계부 정보를 확인해 주세요.');
-    return this.assets.getGoldPrice(req.authenticated, parsed.data, ensureRequestKeySecret(this.auth, req, res));
+    return this.assets.getMetalPrice(req.authenticated, parsed.data, ensureRequestKeySecret(this.auth, req, res), 'gold');
+  }
+
+  /** 은 자산 등록·평가 시 참고할 최신 은 시세를 조회합니다. */
+  @Get('assets/silver-price')
+  @ApiOperation({ operationId: 'getLedgerAssetSilverPrice', summary: '은 자산 참고 시세 조회' })
+  @ApiOkResponse({ type: MarketPriceDto })
+  silverPrice(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
+    const parsed = ledgerIdSchema.safeParse(ledgerId);
+    if (!parsed.success) throw new BadRequestException('가계부 정보를 확인해 주세요.');
+    return this.assets.getMetalPrice(req.authenticated, parsed.data, ensureRequestKeySecret(this.auth, req, res), 'silver');
   }
 
   /** 가계부 자산의 표시 순서를 일괄 변경합니다. */
@@ -104,7 +114,7 @@ export class LedgerAssetSettingsController {
         memo: { type: 'string' },
         currency: { type: 'string' },
         quantity: { type: 'string', pattern: '^\\d{1,15}(?:\\.\\d{1,6})?$' },
-        quantityUnit: { type: 'string', enum: [...GOLD_UNIT_VALUES] }
+        quantityUnit: { type: 'string', enum: [...METAL_UNIT_VALUES] }
       }
     }
   })
@@ -151,7 +161,7 @@ export class LedgerAssetSettingsController {
     return this.assets.updateCard(req.authenticated, parsed.data[0], parsed.data[1], parsed.data[2], ensureRequestKeySecret(this.auth, req, res));
   }
 
-  /** 사용 중지된 가계부 자산을 삭제합니다 (연결된 카드·고정 거래가 없어야 함). */
+  /** 가계부 자산을 삭제합니다 (잔액·보유량이 0이고 연결된 카드·고정 거래가 없어야 함). */
   @Delete('assets/:assetId')
   @ApiOperation({ operationId: 'deleteLedgerSettingsAsset', summary: '가계부 자산 삭제' })
   @ApiOkResponse({ type: LedgerOkDto })
@@ -161,7 +171,7 @@ export class LedgerAssetSettingsController {
     return this.assets.deleteAsset(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
   }
 
-  /** 사용 중지된 가계부 카드를 삭제합니다. */
+  /** 가계부 카드를 삭제합니다. */
   @Delete('cards/:cardId')
   @ApiOperation({ operationId: 'deleteLedgerSettingsCard', summary: '가계부 카드 삭제' })
   @ApiOkResponse({ type: LedgerOkDto })

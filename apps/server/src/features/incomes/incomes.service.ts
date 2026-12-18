@@ -34,7 +34,7 @@ import type {
 
 const DEPOSIT_ACCOUNT_SUBTYPES = new Set(['bank_account', 'foreign_currency_account']);
 
-const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
+export const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
   if (status !== 'received') return;
 
   const todayIso = getKstDateParts().iso;

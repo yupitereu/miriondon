@@ -1,4 +1,4 @@
-import { getKstDateParts } from '@repo/domain';
+import { getKstDateParts, metalValue } from '@repo/domain';
 
 import type { DatabaseService } from '../../infra/database/database.service';
 
@@ -15,6 +15,20 @@ const exchangeHtml = `<div>환율등록일시(회차) 조회일시 ${day.replace
 <tr><td>TWD</td><td>대만(달러)</td><td>40.81</td></tr><tr><td>VND</td><td>베트남(100동)</td><td>5.17</td></tr></tbody></table>`;
 
 afterEach(() => jest.restoreAllMocks());
+it('은 가격은 XAG/KRW 당일 값만 허용하고 kg·돈 환산 전에는 반올림하지 않는다', async () => {
+  const payload = { price: 31119.0285384, updatedAt: new Date().toISOString(), symbol: 'XAG', currency: 'KRW' };
+  const fetch = jest.spyOn(global, 'fetch');
+  for (const patch of [{ symbol: 'XAU' }, { currency: 'USD' }, { price: -1 }, { updatedAt: '2000-01-01T00:00:00Z' }]) {
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ ...payload, ...patch })));
+    await expect(quotes.silver(day)).rejects.toThrow();
+  }
+  fetch.mockResolvedValueOnce(new Response(JSON.stringify(payload)));
+  const [row] = await quotes.silver(day);
+  expect(row?.price).toBe('1000.5000000000');
+  expect(metalValue(row!.price, 'kg')).toBe(1000500n);
+  expect(metalValue(row!.price, '돈', '2')).toBe(7504n);
+  expect(metalValue(row!.price, 'g', '7.5')).toBe(7504n);
+});
 
 it('KB 매매기준율 원문에서 지원 통화와 100단위 통화를 읽고 진단한다', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(exchangeHtml));
@@ -42,9 +56,12 @@ it('KB 당일 기준가격만 읽고 다른 날짜와 매입가 열은 거부한
   await expect(quotes.gold(day)).rejects.toThrow('기준가격');
 });
 
-it('빈 스냅샷은 두 출처를 재조회하고 부분 성공 이후에는 누락된 출처만 조회한다', async () => {
+it('빈 스냅샷은 세 출처를 재조회하고 부분 성공 이후에는 누락된 출처만 조회한다', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(html));
   const goldRows = await quotes.gold(day);
+  jest.mocked(global.fetch).mockResolvedValueOnce(new Response(JSON.stringify({ currency: 'KRW', symbol: 'XAG', updatedAt: new Date().toISOString(), price: 31103.4768 })));
+  const silverRows = await quotes.silver(day);
+  const silver = jest.spyOn(quotes, 'silver').mockResolvedValueOnce([]).mockResolvedValue(silverRows);
   const rates = jest
     .spyOn(quotes, 'exchange')
     .mockResolvedValueOnce([])
@@ -64,8 +81,12 @@ it('빈 스냅샷은 두 출처를 재조회하고 부분 성공 이후에는 �
   expect(state.payload.rows).toEqual(goldRows);
   await service.collect();
   await service.collect();
-  expect(state.payload.rows.map((r) => r.baseUnit)).toEqual(['g', 'USD']);
+  expect(state.payload.rows.map((r) => r.baseUnit)).toEqual(['g', 'USD', 'g']);
   expect(gold).toHaveBeenCalledTimes(1);
+  expect(silver).toHaveBeenCalledTimes(2);
+  expect(silverRows[0]?.price).toBe('1000.0000000000');
+  expect(state.payload.rows.map(quotes.quoteKind)).toEqual(['gold', 'exchange_rate', 'silver']);
+  expect(quotes.snapshot.safeParse({ day, rows: [...silverRows, ...silverRows] }).success).toBe(false);
   expect(rates).toHaveBeenCalledTimes(2);
   await expect(service.receive({ day, rows: [] })).rejects.toThrow();
   await expect(service.receive({ day, rows: [{ ...goldRows[0], price: '1' }] })).rejects.toThrow();

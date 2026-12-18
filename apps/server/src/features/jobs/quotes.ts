@@ -4,6 +4,9 @@ import { CURRENCY_NAMES, getKstDateParts } from '@repo/domain';
 import { load } from 'cheerio';
 import { z } from 'zod';
 
+const silverUrl = 'https://api.gold-api.com/price/XAG/KRW';
+// 이전 스냅샷에도 출처가 있으므로 별도 버전 변환 없이 같은 g 단위의 금과 은을 구분한다.
+export const quoteKind = (row: { source: string }) => (row.source === silverUrl ? 'silver' : row.source === kb ? 'gold' : 'exchange_rate');
 const legacyBank = 'https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON';
 const kb = 'https://obank.kbstar.com/quics?page=C023489';
 const kbExchange = 'https://obank.kbstar.com/quics?page=C101423';
@@ -18,7 +21,7 @@ const quote = z
     quotedAt: z.iso.datetime(),
     fetchedAt: z.iso.datetime()
   })
-  .extend({ baseUnit: z.string(), source: z.enum([legacyBank, kbExchange, kb]) })
+  .extend({ baseUnit: z.string(), source: z.enum([legacyBank, kbExchange, kb, silverUrl]) })
   .strict();
 export const snapshot = z
   .object({ day: z.iso.date(), rows: z.array(quote).max(50) })
@@ -26,11 +29,11 @@ export const snapshot = z
   .refine(({ day, rows }) => {
     const units = new Set<string>();
     return rows.every((row) => {
-      const unit = row.baseUnit.replace(/\(100\)$/, '');
+      const unit = quoteKind(row) + ':' + row.baseUnit.replace(/\(100\)$/, '');
       if (units.has(unit)) return false;
       units.add(unit);
       return (
-        (row.source === kb ? row.baseUnit === 'g' : supported(row.baseUnit)) &&
+        (quoteKind(row) !== 'exchange_rate' ? row.baseUnit === 'g' : supported(row.baseUnit)) &&
         Number.isFinite(Date.parse(row.quotedAt)) &&
         getKstDateParts(new Date(row.quotedAt)).iso === day &&
         Date.parse(row.quotedAt) <= Date.parse(row.fetchedAt) &&
@@ -118,4 +121,20 @@ export async function gold(day: string): Promise<Snapshot['rows']> {
   if (!time.success) throw new QuoteError('KB 적용시간 오류');
   const price = decimal(cells.eq(1).text().trim());
   return [{ id: randomUUID(), source: kb, price, baseUnit: 'g', quotedAt: new Date(day + 'T' + time.data + '+09:00').toISOString(), fetchedAt: new Date().toISOString() }];
+}
+
+/** XAG/KRW는 트로이온스당 원화 가격이다. 환율을 다시 적용하지 않고 1g 기준으로 보관한다. */
+export async function silver(day: string): Promise<Snapshot['rows']> {
+  const response = await read(silverUrl);
+  const data = z.object({ symbol: z.literal('XAG'), currency: z.literal('KRW'), price: z.number().positive(), updatedAt: z.iso.datetime({ offset: true }) }).parse(await response.json());
+  const quotedAt = new Date(data.updatedAt);
+  if (getKstDateParts(quotedAt).iso !== day) throw new QuoteError('은 시세 기준일 불일치');
+  // 1 트로이온스 = 31.1034768g. 저장 정밀도(소수 10자리)에서 한 번만 반올림한다.
+  const raw = String(data.price);
+  if (!/^\d{1,11}(?:\.\d+)?$/.test(raw)) throw new QuoteError('은 시세 형식 오류');
+  const [whole, part = ''] = raw.split('.');
+  const divisor = BigInt('311034768' + '0'.repeat(part.length));
+  const digits = ((BigInt(whole + part + '0'.repeat(17)) + divisor / 2n) / divisor).toString().padStart(11, '0');
+  const price = decimal(digits.slice(0, -10) + '.' + digits.slice(-10));
+  return [{ id: randomUUID(), source: silverUrl, baseUnit: 'g', price, quotedAt: quotedAt.toISOString(), fetchedAt: new Date().toISOString() }];
 }

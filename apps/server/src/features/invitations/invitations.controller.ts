@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 
-import { Public, type AuthenticatedRequest } from '../auth/session.guard';
+import { Public, resolveClientIp, type AuthenticatedRequest } from '../auth/session.guard';
 
 import {
   ExpiredInvitationDto,
@@ -80,11 +81,11 @@ export class InvitationsController {
   @ApiOperation({ operationId: 'getInvitationStatus', summary: '초대 유효 여부 확인' })
   @ApiBody({ type: InvitationTokenDto })
   @ApiOkResponse({ type: InvitationStatusDto })
-  status(@Body() body: unknown) {
+  status(@Req() req: Request, @Body() body: unknown) {
     const parsed = invitationTokenSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
 
-    return this.invitations.status(parsed.data.token);
+    return this.invitations.status(parsed.data.token, resolveClientIp(req));
   }
 
   /** 초대를 수락해 가계부 구성원으로 합류한다. */

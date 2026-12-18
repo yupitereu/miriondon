@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { getKstDateParts, ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
+import { metalForSubtype, metalValue, getKstDateParts, ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -39,9 +39,7 @@ import type {
   UpdateAssetBalanceResponseDto
 } from './assets.dto';
 
-const DON_TO_GRAM = 3.75;
 const FX_SUBTYPES = new Set(['foreign_currency_account', 'foreign_cash']);
-const GOLD_SUBTYPES = new Set(['gold_account', 'physical_gold']);
 
 const toSafeInt = (value: string | null | undefined): number => {
   const num = Number(value ?? '0');
@@ -83,7 +81,7 @@ export class AssetsService {
         [ledgerRow],
         assetRows,
         exchangeRateRows,
-        goldRateRows,
+        metalRows,
         pendingIncomeRows,
         pendingExpenseRows,
         receivableRows,
@@ -105,11 +103,10 @@ export class AssetsService {
           .where(and(eq(marketPrices.priceKind, 'exchange_rate'), eq(marketPrices.quoteCurrency, 'KRW')))
           .orderBy(desc(marketPrices.quotedAt), desc(marketPrices.fetchedAt), desc(marketPrices.id)),
         this.db.orm
-          .select()
+          .selectDistinctOn([marketPrices.priceKind])
           .from(marketPrices)
-          .where(and(eq(marketPrices.priceKind, 'gold'), eq(marketPrices.quoteCurrency, 'KRW'), eq(marketPrices.baseUnit, 'g')))
-          .orderBy(desc(marketPrices.quotedAt), desc(marketPrices.fetchedAt), desc(marketPrices.id))
-          .limit(1),
+          .where(and(inArray(marketPrices.priceKind, ['gold', 'silver']), eq(marketPrices.quoteCurrency, 'KRW'), eq(marketPrices.baseUnit, 'g')))
+          .orderBy(marketPrices.priceKind, desc(marketPrices.quotedAt), desc(marketPrices.fetchedAt), desc(marketPrices.id)),
         this.db.orm
           .select({
             id: incomes.id,
@@ -201,17 +198,22 @@ export class AssetsService {
         });
       }
 
-      const goldRow = goldRateRows[0];
-      const goldGramRate = goldRow ? toSafeNumber(goldRow.price) : null;
-      const goldReferenceRate: GoldReferenceRateDto | null =
-        goldRow && goldGramRate !== null
+      // 단가를 원 단위로 먼저 반올림하면 kg 보유액의 오차가 커지므로 최종 평가액만 반올림한다.
+      const referenceRate = (metal: 'gold' | 'silver'): GoldReferenceRateDto | null => {
+        const price = metalRows.find((row) => row.priceKind === metal);
+        const rate = price ? toSafeNumber(price.price) : null;
+        return price && rate !== null
           ? {
-              ratePerGram: Math.round(goldGramRate),
-              ratePerDon: Math.round(goldGramRate * DON_TO_GRAM),
-              provider: goldRow.provider,
-              quotedAt: goldRow.quotedAt.toISOString()
+              gramPrice: price.price,
+              ratePerGram: Number(metalValue(price.price, 'g')),
+              ratePerDon: Number(metalValue(price.price, '돈')),
+              provider: price.provider,
+              quotedAt: price.quotedAt.toISOString()
             }
           : null;
+      };
+      const goldReferenceRate = referenceRate('gold');
+      const silverReferenceRate = referenceRate('silver');
 
       // Expected flows per asset
       const flowsByAssetId = new Map<string, AssetExpectedFlowDto[]>();
@@ -398,26 +400,28 @@ export class AssetsService {
         const institution = isCounterpartyKind ? null : rawInstitution;
 
         const isFx = FX_SUBTYPES.has(row.subtype) || (row.currency !== null && row.currency !== 'KRW' && row.quantityCipher !== null);
-        const isGold = GOLD_SUBTYPES.has(row.subtype);
-        const isMarketQuoted = row.valuationMode === 'market' && (isFx || isGold);
+        const metal = metalForSubtype(row.subtype);
+        const isMarketQuoted = row.valuationMode === 'market' && (isFx || metal);
 
         let marketQuote: AssetMarketQuoteDto | null = null;
         let currentValuation: number | null = null;
 
         if (isMarketQuoted) {
-          const quantity = toSafeNumber(decrypt(row.quantityCipher, 'assets', row.id, 'quantity')) ?? 0;
-          if (isGold) {
+          const rawQuantity = decrypt(row.quantityCipher, 'assets', row.id, 'quantity') ?? '0';
+          const quantity = toSafeNumber(rawQuantity) ?? 0;
+          if (metal) {
+            const rate = metal === 'silver' ? silverReferenceRate : goldReferenceRate;
             const unitLabel = row.quantityUnit ?? '돈';
-            const ratePerUnit = goldGramRate !== null ? Math.round(unitLabel === '돈' ? goldGramRate * DON_TO_GRAM : goldGramRate) : null;
+            const ratePerUnit = rate ? Number(metalValue(rate.gramPrice, unitLabel)) : null;
             marketQuote = {
-              assetKind: 'gold',
+              assetKind: metal,
               unitLabel,
               quantity,
               ratePerUnit,
-              rateSource: goldRow?.provider ?? null,
-              rateUpdatedAt: goldRow ? goldRow.quotedAt.toISOString() : null
+              rateSource: rate?.provider ?? null,
+              rateUpdatedAt: rate?.quotedAt ?? null
             };
-            currentValuation = ratePerUnit !== null ? Math.round(quantity * ratePerUnit) : null;
+            currentValuation = rate ? Number(metalValue(rate.gramPrice, unitLabel, rawQuantity)) : null;
           } else {
             const currencyCode = row.currency ?? row.quantityUnit ?? 'USD';
             const fx = fxRateByCurrency.get(currencyCode);
@@ -467,7 +471,8 @@ export class AssetsService {
         livingBudgetBaseline,
         receivablesByPerson: Array.from(personReceivableMap.values()).sort((a, b) => b.amount - a.amount),
         totalUncollected,
-        goldReferenceRate
+        goldReferenceRate,
+        silverReferenceRate
       };
     } finally {
       key.fill(0);
@@ -528,9 +533,9 @@ export class AssetsService {
           throw new BadRequestException('보유 수량을 입력해 주세요.');
         }
         const beforeQuantity = this.crypto.decrypt(key, asset.quantityCipher ?? Buffer.alloc(0), `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`) ?? '0';
-        const nextUnit = GOLD_SUBTYPES.has(asset.subtype) ? (input.quantityUnit ?? asset.quantityUnit ?? '돈') : asset.quantityUnit;
-        if (GOLD_SUBTYPES.has(asset.subtype) && nextUnit && !GOLD_UNIT_VALUES.includes(nextUnit as (typeof GOLD_UNIT_VALUES)[number])) {
-          throw new BadRequestException('지원하지 않는 금 단위입니다.');
+        const nextUnit = metalForSubtype(asset.subtype) ? (input.quantityUnit ?? asset.quantityUnit ?? '돈') : asset.quantityUnit;
+        if (metalForSubtype(asset.subtype) && nextUnit && !METAL_UNIT_VALUES.includes(nextUnit as (typeof METAL_UNIT_VALUES)[number])) {
+          throw new BadRequestException('지원하지 않는 귀금속 단위입니다.');
         }
 
         await this.db.orm.transaction(async (tx) => {

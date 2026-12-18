@@ -7,6 +7,8 @@ import {
   EXPENSE_SOURCE_KINDS,
   EXPENSE_YEAR_END_TAX_OPTIONS,
   INSTALLMENT_KIND_CODES,
+  PREPAY_METHODS,
+  type PrepayMethod,
   type ExpensePaymentStatusCode,
   type ExpenseSourceKind,
   type CardDiscountPerformanceRule,
@@ -34,7 +36,12 @@ export type InstallmentBalanceReflectionInput = z.infer<typeof installmentBalanc
 
 export const prepayInstallmentSchema = z
   .object({
-    occurrenceIds: z.array(z.uuid()).min(1, '선결제할 회차를 1개 이상 선택해 주세요.').max(120),
+    rounds: z
+      .array(z.object({ id: z.uuid(), version: z.string().regex(/^\d+$/) }).strict())
+      .min(1)
+      .max(120),
+    method: z.enum(PREPAY_METHODS),
+    payoffFee: z.string().regex(amountRegex),
     payoffAmount: z.string().regex(amountRegex),
     budgetMonth: z.string().regex(yearMonthRegex),
     payoffDate: z.string().regex(isoDateRegex),
@@ -42,8 +49,8 @@ export const prepayInstallmentSchema = z
     balanceReflections: z.array(installmentBalanceReflectionSchema).max(20).optional()
   })
   .strict()
-  .refine((input) => Number(input.payoffAmount) > 0, {
-    message: '선결제 금액을 1원 이상 입력해 주세요.'
+  .refine((input) => Number(input.payoffAmount) > Number(input.payoffFee), {
+    message: '선결제 원금을 1원 이상 입력해 주세요.'
   });
 
 export type PrepayInstallmentInput = z.infer<typeof prepayInstallmentSchema>;
@@ -300,6 +307,12 @@ export class InstallmentPlanDto {
 
   @ApiProperty()
   paymentMethod!: string;
+
+  @ApiPropertyOptional({ enum: PREPAY_METHODS })
+  defaultPrepayMethod?: PrepayMethod;
+
+  @ApiPropertyOptional({ type: String })
+  prepayCredit?: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   cardId?: string | null;

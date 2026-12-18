@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { CARD_INSTALLMENT_RULES } from '@repo/domain';
 
 import { CardDiscoveryService } from './card-discovery.service';
 import type { CardSourceService } from './card-source.service';
@@ -19,6 +20,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: '전월 30만원',
@@ -35,7 +38,8 @@ describe('card discovery source validation', () => {
     const request = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
     expect(request.store).toBe(false);
     expect(request.tools).toBeUndefined();
-    expect(JSON.parse(request.input[5].content).pages).toEqual([{ sourceId: 0, text: '공식 상품 내용' }]);
+    const userMessage = request.input.find((item: { role: string; content: string }) => item.role === 'user');
+    expect(JSON.parse(userMessage.content).pages).toEqual([{ sourceId: 0, text: '공식 상품 내용' }]);
   });
 
   it('does not call AI without a collected page', async () => {
@@ -51,6 +55,8 @@ describe('card discovery source validation', () => {
       sourceId: 0,
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       exclusionText: null,
@@ -83,6 +89,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       exclusionText: null,
@@ -138,6 +146,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: '전월 50만원 이상',
@@ -182,6 +192,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: null,
@@ -207,6 +219,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '신한카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: null,
@@ -235,6 +249,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '우리카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: null,
@@ -265,6 +281,8 @@ describe('card discovery source validation', () => {
       name: '테스트 카드',
       issuer: '테스트카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: '전월 1일~말일 승인금액',
@@ -300,6 +318,8 @@ describe('card discovery source validation', () => {
       name: '쿠팡 카드',
       issuer: 'KB국민카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: '쿠팡',
       edition: null,
       performanceDescription: null,
@@ -328,6 +348,8 @@ describe('card discovery source validation', () => {
       name: '현대카드ZERO Edition2(포인트형)',
       issuer: '현대카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: 'Edition2',
       performanceDescription: '- 산정 기간: 전월 이용금액 조건 없음\n- 기준 금액: 별도 조건 없음',
@@ -357,6 +379,8 @@ describe('card discovery source validation', () => {
       name: '디지로카 Edu',
       issuer: '롯데카드',
       cardType: 'credit',
+      installmentRule: CARD_INSTALLMENT_RULES.FIRST_MONTH_TOTAL,
+      installmentEvidence: null,
       partner: null,
       edition: null,
       performanceDescription: '- 산정 기간: 이번 달 1일 ~ 말일\n- 기준 금액: 50만원 이상 이용 시 혜택 제공',

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, GOLD_UNIT_VALUES } from '@repo/domain';
+import { metalForSubtype, ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const assetQuantitySchema = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/);
@@ -51,17 +51,18 @@ export const createAssetSchema = z
     memo: z.string().trim().max(300),
     currency: z.string().regex(/^[A-Z]{3}$/),
     quantity: assetQuantitySchema.optional(),
-    quantityUnit: z.enum(GOLD_UNIT_VALUES).optional()
+    quantityUnit: z.enum(METAL_UNIT_VALUES).optional()
   })
   .strict()
   .refine((value) => {
-    const isGold = value.subtype === 'gold_account' || value.subtype === 'physical_gold';
+    const isMetal = metalForSubtype(value.subtype) !== null;
+    const isForeign = value.subtype === 'foreign_cash' || value.subtype === 'foreign_currency_account';
     return (
       (ASSET_SUBTYPE_CODES_BY_KIND[value.kind] as readonly string[]).includes(value.subtype) &&
       (value.kind !== 'cash_account' || value.subtype !== 'cash' || value.currency === 'KRW') &&
-      (value.subtype !== 'foreign_cash' || (value.currency !== 'KRW' && value.quantity !== undefined)) &&
-      (isGold ? value.currency === 'KRW' && value.quantity !== undefined && value.quantityUnit !== undefined : value.quantityUnit === undefined) &&
-      (value.subtype === 'foreign_cash' || isGold || value.quantity === undefined)
+      (!isForeign || (value.currency !== 'KRW' && value.quantity !== undefined)) &&
+      (isMetal ? value.currency === 'KRW' && value.quantity !== undefined && value.quantityUnit !== undefined : value.quantityUnit === undefined) &&
+      (isForeign || isMetal || value.quantity === undefined)
     );
   });
 

@@ -12,6 +12,7 @@ import { ExpensesService } from './expenses.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, SettlementModule],
   controllers: [ExpensesController],
+  exports: [ExpensesService],
   providers: [ExpensesService]
 })
 export class ExpensesModule {}

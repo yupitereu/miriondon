@@ -220,17 +220,19 @@ integration('onboarding PostgreSQL transaction', () => {
     const settings = new LedgerAssetSettingsService(db, crypto, new LedgerAccessService(db, crypto, cache));
     for (const [subtype, quantityUnit] of [
       ['physical_gold', '돈'],
-      ['gold_account', 'g']
+      ['gold_account', 'g'],
+      ['silver_account', '돈'],
+      ['physical_silver', 'kg']
     ] as const) {
       const created = await settings.createAsset(
         auth,
         id,
-        { name: '금', institution: '', ownerMemberId: owner.id, kind: 'savings_investment', subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
+        { name: subtype, institution: '', ownerMemberId: owner.id, kind: 'savings_investment', subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
         'secret'
       );
       const [saved] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
       expect(saved).toMatchObject({ currency: 'KRW', quantityUnit, valuationMode: 'market', balanceCipher: null });
-      if (!saved.quantityCipher) throw new Error('금 보유량이 없습니다.');
+      if (!saved.quantityCipher) throw new Error('귀금속 보유량이 없습니다.');
       expect(crypto.decrypt(key, saved.quantityCipher, `ledger:${id}:assets:${created.id}:quantity:1`)).toBe('1.250000');
       const [event] = await db.orm.select().from(assetEvents).where(eq(assetEvents.assetId, created.id));
       expect(event.valueKind).toBe('quantity');
@@ -247,7 +249,7 @@ integration('onboarding PostgreSQL transaction', () => {
       quotedAt: new Date('2099-01-01T00:00:00Z'),
       fetchedAt: new Date('2099-01-01T00:00:00Z')
     });
-    await expect(settings.getGoldPrice(auth, id, 'secret')).resolves.toMatchObject({ baseUnit: 'g', price: '160630', provider: 'test' });
+    await expect(settings.getMetalPrice(auth, id, 'secret', 'gold')).resolves.toMatchObject({ baseUnit: 'g', price: '160630', provider: 'test' });
   });
 
   it('returns stored exclusion text when reading card settings', async () => {

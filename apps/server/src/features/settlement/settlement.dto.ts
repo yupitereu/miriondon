@@ -89,6 +89,8 @@ export class SettlementCategoryBudgetDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ['consumption', 'saving'] }) nature!: 'consumption' | 'saving';
+  @ApiPropertyOptional() color?: number;
+  @ApiPropertyOptional() iconKey?: string;
   @ApiProperty() budget!: number;
   @ApiProperty() defaultBudget!: number;
   @ApiProperty() carryOver!: number;
@@ -99,6 +101,8 @@ export class SettlementCategoryBudgetDto {
 export class SettlementDailyPointDto {
   @ApiProperty() day!: number;
   @ApiProperty() amount!: number;
+  @ApiProperty() consumptionAmount!: number;
+  @ApiProperty() savingAmount!: number;
 }
 
 export class SettlementIncomeLineDto {
@@ -190,7 +194,19 @@ export class SettlementCardItemDto {
   @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
 }
 
-@ApiExtraModels(SettlementIncomeAmountsDto)
+export class SettlementExpenseStructureAmountsDto {
+  @ApiProperty() fixedSpent!: number;
+  @ApiProperty() variableSpent!: number;
+  @ApiProperty() installmentSpent!: number;
+}
+
+@ApiExtraModels(SettlementExpenseStructureAmountsDto)
+export class SettlementExpenseStructureDto extends SettlementExpenseStructureAmountsDto {
+  @ApiProperty({ type: 'object', additionalProperties: { $ref: getSchemaPath(SettlementExpenseStructureAmountsDto) } })
+  byMemberId!: Record<string, SettlementExpenseStructureAmountsDto>;
+}
+
+@ApiExtraModels(SettlementIncomeAmountsDto, SettlementExpenseStructureDto)
 export class MonthlySettlementResponseDto {
   @ApiProperty() year!: number;
   @ApiProperty() month!: number;
@@ -206,6 +222,8 @@ export class MonthlySettlementResponseDto {
   previousMonthExpenseByCategoryAndMember!: Record<string, Record<string, number>>;
   @ApiProperty({ type: [SettlementDailyPointDto] }) dailyCumulativeCurrent!: SettlementDailyPointDto[];
   @ApiProperty({ type: [SettlementDailyPointDto] }) dailyCumulativePrevious!: SettlementDailyPointDto[];
+  @ApiProperty() plannedSpent!: number;
+  @ApiProperty({ type: SettlementExpenseStructureDto }) expenseStructure!: SettlementExpenseStructureDto;
   @ApiProperty() referenceDay!: number;
   @ApiProperty({ type: [SettlementAccountPaymentDto] }) accountPayments!: SettlementAccountPaymentDto[];
   @ApiProperty({ type: [SettlementCardItemDto] }) cards!: SettlementCardItemDto[];
@@ -216,6 +234,8 @@ export class AnnualSettlementCategoryDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ['consumption', 'saving'] }) nature!: 'consumption' | 'saving';
+  @ApiPropertyOptional() color?: number;
+  @ApiPropertyOptional() iconKey?: string;
 }
 
 export class AnnualSettlementBudgetItemDto {
@@ -245,11 +265,12 @@ export class AnnualSettlementIncomeItemDto {
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty() kind!: string;
   @ApiProperty({ enum: ['received', 'pending'] }) status!: 'received' | 'pending';
+  @ApiProperty() isFixed!: boolean;
   @ApiProperty({ type: [SettlementIncomeLineDto] }) payments!: SettlementIncomeLineDto[];
   @ApiProperty({ type: [SettlementIncomeLineDto] }) deductions!: SettlementIncomeLineDto[];
 }
 
-@ApiExtraModels(SettlementIncomeAmountsDto, SettlementMonthlyIncomeTotalsDto)
+@ApiExtraModels(SettlementIncomeAmountsDto, SettlementMonthlyIncomeTotalsDto, SettlementExpenseStructureDto)
 export class AnnualSettlementResponseDto {
   @ApiProperty() year!: number;
   @ApiProperty({ type: [Number] }) availableYears!: number[];
@@ -260,6 +281,7 @@ export class AnnualSettlementResponseDto {
   @ApiProperty({ type: [AnnualSettlementCategoryTotalDto] }) annualTotals!: AnnualSettlementCategoryTotalDto[];
   @ApiProperty({ type: [AnnualSettlementCategoryTotalDto] }) previousYearTotals!: AnnualSettlementCategoryTotalDto[];
   @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) expenses!: AnnualSettlementExpenseItemDto[];
+  @ApiProperty({ type: SettlementExpenseStructureDto }) expenseStructure!: SettlementExpenseStructureDto;
   @ApiProperty({ type: [AnnualSettlementIncomeItemDto] }) incomes!: AnnualSettlementIncomeItemDto[];
   @ApiProperty({ type: [SettlementMonthlyIncomeTotalsDto] }) monthlyIncomeTotals!: SettlementMonthlyIncomeTotalsDto[];
   @ApiProperty({ type: [AnnualSettlementExpenseItemDto] }) previousYearExpenses!: AnnualSettlementExpenseItemDto[];
