@@ -12,7 +12,7 @@ const scenarios = [
   { id: 'entry', label: '채팅 입력' },
   { id: 'file', label: '파일 첨부' },
   { id: 'queue', label: '복합 요청' },
-  { id: 'card', label: '카드 다건 검토' },
+  { id: 'card', label: '카드 여러 건 검토' },
   { id: 'query', label: '가계부 조회' }
 ] as const;
 type Scenario = (typeof scenarios)[number]['id'];

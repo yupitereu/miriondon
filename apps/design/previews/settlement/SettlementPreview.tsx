@@ -41,7 +41,7 @@ import { CardPerformanceCard } from '@/shared/CardPerformanceCard';
 import { CategoryIcon } from '@/shared/CategoryIcon';
 import { DesignAppShell } from '@/shared/DesignAppShell';
 import { MemberAvatar } from '@/shared/MemberAvatar';
-import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { formatChartWon, formatSignedWon, formatWon } from '@/shared/design-format';
 import { useActiveLedgerId } from '@/shared/design-ledger-settings';
 import { addMonthsToPeriod, formatYearMonth } from '@/shared/expense-form/expense-form-model';
 
@@ -859,7 +859,6 @@ export const SettlementPreview = ({
                           ) : null}
                           {(() => {
                             const maxLineVal = Math.max(filteredPrevExpenseTotal, sectionTotals.filteredSpent, 1);
-                            const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
                             const padTop = 18;
                             const padBottom = 10;
                             const plotH = 100 - padTop - padBottom;
@@ -907,7 +906,7 @@ export const SettlementPreview = ({
                                   {filteredPrevExpenseTotal > 0 ? (
                                     <span className="inline-flex items-center gap-1">
                                       <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                      {previousMonth.month}월 누적{lastPrev ? ` (${compactWon(lastPrev.amount)})` : ''}
+                                      {previousMonth.month}월 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
                                     </span>
                                   ) : null}
                                   <span className="inline-flex items-center gap-1 font-semibold text-expense">
@@ -994,7 +993,7 @@ export const SettlementPreview = ({
                                       )}
                                       style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
                                     >
-                                      {compactWon(lastCurr.amount)}
+                                      {formatChartWon(lastCurr.amount)}
                                     </span>
                                   ) : null}
                                   {filteredPrevExpenseTotal > 0 && prevComparePoint ? (
@@ -1006,7 +1005,7 @@ export const SettlementPreview = ({
                                       )}
                                       style={{ left: `${prevComparePoint.xPct}%`, top: `${prevComparePoint.y}%` }}
                                     >
-                                      {compactWon(prevComparePoint.amount)}
+                                      {formatChartWon(prevComparePoint.amount)}
                                     </span>
                                   ) : null}
                                 </div>

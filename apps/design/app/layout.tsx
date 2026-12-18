@@ -13,7 +13,11 @@ const notoSansKr = Noto_Sans_KR({
 
 export const metadata: Metadata = {
   title: '미리온돈 · Design Workbench',
-  description: '미리온돈 디자인 시스템 및 화면 시안 프리뷰 워크벤치'
+  description: '미리온돈 디자인 시스템 및 화면 시안 프리뷰 워크벤치',
+  robots: {
+    index: false,
+    follow: false
+  }
 };
 
 export const viewport: Viewport = {

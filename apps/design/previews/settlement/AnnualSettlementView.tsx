@@ -9,7 +9,7 @@ import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '@/previews/settlemen
 import { ANNUAL_CATEGORIES, annualIncomeExpenseChange, annualIncomeNet, getAnnualExample, type AnnualOwner } from '@/previews/settlement/annual-settlement-data';
 import { useAnnualChartTooltip } from '@/previews/settlement/use-annual-chart-tooltip';
 import { CategoryIcon } from '@/shared/CategoryIcon';
-import { formatSignedWon, formatWon } from '@/shared/design-format';
+import { formatChartWon, formatSignedWon, formatWon } from '@/shared/design-format';
 
 type ChartPoint = {
   month: number;
@@ -25,7 +25,6 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const sumOrNull = (values: number[]) => (values.length ? sum(values) : null);
 const amountText = (amount: number | null) => (amount === null ? '—' : formatWon(amount));
 const tableAmount = (amount: number | null) => (amount === null ? '—' : formatWon(amount).replace(/원$/, ''));
-const compactChartWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
 type OwnerId = Exclude<AnnualOwner, 'all'>;
 
 const INCOME_KIND_COLORS: Record<string, string> = {
@@ -179,7 +178,7 @@ const AnnualChart = ({
                 <div aria-hidden="true" className="relative w-12 shrink-0 text-right text-[10px] leading-none text-muted-foreground tabular-nums">
                   {axisTicks.map((tick, index) => (
                     <span key={index} className="absolute right-1 -translate-y-1/2 whitespace-nowrap" style={{ top: `${((10 + index * 35) / 160) * 100}%` }}>
-                      {tick === 0 ? '0원' : `${tick / 10_000}만`}
+                      {formatChartWon(tick)}
                     </span>
                   ))}
                 </div>
@@ -287,7 +286,7 @@ const AnnualChart = ({
                         )}
                         style={{ left: `${leftPct}%`, top: `${topPct}%` }}
                       >
-                        {compactChartWon(item.value)}
+                        {formatChartWon(item.value)}
                       </span>
                     );
                   });
@@ -791,7 +790,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                 {hasPrevExpenseRecords ? (
                                   <span className="inline-flex items-center gap-1">
                                     <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                                    {year - 1}년 누적{lastPrev ? ` (${compactChartWon(lastPrev.amount)})` : ''}
+                                    {year - 1}년 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
                                   </span>
                                 ) : null}
                                 <span className="inline-flex items-center gap-1 font-semibold text-expense">
@@ -871,7 +870,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     )}
                                     style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
                                   >
-                                    {compactChartWon(lastCurr.amount)}
+                                    {formatChartWon(lastCurr.amount)}
                                   </span>
                                 ) : null}
                                 {hasPrevExpenseRecords && prevCompareCoord ? (
@@ -883,7 +882,7 @@ export const AnnualSettlementView = ({ year, ownerSelection }: { year: number; o
                                     )}
                                     style={{ left: `${prevCompareCoord.xPct}%`, top: `${prevCompareCoord.y}%` }}
                                   >
-                                    {compactChartWon(prevCompareCoord.amount)}
+                                    {formatChartWon(prevCompareCoord.amount)}
                                   </span>
                                 ) : null}
                               </div>

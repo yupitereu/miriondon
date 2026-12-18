@@ -180,7 +180,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     setReviewOpen(true);
                   }}
                 >
-                  다건 검토 예시 보기
+                  여러 건 검토 예시 보기
                 </Button>
                 <Button
                   variant="outline"
@@ -190,7 +190,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     setReviewOpen(true);
                   }}
                 >
-                  수입 다건 검토 예시
+                  수입 여러 건 검토 예시
                 </Button>
                 <Button
                   variant="outline"
@@ -199,7 +199,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     startAssetExample();
                   }}
                 >
-                  자산 다건 검토 예시
+                  자산 여러 건 검토 예시
                 </Button>
                 <Button
                   variant="outline"
@@ -209,10 +209,10 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     setReviewOpen(true);
                   }}
                 >
-                  카드 다건 검토 예시
+                  카드 여러 건 검토 예시
                 </Button>
                 <Button variant="outline" size="sm" onClick={openBalanceExample}>
-                  보유량 다건 검토 예시
+                  보유량 여러 건 검토 예시
                 </Button>
                 <Button
                   variant="outline"
@@ -222,7 +222,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     setReviewOpen(true);
                   }}
                 >
-                  고정 수입 다건 검토 예시
+                  고정 수입 여러 건 검토 예시
                 </Button>
                 <Button
                   variant="outline"
@@ -232,7 +232,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                     setReviewOpen(true);
                   }}
                 >
-                  고정 지출 다건 검토 예시
+                  고정 지출 여러 건 검토 예시
                 </Button>
               </div>
             ) : (
@@ -256,7 +256,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         setReviewOpen(true);
                       }}
                     >
-                      다건 검토 예시 보기
+                      여러 건 검토 예시 보기
                     </Button>
                     <Button
                       variant="outline"
@@ -266,7 +266,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         setReviewOpen(true);
                       }}
                     >
-                      수입 다건 검토 예시
+                      수입 여러 건 검토 예시
                     </Button>
                     <Button
                       variant="outline"
@@ -275,7 +275,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         startAssetExample();
                       }}
                     >
-                      자산 다건 검토 예시
+                      자산 여러 건 검토 예시
                     </Button>
                     <Button
                       variant="outline"
@@ -285,10 +285,10 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         setReviewOpen(true);
                       }}
                     >
-                      카드 다건 검토 예시
+                      카드 여러 건 검토 예시
                     </Button>
                     <Button variant="outline" size="sm" onClick={openBalanceExample}>
-                      보유량 다건 검토 예시
+                      보유량 여러 건 검토 예시
                     </Button>
                     <Button
                       variant="outline"
@@ -298,7 +298,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         setReviewOpen(true);
                       }}
                     >
-                      고정 수입 다건 검토 예시
+                      고정 수입 여러 건 검토 예시
                     </Button>
                     <Button
                       variant="outline"
@@ -308,7 +308,7 @@ export const AiChatPanel = ({ ledgerName, placement = 'floating' }: { ledgerName
                         setReviewOpen(true);
                       }}
                     >
-                      고정 지출 다건 검토 예시
+                      고정 지출 여러 건 검토 예시
                     </Button>
                   </div>
                 </div>
