@@ -9,7 +9,8 @@ import { parseKbStatement, statementCardSuffix, statementNumber, statementText, 
 import type { AiModelDraftItem } from './ai.dto';
 
 export const MAX_AI_ATTACHMENTS = 5;
-export const MAX_AI_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+export const MAX_AI_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+export const MAX_AI_ATTACHMENTS_TOTAL_BYTES = 4 * 1024 * 1024;
 const MAX_EXTRACTED_TEXT_CHARS = 24_000;
 
 export type UploadedAiFile = {
@@ -210,13 +211,18 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
   }
 
   const parsed: ParsedAiAttachment[] = [];
+  let totalBytes = 0;
 
   for (const file of files) {
     if (!file?.buffer || file.buffer.length === 0) {
       throw new BadRequestException('비어 있는 파일은 첨부할 수 없어요.');
     }
     if (file.buffer.length > MAX_AI_ATTACHMENT_BYTES) {
-      throw new BadRequestException('첨부 파일은 개당 8MB 이하만 가능해요.');
+      throw new BadRequestException('첨부 파일은 개당 4MB 이하만 가능해요.');
+    }
+    totalBytes += file.buffer.length;
+    if (totalBytes > MAX_AI_ATTACHMENTS_TOTAL_BYTES) {
+      throw new BadRequestException('첨부 파일은 합산 4MB 이하만 보낼 수 있어요.');
     }
 
     const name = sanitizeFileName(file.originalname);

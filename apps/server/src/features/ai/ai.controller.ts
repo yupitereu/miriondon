@@ -9,7 +9,10 @@ import { AuthService } from '../auth/auth.service';
 import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema, LedgerOkDto } from '../ledger-settings/access/ledger-access.service';
 
+import { actionSchema, AiActionDto, AiActionReviewDto } from './ai-actions.dto';
+import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
+import { casualNotice, prefersCasual } from './ai-reply';
 import { AiRulesService } from './ai-rules.service';
 import { AI_ENTRY_SOURCES, AI_RULE_MAX_LENGTH, AiChatResponseDto, AiRulesDto, aiChatRequestSchema, updateAiRulesSchema } from './ai.dto';
 import { AiService } from './ai.service';
@@ -20,9 +23,27 @@ import { AiService } from './ai.service';
 export class AiController {
   constructor(
     private readonly ai: AiService,
+    private readonly actions: AiActionsService,
     private readonly rules: AiRulesService,
     private readonly auth: AuthService
   ) {}
+
+  /** 이전 대화에서 검토를 다시 시작할 때 최신 권한과 연결 상태를 읽기 전용으로 확인한다. */
+  @Post('actions/review')
+  @ApiOperation({ operationId: 'reviewAiAction', summary: '꿀이 작업 실행 가능 여부 재확인' })
+  @ApiBody({ type: AiActionDto })
+  @ApiOkResponse({ type: AiActionReviewDto })
+  async reviewAction(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const input = z.tuple([ledgerIdSchema, actionSchema]).safeParse([ledgerId, body]);
+    if (!input.success) throw new BadRequestException('검토할 작업을 확인해 주세요.');
+    const secret = ensureRequestKeySecret(this.auth, req, res);
+    const [review] = await this.actions.review(req.authenticated, input.data[0], secret, [input.data[1]]);
+    if (review?.reason) {
+      const preferences = await this.rules.settings(req.authenticated, input.data[0], secret);
+      if ('shared' in preferences && prefersCasual(preferences)) review.reason = casualNotice(review.reason);
+    }
+    return review;
+  }
 
   /** 가계부 공통 규칙과 현재 사용자의 규칙을 조회한다. */
   @Get('rules')

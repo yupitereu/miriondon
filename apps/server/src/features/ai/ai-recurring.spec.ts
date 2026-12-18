@@ -209,7 +209,7 @@ it('기존 수입을 고정 수입으로 전환할 때 원본의 입금일·익�
   });
   const sources = new Map();
   const key = Buffer.alloc(32);
-  const result = await service.executeTool(unused, 'ledger', key, 'secret', 'get_incomes', JSON.stringify({ query: '회사', year: 2027, month: 1 }), new Map(), sources);
+  const result = await service.executeTool(unused, 'ledger', key, 'secret', 'get_incomes', JSON.stringify({ query: '회-사 급여', year: 2027, month: 1 }), new Map(), sources);
   expect(result).toMatchObject({ count: 1, items: [{ id, netAmount: 2700 }] });
   expect([...sources.keys()]).toEqual([id]);
   const draft = aiModelDraftItemSchema.parse({

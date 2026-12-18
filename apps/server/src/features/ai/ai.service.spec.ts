@@ -38,7 +38,7 @@ describe('AiService.chat (Tool Calling)', () => {
   });
 
   it('throws ServiceUnavailableException when OPENAI_API_KEY is missing', async () => {
-    const service = new AiService(new ConfigService({}), {} as never, {} as never, makeRedisMock() as never, makeToolsMock() as never, makeCreditsMock() as never);
+    const service = new AiService(new ConfigService({}), {} as never, {} as never, makeRedisMock() as never, makeToolsMock() as never, makeCreditsMock() as never, { review: jest.fn() } as never);
     await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret')).rejects.toThrow(ServiceUnavailableException);
   });
 
@@ -47,7 +47,15 @@ describe('AiService.chat (Tool Calling)', () => {
     const access = { resolve: jest.fn().mockResolvedValue({ row: { memberId: 'member-1', nameCipher: Buffer.from('우리집') }, key, nameVersion: 1 }) };
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
 
-    const service = new AiService(new ConfigService({ OPENAI_API_KEY: 'test-key' }), {} as never, access as never, makeRedisMock(false) as never, makeToolsMock() as never, makeCreditsMock() as never);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      {} as never,
+      access as never,
+      makeRedisMock(false) as never,
+      makeToolsMock() as never,
+      makeCreditsMock() as never,
+      { review: jest.fn() } as never
+    );
     await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret')).rejects.toThrow(HttpException);
     try {
       await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret');
@@ -66,7 +74,15 @@ describe('AiService.chat (Tool Calling)', () => {
     const credits = makeCreditsMock();
     credits.assertHasAvailableCredits.mockRejectedValue(new HttpException('AI 크레딧이 부족해요.', HttpStatus.PAYMENT_REQUIRED));
 
-    const service = new AiService(new ConfigService({ OPENAI_API_KEY: 'test-key' }), {} as never, access as never, makeRedisMock() as never, makeToolsMock() as never, credits as never);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      {} as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      credits as never,
+      { review: jest.fn() } as never
+    );
     await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret')).rejects.toThrow(HttpException);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(credits.consumeCredits).not.toHaveBeenCalled();
@@ -117,7 +133,15 @@ describe('AiService.chat (Tool Calling)', () => {
       );
 
     const credits = makeCreditsMock();
-    const service = new AiService(new ConfigService({ OPENAI_API_KEY: 'test-key' }), crypto as never, access as never, makeRedisMock() as never, tools as never, credits as never);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      crypto as never,
+      access as never,
+      makeRedisMock() as never,
+      tools as never,
+      credits as never,
+      { review: jest.fn() } as never
+    );
     const result = await service.chat(
       authMock,
       'ledger-1',
@@ -133,7 +157,7 @@ describe('AiService.chat (Tool Calling)', () => {
     );
 
     expect(result).toEqual({
-      reply: '가장 큰 지출은 스타벅스 5,500원이에요.',
+      reply: '가장 큰 지출은 스타벅스 5,500원이야.',
       navigation: { path: '/expenses', label: '지출 내역' },
       creditsUsed: 2,
       remainingCredits: 98
@@ -179,12 +203,92 @@ describe('AiService.chat (Tool Calling)', () => {
     const access = { resolve: jest.fn().mockResolvedValue({ row: { memberId: 'member-1', nameCipher: Buffer.from('우리집') }, key: Buffer.alloc(32), nameVersion: 1 }) };
     const crypto = { keyVersion: () => 1, decrypt: () => '우리집' };
     const tools = makeToolsMock();
-    const service = new AiService(new ConfigService({ OPENAI_API_KEY: 'test-key' }), crypto as never, access as never, makeRedisMock() as never, tools as never, makeCreditsMock() as never);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      crypto as never,
+      access as never,
+      makeRedisMock() as never,
+      tools as never,
+      makeCreditsMock() as never,
+      { review: jest.fn() } as never
+    );
     const text = JSON.stringify({ reply: '생성 완료', navigation: null, drafts: null, createMonth: '2027-01' });
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })));
     const result = await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '1월 장부 만들어줘' }] }, 'secret');
     expect(result).toMatchObject({ createMonth: '2027-01', navigation: null, reply: '2027년 1월 장부 생성 조건 확인' });
     expect(tools.executeTool).not.toHaveBeenCalled();
+  });
+
+  it.each(['action', 'draft', 'mixed'])('%s 필수 정보가 부족하면 검토·이동 버튼을 보류하고 추가 정보를 묻는다', async (kind) => {
+    const key = Buffer.alloc(32);
+    const access = { resolve: jest.fn().mockResolvedValue({ row: { memberId: 'member-1', nameCipher: Buffer.from('우리집'), role: 'owner' }, key, nameVersion: 1 }) };
+    const action = { kind: 'categoryCreate', targetId: null, month: null, value: null, mode: null, unit: null };
+    const review = jest.fn().mockResolvedValue([{ ...action, label: '분류 추가', needsInput: true, reason: '분류 이름을 알려 주세요.' }]);
+    const tools = { ...makeToolsMock(), resolveDrafts: jest.fn().mockResolvedValue([{ title: '점심', date: '2026-12-18', amount: 9000, missingFields: ['paymentMethod', 'category', 'duplicate'] }]) };
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      { decrypt: () => '우리집' } as never,
+      access as never,
+      makeRedisMock() as never,
+      tools as never,
+      makeCreditsMock() as never,
+      { review } as never
+    );
+    const draft = {
+      kind: 'expense',
+      date: null,
+      title: '점심',
+      amount: 9000,
+      categoryName: null,
+      paymentMethodName: null,
+      memberName: null,
+      memo: null,
+      status: null,
+      incomeType: null,
+      payer: null,
+      suspectedDuplicateIds: []
+    };
+    const mixed = kind === 'mixed';
+    if (mixed) review.mockResolvedValue([{ ...action, value: '간식', label: '분류 추가' }]);
+    const text = JSON.stringify({
+      needsInput: mixed,
+      reply: mixed ? '어느 계좌를 수정할까요?' : '검토해 주세요.',
+      navigation: { path: '/settings/ledger', label: '설정' },
+      actions: kind === 'draft' ? null : [{ ...action, value: mixed ? '간식' : null }],
+      drafts: kind === 'draft' ? [draft] : null,
+      createMonth: null
+    });
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })));
+    const result = await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '추가해줘' }] }, 'secret');
+    expect(result.reply).toContain(mixed ? '어느 계좌' : kind === 'action' ? '분류 이름' : '결제수단, 지출 분류');
+    expect(result.navigation).toBeNull();
+    expect(result.actions).toBeUndefined();
+    expect(result.drafts).toBeUndefined();
+  });
+
+  it('모델의 완료 문구와 화면 이동보다 서버의 차단 사유를 우선한다', async () => {
+    const key = Buffer.alloc(32);
+    const access = { resolve: jest.fn().mockResolvedValue({ row: { memberId: 'member-1', nameCipher: Buffer.from('우리집'), role: 'member' }, key, nameVersion: 1 }) };
+    const action = { kind: 'ledgerDelete', targetId: null, month: null, value: null, mode: null, unit: null, field: null };
+    const denied = { ...action, label: '가계부 삭제', reason: '소유자만 할 수 있어요.' };
+    const review = jest.fn().mockResolvedValue([denied]);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      { decrypt: () => '우리집' } as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      makeCreditsMock() as never,
+      { review } as never
+    );
+    const text = JSON.stringify({ reply: '삭제 완료', navigation: { path: '/settings/ledger', label: '설정' }, actions: [action], drafts: null, createMonth: null });
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })));
+    const result = await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '가계부 삭제해줘' }] }, 'secret');
+    expect(result).toMatchObject({ navigation: null, actions: [denied] });
+    expect(result.reply).not.toContain('삭제 완료');
+    expect(result.actions?.[0]?.reason).toBe('소유자만 할 수 있어.');
+    expect(result.reply).toContain('확인해 줘.');
+    expect(review).toHaveBeenCalledWith(authMock, 'ledger-1', 'secret', [action], expect.any(Map), { key, nameVersion: 1 });
   });
 
   it('rejects disallowed navigation paths from model output', async () => {
@@ -208,7 +312,15 @@ describe('AiService.chat (Tool Calling)', () => {
     );
 
     const credits = makeCreditsMock();
-    const service = new AiService(new ConfigService({ OPENAI_API_KEY: 'test-key' }), crypto as never, access as never, makeRedisMock() as never, makeToolsMock() as never, credits as never);
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      crypto as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      credits as never,
+      { review: jest.fn() } as never
+    );
     await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '관리자 페이지' }] }, 'secret')).rejects.toThrow(ServiceUnavailableException);
     expect(credits.consumeCredits).not.toHaveBeenCalled();
     expect(key.every((byte) => byte === 0)).toBe(true);

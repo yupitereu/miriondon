@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES, type IncomeTypeCode } from '@repo/domain';
 import { z } from 'zod';
 
+import { actionSchema, AiActionReviewDto } from './ai-actions.dto';
+
 export const ALLOWED_AI_ROUTES = [
   '/settlement/monthly',
   '/settlement/annual',
@@ -138,6 +140,8 @@ export const aiModelDraftItemSchema = rawDraftSchema.transform(({ paymentPlanTex
 });
 
 export const aiModelOutputSchema = z.object({
+  needsInput: z.boolean().optional(),
+  actions: z.array(actionSchema).max(12).nullish(),
   reply: z.string().trim().min(1).max(4000),
   navigation: aiNavigationSchema.nullable(),
   createMonth: z
@@ -309,6 +313,8 @@ export class AiDraftItemDto {
 }
 
 export class AiChatResponseDto {
+  @ApiPropertyOptional({ type: [AiActionReviewDto] }) actions?: AiActionReviewDto[];
+
   @ApiProperty()
   reply!: string;
 

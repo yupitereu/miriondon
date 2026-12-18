@@ -5,12 +5,17 @@ import { DatabaseModule } from '../../infra/database/database.module';
 import { RedisModule } from '../../infra/redis/redis.module';
 import { AssetsModule } from '../assets/assets.module';
 import { AuthModule } from '../auth/auth.module';
+import { ExpensesModule } from '../expenses/expenses.module';
 import { FundsModule } from '../funds/funds.module';
+import { InstallmentsModule } from '../installments/installments.module';
 import { LedgerMonthsModule } from '../ledger-months/ledger-months.module';
 import { LedgerAccessModule } from '../ledger-settings/access/ledger-access.module';
 import { LedgerSettingsModule } from '../ledger-settings/ledger-settings.module';
+import { LedgerMembersModule } from '../ledger-settings/members/ledger-members.module';
+import { ReceivablesModule } from '../receivables/receivables.module';
 import { SettlementModule } from '../settlement/settlement.module';
 
+import { AiActionsService } from './ai-actions.service';
 import { AiCreditsService } from './ai-credits.service';
 import { AiRulesService } from './ai-rules.service';
 import { AiToolsService } from './ai-tools.service';
@@ -18,8 +23,23 @@ import { AiController } from './ai.controller';
 import { AiService } from './ai.service';
 
 @Module({
-  imports: [DatabaseModule, CryptoModule, RedisModule, AuthModule, LedgerMonthsModule, LedgerAccessModule, LedgerSettingsModule, SettlementModule, AssetsModule, FundsModule],
+  imports: [
+    DatabaseModule,
+    CryptoModule,
+    RedisModule,
+    AuthModule,
+    LedgerMonthsModule,
+    LedgerAccessModule,
+    LedgerSettingsModule,
+    SettlementModule,
+    AssetsModule,
+    FundsModule,
+    ReceivablesModule,
+    ExpensesModule,
+    InstallmentsModule,
+    LedgerMembersModule
+  ],
   controllers: [AiController],
-  providers: [AiService, AiRulesService, AiToolsService, AiCreditsService]
+  providers: [AiActionsService, AiService, AiRulesService, AiToolsService, AiCreditsService]
 })
 export class AiModule {}

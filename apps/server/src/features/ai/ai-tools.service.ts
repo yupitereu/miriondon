@@ -87,7 +87,7 @@ export const AI_READ_TOOLS: readonly AiToolDefinition[] = [
   {
     type: 'function',
     name: 'get_assets_overview',
-    description: '자산·부채 전체 현황(금융기관, 세부유형, 외화·금 보유량 및 시세, 원화 평가액, 순자산, 예정 현금흐름, 생활비 기준액, 총 미수금)을 조회합니다.',
+    description: '자산·부채 전체 현황(금융기관, 세부유형, 외화·금·은 보유량 및 시세, 원화 평가액, 순자산, 예정 현금흐름, 생활비 기준액, 총 미수금)을 조회합니다.',
     strict: true,
     parameters: {
       type: 'object',
@@ -207,7 +207,7 @@ export const AI_READ_TOOLS: readonly AiToolDefinition[] = [
     type: 'function',
     name: 'get_incomes',
     description:
-      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 키워드(query), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day와 startMonth를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
+      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 제목·지급처(query, 공백과 기호 무시), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day와 startMonth를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
     strict: true,
     parameters: {
       type: 'object',
@@ -260,6 +260,14 @@ export const AI_READ_TOOLS: readonly AiToolDefinition[] = [
     }
   }
 ];
+
+// 표시명과 원본 ID는 그대로 두고 검색할 때만 공백·구분 기호를 무시한다. 기호만 있는 검색도 전체 조회로 넓히지 않는다.
+export const searchKey = (value?: string | null) => {
+  const text = value?.normalize('NFKC').trim().toLowerCase() ?? '';
+  return text.replace(/[^\p{L}\p{N}]/gu, '') || text;
+};
+
+export const matchesIncome = (title: string, payer: string | null, query: string) => [title, payer, [payer, title].join(' '), [title, payer].join(' ')].some((text) => searchKey(text).includes(query));
 
 const sanitize = (value: string, maxLength = 120) =>
   value
@@ -739,13 +747,16 @@ export class AiToolsService {
         nextBillingDate: plan.nextBillingDate,
         scheduledChange: plan.scheduledChange ? { targetPlan: plan.scheduledChange.targetPlan, effectiveDate: plan.scheduledChange.effectiveDate } : null
       },
+      assets: settings.assets.map((a) => ({ id: a.id, name: sanitize(a.name, 60), kind: a.kind, owner: memberNames.get(a.ownerMemberId), inactive: a.inactive, unit: a.quantityUnit ?? a.currency })),
+      cards: settings.cards.map((c) => ({ id: c.id, name: sanitize(c.name, 60), owner: memberNames.get(c.ownerMemberId), status: c.status })),
       members: settings.members.map((m) => ({
+        id: m.id,
         name: memberNames.get(m.id) ?? '구성원',
         role: m.role,
         status: m.pending ? 'pending' : 'joined',
         ...(m.invitationExpired ? { invitationExpired: true } : {})
       })),
-      outsiders: settings.outsiders.map((o) => ({ name: memberNames.get(o.id) ?? '미참여 구성원' })),
+      outsiders: settings.outsiders.map((o) => ({ id: o.id, name: memberNames.get(o.id) ?? '미참여 구성원' })),
       invitations: invitationRows.map((inv) => {
         const isExpired = inv.status === 'expired' || (inv.status === 'pending' && Boolean(inv.expiresAt && inv.expiresAt.getTime() < Date.now()));
         return {
@@ -762,13 +773,9 @@ export class AiToolsService {
           processedAt: inv.processedAt ? inv.processedAt.toISOString().slice(0, 10) : null
         };
       }),
-      categories: settings.categories.map((c) => ({
-        name: sanitize(c.name, 40),
-        type: c.type,
-        status: c.status,
-        defaultBudget: c.defaultBudget
-      })),
+      categories: settings.categories.map((c) => ({ id: c.id, name: sanitize(c.name, 40), type: c.type, status: c.status, defaultBudget: c.defaultBudget })),
       recurringRules: settings.recurringRules.map((r) => ({
+        id: r.id,
         kind: r.kind,
         title: sanitize(r.title, 60),
         payer: r.payer ? sanitize(r.payer, 50) : null,
@@ -814,6 +821,7 @@ export class AiToolsService {
                 unitLabel: sanitize(asset.marketQuote.unitLabel, 20),
                 quantity: asset.marketQuote.quantity,
                 ratePerUnit: asset.marketQuote.ratePerUnit,
+                rateSource: asset.marketQuote.rateSource,
                 rateUpdatedAt: asset.marketQuote.rateUpdatedAt
               }
             }
@@ -846,6 +854,7 @@ export class AiToolsService {
         count: item.count
       })),
       goldReferenceRate: overview.goldReferenceRate,
+      silverReferenceRate: overview.silverReferenceRate,
       assets: mappedAssets
     };
   }
@@ -1113,9 +1122,9 @@ export class AiToolsService {
     const sortBy = input.sortBy ?? 'date';
     const limit = input.limit ?? 20;
     const categoryFilter = input.categoryName?.trim();
-    const memberFilter = input.memberName?.trim().toLowerCase();
-    const paymentMethodFilter = input.paymentMethod?.trim().toLowerCase();
-    const queryFilter = input.query?.trim().toLowerCase();
+    const memberFilter = searchKey(input.memberName);
+    const paymentMethodFilter = searchKey(input.paymentMethod);
+    const queryFilter = searchKey(input.query);
 
     const dateConditions = [];
     if (recurringRange) {
@@ -1237,11 +1246,11 @@ export class AiToolsService {
         };
       })
       .filter((item) => (!categoryFilter ? true : item.categories.includes(categoryFilter)))
-      .filter((item) => (!memberFilter ? true : item.userName.toLowerCase().includes(memberFilter) || item.ownerName.toLowerCase().includes(memberFilter)))
-      .filter((item) => (!paymentMethodFilter ? true : item.paymentMethod.toLowerCase().includes(paymentMethodFilter)))
+      .filter((item) => (!memberFilter ? true : searchKey(item.userName).includes(memberFilter) || searchKey(item.ownerName).includes(memberFilter)))
+      .filter((item) => (!paymentMethodFilter ? true : searchKey(item.paymentMethod).includes(paymentMethodFilter)))
       .filter((item) => {
         if (!queryFilter) return true;
-        return item.merchant.toLowerCase().includes(queryFilter) || (item.memo ?? '').toLowerCase().includes(queryFilter) || (item.description ?? '').toLowerCase().includes(queryFilter);
+        return searchKey(item.merchant).includes(queryFilter) || searchKey(item.memo).includes(queryFilter) || searchKey(item.description).includes(queryFilter);
       });
 
     const totalAmount = mapped.reduce((sum, item) => sum + item.amount, 0);
@@ -1283,8 +1292,8 @@ export class AiToolsService {
     const targetMonth = input.month ?? now.month;
     const sortBy = input.sortBy ?? 'date';
     const limit = input.limit ?? 20;
-    const memberFilter = input.memberName?.trim().toLowerCase();
-    const queryFilter = input.query?.trim().toLowerCase();
+    const memberFilter = searchKey(input.memberName);
+    const queryFilter = searchKey(input.query);
     const incomeTypeFilter = input.incomeType?.trim().toLowerCase();
     const statusFilter = input.status ?? 'all';
 
@@ -1385,6 +1394,7 @@ export class AiToolsService {
         return {
           id: row.id,
           ...(recurringRange ? { recurringIdentity: JSON.stringify([row.ownerMemberId, row.assetId]) } : {}),
+          budgetMonth: row.budgetMonth.slice(0, 7),
           paymentDate: row.paymentDate,
           attributionMonth: row.attributionMonth.slice(0, 7),
           status: row.status,
@@ -1400,11 +1410,11 @@ export class AiToolsService {
           ...(details ? { details } : {})
         };
       })
-      .filter((item) => (!memberFilter ? true : item.ownerName.toLowerCase().includes(memberFilter)))
+      .filter((item) => (!memberFilter ? true : searchKey(item.ownerName).includes(memberFilter)))
       .filter((item) => (!incomeTypeFilter ? true : item.incomeType.toLowerCase().includes(incomeTypeFilter)))
       .filter((item) => {
         if (!queryFilter) return true;
-        return item.title.toLowerCase().includes(queryFilter) || (item.payer ?? '').toLowerCase().includes(queryFilter);
+        return matchesIncome(item.title, item.payer, queryFilter);
       });
 
     const totalNetAmount = mapped.reduce((sum, item) => sum + item.netAmount, 0);
@@ -1434,13 +1444,21 @@ export class AiToolsService {
         });
       }
     }
-    return { period: isYearly ? `${targetYear}년 전체` : `${targetYear}년 ${targetMonth}월`, sortBy, matchedCount: mapped.length, totalNetAmount, count: items.length, items };
+    return {
+      period: isYearly ? `${targetYear}년 전체` : `${targetYear}년 ${targetMonth}월`,
+      sortBy,
+      truncated: mapped.length > limit || incomeRows.length === (hasFilters ? (isYearly ? 500 : 100) : limit),
+      matchedCount: mapped.length,
+      totalNetAmount,
+      count: items.length,
+      items
+    };
   }
 
   private async getInstallments(ledgerId: string, key: Buffer, input: z.infer<typeof installmentsArgsSchema>) {
     const status = input.status ?? 'active';
     const cardFilter = input.cardName?.trim().toLowerCase();
-    const queryFilter = input.query?.trim().toLowerCase();
+    const queryFilter = searchKey(input.query);
 
     const statusFilter = status === 'active' ? eq(installments.status, 'active') : status === 'completed' ? inArray(installments.status, ['completed', 'early_paid']) : undefined;
 
@@ -1523,6 +1541,7 @@ export class AiToolsService {
         const ownerName = memberNames.get(expense.ownerMemberId) ?? '구성원';
         const st = statsByExpense.get(expense.id);
         return {
+          id: inst.id,
           merchant,
           cardName,
           ownerName,
@@ -1542,7 +1561,7 @@ export class AiToolsService {
         };
       })
       .filter((item) => (!cardFilter ? true : (item.cardName ?? '').toLowerCase().includes(cardFilter)))
-      .filter((item) => (!queryFilter ? true : item.merchant.toLowerCase().includes(queryFilter)));
+      .filter((item) => (!queryFilter ? true : searchKey(item.merchant).includes(queryFilter)));
 
     return {
       filter: status,
@@ -1556,7 +1575,7 @@ export class AiToolsService {
   private async getReceivables(ledgerId: string, key: Buffer, input: z.infer<typeof receivablesArgsSchema>) {
     const status = input.status ?? 'pending';
     const yearFilter = input.year ?? null;
-    const queryFilter = input.query?.trim().toLowerCase() ?? '';
+    const queryFilter = searchKey(input.query);
 
     const yearCondition = yearFilter ? and(gte(expenses.transactionDate, `${yearFilter}-01-01`), lte(expenses.transactionDate, `${yearFilter}-12-31`)) : undefined;
     const stateCondition = status === 'all' ? undefined : eq(receivables.state, 'active');
@@ -1611,6 +1630,7 @@ export class AiToolsService {
         const remaining = Math.max(0, (Number.isFinite(targetAmount) ? targetAmount : 0) - receivedAmount);
         const receipts = receiptsById.get(rec.id) ?? [];
         return {
+          id: rec.id,
           date: expense.transactionDate,
           merchant,
           personName,
@@ -1622,7 +1642,7 @@ export class AiToolsService {
         };
       })
       .filter((item) => (status === 'pending' ? item.remainingAmount > 0 : status === 'settled' ? item.remainingAmount === 0 : true))
-      .filter((item) => (!queryFilter ? true : item.personName.toLowerCase().includes(queryFilter) || item.merchant.toLowerCase().includes(queryFilter)));
+      .filter((item) => (!queryFilter ? true : searchKey(item.personName).includes(queryFilter) || searchKey(item.merchant).includes(queryFilter)));
 
     const items = matched.slice(0, 30);
 
@@ -1879,8 +1899,10 @@ export class AiToolsService {
           : raw.memberName
             ? matchByName(activeMembers, raw.memberName)
             : (activeMembers.find((m) => m.id === myMemberId) ?? null);
-      const memberId = matchedMember?.id ?? myMemberId;
-      const memberName = matchedMember?.name ?? memberNames.get(myMemberId) ?? null;
+      // 이름을 지정했지만 한 사람으로 좁혀지지 않으면 본인 거래로 바꾸지 않는다.
+      if (!matchedMember) missingFields.push('member');
+      const memberId = matchedMember?.id ?? null;
+      const memberName = matchedMember?.name ?? null;
 
       // 고정 규칙은 일반 거래와 대조하지 않는다. 검토 화면에서 최신 고정 규칙과 비교한다.
       if (raw.recurring) {
@@ -1905,7 +1927,7 @@ export class AiToolsService {
         const category = source ? activeCategories.find((c) => c.id === source.categoryId) : isExpense ? matchByName(activeCategories, raw.categoryName) : null;
         if (!recurring.day) missingFields.push('day');
         if (!recurring.startMonth) missingFields.push('startMonth');
-        if (!matchedMember) missingFields.push('member');
+        if (!isExpense && !(incomeSource?.incomeType ?? raw.incomeType)) missingFields.push('incomeType');
         if (!asset && !card) missingFields.push(isExpense ? 'paymentMethod' : 'asset');
         if (isExpense && !category) missingFields.push('category');
         if (!isExpense && !(incomeSource ? incomeSource.payer : raw.payer)) missingFields.push('payer');
@@ -2017,6 +2039,7 @@ export class AiToolsService {
       const depositAssets = activeAssets.filter((a) => a.kind !== 'liability');
       const matchedAsset = matchByName(depositAssets, raw.paymentMethodName);
       if (!matchedAsset) missingFields.push('asset');
+      if (!raw.payer?.trim()) missingFields.push('payer');
       const status = date > todayIso || raw.status === 'pending' ? 'pending' : 'received';
 
       const serverIncomeMatches = amount
