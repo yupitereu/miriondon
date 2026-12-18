@@ -49,7 +49,7 @@ import {
 
 const PLAN_OPTIONS = [
   { name: '무료', price: '0원', numericPrice: 0, credits: PLAN_MONTHLY_CREDITS.무료, seats: PLAN_LIMITS.무료, summary: '혼자 쓰는 기본 가계부 · 크레딧 미제공' },
-  { name: '베이직', price: '2,900원', numericPrice: 2900, credits: PLAN_MONTHLY_CREDITS.베이직, seats: PLAN_LIMITS.베이직, summary: '1인 전용 · 월 600C · 크레딧 충전 가능' },
+  { name: '베이직', price: '2,900원', numericPrice: 2900, credits: PLAN_MONTHLY_CREDITS.베이직, seats: PLAN_LIMITS.베이직, summary: '1인 전용 · 월 500C · 크레딧 충전 가능' },
   { name: '플러스', price: '5,900원', numericPrice: 5900, credits: PLAN_MONTHLY_CREDITS.플러스, seats: PLAN_LIMITS.플러스, summary: '2인 함께 쓰기 · 월 1,500C' },
   { name: '패밀리', price: '9,900원', numericPrice: 9900, credits: PLAN_MONTHLY_CREDITS.패밀리, seats: PLAN_LIMITS.패밀리, summary: '최대 5인 · 월 3,500C' }
 ] as const satisfies readonly { name: DesignPlan; price: string; numericPrice: number; credits: number; seats: number; summary: string }[];

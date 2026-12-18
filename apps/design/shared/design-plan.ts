@@ -19,7 +19,7 @@ type PlanState = {
   keepMemberId: string | null;
 };
 
-export const PLAN_MONTHLY_CREDITS: Record<DesignPlan, number> = { 무료: 0, 베이직: 600, 플러스: 1500, 패밀리: 3500 };
+export const PLAN_MONTHLY_CREDITS: Record<DesignPlan, number> = { 무료: 0, 베이직: 500, 플러스: 1500, 패밀리: 3500 };
 export const PLAN_LIMITS: Record<DesignPlan, number> = { 무료: 1, 베이직: 1, 플러스: 2, 패밀리: 5 };
 
 const formatKstDateAfterDays = (days: number) => {

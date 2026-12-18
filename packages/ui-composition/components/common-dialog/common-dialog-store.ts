@@ -1,16 +1,26 @@
 import type { ReactNode } from 'react';
 
+export type DialogNotice = string | readonly string[];
+
+const normalizeNotice = (notice?: DialogNotice): string | readonly string[] | undefined => {
+  if (Array.isArray(notice)) {
+    const items = notice.map((item) => item.trim()).filter(Boolean);
+    return items.length ? items : undefined;
+  }
+  return typeof notice === 'string' ? notice.trim() || undefined : undefined;
+};
+
 export type AlertDialogOptions = {
   title: string;
   description?: string;
-  notice?: string;
+  notice?: DialogNotice;
   confirmText?: string;
 };
 
 export type ConfirmDialogOptions = {
   title: string;
   description?: ReactNode;
-  notice?: string;
+  notice?: DialogNotice;
   confirmText?: string;
   cancelText?: string;
   variant?: 'default' | 'destructive';
@@ -20,7 +30,7 @@ export type ConfirmDialogOptions = {
 export type PromptDialogOptions = {
   title: string;
   description?: string;
-  notice?: string;
+  notice?: DialogNotice;
   label?: string;
   placeholder?: string;
   defaultValue?: string;
@@ -37,7 +47,7 @@ export type CommonDialogRequest =
       kind: 'alert';
       title: string;
       description?: string;
-      notice?: string;
+      notice?: DialogNotice;
       confirmText: string;
       returnFocus: HTMLElement | null;
       resolve: () => void;
@@ -47,7 +57,7 @@ export type CommonDialogRequest =
       kind: 'confirm';
       title: string;
       description?: ConfirmDialogOptions['description'];
-      notice?: string;
+      notice?: DialogNotice;
       confirmText: string;
       cancelText: string;
       variant: 'default' | 'destructive';
@@ -60,7 +70,7 @@ export type CommonDialogRequest =
       kind: 'prompt';
       title: string;
       description?: string;
-      notice?: string;
+      notice?: DialogNotice;
       label: string;
       placeholder?: string;
       defaultValue: string;
@@ -116,7 +126,7 @@ export const alertDialog = (input: string | AlertDialogOptions): Promise<void> =
       kind: 'alert',
       title: options.title.trim() || '알림',
       description: options.description,
-      notice: options.notice?.trim() || undefined,
+      notice: normalizeNotice(options.notice),
       confirmText: options.confirmText?.trim() || '확인',
       returnFocus,
       resolve
@@ -139,7 +149,7 @@ export const confirmDialog = (input: string | ConfirmDialogOptions): Promise<boo
       kind: 'confirm',
       title: options.title.trim() || '확인',
       description: options.description,
-      notice: options.notice?.trim() || undefined,
+      notice: normalizeNotice(options.notice),
       confirmText: options.confirmText?.trim() || '확인',
       cancelText: options.cancelText?.trim() || '취소',
       variant: options.variant ?? 'default',
@@ -165,7 +175,7 @@ export const promptDialog = (options: PromptDialogOptions): Promise<string | nul
       kind: 'prompt',
       title,
       description: options.description?.trim() || undefined,
-      notice: options.notice?.trim() || undefined,
+      notice: normalizeNotice(options.notice),
       label: options.label?.trim() || title,
       placeholder: options.placeholder,
       defaultValue: options.defaultValue ?? '',

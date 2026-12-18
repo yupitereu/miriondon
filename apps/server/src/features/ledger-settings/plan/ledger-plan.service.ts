@@ -17,7 +17,7 @@ export type { CreditPackCode, PlanCode } from './ledger-plan.dto';
 const PLAN_RANK: Record<PlanCode, number> = { free: 0, basic: 1, plus: 2, family: 3 };
 const PLAN_LIMITS = PLAN_SEAT_LIMITS;
 export const PLAN_PRICES: Record<PlanCode, number> = { free: 0, basic: 2900, plus: 5900, family: 9900 };
-export const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 600, plus: 1500, family: 3500 };
+export const PLAN_MONTHLY_CREDITS: Record<PlanCode, number> = { free: 0, basic: 500, plus: 1500, family: 3500 };
 export const CREDIT_PACKS: Record<CreditPackCode, { credits: number; price: number }> = {
   '500': { credits: 500, price: 2500 },
   '1500': { credits: 1500, price: 6900 }

@@ -103,7 +103,15 @@ const CommonDialogView = ({ request }: CommonDialogViewProps) => {
 
           {request.notice ? (
             <NoticeBox variant="info" icon={null}>
-              {request.notice}
+              {Array.isArray(request.notice) ? (
+                <ul className="list-disc space-y-1 pl-4">
+                  {request.notice.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : (
+                request.notice
+              )}
             </NoticeBox>
           ) : null}
         </DialogBody>

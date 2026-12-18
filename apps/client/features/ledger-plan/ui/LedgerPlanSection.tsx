@@ -8,7 +8,7 @@ import { CircleHelp, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '../api/planQueries';
-import { CREDIT_PACK_OPTIONS, PLAN_OPTION_MAP, PLAN_RANK, formatDateDots, type CreditPackCode, type PlanCode } from '../model/types';
+import { BETA_FREE_MODE, CREDIT_PACK_OPTIONS, PLAN_OPTION_MAP, PLAN_RANK, formatDateDots, isPlanDisabled, type CreditPackCode, type PlanCode } from '../model/types';
 
 import { CreditChargeDialog } from './CreditChargeDialog';
 import { CreditTrack } from './CreditTrack';
@@ -121,7 +121,8 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
     }
   };
   const openPlanModal = (defaultTarget?: PlanCode) => {
-    const initialTarget = defaultTarget ?? (planQuery.data?.plan === 'free' ? 'basic' : 'plus');
+    const candidate = defaultTarget ?? 'plus';
+    const initialTarget = isPlanDisabled(candidate) ? 'plus' : candidate;
     setSelectedPlan(initialTarget);
     setKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
     setPlanModalOpen(true);
@@ -135,6 +136,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   useAssistantReview(isOwner && planQuery.data ? ledgerId : undefined, ['trial', 'planChange', 'planSchedule', 'planCancel', 'charge'], async ({ kind, value }) => {
     if (kind === 'trial') return confirmTrial();
     if (kind === 'charge') {
+      if (BETA_FREE_MODE) return;
       const pack = CREDIT_PACK_OPTIONS.find((row) => row.code === value);
       if (pack) setSelectedPack(pack.code);
       return setChargeModalOpen(true);
@@ -244,6 +246,9 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       </div>
 
       <div className="mt-4 space-y-3">
+        {BETA_FREE_MODE ? (
+          <NoticeBox variant="info">현재 베타 테스트 기간으로 무료 운영 중이며, 유료 결제·크레딧 충전은 정식 출시 후 열려요.</NoticeBox>
+        ) : null}
         <div className="space-y-3 rounded-lg border border-border bg-background/60 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
@@ -296,7 +301,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
             </div>
             {isOwner && data.trialPassStatus ? (
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <span className="text-muted-foreground">내 플러스 {data.trialMonths}개월 체험권</span>
+                <span className="text-muted-foreground">내 플러스 {data.trialMonths}개월 이용권</span>
                 <span className="font-semibold">{{ available: '보유 중', used: '사용 완료', expired: '기간 만료', revoked: '회수' }[data.trialPassStatus]}</span>
               </div>
             ) : null}
@@ -351,12 +356,12 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                       <Sparkles aria-hidden="true" />
                       플러스 {data.trialMonths}개월 무료 체험
                     </Button>
-                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('basic')}>
+                    <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" disabled={BETA_FREE_MODE} onClick={() => openPlanModal('plus')}>
                       플랜 업그레이드
                     </Button>
                   </>
                 ) : data.plan === 'free' ? (
-                  <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => openPlanModal('basic')}>
+                  <Button type="button" size="lg" className="w-full sm:w-auto" disabled={BETA_FREE_MODE} onClick={() => openPlanModal('plus')}>
                     플랜 업그레이드
                   </Button>
                 ) : (
@@ -383,7 +388,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
               </div>
               <p className="mt-1 text-xl font-extrabold tracking-tight text-foreground tabular-nums">잔여 {data.credits.totalAvailable.toLocaleString()}C</p>
             </div>
-            {data.plan !== 'free' && isOwner ? (
+            {!BETA_FREE_MODE && data.plan !== 'free' && isOwner ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setChargeModalOpen(true)}>
                 크레딧 충전
               </Button>

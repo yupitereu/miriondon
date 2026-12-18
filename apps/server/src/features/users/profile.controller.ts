@@ -16,12 +16,22 @@ class ProfileLedgerDto {
   @ApiProperty() name!: string;
   @ApiProperty() icon!: string;
 }
+class ProfilePassDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['signup_trial', 'percent_discount', 'fixed_discount'] }) benefitKind!: string;
+  @ApiProperty({ enum: ['basic', 'plus', 'family'] }) targetPlan!: string;
+  @ApiProperty() durationMonths!: number;
+  @ApiProperty({ enum: ['available', 'used', 'expired'] }) status!: 'available' | 'used' | 'expired';
+  @ApiProperty({ type: String, nullable: true }) expiresAt!: string | null;
+}
 class ProfileSettingsDto {
   @ApiProperty() avatarColor!: string;
   @ApiProperty({ type: String, nullable: true }) avatarSrc!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) defaultLedgerId!: string | null;
   @ApiProperty() canCreateLedger!: boolean;
   @ApiProperty({ type: [ProfileLedgerDto] }) ledgers!: ProfileLedgerDto[];
+  @ApiProperty({ type: [ProfilePassDto] }) passes!: ProfilePassDto[];
 }
 class ProfileUpdateDto {
   @ApiProperty() name!: string;

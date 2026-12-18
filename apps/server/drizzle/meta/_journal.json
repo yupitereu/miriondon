@@ -386,6 +386,13 @@
       "when": 1797570758644,
       "tag": "0054_silver_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797583702569,
+      "tag": "0055_beta_promotion_window",
+      "breakpoints": true
     }
   ]
 }

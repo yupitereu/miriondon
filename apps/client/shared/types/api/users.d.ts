@@ -9,12 +9,23 @@ export interface ProfileLedgerDto {
   icon: string;
 }
 
+export interface ProfilePassDto {
+  id: string;
+  name: string;
+  benefitKind: "signup_trial" | "percent_discount" | "fixed_discount";
+  targetPlan: "basic" | "plus" | "family";
+  durationMonths: number;
+  status: "available" | "used" | "expired";
+  expiresAt: string | null;
+}
+
 export interface ProfileSettingsDto {
   avatarColor: string;
   avatarSrc: string | null;
   defaultLedgerId: string | null;
   canCreateLedger: boolean;
   ledgers: ProfileLedgerDto[];
+  passes?: ProfilePassDto[];
 }
 
 export interface ProfileUpdateDto {

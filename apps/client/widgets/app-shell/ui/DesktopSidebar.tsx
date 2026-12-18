@@ -12,7 +12,7 @@ import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerSwitcher } from './LedgerSwitcher';
 
 import type { LedgerSummary } from '@/entities/ledger';
-import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+import { BrandBetaBadge, BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
 
@@ -59,9 +59,10 @@ export const DesktopSidebar = ({
           <Link
             href="/settlement"
             aria-label="미리온돈 월간 결산으로 이동"
-            className="inline-flex items-center justify-center rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex flex-col items-center justify-center gap-1 rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <BrandSymbol className="size-8" />
+            <BrandBetaBadge className="px-1.5 py-0.5 text-[9px]" />
           </Link>
 
           <div className="w-full px-2">

@@ -18,7 +18,7 @@ import { confirmMemberRemoval, confirmOutsiderRemoval, confirmOwnershipTransfer,
 import { ledgerMemberProfilesQueryKey, LedgerIcon, MemberAvatar, useLedgerMemberProfiles, type LedgerIconKey } from '@/entities/ledger';
 import type { LedgerMember, LedgerOutsider, LedgerRole, MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberInviteDialog, OutsiderAddDialog } from '@/features/ledger-members';
-import { LedgerPlanSection } from '@/features/ledger-plan';
+import { LedgerPlanSection, ledgerPlanQueryKey, type LedgerPlanDto } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
@@ -311,11 +311,15 @@ export const LedgerSettingsView = () => {
     if (outsiderEditor) saveTaxProfile.mutate({ target: { kind: 'outsider', id: outsiderEditor.id }, profile: next });
   };
   const confirmDelete = async () => {
+    const plan = queryClient.getQueryData<LedgerPlanDto>(ledgerPlanQueryKey(activeLedgerId));
+    const isTrialLedger = plan?.status === 'trial';
     const expectedPhrase = `${current.name} 삭제`;
     const confirmedPhrase = await dialog.prompt({
       title: '가계부를 삭제할까요?',
       description: `확인을 위해 아래에 '${expectedPhrase}'를 입력해 주세요.`,
-      notice: '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.',
+      notice: isTrialLedger
+        ? ['이용권을 사용 중인 가계부를 삭제해도 사용한 이용권은 복구되지 않아요.', '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.']
+        : '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.',
       label: '삭제 확인 문구',
       placeholder: expectedPhrase,
       confirmText: '삭제',

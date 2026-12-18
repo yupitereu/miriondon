@@ -4,7 +4,7 @@ import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, Res
 import { Badge, Button, NoticeBox, cn } from '@repo/ui-core';
 import { Check } from 'lucide-react';
 
-import { PLAN_OPTIONS, PLAN_RANK, formatDateDots, type LedgerPlanDto, type PlanCode } from '../model/types';
+import { BETA_FREE_MODE, PLAN_OPTIONS, PLAN_RANK, formatDateDots, isPlanDisabled, type LedgerPlanDto, type PlanCode } from '../model/types';
 
 import { MemberSelect, type LedgerMember } from '@/entities/ledger';
 
@@ -38,6 +38,7 @@ export const PlanChangeDialog = ({
   const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'plus');
   const isSelectedCurrentPaid = selectedPlan === data.plan && data.status !== 'trial';
   const isSelectedDowngrade = !isSelectedCurrentPaid && !isSelectedUpgrade;
+  const isPaymentDisabled = BETA_FREE_MODE && isSelectedUpgrade;
   const selectedOption = PLAN_OPTIONS.find((item) => item.code === selectedPlan);
   const needsKeepMember = selectedPlan === 'plus' && data.plan === 'family' && nonOwnerParticipants.length > 1;
   const pendingKeepClear = isSelectedDowngrade && nonOwnerParticipants.length + pendingMembersCount > (selectedOption?.seats ?? 1) - 1;
@@ -52,17 +53,25 @@ export const PlanChangeDialog = ({
           <div className="space-y-2" role="radiogroup" aria-label="플랜 선택">
             {PLAN_OPTIONS.map((option) => {
               const isCurrent = option.code === data.plan;
-              const isSelected = option.code === selectedPlan;
+              const isDisabled = isPlanDisabled(option.code);
+              const isSelected = !isDisabled && option.code === selectedPlan;
               return (
                 <button
                   key={option.code}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => onSelectPlan(option.code)}
+                  disabled={isDisabled}
+                  onClick={() => {
+                    if (!isDisabled) onSelectPlan(option.code);
+                  }}
                   className={cn(
-                    'flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                    isSelected ? 'border-primary bg-primary-tint/70' : 'border-border bg-card hover:border-border-strong hover:bg-muted/35'
+                    'flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+                    isDisabled
+                      ? 'cursor-not-allowed border-border bg-muted/40 opacity-60'
+                      : isSelected
+                        ? 'cursor-pointer border-primary bg-primary-tint/70'
+                        : 'cursor-pointer border-border bg-card hover:border-border-strong hover:bg-muted/35'
                   )}
                 >
                   <div className="min-w-0">
@@ -71,6 +80,11 @@ export const PlanChangeDialog = ({
                       {isCurrent ? (
                         <Badge variant="neutral" size="sm">
                           {data.status === 'trial' ? '체험 중' : '현재'}
+                        </Badge>
+                      ) : null}
+                      {isDisabled ? (
+                        <Badge variant="neutral" size="sm">
+                          베타 미지원
                         </Badge>
                       ) : null}
                     </div>
@@ -98,11 +112,13 @@ export const PlanChangeDialog = ({
 
           {!isSelectedCurrentPaid && isSelectedUpgrade ? (
             <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground break-keep">
-              {data.plan === 'free' || (data.status === 'trial' && selectedPlan === 'plus')
-                ? `결제하기를 누르면 즉시 ${selectedOption?.name} 플랜 정원(${selectedOption?.seats}명)과 월간 ${selectedOption?.credits.toLocaleString()}C가 적용돼요.`
-                : data.status === 'trial'
-                  ? `남은 체험 기간의 ${selectedOption?.name} 일할 요금과 크레딧이 즉시 적용되고 다음 결제일부터 월 ${selectedOption?.price}이 청구돼요.`
-                  : `기존 결제 기준일을 유지하며 남은 기간 차액을 일할 계산해 ${selectedOption?.name} 정원과 일할 크레딧이 즉시 적용돼요.`}
+              {isPaymentDisabled
+                ? '베타 테스트 기간에는 무료로 운영되어 유료 결제가 비활성화되어 있어요.'
+                : data.plan === 'free' || (data.status === 'trial' && selectedPlan === 'plus')
+                  ? `결제하기를 누르면 즉시 ${selectedOption?.name} 플랜 정원(${selectedOption?.seats}명)과 월간 ${selectedOption?.credits.toLocaleString()}C가 적용돼요.`
+                  : data.status === 'trial'
+                    ? `남은 체험 기간의 ${selectedOption?.name} 일할 요금과 크레딧이 즉시 적용되고 다음 결제일부터 월 ${selectedOption?.price}이 청구돼요.`
+                    : `기존 결제 기준일을 유지하며 남은 기간 차액을 일할 계산해 ${selectedOption?.name} 정원과 일할 크레딧이 즉시 적용돼요.`}
             </div>
           ) : null}
 
@@ -135,7 +151,7 @@ export const PlanChangeDialog = ({
           <Button type="button" variant="outline" disabled={isPending} onClick={() => onOpenChange(false)}>
             닫기
           </Button>
-          <Button type="button" disabled={isSelectedCurrentPaid || isPending} onClick={onSubmit}>
+          <Button type="button" disabled={isSelectedCurrentPaid || isPlanDisabled(selectedPlan) || isPaymentDisabled || isPending} onClick={onSubmit}>
             {isPending ? '처리 중…' : isSelectedUpgrade ? '결제하기' : isSelectedDowngrade ? '전환 예약' : '적용'}
           </Button>
         </ResponsiveOverlayFooter>

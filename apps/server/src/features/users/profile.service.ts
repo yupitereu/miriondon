@@ -17,6 +17,7 @@ import {
   ledgerMembers,
   ledgerSubscriptions,
   ledgers,
+  promotions,
   trialUses,
   userPasses,
   userBusinesses,
@@ -113,27 +114,55 @@ export class ProfileService {
         }
       })
     );
-    const [existingFreeOrTrial] = await this.db.orm
-      .select({ id: ledgers.id })
-      .from(ledgerMembers)
-      .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-      .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
-      .where(
-        and(
-          eq(ledgerMembers.userId, userId),
-          eq(ledgerMembers.role, 'owner'),
-          eq(ledgerMembers.status, 'joined'),
-          isNull(ledgers.deletedAt),
-          or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
+    const [existingFreeOrTrialRows, passRows] = await Promise.all([
+      this.db.orm
+        .select({ id: ledgers.id })
+        .from(ledgerMembers)
+        .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
+        .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
+        .where(
+          and(
+            eq(ledgerMembers.userId, userId),
+            eq(ledgerMembers.role, 'owner'),
+            eq(ledgerMembers.status, 'joined'),
+            isNull(ledgers.deletedAt),
+            or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
+          )
         )
-      )
-      .limit(1);
+        .limit(1),
+      this.db.orm
+        .select({
+          id: userPasses.id,
+          name: promotions.name,
+          benefitKind: userPasses.benefitKind,
+          targetPlan: userPasses.targetPlan,
+          durationMonths: userPasses.durationMonths,
+          trialUseId: userPasses.trialUseId,
+          expiresAt: userPasses.expiresAt
+        })
+        .from(userPasses)
+        .innerJoin(promotions, eq(promotions.code, userPasses.promotionCode))
+        .where(and(eq(userPasses.userId, userId), isNull(userPasses.revokedAt)))
+        .orderBy(asc(userPasses.issuedAt))
+    ]);
+    const [existingFreeOrTrial] = existingFreeOrTrialRows;
+    const now = new Date();
+    const passes = passRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      benefitKind: row.benefitKind,
+      targetPlan: row.targetPlan,
+      durationMonths: row.durationMonths,
+      status: (row.trialUseId ? 'used' : row.expiresAt && row.expiresAt <= now ? 'expired' : 'available') as 'available' | 'used' | 'expired',
+      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null
+    }));
     return {
       avatarColor: settings.avatarColor ?? 'wine',
       avatarSrc: settings.avatarObjectKey ? await this.storage.signedReadUrl(settings.avatarObjectKey, 7 * 24 * 60 * 60, cachedAvatarUrl) : null,
       defaultLedgerId: items.some((item) => item.id === settings.defaultLedgerId) ? settings.defaultLedgerId : null,
       canCreateLedger: !existingFreeOrTrial,
-      ledgers: items
+      ledgers: items,
+      passes
     };
   }
 
