@@ -1,22 +1,30 @@
 import { Badge } from '@repo/ui-core';
-import { ArrowUp, BarChart3, HandCoins, Landmark, MessageCircle, Paperclip, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUp, BarChart3, HandCoins, Landmark, MessageCircle, Paperclip, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 type FeatureCardProps = {
   icon: LucideIcon;
   title: string;
   description: string;
+  guideHref: string;
   tone: string;
   className: string;
   children: ReactNode;
 };
 
-const FeatureCard = ({ icon: Icon, title, description, tone, className, children }: FeatureCardProps) => (
+const FeatureCard = ({ icon: Icon, title, description, guideHref, tone, className, children }: FeatureCardProps) => (
   <article className={`flex flex-col justify-between gap-6 rounded-3xl p-6 ring-1 ring-inset sm:p-7 ${className}`}>
     <div className="space-y-2.5">
-      <span className={`inline-flex size-10 items-center justify-center rounded-2xl bg-card shadow-xs ring-1 ring-inset ${tone}`}>
-        <Icon aria-hidden="true" className="size-5" />
-      </span>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`inline-flex size-10 items-center justify-center rounded-2xl bg-card shadow-xs ring-1 ring-inset ${tone}`}>
+          <Icon aria-hidden="true" className="size-5" />
+        </span>
+        <Link href={guideHref} className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-primary transition-colors hover:underline">
+          <span>가이드 보기</span>
+          <ArrowRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      </div>
       <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">{title}</h3>
       <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{description}</p>
     </div>
@@ -44,6 +52,7 @@ export const LandingFeatures = () => (
           icon={Wallet}
           title="카드값, 결제일 전에 미리 준비"
           description="지출마다 납부 상태와 금액을 보여주고, 아직 준비되지 않은 카드값만 결제 계좌로 옮길 금액에 합산해요. 결제일마다 카드값 폭탄을 맞을 일이 사라져요."
+          guideHref="/guides/card-budget"
           tone="text-primary ring-primary/15"
           className="bg-linear-to-br from-primary-tint/65 via-primary-tint/25 to-card ring-primary/15 md:col-span-7"
         >
@@ -102,6 +111,7 @@ export const LandingFeatures = () => (
           icon={Sparkles}
           title="말로 입력하고, 확인 후 저장"
           description="AI 비서 꿀이와 대화하거나 캡처·영수증·카드 내역 파일을 첨부해 여러 건의 수입·지출을 한 번에 입력할 수 있어요. 가계부의 다양한 기능도 대화로 이용하고, 사용법도 편하게 물어보세요."
+          guideHref="/guides/ai-assistant"
           tone="text-income ring-income/15"
           className="bg-linear-to-br from-income-tint/75 via-income-tint/30 to-card ring-income/15 md:col-span-5"
         >
@@ -134,6 +144,7 @@ export const LandingFeatures = () => (
           icon={HandCoins}
           title="대신 결제하고 받을 돈, 1/N 정산으로 깔끔하게"
           description="모임 N빵·가족 대신 결제·경비 선결제 시 내 몫과 받을 돈을 나눠 기록하세요. 돌려받아도 수입 통계를 왜곡하지 않아요."
+          guideHref="/guides/split-bill"
           tone="text-positive ring-positive/15"
           className="bg-linear-to-br from-positive-tint/55 via-positive-tint/20 to-card ring-positive/15 md:col-span-5"
         >
@@ -164,6 +175,7 @@ export const LandingFeatures = () => (
           icon={BarChart3}
           title="예정 지출까지 반영한 카드 실적 관리로 혜택 쏙쏙!"
           description="예정된 지출과 할부 청구액까지 예상 실적에 미리 반영해, 카드별 할인 혜택과 한도를 알뜰하게 챙겨요. 전월 실적은 물론 최근 3·6·12개월 합산·월평균·연간 실적도 함께 확인할 수 있어요."
+          guideHref="/guides/card-performance"
           tone="text-warning ring-warning/20"
           className="bg-linear-to-br from-warning-tint/45 via-warning-tint/15 to-card ring-warning/20 md:col-span-7"
         >
@@ -215,6 +227,7 @@ export const LandingFeatures = () => (
           icon={Landmark}
           title="출금 전 계좌 잔액 부족도 미리 체크"
           description="카드값과 자동이체 예정액을 계좌별로 모아 현재 잔액과 비교해 드려요. 결제일 전에 모자란 금액을 바로 확인할 수 있어요."
+          guideHref="/guides/fixed-expenses"
           tone="text-expense ring-expense/15"
           className="bg-linear-to-br from-expense-tint/75 via-expense-tint/30 to-card ring-expense/15 md:col-span-7"
         >
@@ -228,6 +241,7 @@ export const LandingFeatures = () => (
           icon={Users}
           title="혼자 써도, 가족과 함께 써도 딱 맞게"
           description="개인·공동 가계부를 따로 나눌 필요 없어요. 혼자 쓰다가 함께 관리하려면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족을 초대하면 내역과 정산을 함께 볼 수 있어요."
+          guideHref="/guides/shared-ledger"
           tone="text-brand-secondary ring-brand-secondary/15"
           className="bg-linear-to-br from-brand-secondary/10 via-muted/35 to-card ring-brand-secondary/15 md:col-span-5"
         >

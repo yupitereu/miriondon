@@ -1,4 +1,8 @@
+import { createRouteMetadata } from '../../route-metadata';
+
 import { MonthlySettlementScreen } from '@/views/settlement';
+
+export const metadata = createRouteMetadata({ title: '월별 결산', description: '월별 수입과 지출, 예산 현황을 확인하세요.', path: '/settlement/monthly', noIndex: true });
 
 type SearchParams = Promise<{ month?: string | string[] }>;
 

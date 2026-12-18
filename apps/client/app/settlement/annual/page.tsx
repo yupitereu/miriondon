@@ -1,4 +1,8 @@
+import { createRouteMetadata } from '../../route-metadata';
+
 import { AnnualSettlementScreen } from '@/views/settlement';
+
+export const metadata = createRouteMetadata({ title: '연간 결산', description: '연간 수입과 지출 흐름을 모아 확인하세요.', path: '/settlement/annual', noIndex: true });
 
 type SearchParams = Promise<{ year?: string | string[] }>;
 

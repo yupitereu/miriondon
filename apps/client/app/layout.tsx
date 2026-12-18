@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import '@repo/ui-core/globals.css';
 
 import { Providers } from './providers';
+import { siteUrl } from './route-metadata';
 
 const notoSansKr = Noto_Sans_KR({
   subsets: ['latin'],
@@ -15,8 +16,26 @@ const notoSansKr = Noto_Sans_KR({
 });
 
 export const metadata: Metadata = {
-  title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
-  description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.'
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
+    template: '%s | 미리온돈'
+  },
+  description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+  openGraph: {
+    siteName: '미리온돈',
+    locale: 'ko_KR',
+    type: 'website',
+    title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
+    description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+    images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: '미리온돈 - 나갈 돈 미리 뺀 온전한 내 돈' }]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
+    description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+    images: ['/opengraph-image.png']
+  }
 };
 
 export const viewport: Viewport = {

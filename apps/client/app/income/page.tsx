@@ -1,4 +1,8 @@
+import { createRouteMetadata } from '../route-metadata';
+
 import { IncomeScreen } from '@/views/income';
+
+export const metadata = createRouteMetadata({ title: '수입 내역', description: '월별 수입 내역을 확인하고 관리하세요.', path: '/income', noIndex: true });
 
 type SearchParams = Promise<{ month?: string | string[] }>;
 

@@ -22,6 +22,9 @@ export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: bool
             <span className="text-muted-foreground/70">· 나갈 돈 미리 뺀 온전한 내 돈</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-5">
+            <Link href="/guides" className="transition-colors hover:text-foreground">
+              기능 가이드
+            </Link>
             <Link href="/terms" className="transition-colors hover:text-foreground">
               이용약관
             </Link>

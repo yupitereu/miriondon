@@ -1,4 +1,8 @@
+import { createRouteMetadata } from '../route-metadata';
+
 import { FundsScreen } from '@/views/funds';
+
+export const metadata = createRouteMetadata({ title: '예산', description: '월별 예산과 남은 생활비를 확인하고 관리하세요.', path: '/funds', noIndex: true });
 
 type SearchParams = Promise<{ month?: string | string[] }>;
 
