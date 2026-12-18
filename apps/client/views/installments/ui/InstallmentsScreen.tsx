@@ -26,8 +26,7 @@ import {
   type PrepayInstallmentSubmitPayload,
   type PrepayReflectionPlan
 } from '@/features/ledger-installments';
-import { apiClient } from '@/shared/api';
-import type { InstallmentPlanDto, InstallmentRoundDto, ProfileSettingsDto } from '@/shared/types';
+import type { InstallmentPlanDto, InstallmentRoundDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
@@ -116,7 +115,9 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
     mutationFn: ({
       ledgerId,
       installmentId,
-      occurrenceIds,
+      rounds,
+      method,
+      payoffFee,
       payoffAmount,
       budgetMonth,
       payoffDate,
@@ -127,7 +128,9 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
       balanceReflections?: PrepayBalanceReflection[];
     }) =>
       prepayInstallmentRequest(ledgerId, installmentId, {
-        occurrenceIds,
+        rounds,
+        method,
+        payoffFee: String(payoffFee),
         payoffAmount: String(payoffAmount),
         budgetMonth,
         payoffDate: formatIsoDate(payoffDate),
@@ -135,7 +138,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
         ...(balanceReflections?.length ? { balanceReflections } : {})
       }),
     onSuccess: async (result, variables) => {
-      toast({ title: result.isFullySettled ? '할부를 전액 선결제 처리했어요' : '선택한 회차를 선결제 처리했어요' });
+      toast({ title: result.isFullySettled ? '할부를 전액 선결제 처리했어요' : '할부 원금을 일부 선결제했어요' });
       await invalidateAllRelated(variables.ledgerId);
     },
     onError: (error) => {
@@ -216,7 +219,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
 
   const handleConfirmPrepay = async (payload: PrepayInstallmentSubmitPayload) => {
     const targetPlan = installmentsQuery.data.plans.find((plan) => plan.id === payload.installmentId);
-    const selectedIdSet = new Set(payload.occurrenceIds);
+    const selectedIdSet = new Set(payload.rounds.map((round) => round.id));
     const selectedRounds = targetPlan ? targetPlan.rounds.filter((round) => selectedIdSet.has(round.id)) : [];
     const reflectionPlan = targetPlan
       ? buildPrepayReflectionPlan({

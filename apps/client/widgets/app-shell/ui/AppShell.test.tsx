@@ -9,6 +9,7 @@ import { AppShell } from './AppShell';
 
 import type { LedgerSummary } from '@/entities/ledger';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
+import { requestAssistantReview } from '@/shared/lib';
 
 const { mockPathname, mockPush, mockReplace, get, put, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
   mockPathname: vi.fn<() => string | null>(() => '/settlement'),
@@ -64,7 +65,10 @@ describe('AppShell navigation helpers', () => {
     expect(resolveActiveNav('/income')).toBe('income');
     expect(resolveActiveNav('/assets')).toBe('assets');
     expect(resolveActiveNav('/settings')).toBe('settings');
+    expect(resolveActiveNav('/settings/ledger')).toBe('settings');
     expect(resolveActiveNav('/settings/assets')).toBe('settings');
+    expect(resolveActiveNav('/settings/fixed')).toBe('settings');
+    expect(resolveActiveNav('/settings/budget')).toBe('settings');
     expect(resolveActiveNav(null)).toBe('settlement');
   });
 
@@ -83,6 +87,19 @@ describe('AppShell', () => {
     vi.resetAllMocks();
   });
 
+  it.each([false, true])('꿀이 기본 가계부 요청의 최종 확인 결과(%s)를 따른다', async (approved) => {
+    confirm.mockResolvedValueOnce(approved);
+    patch.mockResolvedValueOnce({ data: {} });
+    requestAssistantReview('ledger-home', { kind: 'ledgerDefault', label: '기본 가계부 지정', targetId: null, field: null, month: null, unit: null, mode: null, value: 'current' });
+    renderWithQuery(
+      <AppShell title="가계부" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" profile={SAMPLE_PROFILE}>
+        <section>본문</section>
+      </AppShell>
+    );
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    if (approved) await waitFor(() => expect(patch).toHaveBeenCalledWith('/profile/default-ledger', { defaultLedgerId: 'ledger-home' }, expect.anything()));
+    else expect(patch).not.toHaveBeenCalled();
+  });
   it('marks the active sub-route with aria-current and renders main slots', () => {
     mockPathname.mockReturnValue('/funds');
 
@@ -102,6 +119,7 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('link', { name: '납부 관리' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: '지출 내역' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: '자산 · 카드' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('알림 배너');
     expect(screen.getAllByText('2026년 12월').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: '일괄 납부' }).length).toBeGreaterThan(0);
@@ -238,15 +256,15 @@ describe('AppShell', () => {
       items.length = 0;
       return { data: { ok: true } };
     });
-    confirm.mockResolvedValueOnce(true);
+    window.localStorage.removeItem('miriondon:tx-confirm-dismiss');
     renderWithQuery(
       <AppShell title="월간 결산" ledgerId="ledger-home" ledgers={SAMPLE_LEDGERS}>
         <div>본문</div>
       </AppShell>,
       client
     );
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '확인할 거래가 있어요' })));
     expect(await screen.findByRole('dialog', { name: '확인할 거래' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '오늘 하루 보지 않기' })).toBeTruthy();
     expect(screen.getByText(/입출금 예정일이 지난 거래 중 완료 처리할 내역/)).toBeTruthy();
     expect(screen.getByText('입금 예정 → 입금 완료')).toBeTruthy();
     expect(screen.getByText('납부 준비 필요 · 납부 대기 → 납부 완료')).toBeTruthy();

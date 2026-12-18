@@ -9,12 +9,11 @@ import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod, type DraftPerformanceRul
 
 import { CardPerformanceRulesEditor } from './CardPerformanceRulesEditor';
 
-import { showValidationAlert } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, optimizeUploadImage, showValidationAlert } from '@/shared/lib';
 import type { ManualCardAnalysisDto } from '@/shared/types';
 
 export const ISSUER_OPTIONS = ['KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC바로카드', '기타'] as const;
 export const MAX_UPLOAD_FILES = 5;
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
 
 export const INITIAL_MANUAL_DRAFT: ManualDraftState = {
@@ -71,19 +70,22 @@ export const ManualCardRegistrationStep = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleAddFiles = (picked: File[]) => {
+  const handleAddFiles = async (picked: File[]) => {
     if (!picked.length) return;
     const errors: string[] = [];
     const valid: File[] = [];
-    for (const file of picked) {
-      if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
-        errors.push(`${file.name}: PDF, PNG, JPG, WEBP 파일만 첨부할 수 있어요.`);
+    let runningBytes = draft.files.reduce((sum, file) => sum + file.size, 0);
+    for (const rawFile of picked) {
+      if (!ALLOWED_UPLOAD_TYPES.has(rawFile.type)) {
+        errors.push(`${rawFile.name}: PDF, PNG, JPG, WEBP 파일만 첨부할 수 있어요.`);
         continue;
       }
-      if (file.size > MAX_UPLOAD_BYTES) {
-        errors.push(`${file.name}: 파일당 10MB 이하만 첨부할 수 있어요.`);
+      const file = await optimizeUploadImage(rawFile);
+      if (runningBytes + file.size > MAX_UPLOAD_TOTAL_BYTES) {
+        errors.push(`${file.name}: 첨부 파일은 합산 4MB 이하만 첨부할 수 있어요.`);
         continue;
       }
+      runningBytes += file.size;
       valid.push(file);
     }
     if (draft.files.length + valid.length > MAX_UPLOAD_FILES) {
@@ -149,7 +151,7 @@ export const ManualCardRegistrationStep = ({
             <span className="text-sm font-semibold">
               {draft.files.length >= MAX_UPLOAD_FILES ? `최대 ${MAX_UPLOAD_FILES}개까지 첨부할 수 있어요` : draft.isDragging ? '여기에 파일을 놓아 첨부하세요' : '파일을 끌어다 놓거나 눌러서 선택'}
             </span>
-            <span className="text-xs text-muted-foreground">PDF · PNG · JPG · WEBP (최대 {MAX_UPLOAD_FILES}개, 파일당 10MB 이하)</span>
+            <span className="text-xs text-muted-foreground">PDF · PNG · JPG · WEBP (최대 {MAX_UPLOAD_FILES}개, 합산 4MB 이하)</span>
           </button>
           <p className="text-xs text-muted-foreground">첨부한 자료나 아래 입력 문구를 바탕으로 AI가 혜택·실적·제외 조건을 정제해요. 자료 분석은 크레딧을 사용하지 않아요.</p>
         </div>

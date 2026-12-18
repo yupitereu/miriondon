@@ -8,12 +8,14 @@ import { LedgerIconPicker, type LedgerIconKey } from '@/entities/ledger';
 import { useUnsavedChanges } from '@/shared/ui';
 
 const LedgerBasicEditInner = ({
+  proposedName,
   initialName,
   initialIconKey,
   saving,
   onCancel,
   onSubmit
 }: {
+  proposedName?: string;
   initialName: string;
   initialIconKey: LedgerIconKey;
   saving: boolean;
@@ -22,7 +24,7 @@ const LedgerBasicEditInner = ({
 }) => {
   const formId = useId();
   const inputId = useId();
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState(proposedName ?? initialName);
   const [iconKey, setIconKey] = useState<LedgerIconKey>(initialIconKey);
   const hasChanges = name.trim() !== initialName || iconKey !== initialIconKey;
   useUnsavedChanges(hasChanges);
@@ -72,6 +74,7 @@ const LedgerBasicEditInner = ({
 export const LedgerBasicEditOverlay = ({
   open,
   onOpenChange,
+  proposedName,
   initialName,
   initialIconKey,
   saving,
@@ -79,12 +82,15 @@ export const LedgerBasicEditOverlay = ({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  proposedName?: string;
   initialName: string;
   initialIconKey: LedgerIconKey;
   saving: boolean;
   onSubmit: (values: { name: string; iconKey: LedgerIconKey }) => void;
 }) => (
   <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
-    {open ? <LedgerBasicEditInner initialName={initialName} initialIconKey={initialIconKey} saving={saving} onCancel={() => onOpenChange(false)} onSubmit={onSubmit} /> : null}
+    {open ? (
+      <LedgerBasicEditInner proposedName={proposedName} initialName={initialName} initialIconKey={initialIconKey} saving={saving} onCancel={() => onOpenChange(false)} onSubmit={onSubmit} />
+    ) : null}
   </ResponsiveOverlay>
 );

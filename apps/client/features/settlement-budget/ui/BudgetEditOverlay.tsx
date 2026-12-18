@@ -40,6 +40,9 @@ type BudgetEditOverlayProps = {
   canSubmit?: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onManageCategories: () => void;
+  canDeleteMonth?: boolean;
+  deletingMonth?: boolean;
+  onDeleteMonth?: () => void;
 };
 
 export const BudgetEditOverlay = ({
@@ -62,7 +65,10 @@ export const BudgetEditOverlay = ({
   confirming,
   canSubmit,
   onSubmit,
-  onManageCategories
+  onManageCategories,
+  canDeleteMonth = false,
+  deletingMonth = false,
+  onDeleteMonth
 }: BudgetEditOverlayProps) => {
   const formId = useId();
 
@@ -241,7 +247,19 @@ export const BudgetEditOverlay = ({
 
   const footerContent = (
     <div className="flex w-full items-center justify-between gap-2">
-      <div>
+      <div className="flex items-center gap-1">
+        {canDeleteMonth && onDeleteMonth ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={confirming || deletingMonth}
+            onClick={onDeleteMonth}
+            className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+          >
+            {month}월 장부 삭제
+          </Button>
+        ) : null}
         {hasChanges ? (
           <Button type="button" variant="ghost" size="sm" onClick={handleResetDraft} className="gap-1 text-muted-foreground">
             <RotateCcw className="size-3.5" />
@@ -253,7 +271,7 @@ export const BudgetEditOverlay = ({
         <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
           취소
         </Button>
-        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming || !(canSubmit ?? hasChanges)}>
+        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming || deletingMonth || !(canSubmit ?? hasChanges)}>
           저장
         </Button>
       </div>

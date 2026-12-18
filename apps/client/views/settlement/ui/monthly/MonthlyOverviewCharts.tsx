@@ -3,8 +3,10 @@
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { Badge, Card, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 
 import type { CategoryBudgetItem } from '../../model/monthly-settlement-data';
+import { ExpenseRatioModeToggle, ExpenseStructureBreakdown, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
 
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from './MonthlySpendingChart';
 
@@ -16,6 +18,9 @@ export const MonthlyOverviewCharts = ({
   totalSpent,
   savingSpent,
   totalConsumptionSpent,
+  fixedSpent,
+  variableSpent,
+  installmentSpent,
   categoryBudgets
 }: {
   hasMonthIncome: boolean;
@@ -23,8 +28,12 @@ export const MonthlyOverviewCharts = ({
   totalSpent: number;
   savingSpent: number;
   totalConsumptionSpent: number;
+  fixedSpent: number;
+  variableSpent: number;
+  installmentSpent: number;
   categoryBudgets: CategoryBudgetItem[];
 }) => {
+  const [ratioMode, setRatioMode] = useState<ExpenseRatioMode>('category');
   const incomeAmount = hasMonthIncome ? budgetIncome : 0;
   const expenseAmount = totalSpent;
   const maxFlow = Math.max(incomeAmount, expenseAmount, 1);
@@ -64,8 +73,8 @@ export const MonthlyOverviewCharts = ({
 
   return (
     <section aria-label="월간 지출 요약 그래프" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <Card className="flex flex-col justify-between gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <Card className="flex flex-col gap-3">
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">수입 대비 지출</h3>
           {spendToIncomePct !== null ? (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -111,7 +120,9 @@ export const MonthlyOverviewCharts = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
-                  <span>소비 {formatWon(totalConsumptionSpent)}</span>
+                  <span>
+                    {CATEGORY_NATURE_LABELS.consumption} {formatWon(totalConsumptionSpent)}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
@@ -125,17 +136,20 @@ export const MonthlyOverviewCharts = ({
         </div>
 
         {hasMonthIncome ? (
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
             <span className="text-muted-foreground">수입 − 지출</span>
             <span className={cn('font-bold', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</span>
           </div>
         ) : null}
       </Card>
 
-      <Card className="flex flex-col justify-between gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-foreground">분류별 지출 비율</h3>
-          {totalCategorySpent > 0 ? (
+      <Card className="flex flex-col gap-3">
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-foreground">지출 비율</h3>
+            <ExpenseRatioModeToggle value={ratioMode} onChange={setRatioMode} />
+          </div>
+          {ratioMode === 'category' && totalCategorySpent > 0 ? (
             <Dialog>
               <DialogTrigger asChild>
                 <button type="button" className="-my-1 inline-flex cursor-pointer items-center gap-0.5 text-xs font-semibold text-primary hover:underline">
@@ -158,11 +172,17 @@ export const MonthlyOverviewCharts = ({
                 </DialogBody>
               </DialogContent>
             </Dialog>
+          ) : ratioMode === 'structure' ? (
+            <Badge variant="neutral" className="font-semibold">
+              저축성 지출 제외
+            </Badge>
           ) : null}
         </div>
 
-        {totalCategorySpent > 0 ? (
-          <>
+        {ratioMode === 'structure' ? (
+          <ExpenseStructureBreakdown fixedSpent={fixedSpent} variableSpent={variableSpent} installmentSpent={installmentSpent} emptyText="이번 달 소비성 지출 내역이 없어요." />
+        ) : totalCategorySpent > 0 ? (
+          <div className="flex flex-1 flex-col gap-3 pt-5">
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
               {rankedCategories.map((item) => (
                 <div
@@ -192,7 +212,11 @@ export const MonthlyOverviewCharts = ({
                 );
               })}
             </dl>
-          </>
+            <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+              <span className="text-muted-foreground">총 지출</span>
+              <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>
+            </div>
+          </div>
         ) : (
           <p className="py-4 text-center text-xs text-muted-foreground">이번 달 지출 내역이 없어요.</p>
         )}

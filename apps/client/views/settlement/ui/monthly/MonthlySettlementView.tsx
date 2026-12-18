@@ -1,12 +1,14 @@
 'use client';
 
-import { SummaryHeroCard, type PeriodMonthValue } from '@repo/ui-composition';
+import { getKstDateParts } from '@repo/domain';
+import { SummaryHeroCard, type PeriodMonthValue, type SummaryHeroGroup, type SummaryHeroMetric } from '@repo/ui-composition';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui-core';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type { CategoryBudgetItem, SettlementAccountPayment, SettlementCardItem, SettlementDailyPoint, SettlementIncomeEntry } from '../../model/monthly-settlement-data';
+import { resolveExpenseStructure } from '../shared/RatioBreakdownCard';
 
 import { InitialCarryoverEditor } from './InitialCarryoverEditor';
 import { MonthlyBudgetSection } from './MonthlyBudgetSection';
@@ -16,7 +18,7 @@ import { MonthlyIncomeSection } from './MonthlyIncomeSection';
 import { MonthlyOverviewCharts } from './MonthlyOverviewCharts';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
-import type { SettlementInitialCarryoverDto } from '@/shared/types';
+import type { SettlementExpenseStructureDto, SettlementInitialCarryoverDto } from '@/shared/types';
 
 export const MonthlySettlementView = ({
   ledgerId,
@@ -28,6 +30,8 @@ export const MonthlySettlementView = ({
   budgetIncome,
   categoryBudgets,
   totals,
+  plannedSpent,
+  expenseStructure,
   budgetNatureFilter,
   onChangeBudgetNatureFilter,
   sectionCategoryBudgets,
@@ -62,6 +66,8 @@ export const MonthlySettlementView = ({
   budgetIncome: number;
   categoryBudgets: CategoryBudgetItem[];
   totals: { budget: number; carryOver: number; spent: number; filteredSpent: number; savingSpent: number };
+  plannedSpent: number;
+  expenseStructure: SettlementExpenseStructureDto;
   budgetNatureFilter: 'all' | 'consumption' | 'saving';
   onChangeBudgetNatureFilter: (next: 'all' | 'consumption' | 'saving') => void;
   sectionCategoryBudgets: CategoryBudgetItem[];
@@ -89,8 +95,48 @@ export const MonthlySettlementView = ({
 }) => {
   const router = useRouter();
   const totalConsumptionSpent = totals.spent - totals.savingSpent;
+  const filteredExpenseStructure = resolveExpenseStructure(expenseStructure, isAllOwners ? null : selectedOwnerMemberIds);
   const remainingTotal = totals.budget + totals.carryOver - totals.spent;
   const totalAvailable = totals.budget + totals.carryOver;
+  const confirmedSpent = totals.spent - plannedSpent;
+  const todayKst = getKstDateParts();
+  const isCurrentMonth = periodMonth.year === todayKst.year && periodMonth.month === todayKst.month;
+  const daysInMonth = new Date(periodMonth.year, periodMonth.month, 0).getDate();
+  const remainingDays = Math.max(1, daysInMonth - todayKst.day + 1);
+  const showDailyAverage = isCurrentMonth && remainingTotal > 0;
+  const dailyAverageBudget = showDailyAverage ? Math.floor(remainingTotal / remainingDays) : 0;
+  const heroGroups: SummaryHeroGroup[] = [
+    {
+      key: 'budget-income',
+      items: [
+        { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
+        { label: '수입', value: formatWon(budgetIncome) }
+      ]
+    },
+    {
+      key: 'expenses',
+      items: [
+        { label: '확정 지출', value: formatWon(confirmedSpent), helpLabel: '확정 지출 안내', helpText: '오늘까지 발생한 소비·저축 지출 합계예요.' },
+        { label: '예정 지출', value: formatWon(plannedSpent), helpLabel: '예정 지출 안내', helpText: '내일 이후 예정된 고정·할부 지출 합계예요.' }
+      ]
+    },
+    ...(showDailyAverage
+      ? [
+          {
+            key: 'daily-pace',
+            items: [
+              { label: '남은 기간', value: `${remainingDays}일` },
+              { label: '하루 평균', value: formatWon(dailyAverageBudget), helpLabel: '하루 평균 안내', helpText: '오늘을 포함한 남은 기간 동안 쓸 수 있는 하루 평균 예산이에요.' }
+            ]
+          }
+        ]
+      : [])
+  ];
+  const mobileSummary: SummaryHeroMetric[] = [
+    { label: '예산', value: formatWon(totalAvailable) },
+    { label: '지출', value: formatWon(totals.spent) },
+    ...(showDailyAverage ? [{ label: `하루 평균 (${remainingDays}일)`, value: formatWon(dailyAverageBudget) }] : [])
+  ];
   const incomeSection = (
     <MonthlyIncomeSection
       ledgerId={ledgerId}
@@ -177,11 +223,8 @@ export const MonthlySettlementView = ({
               }
               value={formatWon(remainingTotal)}
               subContent={remainingTotal < 0 ? <p className="text-xs text-hero-foreground/85 break-keep">이월 포함 예산을 {formatWon(-remainingTotal)} 초과했어요.</p> : null}
-              items={[
-                { label: '수입', value: formatWon(budgetIncome) },
-                { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
-                { label: '지출', value: formatWon(totals.spent), helpLabel: '지출 기준 안내', helpText: '소비 지출과 저축·투자 금액이 모두 포함된 금액이에요.' }
-              ]}
+              groups={heroGroups}
+              mobileSummary={mobileSummary}
             />
           </section>
 
@@ -191,6 +234,9 @@ export const MonthlySettlementView = ({
             totalSpent={totals.spent}
             savingSpent={totals.savingSpent}
             totalConsumptionSpent={totalConsumptionSpent}
+            fixedSpent={filteredExpenseStructure.fixedSpent}
+            variableSpent={filteredExpenseStructure.variableSpent}
+            installmentSpent={filteredExpenseStructure.installmentSpent}
             categoryBudgets={categoryBudgets}
           />
 

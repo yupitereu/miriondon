@@ -8,6 +8,7 @@ import { FixedRuleSection } from './FixedRuleSection';
 
 import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
+import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { useOpenAssistant } from '@/widgets/app-shell';
 
@@ -18,7 +19,18 @@ export const FixedSettingsView = () => {
   const { settings } = useSettingsData();
   const memberProfiles = useLedgerMemberProfiles(settings.ledger.id);
   const openAssistant = useOpenAssistant();
-  const [editor, setEditor] = useState<{ kind: 'income' | 'expense'; rule?: Rule } | null>(null);
+  const [editor, setEditor] = useState<{ kind: 'income' | 'expense'; rule?: Rule; confirmDeleteOnOpen?: boolean; proposal?: { field: string; value: string } } | null>(null);
+
+  useAssistantReview(settings.ledger.id, ['ruleEdit', 'ruleDelete'], ({ kind, targetId, field, value, after }) => {
+    const rule = settings.recurringRules.find((row) => row.id === targetId);
+    if (rule)
+      setEditor({
+        kind: rule.kind === 'income' ? 'income' : 'expense',
+        rule,
+        confirmDeleteOnOpen: kind === 'ruleDelete',
+        proposal: kind === 'ruleEdit' && field && value ? { field, value: after ?? value } : undefined
+      });
+  });
 
   const memberMap = new Map((memberProfiles.data?.profiles ?? []).map((profile) => [profile.id, { id: profile.id, name: profile.name }]));
   const assetMap = new Map(settings.assets.map((asset) => [asset.id, asset.name]));
@@ -60,7 +72,17 @@ export const FixedSettingsView = () => {
           onEdit={(rule) => setEditor({ kind: 'expense', rule })}
         />
       </div>
-      {editor ? <RecurringRuleDialog settings={settings} kind={editor.kind} rule={editor.rule} onClose={() => setEditor(null)} onOpenAssistant={openAssistant} /> : null}
+      {editor ? (
+        <RecurringRuleDialog
+          confirmDeleteOnOpen={editor.confirmDeleteOnOpen}
+          proposal={editor.proposal}
+          settings={settings}
+          kind={editor.kind}
+          rule={editor.rule}
+          onClose={() => setEditor(null)}
+          onOpenAssistant={openAssistant}
+        />
+      ) : null}
     </>
   );
 };

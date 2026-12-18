@@ -4,7 +4,7 @@
  */
 
 export interface AssetMarketQuoteDto {
-  assetKind: "fx" | "gold";
+  assetKind: "fx" | "gold" | "silver";
   unitLabel: string;
   quantity: number;
   ratePerUnit: number | null;
@@ -26,7 +26,7 @@ export interface AssetOverviewItemDto {
   name: string;
   institution: string | null;
   kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability";
-  subtype: "cash" | "bank_account" | "savings" | "digital_asset" | "stock_bond_fund" | "pension" | "foreign_currency_account" | "foreign_cash" | "gold_account" | "physical_gold" | "real_estate" | "loan_receivable" | "rental_deposit_asset" | "loan_payable" | "borrowed_money" | "rental_deposit_liability" | "other_liability";
+  subtype: "cash" | "bank_account" | "savings" | "digital_asset" | "stock_bond_fund" | "pension" | "foreign_currency_account" | "foreign_cash" | "gold_account" | "physical_gold" | "silver_account" | "physical_silver" | "real_estate" | "loan_receivable" | "rental_deposit_asset" | "loan_payable" | "borrowed_money" | "rental_deposit_liability" | "other_liability";
   currency: string | null;
   ownerMemberId: string;
   canEdit: boolean;
@@ -50,6 +50,7 @@ export interface AssetReceivablePersonSummaryDto {
 }
 
 export interface GoldReferenceRateDto {
+  gramPrice: string;
   ratePerGram: number;
   ratePerDon: number;
   provider: string;
@@ -65,6 +66,7 @@ export interface AssetsOverviewResponseDto {
   livingBudgetBaseline: number;
   receivablesByPerson: AssetReceivablePersonSummaryDto[];
   totalUncollected: number;
+  silverReferenceRate: GoldReferenceRateDto | null;
   goldReferenceRate: GoldReferenceRateDto | null;
 }
 
@@ -106,6 +108,6 @@ export interface UpdateAssetBalanceParams {
 export interface UpdateAssetBalanceRequest {
   balance?: string;
   quantity?: string;
-  quantityUnit?: "g" | "돈";
+  quantityUnit?: "g" | "돈" | "kg";
   version: string;
 }

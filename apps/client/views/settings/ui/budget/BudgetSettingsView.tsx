@@ -27,7 +27,7 @@ import {
   type LedgerCategoryItem
 } from '@/features/ledger-budget';
 import { apiClient } from '@/shared/api';
-import { showValidationAlert } from '@/shared/lib';
+import { useAssistantReview, showValidationAlert } from '@/shared/lib';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
@@ -41,6 +41,8 @@ export const BudgetSettingsView = () => {
 
   const [draftBudgets, setDraftBudgets] = useState<Record<string, number | null>>({});
   const [invalidBudgetIds, setInvalidBudgetIds] = useState<Set<string>>(() => new Set());
+  const [proposedName, setProposedName] = useState<string>();
+  const [addition, setAddition] = useState<{ name: string; type: CategoryNature; defaultBudget: string }>();
   const [addOpen, setAddOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<LedgerCategoryItem | null>(null);
   const [disablingCategory, setDisablingCategory] = useState<LedgerCategoryItem | null>(null);
@@ -59,8 +61,8 @@ export const BudgetSettingsView = () => {
   };
 
   const createCategory = useMutation({
-    mutationFn: async (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey }) =>
-      (await apiClient.post(`/ledgers/${ledgerId}/categories`, { ...payload, defaultBudget: '0' })).data,
+    mutationFn: async (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey; defaultBudget: string }) =>
+      (await apiClient.post(`/ledgers/${ledgerId}/categories`, payload)).data,
     onSuccess: async () => {
       await invalidateSettings();
     },
@@ -225,7 +227,7 @@ export const BudgetSettingsView = () => {
     if (payload.type !== category.type) {
       const confirmed = await dialog.confirm({
         title: '분류 유형을 변경할까요?',
-        description: '과거·현재·미래 모든 월의 소비 지출과 저축·투자 통계가 다시 집계돼요.',
+        description: '과거·현재·미래 모든 월의 소비성 지출과 저축성 지출 통계가 다시 집계돼요.',
         confirmText: '변경',
         cancelText: '취소'
       });
@@ -336,6 +338,38 @@ export const BudgetSettingsView = () => {
     moveOrderDraft(fromIndex, targetIndex);
   };
 
+  useAssistantReview(settings.ledger.id, ['defaultBudget', 'categoryCreate', 'categoryEdit', 'categoryOrder', 'categoryDelete', 'categoryDisable', 'categoryRestore'], (action) => {
+    if (!canConfigure) return;
+    if (action.kind === 'categoryCreate') {
+      if (addOpen) return void dialog.alert({ title: '먼저 작성 중인 분류를 저장하거나 취소해 주세요.' });
+      setAddition(action.value ? { name: action.value, type: action.categoryType ?? 'consumption', defaultBudget: action.defaultBudget ?? '0' } : undefined);
+      return setAddOpen(true);
+    }
+    setProposedName(action.kind === 'categoryEdit' && action.field === 'name' && action.value ? action.value : undefined);
+    if (action.kind === 'categoryOrder') return handleStartReorder();
+    const category = allCategories.find((row) => row.id === action.targetId);
+    if (!category) return;
+    switch (action.kind) {
+      case 'categoryDelete':
+        void handleDeleteUnused(category);
+        break;
+      case 'categoryRestore':
+        void handleRestoreCategory(category);
+        break;
+      case 'categoryDisable':
+        void handleRequestDisable(category);
+        break;
+      case 'defaultBudget':
+        if (action.after) handleDraftBudgetChange(category.id, Number(action.after));
+        Array.from(document.querySelectorAll<HTMLElement>('[data-budget-id]'))
+          .find((el) => el.dataset.budgetId === category.id && el.getClientRects().length)
+          ?.scrollIntoView({ block: 'center' });
+        break;
+      default:
+        setEditingCategory(category);
+    }
+  });
+
   const settlementTargets = disablingCategory ? activeCategories.filter((item) => item.id !== disablingCategory.id) : [];
 
   return (
@@ -375,12 +409,40 @@ export const BudgetSettingsView = () => {
                   <span className="hidden min-[380px]:inline">순서 변경</span>
                 </Button>
               ) : null}
-              <Button type="button" variant="outline" size="sm" aria-label="분류 추가" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={() => setAddOpen(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="분류 추가"
+                className="shrink-0 px-2.5 min-[380px]:px-3"
+                disabled={!canConfigure || addOpen}
+                onClick={() => setAddOpen(true)}
+              >
                 <Plus className="size-4" /> 추가
               </Button>
             </div>
           )}
         </div>
+
+        <CategoryAddOverlay
+          key={addOpen ? 'add' : 'closed'}
+          proposal={addition}
+          open={addOpen}
+          onOpenChange={(open) => {
+            setAddOpen(open);
+            if (!open) setAddition(undefined);
+          }}
+          categories={allCategories}
+          isPending={createCategory.isPending}
+          onSubmit={async (payload) => {
+            try {
+              await createCategory.mutateAsync(payload);
+              return true;
+            } catch {
+              return false;
+            }
+          }}
+        />
 
         {isReordering ? (
           <CategoryReorderList
@@ -432,7 +494,7 @@ export const BudgetSettingsView = () => {
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
-                  <div key={category.id} className="flex flex-col gap-2.5 p-3">
+                  <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-2.5 p-3">
                     <div className="flex items-center gap-2">
                       <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
                         <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
@@ -569,7 +631,7 @@ export const BudgetSettingsView = () => {
                     const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
-                      <tr key={category.id} className="hover:bg-muted/20">
+                      <tr key={category.id} data-budget-id={category.id} className="hover:bg-muted/20">
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
                             <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
@@ -670,28 +732,17 @@ export const BudgetSettingsView = () => {
         </section>
       ) : null}
 
-      <CategoryAddOverlay
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        categories={allCategories}
-        isPending={createCategory.isPending}
-        onSubmit={async (payload) => {
-          try {
-            await createCategory.mutateAsync(payload);
-            return true;
-          } catch {
-            return false;
-          }
-        }}
-      />
-
       <CategoryEditOverlay
         key={editingCategory?.id ?? 'none'}
+        proposedName={proposedName}
         category={editingCategory}
         categories={allCategories}
         recurringRules={settings.recurringRules}
         isPending={updateCategory.isPending || deleteCategory.isPending || disableCategory.isPending}
-        onClose={() => setEditingCategory(null)}
+        onClose={() => {
+          setEditingCategory(null);
+          setProposedName(undefined);
+        }}
         onSubmit={handleEditSubmit}
         onDeleteUnused={(category) => void handleDeleteUnused(category)}
         onRequestDisable={(category) => void handleRequestDisable(category)}

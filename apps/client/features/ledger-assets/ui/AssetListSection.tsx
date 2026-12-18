@@ -11,6 +11,7 @@ import { AssetConnections, OwnerName, type AssetCardOwner } from './AssetCardLis
 import { SameGroupReorderList, type ReorderGroup } from './SameGroupReorderList';
 
 import { apiClient } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
@@ -55,10 +56,7 @@ export const AssetListSection = ({
   const reorderMutation = useMutation({
     mutationFn: async (assetIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/assets/reorder`, { assetIds })).data,
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }),
-        queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })
-      ]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
       setIsReordering(false);
       setOrderDraftByGroup({});
     },
@@ -110,6 +108,11 @@ export const AssetListSection = ({
       return { ...prev, [groupKey]: next };
     });
   };
+
+  useAssistantReview(settings.ledger.id, ['assetOrder'], () => {
+    if (canReorder) startReorder();
+    else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
+  });
 
   const saveReorder = () => {
     const flattened = reorderGroups.flatMap((group) => orderDraftByGroup[group.key] ?? group.items.map((item) => item.id));

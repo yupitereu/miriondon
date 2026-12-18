@@ -3,7 +3,7 @@
 import { EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
 import { Card } from '@repo/ui-core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { AiDraftComparison } from './AiDraftComparison';
 
@@ -12,9 +12,11 @@ import { type ExpenseFormDraft, monthlyExpensesQueryOptions, toPrepaidPayload, u
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import { formatWon } from '@/shared/lib';
 import type { AiDraftItemDto, AiDuplicateCandidateDto, UpdateExpenseRequest } from '@/shared/types';
+import type { RenderSecondaryActions } from '@/shared/ui';
 
 type ComparisonProps = {
-  stepLabel?: string;
+  renderSecondaryActions?: RenderSecondaryActions;
+  progress?: ReactNode;
   ledgerId: string;
   item: AiDraftItemDto & { expenseDraft?: ExpenseFormDraft };
   candidates: AiDuplicateCandidateDto[];
@@ -26,7 +28,8 @@ type ComparisonProps = {
   onApply: (draft: ExpenseFormDraft, payload: UpdateExpenseRequest) => void;
 };
 
-export const AiExpenseComparison = ({ ledgerId, stepLabel, item, candidates, memberNamesById, onClose, onExclude, onCreate, onApply, onSaved }: ComparisonProps) => {
+/** 기존 지출을 수정할 때 단건은 바로 저장하고, 다건은 수정안을 검토 목록에 돌려보내 일괄 저장한다. */
+export const AiExpenseComparison = ({ ledgerId, progress, renderSecondaryActions, item, candidates, memberNamesById, onClose, onExclude, onCreate, onApply, onSaved }: ComparisonProps) => {
   const [index, setIndex] = useState(() =>
     Math.max(
       0,
@@ -62,6 +65,7 @@ export const AiExpenseComparison = ({ ledgerId, stepLabel, item, candidates, mem
   const filled = [fillPrepaid && '선불금 사용 정보', fillDiscount && '할인액', fillPoints && '포인트'].filter(Boolean).join('·');
   const editor = useExpenseEditorController({
     activeLedgerId: ledgerId,
+    renderSecondaryActions,
     periodMonth,
     expenseMeta: data,
     memberNamesById,
@@ -80,14 +84,17 @@ export const AiExpenseComparison = ({ ledgerId, stepLabel, item, candidates, mem
       draft: item.expenseDraft,
       onApply,
       content: (
-        <Card variant="muted">
-          <p className="text-sm font-semibold">비교 중인 초안 · {item.title}</p>
-          <p className="text-xs tabular-nums">
-            {item.date} · 승인 {fileAmount} · 할인 {fileDiscount}
-            {item.cardPoints != null && ` · 예상 적립 ${item.cardPoints.toLocaleString('ko-KR')}P`}
-          </p>
-          {!onSaved && <p className="text-xs text-muted-foreground">검토 화면에서 저장을 눌러야 기존 지출에 반영돼요.</p>}
-        </Card>
+        <>
+          {progress}
+          <Card variant="muted">
+            <p className="text-sm font-semibold">비교 중인 초안 · {item.title}</p>
+            <p className="text-xs tabular-nums">
+              {item.date} · 승인 {fileAmount} · 할인 {fileDiscount}
+              {item.cardPoints != null && ` · 예상 적립 ${item.cardPoints.toLocaleString('ko-KR')}P`}
+            </p>
+            {!onSaved && <p className="text-xs text-muted-foreground">검토 화면에서 저장을 눌러야 기존 지출에 반영돼요.</p>}
+          </Card>
+        </>
       )
     }
   });
@@ -134,7 +141,8 @@ export const AiExpenseComparison = ({ ledgerId, stepLabel, item, candidates, mem
   return (
     <>
       <AiDraftComparison
-        stepLabel={stepLabel}
+        progress={progress}
+        renderSecondaryActions={renderSecondaryActions}
         label="지출"
         item={item}
         candidates={candidates}

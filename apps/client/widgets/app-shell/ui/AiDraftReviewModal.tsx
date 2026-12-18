@@ -14,12 +14,13 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Bu
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { Loader2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { incomeBalanceItems } from '../model/ai-income-balance';
 import { dayLabel, draftLabel, incomeLines, matchingRules, prepareRule, recurringMissingFields, ruleForm, ruleSummary } from '../model/ai-recurring-review';
 
 import { AiIncomeOrRuleComparison } from './AiDraftComparison';
+import { AiDraftActions } from './AiDraftProgress';
 import { AiExpenseComparison } from './AiExpenseComparison';
 
 import { type AssetStates, assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
@@ -60,7 +61,7 @@ import {
 } from '@/features/ledger-income';
 import { showValidationAlert } from '@/shared/lib';
 import type { ExpensesMonthlyResponseDto, AiDraftItemDto, CreateExpenseRequest, CreateIncomeRequest, UpdateExpenseRequest } from '@/shared/types';
-import { BalanceReflectionDialog, type BalanceReflectionItem } from '@/shared/ui';
+import { BalanceReflectionDialog, type BalanceReflectionItem, type RenderSecondaryActions } from '@/shared/ui';
 
 export type AiDraftReviewItem = AiDraftItemDto & {
   selected: boolean;
@@ -221,12 +222,14 @@ const toIncomeDraftFromAiItem = (item: AiDraftReviewItem, taxRecordingEnabled: b
   };
 };
 
+/** 단건 지출은 일반 지출 폼에서 잔액 반영까지 처리하고, 저장에 성공하면 초안에 결과를 기록한다. */
 const SingleExpense = ({
   ledgerId,
   item,
   context,
   assets,
-  stepLabel,
+  progress,
+  renderSecondaryActions,
   memberNamesById,
   onClose,
   onSaved
@@ -235,7 +238,8 @@ const SingleExpense = ({
   item: AiDraftReviewItem;
   context: ExpensesMonthlyResponseDto;
   assets: AssetStates;
-  stepLabel?: string;
+  progress?: ReactNode;
+  renderSecondaryActions?: RenderSecondaryActions;
   memberNamesById: Map<string, string>;
   onClose: () => void;
   onSaved: (payload: CreateExpenseRequest) => void;
@@ -246,7 +250,13 @@ const SingleExpense = ({
     activeLedgerId: ledgerId,
     periodMonth: initialDraft.viewedMonth,
     initialDraft,
-    initialNotice: stepLabel || item.reviewNote ? <NoticeBox>{[stepLabel, item.reviewNote].filter(Boolean).join(' · ')}</NoticeBox> : undefined,
+    renderSecondaryActions,
+    initialNotice: (
+      <>
+        {progress}
+        {item.reviewNote && <NoticeBox>{item.reviewNote}</NoticeBox>}
+      </>
+    ),
     expenseMeta: context,
     memberNamesById,
     assetStates: assets,
@@ -260,24 +270,26 @@ const SingleExpense = ({
   return editor.overlays;
 };
 
+/** 한 유형의 초안을 검토한다. 단건은 폼에서 바로 저장하고, 다건은 개별 편집 결과를 모아 선택한 항목만 저장한다. */
 export const AiDraftReviewModal = ({
   open,
   ledgerId,
   items,
-  stepLabel,
+  progress,
   onChangeItems,
   onClose
 }: {
   open: boolean;
   ledgerId: string;
   items: AiDraftReviewItem[];
-  stepLabel?: string;
+  progress?: ReactNode;
   onChangeItems: (next: AiDraftReviewItem[]) => void;
   onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  // 일부 저장 후 한 건만 남아도 목록에서 실패 항목을 재시도할 수 있도록 최초 단계의 건수를 기준으로 한다.
   const single = items.length === 1 && !items[0]?.saved ? items[0] : undefined;
   const [comparison, setComparing] = useState<AiDraftReviewItem | null>(() => (single?.duplicateCandidates?.length ? single : null));
   const [reflection, setReflection] = useState<{ entries: BalanceReflectionItem[]; states: AssetStates; targets: AiDraftReviewItem[] } | null>(null);
@@ -343,7 +355,17 @@ export const AiDraftReviewModal = ({
   const duplicateExcluded = excluded.filter((item) => item.autoExcluded || item.duplicateDecision === 'exclude');
 
   const modalTitle = draftLabel(items[0]!) + (hasRules ? ' 검토' : ' 내역 검토');
-  const skipStep = Boolean(stepLabel && reviewItems.length && excluded.length === reviewItems.length);
+
+  // 혼합 등록에서만 단계를 건너뛴다. 일부 저장에 성공한 내역은 유지하고 나머지는 입력 검증과 저장 요청 없이 제외한다.
+  const skipStep = progress
+    ? () => {
+        if (saving) return;
+        onChangeItems(items.map((row) => (row.saved || row.skippedAtSave ? row : { ...row, selected: false, skippedAtSave: true, saveError: null })));
+      }
+    : undefined;
+
+  // 단건은 폼이 곧 단계 화면이다. 다건에서는 개별 편집을 닫아도 목록으로 돌아와야 하므로 목록에만 단계 버튼을 둔다.
+  const renderSecondaryActions: RenderSecondaryActions | undefined = single && skipStep ? (actions) => <AiDraftActions {...actions} onSkip={skipStep} /> : undefined;
 
   const updateItem = (id: string, patch: Partial<AiDraftReviewItem>) => {
     setBannerError(null);
@@ -364,10 +386,6 @@ export const AiDraftReviewModal = ({
   };
   const handleSave = async () => {
     if (saving) return;
-    if (skipStep) {
-      onChangeItems(items.map((row) => (row.saved ? row : { ...row, skippedAtSave: true, saveError: null })));
-      return;
-    }
     if (needsReview.length > 0) {
       const reasons = needsReview.slice(0, 5).map((item) => {
         const label = item.title.trim() || '제목 없음';
@@ -716,13 +734,14 @@ export const AiDraftReviewModal = ({
       ? {
           ledgerId,
           item: comparing,
-          stepLabel,
+          progress,
+          renderSecondaryActions,
           candidates: comparing.duplicateCandidates,
           memberNamesById,
           onClose: () => (single ? onClose() : setComparing(null)),
           onExclude: () => {
-            updateItem(comparing.id, { selected: false, duplicateDecision: 'exclude', skippedAtSave: Boolean(single && stepLabel) });
-            if (single && !stepLabel) onClose();
+            updateItem(comparing.id, { selected: false, duplicateDecision: 'exclude' });
+            if (single) onClose();
             setComparing(null);
           },
           onCreate: () => {
@@ -760,14 +779,15 @@ export const AiDraftReviewModal = ({
               </ResponsiveOverlayTitle>
             </ResponsiveOverlayHeader>
             <ResponsiveOverlayFooter>
-              <Button onClick={onClose}>닫기</Button>
+              <AiDraftActions saving={saving} onClose={onClose} onSkip={skipStep} />
             </ResponsiveOverlayFooter>
           </ResponsiveOverlayContent>
         </ResponsiveOverlay>
       )}
       {single?.kind === 'expense' && !single.recurring && !comparing && expenseContext && assetStatesQuery.data && (
         <SingleExpense
-          stepLabel={stepLabel}
+          renderSecondaryActions={renderSecondaryActions}
+          progress={progress}
           ledgerId={ledgerId}
           item={single}
           context={expenseContext}
@@ -782,7 +802,7 @@ export const AiDraftReviewModal = ({
           <ResponsiveOverlayContent size="lg" aria-describedby={undefined}>
             <ResponsiveOverlayHeader>
               <ResponsiveOverlayTitle>{modalTitle}</ResponsiveOverlayTitle>
-              {stepLabel && <span className="text-xs font-semibold text-primary">{stepLabel}</span>}
+              {progress}
             </ResponsiveOverlayHeader>
             <ResponsiveOverlayBody>
               <p className="text-xs text-muted-foreground">
@@ -848,22 +868,20 @@ export const AiDraftReviewModal = ({
               </Accordion>
             </ResponsiveOverlayBody>
             <ResponsiveOverlayFooter>
-              <Button variant="outline" disabled={saving} onClick={onClose}>
-                닫기
-              </Button>
+              <AiDraftActions saving={saving} onClose={onClose} onSkip={skipStep} />
               <Button
                 disabled={
                   saving ||
                   (hasIncomes && incomeContextQuery.isPending) ||
                   (needsAssets && assetStatesQuery.isFetching) ||
                   (hasRules && !rulesReady) ||
-                  (!skipStep && needsReview.length === 0 && ready.length === 0) ||
+                  (needsReview.length === 0 && ready.length === 0) ||
                   (ready.some((item) => item.expenseDraft?.mode === 'create') && !paymentMethods.length)
                 }
                 onClick={() => void handleSave()}
               >
                 {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-                {skipStep ? '이 단계 건너뛰기' : '저장'}
+                저장
               </Button>
             </ResponsiveOverlayFooter>
           </ResponsiveOverlayContent>
@@ -878,7 +896,8 @@ export const AiDraftReviewModal = ({
           onClose={single ? onClose : () => setEditingRule(null)}
           review={{
             directSave: !!single,
-            stepLabel,
+            renderSecondaryActions,
+            content: progress,
             form:
               editingRule.item.recurringReview?.existing?.id === editingRule.rule?.id &&
               editingRule.item.recurringReview?.existing?.version === editingRule.rule?.version &&
@@ -1014,6 +1033,7 @@ export const AiDraftReviewModal = ({
 
       {editingIncome && incomeContext && (!single || !assetStatesQuery.isPending) ? (
         <IncomeEditor
+          renderSecondaryActions={renderSecondaryActions}
           fromAssistant
           saving={saving}
           submitLabel={single ? '저장' : '적용'}
@@ -1031,7 +1051,7 @@ export const AiDraftReviewModal = ({
           taxRecordingEnabled={incomeContext.taxRecordingEnabled}
           reviewContent={
             <>
-              {stepLabel && <p className="text-xs font-semibold text-primary">{stepLabel}</p>}
+              {progress}
               {editingIncome.draft.existing && editingIncomeItem ? (
                 <NoticeBox>
                   초안 · {editingIncomeItem.title} · {editingIncomeItem.date} · {formatWon(editingIncomeItem.amount ?? 0)}

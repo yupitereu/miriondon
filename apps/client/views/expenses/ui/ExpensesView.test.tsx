@@ -223,7 +223,7 @@ describe('ExpensesView', () => {
 
     // 생활비 지출 합계: (96000 - 48000) + 100000 + 50000 = 198,000원 (소비 148,000원 · 저축 50,000원)
     expect(screen.getByText('198,000원')).toBeTruthy();
-    expect(screen.getByText('소비 148,000원 · 저축 50,000원')).toBeTruthy();
+    expect(screen.getByText('소비성 148,000원 · 저축성 50,000원')).toBeTruthy();
 
     // 상단 관리 카드 링크 및 요약 수치 확인
     expect(screen.getByRole('link', { name: /납부 관리/ }).getAttribute('href')).toBe('/funds');
@@ -271,7 +271,7 @@ describe('ExpensesView', () => {
     expect(screen.getAllByText('−30,000원')).toHaveLength(2);
     expect(screen.getAllByText('회수 총액 130,000원')).toHaveLength(2);
     expect(screen.getAllByText('미회수 10,000원')).toHaveLength(1);
-    expect(screen.getByText('소비 −30,000원 · 저축 50,000원')).toBeTruthy();
+    expect(screen.getByText('소비성 −30,000원 · 저축성 50,000원')).toBeTruthy();
     expect(screen.getByText('20,000원')).toBeTruthy();
   });
 

@@ -27,7 +27,7 @@ import { getCardPaymentDayOptions, getDefaultCardPaymentDay } from './cardPaymen
 
 import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { showValidationAlert } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, showValidationAlert } from '@/shared/lib';
 import type { CardProductDto, CardProductsDto, LedgerSettingsResponseDto, ManualCardAnalysisDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 
@@ -50,7 +50,7 @@ const writeAiSearchedQueries = (storageKey: string, queries: Set<string>) => {
   }
 };
 
-export const CardRegistrationDialog = ({ settings, onClose }: { settings: LedgerSettingsResponseDto; onClose: () => void }) => {
+export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { initialQuery?: string; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
   const { id: ledgerId, memberId, role } = settings.ledger;
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
@@ -63,7 +63,7 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
       return { value: owner.id, label: profile?.name ?? '구성원', avatarColor: profile?.avatarColor ?? undefined, avatarSrc: profile?.avatarSrc ?? null };
     });
   const [requestId, setRequestId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [searchedQuery, setSearchedQuery] = useState('');
   const [searchLogId, setSearchLogId] = useState<string | undefined>();
   const [products, setProducts] = useState<CardProductDto[] | null>(null);
@@ -212,6 +212,11 @@ export const CardRegistrationDialog = ({ settings, onClose }: { settings: Ledger
     }
     setManualBusy(true);
     try {
+      const totalBytes = manualDraft.files.reduce((sum, file) => sum + file.size, 0);
+      if (totalBytes > MAX_UPLOAD_TOTAL_BYTES) {
+        void dialog.alert({ title: '첨부 용량을 초과했어요', description: '첨부 파일은 합산 4MB 이하만 분석할 수 있어요.' });
+        return;
+      }
       const formData = new FormData();
       if (query.trim()) formData.append('query', query.trim());
       if (manualDraft.sourceText.trim()) formData.append('sourceText', manualDraft.sourceText.trim());

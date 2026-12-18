@@ -28,6 +28,19 @@ export interface SettlementIncomeAmountsDto {
   deductionCount: number;
 }
 
+export interface SettlementExpenseStructureAmountsDto {
+  fixedSpent: number;
+  variableSpent: number;
+  installmentSpent: number;
+}
+
+export interface SettlementExpenseStructureDto {
+  fixedSpent: number;
+  variableSpent: number;
+  installmentSpent: number;
+  byMemberId: Record<string, SettlementExpenseStructureAmountsDto>;
+}
+
 export interface SettlementInitialCarryoverCategoryDto {
   id: string;
   name: string;
@@ -43,6 +56,8 @@ export interface SettlementCategoryBudgetDto {
   id: string;
   name: string;
   nature: "consumption" | "saving";
+  color?: number;
+  iconKey?: string;
   budget: number;
   defaultBudget: number;
   carryOver: number;
@@ -53,6 +68,8 @@ export interface SettlementCategoryBudgetDto {
 export interface SettlementDailyPointDto {
   day: number;
   amount: number;
+  consumptionAmount: number;
+  savingAmount: number;
 }
 
 export interface SettlementAccountPaymentItemDto {
@@ -142,6 +159,8 @@ export interface MonthlySettlementResponseDto {
   previousMonthExpenseByCategoryAndMember: Record<string, Record<string, number>>;
   dailyCumulativeCurrent: SettlementDailyPointDto[];
   dailyCumulativePrevious: SettlementDailyPointDto[];
+  plannedSpent: number;
+  expenseStructure: SettlementExpenseStructureDto;
   referenceDay: number;
   accountPayments: SettlementAccountPaymentDto[];
   cards: SettlementCardItemDto[];
@@ -157,6 +176,8 @@ export interface AnnualSettlementCategoryDto {
   id: string;
   name: string;
   nature: "consumption" | "saving";
+  color?: number;
+  iconKey?: string;
 }
 
 export interface AnnualSettlementBudgetItemDto {
@@ -191,6 +212,7 @@ export interface AnnualSettlementIncomeItemDto {
   ownerMemberId: string;
   kind: string;
   status: "received" | "pending";
+  isFixed: boolean;
   payments: SettlementIncomeLineDto[];
   deductions: SettlementIncomeLineDto[];
 }
@@ -205,6 +227,7 @@ export interface AnnualSettlementResponseDto {
   annualTotals: AnnualSettlementCategoryTotalDto[];
   previousYearTotals: AnnualSettlementCategoryTotalDto[];
   expenses: AnnualSettlementExpenseItemDto[];
+  expenseStructure: SettlementExpenseStructureDto;
   incomes: AnnualSettlementIncomeItemDto[];
   monthlyIncomeTotals: SettlementMonthlyIncomeTotalsDto[];
   previousYearExpenses: AnnualSettlementExpenseItemDto[];

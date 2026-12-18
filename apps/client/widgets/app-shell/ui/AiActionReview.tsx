@@ -1,0 +1,277 @@
+'use client';
+
+import { dialog } from '@repo/ui-composition';
+import { Button, Badge } from '@repo/ui-core';
+import { useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { ArrowRight } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+
+import { actionSummary, describeChange, splitActionLabel } from '../model/ai-action-summary';
+
+import { patchAssetBalance, updateAssetState } from '@/entities/asset';
+import { apiClient } from '@/shared/api';
+import { requestAssistantReview } from '@/shared/lib';
+import type { AiActionReviewDto } from '@/shared/types';
+
+const settings = '/settings/ledger';
+const assets = '/settings/assets';
+const budget = '/settings/budget';
+// 경로는 앱에서만 지정한다. 새 작업이 생기면 컴파일 시 연결되지 않은 화면을 확인할 수 있다.
+const routes = {
+  assetBalance: null,
+  assetCreate: assets,
+  assetEdit: assets,
+  assetDelete: assets,
+  assetOrder: assets,
+  cardCreate: assets,
+  cardEdit: assets,
+  cardDelete: assets,
+  cardOrder: assets,
+  expenseEdit: '/expenses',
+  expenseDelete: '/expenses',
+  incomeEdit: '/income',
+  incomeDelete: '/income',
+  ruleEdit: '/settings/fixed',
+  ruleDelete: '/settings/fixed',
+  installmentPrepay: '/installments',
+  installmentDelete: '/installments',
+  receive: '/receivables',
+  fundStatus: '/funds',
+  fundAdjustment: '/funds',
+  confirmTransactions: null,
+  categoryCreate: budget,
+  categoryEdit: budget,
+  categoryDelete: budget,
+  categoryRestore: budget,
+  categoryDisable: budget,
+  categoryOrder: budget,
+  defaultBudget: budget,
+  monthlyBudget: '/settlement/monthly',
+  carryover: '/settlement/monthly',
+  ledgerEdit: settings,
+  ledgerDelete: settings,
+  ledgerLeave: settings,
+  ledgerDefault: null,
+  taxToggle: settings,
+  invite: settings,
+  reinvite: settings,
+  memberRole: settings,
+  memberRemove: settings,
+  transferOwner: settings,
+  memberTax: settings,
+  outsiderCreate: settings,
+  outsiderEdit: settings,
+  outsiderDelete: settings,
+  outsiderTax: settings,
+  aiPersonal: settings,
+  aiShared: settings,
+  trial: settings,
+  planChange: settings,
+  planSchedule: settings,
+  planCancel: settings,
+  charge: settings
+} as const satisfies Record<AiActionReviewDto['kind'], string | null>;
+
+// 실제 이동 경로에서 안내 문구를 결정한다. 새 경로의 화면명이 빠지면 타입 검사에서 확인한다.
+const destinationNames = {
+  [settings]: '가계부 관리',
+  [assets]: '자산·카드 설정',
+  [budget]: '분류·예산 설정',
+  '/expenses': '지출 내역',
+  '/income': '수입 내역',
+  '/settings/fixed': '고정 수입·지출 설정',
+  '/installments': '할부 현황',
+  '/receivables': '1/N 정산',
+  '/funds': '납부 관리',
+  '/settlement/monthly': '월별 결산'
+} satisfies Record<NonNullable<(typeof routes)[keyof typeof routes]>, string>;
+
+export type ReviewItem = AiActionReviewDto & { outcome?: 'saved' | 'skipped' };
+
+/** 이전 답변을 다시 열 때도 권한과 잔액을 재조회한다. 전용 화면으로 이동한 것만으로 완료 처리하지 않는다. */
+export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerId: string; items: ReviewItem[]; onChange: (items: ReviewItem[]) => void; onClose: () => void }) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  // 재검사가 끝나기 전에 대화가 닫히거나 가계부가 바뀌면 이전 요청으로 화면을 열지 않는다.
+  const active = useRef<string | null>(null);
+  useEffect(() => {
+    active.current = ledgerId;
+    return () => {
+      active.current = null;
+    };
+  }, [ledgerId]);
+  // 다른 검토 대상으로 넘어갈 수 있을 때만 건너뛰기를 제공한다.
+  const canSkip = items.filter((item) => !item.reason && !item.outcome).length > 1;
+  const update = (index: number, next: ReviewItem) => onChange(items.map((row, i) => (i === index ? next : row)));
+  const open = async (index: number, item: ReviewItem) => {
+    if (lock.current || item.reason || item.outcome) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const { kind, field, targetId, month, value, mode, unit, paymentDate, categoryType, defaultBudget, inviteEmail, assetDraft } = item;
+      const { data } = await apiClient.post<AiActionReviewDto>(
+        `/ledgers/${ledgerId}/ai/actions/review`,
+        { kind, field, targetId, month, value, mode, unit, paymentDate, categoryType, defaultBudget, inviteEmail, assetDraft },
+        { errorNotice: 'handled' }
+      );
+      if (active.current !== ledgerId) return;
+      if (data.reason) {
+        update(index, data);
+        return;
+      }
+      if (data.kind !== kind || data.targetId !== targetId) throw new Error();
+      if (kind === 'assetBalance') {
+        if (!targetId || !data.version || !data.before || !data.after) throw new Error();
+        const { from, to, subject } = describeChange(data);
+        if (data.version !== item.version || data.before !== item.before || data.after !== item.after) {
+          update(index, data);
+          setError(`현재 ${subject}이 달라져 다시 계산했어요. 변경 전후를 확인해 주세요.`);
+          return;
+        }
+        const { target } = splitActionLabel(data.label);
+        // 큰 금액이나 소수점이 긴 보유량은 숫자를 두 줄로 쪼개지 않고 위아래로 비교한다.
+        const stacked = Math.max(from?.length ?? 0, to.length) > 10;
+        const approved = await dialog.confirm({
+          title: `${target || data.label} ${subject}을 변경할까요?`,
+          description: (
+            <>
+              <div className={`grid items-center gap-2 rounded-xl bg-muted p-3 text-center tabular-nums [overflow-wrap:anywhere] ${stacked ? 'grid-cols-1' : 'grid-cols-[1fr_auto_1fr]'}`}>
+                <dl>
+                  <dt className="text-xs">변경 전</dt>
+                  <dd className="text-base font-medium text-foreground">{from}</dd>
+                </dl>
+                <ArrowRight aria-hidden="true" className={stacked ? 'size-4 justify-self-center rotate-90' : 'size-4'} />
+                <dl>
+                  <dt className="text-xs font-semibold text-primary">변경 후</dt>
+                  <dd className="text-lg font-bold text-primary">{to}</dd>
+                </dl>
+              </div>
+              {!data.quantity && <p className="mt-2">수입이나 지출로 기록되지 않아요.</p>}
+            </>
+          ),
+          confirmText: subject + ' 변경'
+        });
+        if (!approved || active.current !== ledgerId) return;
+        const result = await patchAssetBalance(ledgerId, targetId, {
+          version: data.version,
+          ...(data.quantity ? { quantity: data.after, ...(data.unit === 'g' || data.unit === '돈' || data.unit === 'kg' ? { quantityUnit: data.unit } : {}) } : { balance: data.after })
+        });
+        update(index, { ...data, outcome: 'saved' });
+        await updateAssetState(client, ledgerId, result);
+        return;
+      }
+      if (
+        data.before !== item.before ||
+        data.after !== item.after ||
+        data.previousPaymentDate !== item.previousPaymentDate ||
+        data.previousStatus !== item.previousStatus ||
+        data.netAmount !== item.netAmount ||
+        data.payer !== item.payer ||
+        ((kind === 'incomeEdit' || kind === 'expenseEdit') && (data.label !== item.label || data.month !== item.month))
+      ) {
+        update(index, data);
+        setError('값이 변경되었어요. 다시 확인해 주세요.');
+        return;
+      }
+      const path = routes[kind];
+      if (path?.startsWith('/settings/')) await client.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      if (active.current !== ledgerId) return;
+      requestAssistantReview(ledgerId, data);
+      onClose();
+      if (path) router.push(path + (data.month && ['/expenses', '/income', '/funds', '/settlement/monthly'].includes(path) ? '?month=' + encodeURIComponent(data.month) : ''));
+    } catch (e) {
+      const message = axios.isAxiosError(e) ? e.response?.data?.message : null;
+      setError(typeof message === 'string' ? message : '작업을 확인하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+  return (
+    <ol className="w-full min-w-0 space-y-2" aria-label="변경 요청">
+      {items.map((item, index) => {
+        const { operation, title, detail, amount, changes } = actionSummary(item);
+        const removal = item.kind.endsWith('Delete');
+        const path = routes[item.kind];
+        const destination = path && path !== pathname ? destinationNames[path] : null;
+        return (
+          <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={removal ? 'destructive' : 'wine'}>{operation}</Badge>
+              {item.month && <span className="text-xs text-muted-foreground">{item.month}</span>}
+              {item.reason ? (
+                <span className="ml-auto text-xs font-semibold text-destructive">진행 불가</span>
+              ) : item.outcome ? (
+                <span className="ml-auto text-xs font-semibold">{item.outcome === 'saved' ? '저장 완료' : '건너뜀'}</span>
+              ) : null}
+            </div>
+            {(title || amount || detail) && (
+              <div className="space-y-0.5">
+                {(title || amount) && (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 font-bold">
+                    {title && <span className="min-w-0 flex-1 basis-28">{title}</span>}
+                    {amount && <span className="ml-auto max-w-full text-right tabular-nums">{amount}</span>}
+                  </div>
+                )}
+                {detail && <p className="text-xs leading-relaxed text-muted-foreground">{detail}</p>}
+              </div>
+            )}
+            {changes?.length ? (
+              <table className="w-full text-left text-xs tabular-nums">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th scope="col">항목</th>
+                    <th scope="col">변경 전</th>
+                    <th scope="col">변경 후</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {changes.map((change) => (
+                    <tr key={change.field} className="border-t border-border">
+                      <th scope="row" className="py-1 font-medium">
+                        {change.field}
+                      </th>
+                      <td>{change.from}</td>
+                      <td className="font-bold text-primary">{change.to}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {item.kind === 'ruleEdit' && !item.reason && <p className="text-xs text-muted-foreground">새로 생성하는 장부부터 적용</p>}
+            {item.reason ? (
+              <p className="text-sm text-muted-foreground">{item.reason}</p>
+            ) : (
+              !item.outcome && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {canSkip && (
+                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => update(index, { ...item, outcome: 'skipped' })}>
+                      건너뛰기
+                    </Button>
+                  )}
+                  <Button type="button" variant="soft" size="sm" className="h-auto min-h-8 flex-auto whitespace-normal break-keep" disabled={busy} onClick={() => void open(index, item)}>
+                    {destination ? destination + '에서 ' : ''}
+                    {removal ? '삭제 검토하기' : '검토하기'}
+                    {destination && <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />}
+                  </Button>
+                </div>
+              )
+            )}
+          </li>
+        );
+      })}
+      {error && (
+        <li role="alert" className="p-3 text-sm text-destructive">
+          {error}
+        </li>
+      )}
+    </ol>
+  );
+};

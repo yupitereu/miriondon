@@ -74,6 +74,7 @@ export const SettingsTextField = ({ label, id, ...input }: ComponentProps<typeof
 
 export const SettingsSelectField = ({
   label,
+  help,
   value,
   options,
   placeholder,
@@ -83,6 +84,7 @@ export const SettingsSelectField = ({
   onChange
 }: {
   label: string;
+  help?: ReactNode;
   value: string;
   options: ReadonlyArray<{ value: string; label: string; description?: string }>;
   placeholder?: string;
@@ -91,7 +93,7 @@ export const SettingsSelectField = ({
   renderOption?: (option: { value: string; label: string; description?: string }) => ReactNode;
   onChange?: (value: string) => void;
 }) => (
-  <FormField label={label}>
+  <FormField label={label} help={help}>
     {(id) => (
     <Select value={value} disabled={disabled} onValueChange={onChange}>
       <SelectTrigger id={id} aria-label={label} invalid={invalid}>

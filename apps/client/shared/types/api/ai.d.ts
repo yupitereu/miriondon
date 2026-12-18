@@ -3,6 +3,55 @@
  * Do not make direct changes to the file.
  */
 
+export interface AiAssetDraftDto {
+  kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability" | null;
+  subtype: "cash" | "bank_account" | "savings" | "digital_asset" | "stock_bond_fund" | "pension" | "foreign_currency_account" | "foreign_cash" | "gold_account" | "physical_gold" | "silver_account" | "physical_silver" | "real_estate" | "loan_receivable" | "rental_deposit_asset" | "loan_payable" | "borrowed_money" | "rental_deposit_liability" | "other_liability" | null;
+  institution: string | null;
+  balance: string | null;
+  quantity: string | null;
+  memo: string | null;
+}
+
+export interface AiActionDto {
+  paymentDate?: string | null;
+  assetDraft?: AiAssetDraftDto | null;
+  categoryType?: "consumption" | "saving_investment" | null;
+  defaultBudget?: string | null;
+  inviteEmail?: string | null;
+  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | null;
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  targetId: string | null;
+  month: string | null;
+  value: string | null;
+  mode: "set" | "add" | "subtract" | null;
+  unit: string | null;
+}
+
+export interface AiActionReviewDto {
+  paymentDate?: string | null;
+  assetDraft?: AiAssetDraftDto | null;
+  categoryType?: "consumption" | "saving_investment" | null;
+  defaultBudget?: string | null;
+  inviteEmail?: string | null;
+  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | null;
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  targetId: string | null;
+  month: string | null;
+  value: string | null;
+  mode: "set" | "add" | "subtract" | null;
+  unit: string | null;
+  label: string;
+  previousPaymentDate?: string | null;
+  previousStatus?: "pending" | "received";
+  payer?: string;
+  netAmount?: string;
+  reason?: string;
+  before?: string;
+  after?: string;
+  version?: string;
+  quantity?: boolean;
+}
+
 export interface AiRulesDto {
   shared: string;
   personal: string;
@@ -96,12 +145,18 @@ export interface AiDraftItemDto {
 }
 
 export interface AiChatResponseDto {
+  actions?: AiActionReviewDto[];
   reply: string;
   navigation: AiNavigationActionDto | null;
   createMonth?: string;
   drafts?: AiDraftItemDto[] | null;
   creditsUsed: number;
   remainingCredits: number;
+}
+
+/** POST /ledgers/{ledgerId}/ai/actions/review — path params */
+export interface ReviewAiActionParams {
+  ledgerId: string;
 }
 
 /** GET /ledgers/{ledgerId}/ai/rules — path params */

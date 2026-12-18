@@ -42,10 +42,10 @@ import {
   type IncomeDetails,
   type IncomeLineDraft
 } from '@/features/ledger-budget';
-import { formatSignedWon, formatWon, showValidationAlert } from '@/shared/lib';
+import { formatSignedWon, formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
 import type { CreateIncomeRequest, IncomeDepositAccountDto, IncomeMemberDto, IncomeRelatedAssetDto } from '@/shared/types';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
 const sectionClassName = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4';
 
@@ -121,6 +121,7 @@ const toMemberTaxProfile = (member: IncomeMemberDto | undefined): MemberTaxProfi
 export type IncomeEditorProps = {
   ledgerId: string;
   initialDraft: IncomeEditorDraft;
+  confirmDeleteOnOpen?: boolean;
   reviewDraft?: IncomeEditorDraft;
   fromAssistant?: boolean;
   members: readonly IncomeMemberDto[];
@@ -151,6 +152,7 @@ export type IncomeEditorProps = {
   onApplyFixedIncomes?: (rules: readonly LedgerSettingsResponseDto['recurringRules'][number][], reflectRuleIds: readonly string[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
   submitLabel?: '저장' | '적용';
+  renderSecondaryActions?: RenderSecondaryActions;
   reviewContent?: ReactNode;
 };
 
@@ -158,9 +160,11 @@ type PendingBalanceConfirmation =
   | { kind: 'save'; payload: CreateIncomeRequest; options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode } }
   | { kind: 'delete'; draft: IncomeEditorDraft };
 
+/** 수입 내역을 편집하고 입금 상태에 따라 잔액 반영 여부를 확인한 뒤 저장을 호출자에게 맡긴다. */
 export const IncomeEditor = ({
   ledgerId,
   initialDraft,
+  confirmDeleteOnOpen,
   reviewDraft,
   fromAssistant = false,
   members,
@@ -179,6 +183,7 @@ export const IncomeEditor = ({
   onApplyFixedIncomes,
   onOpenAssistant,
   submitLabel = '저장',
+  renderSecondaryActions,
   reviewContent
 }: IncomeEditorProps) => {
   const isMobile = useIsMobileView();
@@ -433,6 +438,12 @@ export const IncomeEditor = ({
 
   const title = draft.existing ? '수입 수정' : '수입 추가';
   const showDeleteButton = draft.existing && Boolean(onDelete);
+  // 입금 완료 수입은 수동 삭제와 똑같이 계좌 반영 선택을 거쳐야 한다.
+  const requestDelete = () => {
+    if (initialDraft.existingStatus === 'received') setPendingBalanceConfirmation({ kind: 'delete', draft: initialDraft });
+    else void onDelete?.(draft);
+  };
+  useAssistantConfirmation(confirmDeleteOnOpen && showDeleteButton ? requestDelete : undefined);
   const showConfirmDepositButton = draft.existing && draft.existingStatus === 'pending' && draft.status === 'received';
   const pendingSave = pendingBalanceConfirmation?.kind === 'save' ? pendingBalanceConfirmation : null;
   const pendingDelete = pendingBalanceConfirmation?.kind === 'delete' ? pendingBalanceConfirmation : null;
@@ -848,26 +859,11 @@ export const IncomeEditor = ({
         <ResponsiveOverlayFooter>
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
             {showDeleteButton ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                disabled={saving}
-                className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive"
-                onClick={() => {
-                  if (initialDraft.existingStatus === 'received') {
-                    setPendingBalanceConfirmation({ kind: 'delete', draft: initialDraft });
-                    return;
-                  }
-                  void onDelete?.(draft);
-                }}
-              >
+              <Button type="button" variant="ghost" size="md" disabled={saving} className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive" onClick={requestDelete}>
                 삭제
               </Button>
             ) : null}
-            <Button type="button" variant="outline" size="md" disabled={saving} onClick={() => finishWithExit(onClose)}>
-              취소
-            </Button>
+            <FormSecondaryActions render={renderSecondaryActions} saving={saving} onClose={() => finishWithExit(onClose)} />
             <Button
               type="button"
               variant="income"
@@ -949,7 +945,10 @@ export const IncomeEditor = ({
                   ? '입금 상태만 변경하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
                   : '내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
             }
-            onClose={() => setPendingBalanceConfirmation(null)}
+            onClose={() => {
+              if (pendingDelete && confirmDeleteOnOpen) onClose();
+              else setPendingBalanceConfirmation(null);
+            }}
             onConfirm={(selectedIds) => confirmBalanceAction(selectedIds.includes('income-balance'))}
           />
         ) : null}

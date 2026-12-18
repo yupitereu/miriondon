@@ -231,22 +231,44 @@ describe('InstallmentsView', () => {
     fireEvent.click(within(activeList).getByRole('button', { name: '선결제' }));
 
     const dialogEl = screen.getByRole('dialog');
-    // Uncheck 3rd round to test partial prepayment
-    const checkboxes = within(dialogEl).getAllByRole('checkbox');
-    expect(checkboxes).toHaveLength(3);
-    fireEvent.click(checkboxes[2]!);
-    expect(within(dialogEl).getByText(/부분 선결제/)).toBeTruthy();
-
+    expect(within(dialogEl).getByText(/전액 선결제/)).toBeTruthy();
+    fireEvent.change(within(dialogEl).getByLabelText('선결제 원금'), { target: { value: '150000' } });
+    expect(within(dialogEl).getByLabelText('잔여 원금 반영 방식').textContent).toContain('남은 회차에 균등 분배');
+    expect(within(dialogEl).getAllByText('50,000원')).toHaveLength(3);
+    const method = within(dialogEl).getByLabelText('잔여 원금 반영 방식');
+    fireEvent.keyDown(method, { key: '당' });
+    expect(method.textContent).toContain('당월 차감 후 마지막 회차부터 차감');
+    expect(within(dialogEl).getByText('100,000원')).toBeTruthy();
+    fireEvent.change(within(dialogEl).getByLabelText('선결제 수수료'), { target: { value: '500' } });
     fireEvent.click(within(dialogEl).getByRole('button', { name: '선결제' }));
 
     expect(onConfirmPrepay).toHaveBeenCalledTimes(1);
     expect(onConfirmPrepay.mock.calls[0]?.[0]).toMatchObject({
       installmentId: 'inst-1',
-      occurrenceIds: ['occ-1', 'occ-2'],
-      payoffAmount: 200000,
+      rounds: ['occ-1', 'occ-2', 'occ-3'].map((id) => ({ id, version: '1' })),
+      method: 'current_then_last',
+      payoffFee: 500,
+      payoffAmount: 150500,
       budgetMonth: '2026-11',
       status: 'paid'
     });
+  });
+
+  it('shows the Samsung estimate and hides the method for a full payoff', () => {
+    const data = makeInstallmentsData();
+    data.plans[0]!.defaultPrepayMethod = 'current_then_equal';
+    data.plans[0]!.rounds[0]!.status = 'pending';
+    render(<InstallmentsView {...baseProps} data={data} />);
+    const list = within(screen.getByRole('region', { name: '진행 중인 할부 목록' }));
+    fireEvent.click(list.getByRole('button', { name: /가을 외투/ }));
+    fireEvent.click(list.getByRole('button', { name: '선결제' }));
+    const form = within(screen.getByRole('dialog'));
+    fireEvent.change(form.getByLabelText('선결제 원금'), { target: { value: '150000' } });
+    expect(form.getByLabelText('잔여 원금 반영 방식').textContent).toContain('당월 차감 후 남은 회차에 균등 분배');
+    expect(form.getByText('확보한 금액 사용 100,000원')).toBeTruthy();
+    expect(form.getAllByText('75,000원')).toHaveLength(2);
+    fireEvent.click(form.getByRole('button', { name: '전액' }));
+    expect(form.queryByLabelText('잔여 원금 반영 방식')).toBeNull();
   });
 
   it('calls onEditRound when clicking a round in monthly timeline', () => {

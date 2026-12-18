@@ -13,7 +13,7 @@ import { useState } from 'react';
 import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 
-type Props = { selectAll: boolean; data: FundConfirmationsDto; pending: boolean; onClose: () => void; onSave: (request: ConfirmTransactionsRequest) => void };
+type Props = { selectAll: boolean; data: FundConfirmationsDto; pending: boolean; onClose: () => void; onDismissForToday?: () => void; onSave: (request: ConfirmTransactionsRequest) => void };
 const won = (amount: bigint) => amount.toLocaleString('ko-KR').replace('-', '−') + '원';
 const total = (items: FundConfirmationDto[]) => items.reduce((sum, item) => sum + BigInt(item.amount), BigInt(0));
 const statusChange = (row: FundConfirmationDto) => {
@@ -28,7 +28,7 @@ const toggle = (values: Set<string>, id: string) => {
 };
 
 /** 월 구분 없이 미확인 거래를 선택하고 계좌별 순증감을 검토한다. */
-export function TransactionConfirmationModal({ data: { items, accounts }, selectAll, pending, onClose, onSave }: Props) {
+export function TransactionConfirmationModal({ data: { items, accounts }, selectAll, pending, onClose, onDismissForToday, onSave }: Props) {
   const [selected, setSelected] = useState(() => new Set(selectAll ? items.map((item) => item.token) : []));
   const [reviewOpen, setReviewOpen] = useState(false);
   const names = new Map(accounts.map((account) => [account.id, account.name]));
@@ -93,13 +93,20 @@ export function TransactionConfirmationModal({ data: { items, accounts }, select
               ) : null
             )}
           </ResponsiveOverlayBody>
-          <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>
-              닫기
-            </Button>
-            <Button type="button" disabled={!selected.size} onClick={() => setReviewOpen(true)}>
-              확인
-            </Button>
+          <ResponsiveOverlayFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {onDismissForToday ? (
+              <Button type="button" variant="ghost" size="sm" onClick={onDismissForToday} className="cursor-pointer text-muted-foreground hover:text-foreground">
+                오늘 하루 보지 않기
+              </Button>
+            ) : null}
+            <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex">
+              <Button type="button" variant="outline" onClick={onClose}>
+                닫기
+              </Button>
+              <Button type="button" disabled={!selected.size} onClick={() => setReviewOpen(true)}>
+                확인
+              </Button>
+            </div>
           </ResponsiveOverlayFooter>
         </ResponsiveOverlayContent>
       </ResponsiveOverlay>

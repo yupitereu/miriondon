@@ -8,10 +8,9 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/monthly-settlement-data';
 
-import { MONTHLY_CHART_COLORS } from './MonthlySpendingChart';
-
-import { CategoryIcon } from '@/entities/ledger';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
+import { getCategoryColorValue } from '@/features/ledger-budget';
+import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
 const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
 
@@ -64,21 +63,41 @@ export const MonthlyBudgetSection = ({
 
   const currMonthLastDay = new Date(periodMonth.year, periodMonth.month, 0).getDate();
   const prevMonthLastDay = new Date(previousMonth.year, previousMonth.month, 0).getDate();
-  const prevReferenceDay = referenceDay >= currMonthLastDay ? prevMonthLastDay : Math.min(referenceDay, prevMonthLastDay);
-  const isMonthEndComparison = referenceDay >= currMonthLastDay || prevReferenceDay >= prevMonthLastDay;
+  const isFutureMonth = referenceDay === 0;
+  const prevReferenceDay = isFutureMonth ? prevMonthLastDay : referenceDay >= currMonthLastDay ? prevMonthLastDay : Math.min(referenceDay, prevMonthLastDay);
+  const isMonthEndComparison = !isFutureMonth && (referenceDay >= currMonthLastDay || prevReferenceDay >= prevMonthLastDay);
+
+  const pickPointAmount = (pt: SettlementDailyPoint) => (budgetNatureFilter === 'consumption' ? pt.consumptionAmount : budgetNatureFilter === 'saving' ? pt.savingAmount : pt.amount);
+  const filteredCurrSeries = dailyCumulativeCurrent.map((pt) => ({ day: pt.day, amount: pickPointAmount(pt) }));
+  const filteredPrevSeries = dailyCumulativePrevious.map((pt) => ({ day: pt.day, amount: pickPointAmount(pt) }));
+  const activeCurrSeries = filteredCurrSeries.some((pt) => pt.amount !== 0) ? filteredCurrSeries : [];
+  const activePrevSeries = filteredPrevSeries.some((pt) => pt.amount !== 0) ? filteredPrevSeries : [];
+
+  const confirmedCurrSeries = isFutureMonth ? [] : activeCurrSeries.filter((pt) => pt.day <= referenceDay);
+  const refAmount = confirmedCurrSeries[confirmedCurrSeries.length - 1]?.amount ?? 0;
+  let lastPlannedDay = referenceDay;
+  if (referenceDay < currMonthLastDay) {
+    let prevAmt = refAmount;
+    for (const pt of activeCurrSeries) {
+      if (pt.day <= referenceDay) continue;
+      if (pt.amount !== prevAmt) {
+        lastPlannedDay = pt.day;
+        prevAmt = pt.amount;
+      }
+    }
+  }
+  const plannedCurrSeries = lastPlannedDay > referenceDay ? activeCurrSeries.filter((pt) => pt.day >= (isFutureMonth ? 1 : referenceDay) && pt.day <= lastPlannedDay) : [];
+  const hasPlannedSeries = plannedCurrSeries.length > (isFutureMonth ? 0 : 1);
 
   const prevCompareAmount =
-    dailyCumulativePrevious.length > 0
-      ? (dailyCumulativePrevious.find((pt) => pt.day === prevReferenceDay)?.amount ?? dailyCumulativePrevious[dailyCumulativePrevious.length - 1]?.amount ?? 0)
-      : filteredPrevExpenseTotal;
-  const expenseSameDayDiff =
-    isAllOwners && budgetNatureFilter === 'all' && dailyCumulativePrevious.length > 0 && sectionTotals.filteredSpent !== 0 ? sectionTotals.filteredSpent - prevCompareAmount : null;
+    activePrevSeries.length > 0 ? (activePrevSeries.find((pt) => pt.day === prevReferenceDay)?.amount ?? activePrevSeries[activePrevSeries.length - 1]?.amount ?? 0) : filteredPrevExpenseTotal;
+  const currCompareAmount = !isMonthEndComparison && confirmedCurrSeries.length > 0 ? refAmount : sectionTotals.filteredSpent;
+  const expenseSameDayDiff = !isFutureMonth && isAllOwners && activePrevSeries.length > 0 && sectionTotals.filteredSpent !== 0 ? currCompareAmount - prevCompareAmount : null;
 
-  const lineAmounts = [...dailyCumulativePrevious, ...dailyCumulativeCurrent].map((point) => point.amount);
+  const lineAmounts = [...activePrevSeries, ...confirmedCurrSeries, ...plannedCurrSeries].map((point) => point.amount);
   const minLineVal = Math.min(0, ...lineAmounts);
   const maxLineVal = Math.max(0, ...lineAmounts);
   const lineRange = maxLineVal - minLineVal || 1;
-  const compactWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
   const padTop = 18;
   const padBottom = 10;
   const plotH = 100 - padTop - padBottom;
@@ -87,14 +106,21 @@ export const MonthlyBudgetSection = ({
   const toY = (val: number) => padTop + plotH - ((val - minLineVal) / lineRange) * plotH;
   const zeroLineY = toY(0);
 
-  const prevPoints = dailyCumulativePrevious.map((pt) => ({
+  const prevPoints = activePrevSeries.map((pt) => ({
     day: pt.day,
     amount: pt.amount,
     x: toX(Math.min(pt.day, currMonthLastDay)),
     xPct: toXPct(Math.min(pt.day, currMonthLastDay)),
     y: toY(pt.amount)
   }));
-  const currPoints = dailyCumulativeCurrent.map((pt) => ({
+  const currPoints = confirmedCurrSeries.map((pt) => ({
+    day: pt.day,
+    amount: pt.amount,
+    x: toX(pt.day),
+    xPct: toXPct(pt.day),
+    y: toY(pt.amount)
+  }));
+  const plannedPoints = plannedCurrSeries.map((pt) => ({
     day: pt.day,
     amount: pt.amount,
     x: toX(pt.day),
@@ -102,8 +128,10 @@ export const MonthlyBudgetSection = ({
     y: toY(pt.amount)
   }));
   const lastCurr = currPoints[currPoints.length - 1];
+  const lastPlanned = hasPlannedSeries ? plannedPoints[plannedPoints.length - 1] : undefined;
+  const showLastCurrLabel = Boolean(lastCurr && (!lastPlanned || lastPlanned.xPct - lastCurr.xPct >= 14));
   const lastPrev = prevPoints[prevPoints.length - 1];
-  const prevRefPoint = !isMonthEndComparison ? prevPoints.find((p) => p.day === prevReferenceDay) : undefined;
+  const prevRefPoint = !isFutureMonth && !isMonthEndComparison ? prevPoints.find((p) => p.day === prevReferenceDay) : undefined;
   const prevComparePoint = prevRefPoint ?? lastPrev;
   const pointAlignClass = (xPct: number) => (xPct > 88 ? '-translate-x-full' : xPct < 12 ? 'translate-x-0' : '-translate-x-1/2');
   const tickClassForDay = (day: number) => {
@@ -127,46 +155,50 @@ export const MonthlyBudgetSection = ({
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-2 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>예산 · 지출</CardTitle>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <CardTitle className="order-1">예산 · 지출</CardTitle>
+          <div className="order-3 w-full sm:order-2 sm:w-auto">
+            <div role="tablist" aria-label="분류 유형 필터" className="grid w-full grid-cols-3 rounded-full bg-muted p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:items-center sm:text-[11px]">
+              {(
+                [
+                  { id: 'all', label: '전체' },
+                  { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
+                  { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
+                ] as const
+              ).map((tab) => {
+                const active = budgetNatureFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onChangeBudgetNatureFilter(tab.id)}
+                    className={cn(
+                      'min-h-8 cursor-pointer rounded-full px-2.5 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-0',
+                      active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="order-2 ml-auto flex flex-wrap items-center justify-end gap-2 sm:order-3">
             {initialCarryoverAction}
             <Button type="button" variant="primary" size="sm" onClick={onEditBudget}>
-              예산 관리
+              {periodMonth.month}월 예산 관리
             </Button>
           </div>
         </div>
-        <div role="tablist" aria-label="분류 유형 필터" className="grid w-full grid-cols-3 rounded-lg bg-muted p-0.5 text-xs">
-          {(
-            [
-              { id: 'all', label: '전체' },
-              { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
-              { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
-            ] as const
-          ).map((tab) => {
-            const active = budgetNatureFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onChangeBudgetNatureFilter(tab.id)}
-                className={cn('min-h-8 cursor-pointer rounded-md px-2.5 font-semibold transition-colors', active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-        {isAllOwners && sectionExceededCategories > 0 ? <p className="text-xs font-semibold text-foreground">{sectionExceededCategories}개 분류 예산 초과</p> : null}
       </CardHeader>
 
       <CardContent>
         <div>
           <div>
-            {currPoints.length > 0 ? (
+            {currPoints.length > 0 || plannedPoints.length > 0 ? (
               <div className="mb-3.5 border-b border-border pb-3.5">
                 {expenseSameDayDiff !== null && prevPoints.length > 0 ? (
                   <div className="mb-2 text-xs tabular-nums">
@@ -185,13 +217,22 @@ export const MonthlyBudgetSection = ({
                     {prevPoints.length > 0 ? (
                       <span className="inline-flex items-center gap-1">
                         <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                        {previousMonth.month}월 누적{lastPrev ? ` (${compactWon(lastPrev.amount)})` : ''}
+                        {previousMonth.month}월 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
                       </span>
                     ) : null}
-                    <span className="inline-flex items-center gap-1 font-semibold text-expense">
-                      <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
-                      {periodMonth.month}월 누적{!isMonthEndComparison ? ` (~${referenceDay}일)` : ''}
-                    </span>
+                    {currPoints.length > 0 ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-expense">
+                        <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
+                        {periodMonth.month}월 {hasPlannedSeries ? '확정' : '누적'}
+                        {!isMonthEndComparison ? ` (~${referenceDay}일)` : ''}
+                      </span>
+                    ) : null}
+                    {lastPlanned ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-expense/80">
+                        <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t-2 border-dashed border-expense/65" />
+                        {isFutureMonth ? `${periodMonth.month}월 예정` : '예정 포함'} (~{lastPlanned.day}일)
+                      </span>
+                    ) : null}
                   </div>
                   <div className="relative h-24 w-full md:h-28" role="img" aria-label={prevPoints.length > 0 ? '전월 대비 누적 지출 추이 그래프' : '이번 달 누적 지출 추이 그래프'}>
                     <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
@@ -207,15 +248,29 @@ export const MonthlyBudgetSection = ({
                           points={prevPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
                         />
                       ) : null}
-                      <polyline
-                        fill="none"
-                        stroke="hsl(var(--expense))"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        vectorEffect="non-scaling-stroke"
-                        points={currPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                      />
+                      {plannedPoints.length > 1 ? (
+                        <polyline
+                          fill="none"
+                          stroke="hsl(var(--expense) / 0.65)"
+                          strokeWidth="2"
+                          strokeDasharray="4 3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                          points={plannedPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                        />
+                      ) : null}
+                      {currPoints.length > 1 ? (
+                        <polyline
+                          fill="none"
+                          stroke="hsl(var(--expense))"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                          points={currPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                        />
+                      ) : null}
                     </svg>
                     {prevPoints.length > 0
                       ? prevPoints.map((p) => {
@@ -250,7 +305,24 @@ export const MonthlyBudgetSection = ({
                         />
                       );
                     })}
-                    {lastCurr ? (
+                    {hasPlannedSeries
+                      ? (isFutureMonth ? plannedPoints : plannedPoints.slice(1)).map((p) => {
+                          const isLast = Boolean(lastPlanned && p.day === lastPlanned.day);
+                          return (
+                            <span
+                              key={`planned-${p.day}`}
+                              aria-hidden="true"
+                              className={cn(
+                                'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-card',
+                                isLast ? 'size-2.5 border-2 border-expense' : 'size-1.5 border-[1.5px] border-expense/65',
+                                dotVisibleClass(p.day, isLast)
+                              )}
+                              style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                            />
+                          );
+                        })
+                      : null}
+                    {showLastCurrLabel && lastCurr ? (
                       <span
                         aria-hidden="true"
                         className={cn(
@@ -259,7 +331,19 @@ export const MonthlyBudgetSection = ({
                         )}
                         style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
                       >
-                        {compactWon(lastCurr.amount)}
+                        {formatChartWon(lastCurr.amount)}
+                      </span>
+                    ) : null}
+                    {lastPlanned ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'pointer-events-none absolute -mt-1.5 -translate-y-full rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-expense/80 tabular-nums',
+                          pointAlignClass(lastPlanned.xPct)
+                        )}
+                        style={{ left: `${lastPlanned.xPct}%`, top: `${lastPlanned.y}%` }}
+                      >
+                        {formatChartWon(lastPlanned.amount)}
                       </span>
                     ) : null}
                     {prevComparePoint ? (
@@ -271,7 +355,7 @@ export const MonthlyBudgetSection = ({
                         )}
                         style={{ left: `${prevComparePoint.xPct}%`, top: `${prevComparePoint.y}%` }}
                       >
-                        {compactWon(prevComparePoint.amount)}
+                        {formatChartWon(prevComparePoint.amount)}
                       </span>
                     ) : null}
                   </div>
@@ -292,7 +376,7 @@ export const MonthlyBudgetSection = ({
 
             <div className="flex items-baseline justify-between gap-2">
               <span className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-foreground">
-                <span className="shrink-0 whitespace-nowrap">{budgetNatureFilter === 'consumption' ? '소비 지출 합계' : budgetNatureFilter === 'saving' ? '저축 합계' : '지출 합계'}</span>
+                <span className="shrink-0 whitespace-nowrap">{budgetNatureFilter === 'consumption' ? '소비성 지출 합계' : budgetNatureFilter === 'saving' ? '저축성 지출 합계' : '지출 합계'}</span>
                 {hasSelectedOwners ? <span className="truncate text-xs font-medium text-muted-foreground">({selectedOwnerSummary})</span> : null}
               </span>
               <span className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(sectionTotals.filteredSpent)}</span>
@@ -335,7 +419,14 @@ export const MonthlyBudgetSection = ({
               aria-controls="monthly-budget-details"
               onClick={() => setBudgetDetailsOpen((open) => !open)}
             >
-              <span>분류별 내역</span>
+              <span className="inline-flex items-center gap-2">
+                <span>분류별 내역</span>
+                {isAllOwners && sectionExceededCategories > 0 ? (
+                  <Badge size="sm" variant="destructive" className="tabular-nums">
+                    예산 초과 {sectionExceededCategories}개
+                  </Badge>
+                ) : null}
+              </span>
               <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', budgetDetailsOpen && 'rotate-180')} />
             </button>
           </div>
@@ -351,12 +442,15 @@ export const MonthlyBudgetSection = ({
                     const remaining = available - item.spent;
                     const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
                     const isOver = remaining < 0;
+                    const colorValue = getCategoryColorValue(item.color, index);
 
                     return (
                       <div key={item.id} className="flex flex-col gap-2.5 py-3.5">
                         <div className="flex items-start justify-between gap-3">
                           <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                            <CategoryIcon name={item.name} size="xs" withChip />
+                            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: colorValue }}>
+                              <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
+                            </span>
                             <span className="truncate">{item.name}</span>
                             {item.nature === 'saving' ? (
                               <Badge size="sm" variant="income" className="shrink-0">
@@ -377,7 +471,7 @@ export const MonthlyBudgetSection = ({
                                 aria-label={`${item.name} 예산과 이월 대비 지출 소진율`}
                                 value={pct}
                                 className="[&>div]:bg-[var(--category-color)]"
-                                style={{ '--category-color': MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] } as CSSProperties}
+                                style={{ '--category-color': colorValue } as CSSProperties}
                               />
                             ) : null}
                           </div>
@@ -421,12 +515,15 @@ export const MonthlyBudgetSection = ({
                         const remaining = available - item.spent;
                         const pct = available > 0 ? Math.round((item.spent / available) * 100) : 0;
                         const isOver = remaining < 0;
+                        const colorValue = getCategoryColorValue(item.color, index);
 
                         return (
                           <tr key={item.id}>
                             <td className="py-3 pr-3 font-semibold text-foreground">
                               <span className="inline-flex items-center gap-2">
-                                <CategoryIcon name={item.name} size="xs" withChip />
+                                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: colorValue }}>
+                                  <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
+                                </span>
                                 <span>{item.name}</span>
                                 {item.nature === 'saving' ? (
                                   <Badge size="sm" variant="income" className="shrink-0">
@@ -440,11 +537,7 @@ export const MonthlyBudgetSection = ({
                             <td className="px-3 py-3 text-right tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
                             {isAllOwners ? (
                               <td className="px-3 py-3">
-                                <ProgressBar
-                                  value={pct}
-                                  className="[&>div]:bg-[var(--category-color)]"
-                                  style={{ '--category-color': MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] } as CSSProperties}
-                                />
+                                <ProgressBar value={pct} className="[&>div]:bg-[var(--category-color)]" style={{ '--category-color': colorValue } as CSSProperties} />
                               </td>
                             ) : null}
                             {isAllOwners ? <td className={cn('py-3 pl-3 text-right font-bold tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td> : null}

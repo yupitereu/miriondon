@@ -47,10 +47,10 @@ export const AiMonthPreview = ({ ledgerId, monthKey, onCreated }: { ledgerId: st
 
   const { previewToken } = preview.data;
   return (
-    <div className="w-full space-y-2 rounded-xl border border-border bg-card p-3 text-xs">
-      <p className="font-semibold">{title} 미리보기</p>
+    <div className="w-full space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-xs">
+      <p className="text-sm font-bold">{title} 미리보기</p>
       <p className="whitespace-pre-line text-muted-foreground tabular-nums">{describeMonthPreview(preview.data)}</p>
-      <Button type="button" size="sm" disabled={create.isPending || preview.isFetching} onClick={() => create.mutate({ ledgerId, period, previewToken })}>
+      <Button type="button" variant="soft" size="sm" className="w-full" disabled={create.isPending || preview.isFetching} onClick={() => create.mutate({ ledgerId, period, previewToken })}>
         {create.isPending ? '생성 중' : '장부 생성'}
       </Button>
     </div>

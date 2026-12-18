@@ -30,6 +30,21 @@ const showSaveError = (error: unknown) => {
   void dialog.alert({ title: '저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
 };
 
+// 프로필에서 선택하거나 꿀이에서 확인한 기본 가계부는 같은 저장 순서와 프로필 캐시를 사용한다.
+export const useDefaultLedgerSave = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: 'personal-default-ledger' },
+    mutationFn: async (defaultLedgerId: string | null) => {
+      await apiClient.patch('/profile/default-ledger', { defaultLedgerId }, { errorNotice: 'handled' });
+    },
+    onSuccess: (_data, defaultLedgerId) => {
+      queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, defaultLedgerId } : current));
+    },
+    onError: showSaveError
+  });
+};
+
 export const PersonalProfileOverlay = ({
   open,
   onOpenChange,
@@ -97,9 +112,6 @@ export const PersonalProfileOverlay = ({
       onOpenChange={onOpenChange}
       onLogout={onLogout}
       logoutPending={logoutPending}
-      onDefaultSaved={(defaultLedgerId) => {
-        queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, defaultLedgerId } : current));
-      }}
       onTaxSaved={(profile) => queryClient.setQueryData<OnboardingTaxProfileResponseDto>(TAX_PROFILE_QUERY_KEY, { profile })}
     />
   );
@@ -114,7 +126,6 @@ const ProfileContent = ({
   onOpenChange,
   onLogout,
   logoutPending,
-  onDefaultSaved,
   onTaxSaved
 }: {
   user: AuthMeResponseDto;
@@ -125,7 +136,6 @@ const ProfileContent = ({
   onOpenChange: (open: boolean) => void;
   onLogout: () => void;
   logoutPending: boolean;
-  onDefaultSaved: (defaultLedgerId: string | null) => void;
   onTaxSaved: (profile: MemberTaxProfile) => void;
 }) => {
   const [taxProfileOverride, setTaxProfileOverride] = useState<MemberTaxProfile | null>(null);
@@ -136,14 +146,7 @@ const ProfileContent = ({
   const selectId = useId();
   const profileEditor = useProfileEditorSubView();
   const { withdraw, confirmAndWithdraw } = useWithdrawAccount({ onSuccess: () => onOpenChange(false) });
-  const defaultSave = useMutation({
-    scope: { id: 'personal-default-ledger' },
-    mutationFn: async (defaultLedgerId: string | null) => {
-      await apiClient.patch('/profile/default-ledger', { defaultLedgerId }, { errorNotice: 'handled' });
-    },
-    onSuccess: (_data, defaultLedgerId) => onDefaultSaved(defaultLedgerId),
-    onError: showSaveError
-  });
+  const defaultSave = useDefaultLedgerSave();
   const taxSave = useMutation({
     scope: { id: 'personal-tax-settings' },
     mutationFn: async ({ profile }: { profile: MemberTaxProfile; revision: number }) => {

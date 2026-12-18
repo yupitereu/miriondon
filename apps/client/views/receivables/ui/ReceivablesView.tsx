@@ -14,8 +14,7 @@ import {
   type ProfileAvatarColor
 } from '@repo/ui-composition';
 import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ChevronDown, Landmark, SlidersHorizontal } from 'lucide-react';
-import Link from 'next/link';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import type { LedgerSummary } from '@/entities/ledger';
@@ -30,7 +29,7 @@ import {
   type ReceivableTabKey
 } from '@/features/ledger-receivables';
 import { apiAssetUrl } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableEntryDto, ReceivableRecordDto, ReceivablesResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
@@ -224,6 +223,13 @@ export const ReceivablesView = ({
     });
   }, [tabBaseRecords, activeTab, searchQuery, activeSelectedPeople, activeSelectedDepositAccounts, getVisiblePeopleDescriptors]);
 
+  const [reviewEntryId, setReviewEntryId] = useState<string | null>(null);
+  useAssistantReview(activeLedgerId, ['receive'], ({ targetId }) => {
+    if (!targetId || !waitingRecords.some((record) => record.entries.some((entry) => entry.id === targetId))) return;
+    setReviewEntryId(targetId);
+    setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }));
+  });
+
   const selectedRecords = useMemo(() => visibleRecords.filter((record) => !excludedIds.has(record.id)), [visibleRecords, excludedIds]);
 
   const summarySourceRecords = isCompletedTab ? visibleRecords : selectedRecords;
@@ -347,22 +353,6 @@ export const ReceivablesView = ({
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
       onAddExpense={onAddExpense}
-      mobileActions={
-        <Button asChild variant="ghost" size="sm" className="-mr-2 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground">
-          <Link href="/assets">
-            <Landmark className="size-3.5" />
-            <span>자산</span>
-          </Link>
-        </Button>
-      }
-      desktopActions={
-        <Button asChild variant="outline" size="md" className="gap-1.5">
-          <Link href="/assets">
-            <Landmark className="size-4" />
-            <span>자산 현황 보기</span>
-          </Link>
-        </Button>
-      }
       overlays={overlays}
     >
       {/* Top Hero Summary */}
@@ -747,7 +737,10 @@ export const ReceivablesView = ({
                 variant="primary"
                 size="md"
                 disabled={selectedRecords.length === 0 || isBulkReceivePending}
-                onClick={() => setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }))}
+                onClick={() => {
+                  setReviewEntryId(null);
+                  setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }));
+                }}
                 className="w-full md:w-auto"
               >
                 회수 완료
@@ -804,7 +797,13 @@ export const ReceivablesView = ({
         key={bulkDialogState.nonce}
         open={bulkDialogState.open}
         onOpenChange={(open) => setBulkDialogState((prev) => ({ ...prev, open }))}
-        records={selectedRecords}
+        records={
+          reviewEntryId
+            ? waitingRecords
+                .filter((record) => record.entries.some((entry) => entry.id === reviewEntryId))
+                .map((record) => ({ ...record, entries: record.entries.filter((entry) => entry.id === reviewEntryId) }))
+            : selectedRecords
+        }
         accounts={data.accounts}
         memberProfilesById={memberProfilesById}
         isPending={isBulkReceivePending}

@@ -18,13 +18,19 @@ import { monthlyIncomesQueryOptions } from '@/features/ledger-income';
 import {
   BudgetEditOverlay,
   canSelectLedgerMonth,
-  confirmMonthCreation, createLedgerMonth, refreshCreatedMonth, showMonthCreationError,
+  confirmMonthCreation,
+  confirmMonthDeletion,
+  createLedgerMonth,
+  deleteLedgerMonth,
+  refreshCreatedMonth,
+  showMonthCreationError,
+  showMonthDeletionError,
   getLedgerMonthCellStatus,
   resolveAccessibleLedgerPeriod,
   START_MONTH_CHANGED_NOTICE
 } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { SettlementMonthSaveDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
@@ -80,7 +86,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
   const createMonthMutation = useMutation({
     mutationFn: createLedgerMonth,
     onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      await refreshCreatedMonth(queryClient,ledgerId);
+      await refreshCreatedMonth(queryClient, ledgerId);
       if (activeLedgerId === ledgerId) {
         setPeriodMonth(period);
         const params = new URLSearchParams(window.location.search);
@@ -91,6 +97,24 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
       if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
     },
     onError: showMonthCreationError
+  });
+
+  const deleteMonthMutation = useMutation({
+    mutationFn: deleteLedgerMonth,
+    onSuccess: async (_result, { ledgerId, period }) => {
+      setBudgetEditOpen(false);
+      const fallback = addMonthsToPeriod(period, -1);
+      if (activeLedgerId === ledgerId) {
+        setPeriodMonth(fallback);
+        const params = new URLSearchParams(window.location.search);
+        params.set('month', `${fallback.year}-${String(fallback.month).padStart(2, '0')}`);
+        params.delete('year');
+        router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+      }
+      toast({ title: `${period.year}년 ${period.month}월 장부를 삭제했어요` });
+      await refreshCreatedMonth(queryClient, ledgerId);
+    },
+    onError: showMonthDeletionError
   });
 
   const saveBudgetsMutation = useMutation({
@@ -106,6 +130,21 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
       void dialog.alert({ title: '예산을 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     }
   });
+
+  useAssistantReview(
+    settlementQuery.data && incomesQuery.data && memberProfiles.data && ledgerMonthKeysQuery.data ? activeLedgerId : undefined,
+    settlementQuery.data?.initialCarryover ? ['monthlyBudget'] : ['monthlyBudget', 'carryover'],
+    ({ kind, targetId, after }) => {
+      // 최초 월로 이동한 뒤에는 이월금 전용 편집기가 요청을 소비한다.
+      if (kind === 'carryover') return;
+      const categories = settlementQuery.data?.categories;
+      if (!categories?.some((row) => row.id === targetId)) return;
+      setBudgetDraft(Object.fromEntries(categories.map((row) => [row.id, row.id === targetId && after ? Number(after) : row.budget])));
+      setBudgetError('');
+      setBudgetEditOpen(true);
+    },
+    { periodMonth, setPeriodMonth }
+  );
 
   if (profile.isPending || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))) {
     return <SettlementLoadingShell title="월별 결산" mode="monthly" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} />;
@@ -214,8 +253,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
     if (!createdMonthKeys.has(monthKey(next))) {
       if (!canSelectLedgerMonth(next, createdMonthKeys)) return;
-      const previewToken = await confirmMonthCreation(activeLedgerId,next);
-    if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next,previewToken });
+      const previewToken = await confirmMonthCreation(activeLedgerId, next);
+      if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next, previewToken });
       return;
     }
     selectPeriod();
@@ -290,7 +329,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         <div className="flex items-start justify-between gap-3 leading-5">
           <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
           <button type="button" onClick={handleEditBudget} className="inline-flex shrink-0 cursor-pointer font-bold underline underline-offset-2">
-            예산 관리
+            {periodMonth.month}월 예산 관리
           </button>
         </div>
       </NoticeBox>
@@ -343,6 +382,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         budgetIncome={budgetIncome}
         categoryBudgets={categoryBudgets}
         totals={totals}
+        plannedSpent={data.plannedSpent}
+        expenseStructure={data.expenseStructure}
         budgetNatureFilter={budgetNatureFilter}
         onChangeBudgetNatureFilter={setBudgetNatureFilter}
         sectionCategoryBudgets={sectionCategoryBudgets}
@@ -386,6 +427,22 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         onManageCategories={() => {
           setBudgetEditOpen(false);
           router.push('/settings/budget');
+        }}
+        canDeleteMonth={(() => {
+          const today = getSeoulCurrentPeriod();
+          const isFuture = periodMonth.year > today.year || (periodMonth.year === today.year && periodMonth.month > today.month);
+          if (!isFuture) return false;
+          const keys = ledgerMonthKeysQuery.data?.createdMonthKeys ?? [];
+          const currentKey = `${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`;
+          return keys.length > 1 && keys[keys.length - 1] === currentKey;
+        })()}
+        deletingMonth={deleteMonthMutation.isPending}
+        onDeleteMonth={() => {
+          void (async () => {
+            if (!activeLedgerId || deleteMonthMutation.isPending) return;
+            const confirmed = await confirmMonthDeletion(activeLedgerId, periodMonth);
+            if (confirmed) deleteMonthMutation.mutate({ ledgerId: activeLedgerId, period: periodMonth });
+          })();
         }}
       />
     </AppShell>

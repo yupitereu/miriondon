@@ -22,7 +22,7 @@ import { FixedExpenseImportSection } from './FixedExpenseImportDialog';
 
 import { showValidationAlert } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, LedgerSettingsResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
 type FixedExpenseRule = LedgerSettingsResponseDto['recurringRules'][number];
 
@@ -47,6 +47,7 @@ export type ExpenseFormOverlayProps = {
   onApplyFixedExpenses?: (rules: readonly FixedExpenseRule[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
   submitLabel?: '저장' | '적용';
+  renderSecondaryActions?: RenderSecondaryActions;
   reviewContent?: ReactNode;
 };
 
@@ -72,6 +73,7 @@ export const ExpenseFormOverlay = ({
   onApplyFixedExpenses,
   onOpenAssistant,
   submitLabel = '저장',
+  renderSecondaryActions,
   reviewContent
 }: ExpenseFormOverlayProps) => {
   const isMobile = useIsMobileView();
@@ -92,6 +94,7 @@ export const ExpenseFormOverlay = ({
   }
 
   const isDirty = Boolean(baselineSession && JSON.stringify(draft) !== baselineSession.json);
+  const disableUnchangedEdit = draft.mode === 'edit' && !reviewContent && submitLabel === '저장' && !isDirty;
   useUnsavedChanges(open && isDirty);
 
   const methods = useMemo(() => buildPaymentMethodOptions(cards, accounts, memberNamesById), [cards, accounts, memberNamesById]);
@@ -157,7 +160,7 @@ export const ExpenseFormOverlay = ({
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || disableUnchangedEdit) return;
 
     const { errors, fieldErrors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
     if (errors.length > 0) {
@@ -257,15 +260,13 @@ export const ExpenseFormOverlay = ({
           <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
             {entryMode === 'manual' ? renderDeleteButton('md') : null}
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="md" disabled={saving} onClick={() => handleOpenChange(false)}>
-                취소
-              </Button>
+              <FormSecondaryActions render={renderSecondaryActions} saving={saving} onClose={() => handleOpenChange(false)} />
               {entryMode === 'fixed' && onApplyFixedExpenses ? (
                 <Button type="button" variant="expense" size="md" disabled={saving || selectedFixedRules.length === 0} onClick={() => void onApplyFixedExpenses(selectedFixedRules)}>
                   {saving ? '저장 중...' : '선택한 고정 지출 저장'}
                 </Button>
               ) : (
-                <Button type="submit" variant="primary" size="md" disabled={saving}>
+                <Button type="submit" variant="primary" size="md" disabled={saving || disableUnchangedEdit}>
                   {saving ? '저장 중...' : submitLabel}
                 </Button>
               )}

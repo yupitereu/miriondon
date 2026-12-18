@@ -8,5 +8,6 @@ export {
   type BalanceReflectionPreview
 } from './BalanceReflectionDialog';
 export { BrandSymbol, BrandWordmark } from './Brand';
+export { FormSecondaryActions, type RenderSecondaryActions } from './FormSecondaryActions';
 export { SettingsEditDialog, SettingsSelectField, SettingsTextField } from './SettingsEditDialog';
 export { UnsavedChangesProvider, useConfirmUnsavedNavigation, useUnsavedChanges } from './UnsavedChangesProvider';

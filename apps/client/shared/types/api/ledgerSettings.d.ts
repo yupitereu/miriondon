@@ -88,6 +88,7 @@ export interface LedgerSettingsCardDto {
   status: string;
   sortOrder: number;
   version: string;
+  futureInstallmentCount?: number;
 }
 
 export interface LedgerSettingsCategoryDto {
@@ -326,6 +327,11 @@ export interface GetLedgerAssetGoldPriceParams {
   ledgerId: string;
 }
 
+/** GET /ledgers/{ledgerId}/assets/silver-price — path params */
+export interface GetLedgerAssetSilverPriceParams {
+  ledgerId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/assets/reorder — path params */
 export interface ReorderLedgerSettingsAssetsParams {
   ledgerId: string;
@@ -371,7 +377,7 @@ export interface CreateLedgerSettingsAssetRequest {
   memo: string;
   currency: string;
   quantity?: string;
-  quantityUnit?: "g" | "돈";
+  quantityUnit?: "g" | "돈" | "kg";
 }
 
 /** PATCH /ledgers/{ledgerId}/cards/reorder — path params */

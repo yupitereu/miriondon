@@ -1,6 +1,6 @@
 'use client';
 
-import { CATEGORY_NATURE_OPTIONS } from '@repo/domain';
+import { CATEGORY_NATURE_LABELS, CATEGORY_NATURE_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -10,10 +10,10 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Badge, Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Badge, Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { ArrowRight, Check, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   CATEGORY_COLORS,
@@ -26,7 +26,7 @@ import {
   type LedgerRecurringRuleItem
 } from '../model/category-budget';
 
-import { CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
 import { useUnsavedChanges } from '@/shared/ui';
 
@@ -53,7 +53,7 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
         );
       })}
     </div>
-    <p className="text-[11px] leading-snug text-muted-foreground break-keep">예금·적금·투자 등 저축성 지출도 남은 예산에서는 차감되지만, 결산·지출 합계에서는 소비 지출과 분리해 보여줘요.</p>
+    <p className="text-[11px] leading-snug text-muted-foreground break-keep">예금·적금·투자 등 저축성 지출도 남은 예산에서는 차감되지만, 결산·지출 합계에서는 소비성 지출과 분리해 보여줘요.</p>
   </div>
 );
 
@@ -82,22 +82,29 @@ const CategoryColorPicker = ({ value, onChange }: { value: number; onChange: (ne
 
 /** 새 분류 추가 모달. */
 export const CategoryAddOverlay = ({
+  proposal,
   open,
   onOpenChange,
   categories,
   isPending,
   onSubmit
 }: {
+  proposal?: { name: string; type: CategoryNature; defaultBudget: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: readonly LedgerCategoryItem[];
   isPending: boolean;
-  onSubmit: (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey }) => Promise<boolean>;
+  onSubmit: (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey; defaultBudget: string }) => Promise<boolean>;
 }) => {
-  const [name, setName] = useState('');
-  const [nature, setNature] = useState<CategoryNature>('consumption');
+  const [name, setName] = useState(proposal?.name ?? '');
+  const [budget, setBudget] = useState<number | null>(() => Number(proposal?.defaultBudget ?? 0));
+  const [editing, setEditing] = useState(false);
+  const revealProposal = useCallback((node: HTMLElement | null) => {
+    node?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+  const [nature, setNature] = useState<CategoryNature>(proposal?.type ?? 'consumption');
   const [color, setColor] = useState(() => categories.length % CATEGORY_COLORS.length);
-  const [iconKey, setIconKey] = useState<CategoryIconKey>('tag');
+  const [iconKey, setIconKey] = useState<CategoryIconKey>(() => (proposal ? getCategoryIconKeyByName(proposal.name) : 'tag'));
   const [invalid, setInvalid] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   useUnsavedChanges(open && Boolean(name.trim() || nature !== 'consumption' || color !== categories.length % CATEGORY_COLORS.length || iconKey !== 'tag'));
@@ -129,19 +136,64 @@ export const CategoryAddOverlay = ({
       setErrorText(`'${trimmed}' 분류가 이미 있어요.`);
       return;
     }
-    const ok = await onSubmit({ name: trimmed, type: nature, color, iconKey });
+    if (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 999999999999999)) {
+      setErrorText('기본 예산은 0원 이상 15자리 이내로 입력해 주세요.');
+      return;
+    }
+    const ok = await onSubmit({ name: trimmed, type: nature, color, iconKey, defaultBudget: String(budget ?? 0) });
     if (ok) handleClose(false);
   };
 
+  // 저장 전에는 실제 분류나 예산 합계에 포함하지 않는다. 직접 추가와 동일한 검증과 생성 요청을 사용한다.
+  if (open && proposal && !editing)
+    return (
+      <section aria-label="새 분류 검토" className="mb-4 space-y-2 rounded-xl border border-primary/30 bg-primary-tint p-3" ref={revealProposal}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="wine">추가 예정</Badge>
+          <CategoryIcon name={name} iconKey={iconKey} size="xs" />
+          <strong className="min-w-0 break-all text-sm">{name}</strong>
+          <span className="text-xs text-muted-foreground">{CATEGORY_NATURE_LABELS[nature]}</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm tabular-nums">기본 예산 {formatWon(budget ?? 0)}</span>
+          <div className="ml-auto flex gap-1.5">
+            <Button type="button" variant="ghost" size="sm" disabled={isPending} onClick={() => handleClose(false)}>
+              취소
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={() => setEditing(true)}>
+              수정
+            </Button>
+            <Button type="button" size="sm" disabled={isPending} onClick={() => void handleSubmit()}>
+              {isPending ? '저장 중…' : '저장'}
+            </Button>
+          </div>
+        </div>
+        {errorText && (
+          <p role="alert" className="text-xs text-destructive">
+            {errorText}
+          </p>
+        )}
+      </section>
+    );
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleClose}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>새 분류 추가</ResponsiveOverlayTitle>
-          <ResponsiveOverlayDescription>이름만 입력하면 기본 예산 0원으로 추가돼요. 추가 후 목록에서 원하는 예산을 입력해 저장해 주세요.</ResponsiveOverlayDescription>
+          <ResponsiveOverlayDescription>
+            {proposal ? '분류와 기본 예산을 확인하고 저장해 주세요.' : '이름만 입력하면 기본 예산 0원으로 추가돼요. 추가 후 목록에서 원하는 예산을 입력해 저장해 주세요.'}
+          </ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
         <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
           <CategoryNatureSelector value={nature} onChange={setNature} />
+          {proposal && (
+            <div className="space-y-1">
+              <label className="text-xs font-semibold" htmlFor="new-category-budget">
+                기본 예산
+              </label>
+              <NumberInput id="new-category-budget" value={budget} suffix="원" onValueChange={setBudget} />
+            </div>
+          )}
           {availableQuickAdds.length > 0 ? (
             <div className="flex flex-col gap-2">
               <span className="text-xs font-semibold text-muted-foreground">추천 분류</span>
@@ -193,7 +245,7 @@ export const CategoryAddOverlay = ({
             취소
           </Button>
           <Button type="button" variant="primary" disabled={isPending} onClick={() => void handleSubmit()}>
-            {isPending ? '추가 중…' : '추가'}
+            {isPending ? '저장 중…' : proposal ? '저장' : '추가'}
           </Button>
         </ResponsiveOverlayFooter>
       </ResponsiveOverlayContent>
@@ -203,6 +255,7 @@ export const CategoryAddOverlay = ({
 
 /** 기존 분류 수정(이름·유형·아이콘·색상) 및 삭제/비활성화 진입 모달. */
 export const CategoryEditOverlay = ({
+  proposedName,
   category,
   categories,
   recurringRules,
@@ -212,6 +265,7 @@ export const CategoryEditOverlay = ({
   onDeleteUnused,
   onRequestDisable
 }: {
+  proposedName?: string;
   category: LedgerCategoryItem | null;
   categories: readonly LedgerCategoryItem[];
   recurringRules: readonly LedgerRecurringRuleItem[];
@@ -221,7 +275,7 @@ export const CategoryEditOverlay = ({
   onDeleteUnused: (category: LedgerCategoryItem) => void;
   onRequestDisable: (category: LedgerCategoryItem) => void;
 }) => {
-  const [name, setName] = useState(category?.name ?? '');
+  const [name, setName] = useState(proposedName ?? category?.name ?? '');
   const [nature, setNature] = useState<CategoryNature>((category?.type as CategoryNature) ?? 'consumption');
   const [color, setColor] = useState(category?.color ?? 0);
   const [iconKey, setIconKey] = useState<CategoryIconKey>((category?.iconKey as CategoryIconKey) ?? getCategoryIconKeyByName(category?.name ?? ''));

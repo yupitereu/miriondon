@@ -13,7 +13,6 @@ export type InstallmentPlanSummary = {
   remainingPrincipal: number;
   paidRounds: InstallmentRoundDto[];
   paidAmount: number;
-  hasWaitingRound: boolean;
   hasBeforeRound: boolean;
   hasRecoveryOnUnpaid: boolean;
 };
@@ -85,7 +84,7 @@ export const computeInstallmentPlanSummary = (plan: InstallmentPlanDto): Install
   const rounds = [...plan.rounds].sort((a, b) => a.roundNumber - b.roundNumber || a.dueDate.localeCompare(b.dueDate));
   const remainingRounds = rounds.filter((r) => r.status !== 'paid');
   const remainingRegularRounds = remainingRounds.filter((r) => !r.isPayoffRound);
-  const prepayableRounds = remainingRegularRounds.filter((r) => r.status === 'needs_preparation' && !r.hasRecovery && (Number(r.recoveryAmount) || 0) === 0);
+  const prepayableRounds = remainingRegularRounds.filter((r) => !r.hasRecovery && (Number(r.recoveryAmount) || 0) === 0);
   const paidRounds = rounds.filter((r) => r.status === 'paid');
 
   return {
@@ -97,7 +96,6 @@ export const computeInstallmentPlanSummary = (plan: InstallmentPlanDto): Install
     remainingPrincipal: remainingRounds.reduce((sum, r) => sum + (Number(r.basePrincipal) || 0), 0),
     paidRounds,
     paidAmount: paidRounds.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-    hasWaitingRound: remainingRounds.some((r) => r.status === 'pending'),
     hasBeforeRound: remainingRounds.some((r) => r.status === 'needs_preparation'),
     hasRecoveryOnUnpaid: remainingRounds.some((r) => r.hasRecovery || (Number(r.recoveryAmount) || 0) > 0)
   };

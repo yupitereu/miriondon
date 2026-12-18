@@ -15,7 +15,7 @@ import {
 import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { resolveExpenseTaxMeta, type ExpenseMethodKind } from '../model/expense-tax';
 import { sumIncomeLines } from '../model/income-templates';
@@ -39,9 +39,9 @@ import { RecurringIncomeFields, type RecurringIncomeLineErrors } from './Recurri
 import { assetStatesQueryKey, getAssetBalance, updateAssetState, useAssetStates } from '@/entities/asset';
 import { useLedgerMemberProfiles, useLedgerMonthKeys, type MemberTaxProfile } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { formatWon, showValidationAlert } from '@/shared/lib';
+import { formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
 const EMPTY_MONTH_KEYS: readonly string[] = [];
 
@@ -55,6 +55,8 @@ export const RecurringRuleDialog = ({
   settings,
   kind,
   rule,
+  confirmDeleteOnOpen,
+  proposal,
   review,
   onClose,
   onOpenAssistant: openAssistant
@@ -62,7 +64,17 @@ export const RecurringRuleDialog = ({
   settings: LedgerSettingsResponseDto;
   kind: 'income' | 'expense';
   rule?: RecurringRule;
-  review?: { directSave?: boolean; stepLabel?: string; form: RecurringRuleFormState; applyToExistingMonths?: boolean; onApply: (submission: RecurringSubmission) => void; note?: string };
+  confirmDeleteOnOpen?: boolean;
+  proposal?: { field: string; value: string };
+  review?: {
+    directSave?: boolean;
+    renderSecondaryActions?: RenderSecondaryActions;
+    content?: ReactNode;
+    form: RecurringRuleFormState;
+    applyToExistingMonths?: boolean;
+    onApply: (submission: RecurringSubmission) => void;
+    note?: string;
+  };
   onClose: () => void;
   onOpenAssistant?: ((source?: AiChatEntrySource) => void) | null;
 }) => {
@@ -79,13 +91,22 @@ export const RecurringRuleDialog = ({
 
   const ledgerMonthKeysQuery = useLedgerMonthKeys(ledgerId);
   const createdMonthKeys = ledgerMonthKeysQuery.data?.createdMonthKeys ?? EMPTY_MONTH_KEYS;
-  const [form, setForm] = useState(() => {
+  const [baseline] = useState(() => {
     if (review) return review.form;
     const initial = createInitialRecurringRuleForm({ kind, memberId, rule });
     const latestMonth = createdMonthKeys.at(-1);
     return !rule && latestMonth ? { ...initial, startMonth: parseYearMonth(latestMonth) } : initial;
   });
-  const [initialFormJson] = useState(() => JSON.stringify(form));
+  // 바뀐 값으로 바로 열어도 변경 여부는 저장된 원본과 비교한다.
+  const [form, setForm] = useState(() => {
+    if (!proposal) return baseline;
+    const { field, value } = proposal;
+    if (field === 'day' && /^\d{1,2}$/.test(value)) return { ...baseline, day: Number(value) };
+    if (field === 'amount' && kind === 'expense' && /^\d{1,15}$/.test(value)) return { ...baseline, amount: Number(value) };
+    if (field === 'title' || field === 'payer') return { ...baseline, [field]: value };
+    return baseline;
+  });
+  const initialFormJson = JSON.stringify(baseline);
   const [incomeTaxOpen, setIncomeTaxOpen] = useState(() => Boolean(rule?.incomeDetails && Object.keys(rule.incomeDetails).length > 0));
   const [discountExpanded, setDiscountExpanded] = useState(() => Number(form.discountAmount ?? 0) > 0);
   const [pointsExpanded, setPointsExpanded] = useState(() => Number(form.cardPoints ?? 0) > 0);
@@ -103,7 +124,10 @@ export const RecurringRuleDialog = ({
     if (kind === 'expense' && !form.amount) fields.push('amount');
     return fields;
   });
-  const hasChanges = JSON.stringify(form) !== initialFormJson;
+  // 제안은 저장 버튼에서 사용자가 확인한 경우에만 기존 규칙의 상태에 반영한다.
+  const nextStatus = rule && proposal?.field === 'status' && (proposal.value === 'paused' || proposal.value === 'active') && proposal.value !== rule.status ? proposal.value : undefined;
+  const statusAction = nextStatus === 'active' ? '재개' : nextStatus === 'paused' ? '일시 중지' : undefined;
+  const hasChanges = Boolean(nextStatus) || JSON.stringify(form) !== initialFormJson;
   useUnsavedChanges(hasChanges);
 
   const latestMonth = createdMonthKeys.at(-1);
@@ -234,6 +258,7 @@ export const RecurringRuleDialog = ({
         }
       : undefined;
 
+  // 다건 검토에서는 규칙을 저장하지 않고 수정안만 반환한다. 단건은 저장 성공 후에 검토 완료를 알린다.
   const applying = review && !review.directSave;
   const prepare = (reflectBalance = false, status?: string): RecurringSubmission => ({
     form: formWithAvailableStartMonth,
@@ -335,13 +360,13 @@ export const RecurringRuleDialog = ({
     const ok =
       review ||
       (await dialog.confirm({
-        title: `'${displayLabel}' 고정 ${kind === 'income' ? '수입' : '지출'}을 ${rule ? '저장' : '추가'}할까요?`,
+        title: `'${displayLabel}' 고정 ${kind === 'income' ? '수입' : '지출'}을 ${statusAction ?? (rule ? '저장' : '추가')}할까요?`,
         description: rule
           ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 생성된 월의 내역은 바뀌지 않아요.'
           : applyNowChecked
             ? `신규 생성 월부터 자동 추가하며, ${formatDisplayMonth(formatYearMonth(startMonth))} 이후 수입 내역에도 바로 추가해요.`
             : '신규 생성 월부터 자동 추가하며, 이미 생성된 월의 내역은 바뀌지 않아요.',
-        confirmText: rule ? '저장' : '추가',
+        confirmText: statusAction ?? (rule ? '저장' : '추가'),
         cancelText: '취소'
       }));
     if (!ok) return;
@@ -352,10 +377,10 @@ export const RecurringRuleDialog = ({
       return;
     }
     if (applying) review.onApply(prepare());
-    else save.mutate(undefined);
+    else save.mutate(nextStatus);
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (closeOnCancel = false) => {
     if (!rule) return;
 
     const displayLabel = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
@@ -365,11 +390,14 @@ export const RecurringRuleDialog = ({
       confirmText: '삭제',
       variant: 'destructive'
     });
-    if (!ok) return;
-
+    if (!ok) {
+      if (closeOnCancel) onClose();
+      return;
+    }
     save.mutate('deleted');
   };
 
+  useAssistantConfirmation(confirmDeleteOnOpen && rule && !review ? () => void handleDelete(true) : undefined);
   const title = rule ? (kind === 'income' ? '고정 수입 수정' : '고정 지출 수정') : kind === 'income' ? '고정 수입 추가' : '고정 지출 추가';
   const description = kind === 'income' ? '신규 생성 월 장부에 입금 예정 수입으로 자동 추가할 기본 구성을 설정해요.' : '신규 생성 월 장부에 예정 지출로 자동 추가할 기본 구성을 설정해요.';
 
@@ -378,11 +406,11 @@ export const RecurringRuleDialog = ({
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
-          <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription>
+          <ResponsiveOverlayDescription>{statusAction ? `저장하면 고정 거래를 ${statusAction}해요. 이미 생성된 장부는 유지돼요.` : description}</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
 
         <ResponsiveOverlayBody>
-          {review?.stepLabel && <NoticeBox>{review.stepLabel}</NoticeBox>}
+          {review?.content}
           {review?.note && <NoticeBox>{review.note}</NoticeBox>}
           {review && !startMonthIsValid && createdMonthKeys.length > 0 && <NoticeBox>생성된 장부 중 적용 시작월을 선택해 주세요.</NoticeBox>}
           <div className="flex min-w-0 flex-col gap-3.5">
@@ -502,16 +530,14 @@ export const RecurringRuleDialog = ({
               삭제
             </Button>
           ) : null}
-          <Button type="button" variant="outline" onClick={onClose}>
-            취소
-          </Button>
+          <FormSecondaryActions render={review?.renderSecondaryActions} saving={save.isPending} onClose={onClose} />
           <Button
             type="button"
             variant={kind === 'income' ? 'income' : 'expense'}
             disabled={save.isPending || ledgerMonthKeysQuery.isLoading || ledgerMonthKeysQuery.isError || !startMonthIsValid || (!review && Boolean(rule) && !hasChanges)}
             onClick={() => void submit()}
           >
-            {save.isPending ? '저장 중...' : applying ? '적용' : rule || review ? '저장' : '추가'}
+            {save.isPending ? '저장 중...' : applying ? '적용' : statusAction ? statusAction : rule || review ? '저장' : '추가'}
           </Button>
         </ResponsiveOverlayFooter>
         {pendingBalanceConfirmation ? (

@@ -1,10 +1,10 @@
-import { ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
+import { metalValue, ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
 import { Handshake, Landmark, PiggyBank, Wallet } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
-import type { AssetOverviewItemDto, AssetsOverviewResponseDto, UpdateAssetBalanceResponseDto } from '@/shared/types';
+import type { AssetOverviewItemDto, AssetsOverviewResponseDto } from '@/shared/types';
 
 export type AssetGroupMeta = {
   key: AssetKind;
@@ -14,7 +14,7 @@ export type AssetGroupMeta = {
 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   { key: 'cash_account', label: '생활 자금', description: '생활비 입출금 계좌 · 현금' },
-  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 외화 · 금 · 부동산' },
+  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 외화 · 금 · 은 · 부동산' },
   { key: 'receivable_deposit', label: '대여·임차보증금', description: '돌려받을 대여 원금 · 임차 보증금' },
   { key: 'liability', label: '부채', description: '대출 남은 원금 · 차입금 · 임대 보증금' }
 ] as const;
@@ -56,16 +56,6 @@ export const ASSET_GROUP_VISUALS: Record<
 
 export const fetchAssetsOverview = async (ledgerId: string): Promise<AssetsOverviewResponseDto> => (await apiClient.get<AssetsOverviewResponseDto>(`/ledgers/${ledgerId}/assets`)).data;
 
-export type UpdateAssetBalancePayload = {
-  balance?: string;
-  quantity?: string;
-  quantityUnit?: 'g' | '돈';
-  version: string;
-};
-
-export const patchAssetBalance = async (ledgerId: string, assetId: string, payload: UpdateAssetBalancePayload): Promise<UpdateAssetBalanceResponseDto> =>
-  (await apiClient.patch<UpdateAssetBalanceResponseDto>(`/ledgers/${ledgerId}/assets/${assetId}/balance`, payload)).data;
-
 /** 공통 수량·잔액을 화면의 시세·예정 내역과 조합한다. */
 export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, states: AssetStates): AssetsOverviewResponseDto => ({
   ...overview,
@@ -77,17 +67,16 @@ export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, 
     if (!quote) return [{ ...asset, version: state.version, currentValuation: getAssetBalance(state) }];
 
     const quantity = Number(state.quantity ?? 0);
-    const unitLabel = quote.assetKind === 'gold' ? (state.quantityUnit ?? quote.unitLabel) : quote.unitLabel;
-    const ratePerUnit =
-      quote.assetKind === 'gold' && unitLabel !== quote.unitLabel
-        ? ((unitLabel === '돈' ? overview.goldReferenceRate?.ratePerDon : overview.goldReferenceRate?.ratePerGram) ?? null)
-        : quote.ratePerUnit;
+    const unitLabel = quote.assetKind !== 'fx' ? (state.quantityUnit ?? quote.unitLabel) : quote.unitLabel;
+    const reference = quote.assetKind === 'silver' ? overview.silverReferenceRate : overview.goldReferenceRate;
+    const ratePerUnit = quote.assetKind !== 'fx' && unitLabel !== quote.unitLabel ? (reference ? Number(metalValue(reference.gramPrice, unitLabel)) : null) : quote.ratePerUnit;
     return [
       {
         ...asset,
         version: state.version,
         marketQuote: { ...quote, quantity, unitLabel, ratePerUnit },
-        currentValuation: ratePerUnit === null ? null : Math.round(quantity * ratePerUnit)
+        currentValuation:
+          quote.assetKind !== 'fx' ? (reference ? Number(metalValue(reference.gramPrice, unitLabel, state.quantity ?? '0')) : null) : ratePerUnit === null ? null : Math.round(quantity * ratePerUnit)
       }
     ];
   })

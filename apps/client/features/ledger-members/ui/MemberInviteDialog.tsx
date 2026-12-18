@@ -32,6 +32,8 @@ type InviteFormPayload = {
 };
 
 const MemberInviteDialogInner = ({
+  initialName,
+  initialEmail,
   namePlaceholder,
   existingPerson,
   existingNames,
@@ -39,6 +41,8 @@ const MemberInviteDialogInner = ({
   onClose,
   onInvite
 }: {
+  initialName?: string;
+  initialEmail?: string;
   namePlaceholder: string;
   existingPerson?: LedgerOutsider | null;
   existingNames: readonly string[];
@@ -48,8 +52,8 @@ const MemberInviteDialogInner = ({
 }) => {
   const nameId = useId();
   const emailId = useId();
-  const [name, setName] = useState(existingPerson?.name ?? '');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(existingPerson?.name ?? initialName ?? '');
+  const [email, setEmail] = useState(initialEmail ?? '');
   const [role, setRole] = useState<LedgerRole>('구성원');
   useUnsavedChanges(Boolean((!existingPerson && name.trim()) || email.trim() || role !== '구성원'));
 
@@ -64,36 +68,40 @@ const MemberInviteDialogInner = ({
       </DialogHeader>
       <DialogBody className="flex flex-col gap-4">
         <FormField label="표시 이름" id={nameId}>
-          {(id) => <>
-            <Input
-              id={id}
-              maxLength={30}
-              placeholder={namePlaceholder}
-              value={name}
-              disabled={Boolean(existingPerson) || pending}
-              invalid={duplicateName}
-              onChange={(event) => setName(event.target.value)}
-            />
-          {existingPerson ? null : (
-            <p className="mt-1.5 text-xs text-muted-foreground break-keep">
-              {duplicateName ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.' : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
-            </p>
+          {(id) => (
+            <>
+              <Input
+                id={id}
+                maxLength={30}
+                placeholder={namePlaceholder}
+                value={name}
+                disabled={Boolean(existingPerson) || pending}
+                invalid={duplicateName}
+                onChange={(event) => setName(event.target.value)}
+              />
+              {existingPerson ? null : (
+                <p className="mt-1.5 text-xs text-muted-foreground break-keep">
+                  {duplicateName ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.' : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
+                </p>
+              )}
+            </>
           )}
-          </>}
         </FormField>
         <FormField label="이메일" id={emailId}>
           {(id) => <Input id={id} maxLength={120} type="email" placeholder="이메일 주소" value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} />}
         </FormField>
         <FormField label="역할">
-          {(id) => <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as LedgerRole)}>
-            <SelectTrigger id={id}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="구성원">구성원</SelectItem>
-              <SelectItem value="관리자">관리자</SelectItem>
-            </SelectContent>
-          </Select>}
+          {(id) => (
+            <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as LedgerRole)}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="구성원">구성원</SelectItem>
+                <SelectItem value="관리자">관리자</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </FormField>
       </DialogBody>
       <DialogFooter>
@@ -139,6 +147,8 @@ export const MemberInviteDialog = ({
   existingPerson,
   existingNames = [],
   pending = false,
+  initialName,
+  initialEmail,
   namePlaceholder = '예: 영숙'
 }: {
   open: boolean;
@@ -147,6 +157,8 @@ export const MemberInviteDialog = ({
   existingPerson?: LedgerOutsider | null;
   existingNames?: readonly string[];
   pending?: boolean;
+  initialName?: string;
+  initialEmail?: string;
   namePlaceholder?: string;
 }) => (
   <Dialog
@@ -158,6 +170,8 @@ export const MemberInviteDialog = ({
   >
     {open ? (
       <MemberInviteDialogInner
+        initialName={initialName}
+        initialEmail={initialEmail}
         namePlaceholder={namePlaceholder}
         existingPerson={existingPerson}
         existingNames={existingNames}

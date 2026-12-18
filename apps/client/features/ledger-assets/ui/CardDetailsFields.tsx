@@ -1,11 +1,34 @@
 'use client';
 
-import { FormField } from '@repo/ui-core';
+import { FormField, Popover, PopoverContent, PopoverTrigger } from '@repo/ui-core';
+import { CircleHelp } from 'lucide-react';
 
 import type { CardDetailsFormValue } from '../model/types';
 
 import { MemberSelect } from '@/entities/ledger';
 import { SettingsSelectField, SettingsTextField } from '@/shared/ui';
+
+const FieldHelpPopover = ({ label, text }: { label: string; text: string }) => (
+  <Popover>
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        aria-label={`${label} 안내`}
+        className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <CircleHelp aria-hidden="true" className="size-3.5" />
+      </button>
+    </PopoverTrigger>
+    <PopoverContent
+      align="start"
+      aria-label={`${label} 안내`}
+      tabIndex={0}
+      className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-muted-foreground break-keep"
+    >
+      {text}
+    </PopoverContent>
+  </Popover>
+);
 
 type CardOption = {
   value: string;
@@ -87,6 +110,12 @@ export const CardDetailsFields = ({
         {!isDebit ? (
           <SettingsSelectField
             label="송금 계좌"
+            help={
+              <FieldHelpPopover
+                label="송금 계좌"
+                text="결제 계좌로 카드 대금을 보내는 생활비 계좌예요. 결제 계좌와 같으면 송금 단계 없이 관리돼요."
+              />
+            }
             value={value.fundingAssetId}
             options={accountOptions}
             placeholder={accountPlaceholder}
@@ -96,6 +125,16 @@ export const CardDetailsFields = ({
         ) : null}
         <SettingsSelectField
           label={isDebit ? '출금 계좌' : '결제 계좌'}
+          help={
+            <FieldHelpPopover
+              label={isDebit ? '출금 계좌' : '결제 계좌'}
+              text={
+                isDebit
+                  ? '체크카드 결제 시 즉시 출금되는 계좌예요. 카드 소유자 본인 명의의 계좌만 선택할 수 있어요.'
+                  : '카드사에서 실제로 대금을 자동 출금해 가는 계좌예요. 카드 소유자 본인 명의의 계좌만 선택할 수 있어요.'
+              }
+            />
+          }
           value={value.paymentAssetId}
           options={paymentAccountOptions}
           placeholder={accountPlaceholder}

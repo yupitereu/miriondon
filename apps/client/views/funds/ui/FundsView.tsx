@@ -35,8 +35,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, ChevronRight, HelpCircle, Landmark, SlidersHorizontal } from 'lucide-react';
-import Link from 'next/link';
+import { ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import type { LedgerSummary } from '@/entities/ledger';
@@ -53,7 +52,7 @@ import {
   type FundAccountGroupSummary,
   type FundPeriodScope
 } from '@/features/ledger-funds';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { useAssistantReview, formatSignedWon, formatWon } from '@/shared/lib';
 import type { FundAccountMetaDto, FundTransactionItemDto, FundsMonthlyResponseDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 import { AppShell } from '@/widgets/app-shell';
@@ -164,7 +163,9 @@ export const FundsView = ({
   });
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
-  const [adjustDialogState, setAdjustDialogState] = useState<{ open: boolean; accountId: string; sourceAssetId: string | null }>({
+  // 확인 도중 새로 조회된 거래가 일괄 처리에 포함되지 않도록 요청한 회차를 고정한다.
+  const [reviewTarget, setReviewTarget] = useState<string | null>(null);
+  const [adjustDialogState, setAdjustDialogState] = useState<{ proposed?: number; open: boolean; accountId: string; sourceAssetId: string | null }>({
     open: false,
     accountId: '',
     sourceAssetId: null
@@ -266,7 +267,8 @@ export const FundsView = ({
 
   const activeStatusCode = toPaymentStatusCode(activeStatus);
   const visibleItems = useMemo(() => scopedTransactions.filter((item) => item.status === activeStatusCode), [scopedTransactions, activeStatusCode]);
-  const selectedItems = useMemo(() => visibleItems.filter((item) => !excludedIds.has(item.id)), [visibleItems, excludedIds]);
+  const pinnedId = prepareConfirmOpen || completeConfirmOpen || releaseDialogOpen ? reviewTarget : null;
+  const selectedItems = useMemo(() => visibleItems.filter((item) => (pinnedId ? item.id === pinnedId : !excludedIds.has(item.id))), [visibleItems, excludedIds, pinnedId]);
 
   const selectedGroups = useMemo(
     () => computeFundAccountGroups(selectedItems, accountById, data.accounts, activeStatus === '납부 준비 필요' ? data.adjustments : [], sourceAccountById),
@@ -368,6 +370,7 @@ export const FundsView = ({
   };
 
   const handleDirectStatusTransition = (targetStatus: ExpensePaymentStatusLabel) => {
+    setReviewTarget(null);
     if (selectedItems.length === 0 || targetStatus === activeStatus) {
       return;
     }
@@ -394,6 +397,46 @@ export const FundsView = ({
       setReleaseDialogOpen(true);
     }
   };
+
+  const openAccountDetails = (group: FundAccountGroupSummary) => setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
+  useAssistantReview(
+    activeLedgerId,
+    ['fundStatus', 'fundAdjustment'],
+    ({ kind, targetId, value, after }) => {
+      if (kind === 'fundAdjustment') {
+        // 기존 탭·검색 필터와 무관하게 서버가 검사한 납부 준비 내역에서만 계좌 쌍을 찾는다.
+        const groups = computeFundAccountGroups(
+          data.items.filter((row) => row.status === 'needs_preparation'),
+          accountById,
+          data.accounts,
+          data.adjustments,
+          sourceAccountById
+        ).filter((row) => row.account.id === targetId && requiresGroupTransfer(row));
+        if (groups.length === 1 && groups[0]) {
+          handleResetFilters();
+          setActiveStatus('납부 준비 필요');
+          setPeriodScope('all-unpaid');
+          setAdjustDialogState({ open: true, accountId: groups[0].account.id, sourceAssetId: groups[0].sourceAssetId, proposed: after ? Number(after) : undefined });
+        } else void dialog.alert({ title: '보정할 계좌를 확인해 주세요', description: '현재 납부 준비 내역에 해당 계좌가 없어요.' });
+        return;
+      }
+      const target = data.items.find((row) => row.id === targetId);
+      if (!target) return;
+      // 상태 변경 대화상자에는 요청한 회차만 전달한다. 탭의 다른 거래가 기본 선택되면 안 된다.
+      handleResetFilters();
+      setReviewTarget(target.id);
+      setPeriodScope('current-only');
+      setActiveStatus(EXPENSE_PAYMENT_STATUS_LABELS[target.status]);
+      setExcludedIds(new Set(data.items.filter((row) => row.id !== targetId).map((row) => row.id)));
+      if (value === 'paid') setCompleteConfirmOpen(true);
+      else if (value === 'pending' && target.status === 'needs_preparation') setPrepareConfirmOpen(true);
+      else if (value === 'pending' || value === 'needs_preparation') {
+        setReleaseTargetStatus(value === 'pending' ? '납부 대기' : '납부 준비 필요');
+        setReleaseDialogOpen(true);
+      }
+    },
+    { periodMonth, setPeriodMonth: onChangePeriodMonth }
+  );
 
   const renderActionButtons = (disabled: boolean) => {
     if (activeStatus === '납부 준비 필요') {
@@ -431,8 +474,6 @@ export const FundsView = ({
       </>
     );
   };
-
-  const openAccountDetails = (group: FundAccountGroupSummary) => setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
 
   const activeReflectionConfig = useMemo(() => {
     if (prepareConfirmOpen) {
@@ -493,14 +534,6 @@ export const FundsView = ({
       periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       mobilePeriodInTitle
       onAddExpense={onAddExpense}
-      desktopActions={
-        <Button asChild variant="outline" size="md" className="gap-1.5">
-          <Link href="/assets">
-            <Landmark className="size-4" />
-            <span>자산 현황 보기</span>
-          </Link>
-        </Button>
-      }
       overlays={overlays}
     >
       {/* Top Hero Summary */}
@@ -955,7 +988,7 @@ export const FundsView = ({
         account={adjustingAccount}
         sourceAssetId={adjustDialogState.sourceAssetId}
         sourceAccountName={getFundingAccountName(adjustDialogState.sourceAssetId)}
-        initialAdjustment={adjustingGroup?.adjustment ?? 0}
+        initialAdjustment={adjustDialogState.proposed ?? adjustingGroup?.adjustment ?? 0}
         adjustmentMemo={adjustingMemo}
         groupTotal={adjustingGroup?.total ?? 0}
         transactions={adjustingTransactions}

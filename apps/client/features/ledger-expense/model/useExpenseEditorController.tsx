@@ -25,6 +25,7 @@ type PendingBalanceState = {
 export type UseExpenseEditorControllerParams = {
   activeLedgerId: string;
   initialDraft?: ExpenseFormDraft;
+  renderSecondaryActions?: ExpenseFormOverlayProps['renderSecondaryActions'];
   initialNotice?: ExpenseFormOverlayProps['reviewContent'];
   periodMonth: PeriodMonthValue;
   expenseMeta: ExpensesMonthlyResponseDto | undefined;
@@ -49,6 +50,7 @@ export const useExpenseEditorController = ({
   activeLedgerId,
   initialDraft,
   initialNotice,
+  renderSecondaryActions,
   periodMonth,
   expenseMeta,
   memberNamesById,
@@ -169,9 +171,14 @@ export const useExpenseEditorController = ({
     setFormOpen(true);
   };
 
-  const openEdit = (record: ExpenseOccurrenceRecordDto, viewedPeriod: PeriodMonthValue = periodMonth) => {
+  const openEdit = (
+    record: ExpenseOccurrenceRecordDto,
+    viewedPeriod: PeriodMonthValue = periodMonth,
+    proposal?: Partial<Pick<ExpenseFormDraft, 'merchant' | 'memo' | 'paymentMethodKey' | 'splits' | 'paymentAmount'>>
+  ) => {
     const pending = review?.draft;
-    setFormDraft(pending?.id === record.id && pending.version === record.version ? pending : toExpenseFormDraft(record, viewedPeriod));
+    const original = toExpenseFormDraft(record, viewedPeriod);
+    setFormDraft(pending?.id === record.id && pending.version === record.version ? pending : { ...original, ...proposal });
     setFormOpen(true);
   };
 
@@ -204,6 +211,7 @@ export const useExpenseEditorController = ({
     }
 
     const payload = toExpenseMutationPayload(effectiveDraft, methods, balanceReflections, adjustmentReflections);
+    // 다건 검토의 개별 수정은 초안에만 반영한다. 실제 지출과 계좌 잔액은 목록에서 저장할 때 변경한다.
     if (review && !review.directSave) {
       if (isEdit && 'version' in payload) {
         review.onApply(effectiveDraft, payload);
@@ -351,6 +359,7 @@ export const useExpenseEditorController = ({
           createdMonthKeys={createdMonthKeys}
           saving={saveExpenseMutation.isPending || deleteExpenseMutation.isPending}
           onSave={handleSaveExpense}
+          renderSecondaryActions={renderSecondaryActions}
           reviewContent={review?.content ?? initialNotice}
           submitLabel={review && !review.directSave ? '적용' : '저장'}
           onDelete={review ? undefined : handleDeleteExpense}
@@ -371,5 +380,5 @@ export const useExpenseEditorController = ({
     </>
   );
 
-  return { openCreate, openEdit, overlays };
+  return { openCreate, openEdit, confirmDelete: handleDeleteExpense, overlays };
 };

@@ -1,7 +1,8 @@
+import type { MetalUnit } from '@repo/domain';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/shared/api';
-import type { AssetStateDto } from '@/shared/types';
+import type { AssetStateDto, UpdateAssetBalanceResponseDto } from '@/shared/types';
 
 export type AssetStates = Partial<Record<string, AssetStateDto>>;
 
@@ -49,3 +50,13 @@ export const updateAssetState = async (queryClient: QueryClient, ledgerId: strin
   );
   if (state?.isInvalidated) await queryClient.invalidateQueries({ queryKey });
 };
+
+export type UpdateAssetBalancePayload = {
+  balance?: string;
+  quantity?: string;
+  quantityUnit?: MetalUnit;
+  version: string;
+};
+
+export const patchAssetBalance = async (ledgerId: string, assetId: string, payload: UpdateAssetBalancePayload): Promise<UpdateAssetBalanceResponseDto> =>
+  (await apiClient.patch<UpdateAssetBalanceResponseDto>(`/ledgers/${ledgerId}/assets/${assetId}/balance`, payload)).data;

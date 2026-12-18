@@ -13,12 +13,22 @@ import type { RecurringRule } from '@/features/ledger-budget';
 import { netIncomeRecord, monthlyIncomesQueryOptions, toIncomeEditorDraft, type IncomeEditorDraft } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
 import type { AiDraftItemDto, AiDuplicateCandidateDto } from '@/shared/types';
+import type { RenderSecondaryActions } from '@/shared/ui';
 
-type Props = { stepLabel?: string; item: AiDraftItemDto; candidates: AiDuplicateCandidateDto[]; onClose: () => void; onExclude: () => void; onCreate: () => void };
+type Props = {
+  renderSecondaryActions?: RenderSecondaryActions;
+  progress?: ReactNode;
+  item: AiDraftItemDto;
+  candidates: AiDuplicateCandidateDto[];
+  onClose: () => void;
+  onExclude: () => void;
+  onCreate: () => void;
+};
 type Rows = [string, string | null | undefined, string | null | undefined][];
+/** 중복 후보를 비교한다. 혼합 등록의 단건은 단계 전체를 건너뛸 수 있고, 다건에서는 비교 중인 항목만 제외한다. */
 export const AiDraftComparison = ({
   label,
-  stepLabel,
+  progress,
   item,
   candidates,
   index,
@@ -29,6 +39,7 @@ export const AiDraftComparison = ({
   editDisabled,
   onEdit,
   onCreate,
+  renderSecondaryActions,
   onExclude,
   onClose
 }: Props & {
@@ -50,7 +61,7 @@ export const AiDraftComparison = ({
     <ResponsiveOverlayContent size="lg" aria-describedby={undefined}>
       <ResponsiveOverlayHeader>
         <ResponsiveOverlayTitle>기존 {label}과 비교</ResponsiveOverlayTitle>
-        {stepLabel && <span className="text-xs font-semibold text-primary">{stepLabel}</span>}
+        {progress}
       </ResponsiveOverlayHeader>
       <ResponsiveOverlayBody>
         <div className="flex items-center justify-between gap-2">
@@ -102,13 +113,15 @@ export const AiDraftComparison = ({
       </ResponsiveOverlayBody>
       <ResponsiveOverlayFooter>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button type="button" variant="outline" onClick={onExclude}>
-            중복 제외
-          </Button>
+          {renderSecondaryActions?.({ onClose, saving: false }) ?? (
+            <Button type="button" variant="outline" onClick={onExclude}>
+              중복 제외
+            </Button>
+          )}
           <Button type="button" disabled={editDisabled} onClick={onEdit}>
             기존 내역 수정
           </Button>
-          <Button type="button" variant="outline" className="col-span-2 sm:order-first" onClick={onCreate}>
+          <Button type="button" variant="outline" className={renderSecondaryActions ? 'row-start-2 sm:order-first' : 'col-span-2 sm:order-first'} onClick={onCreate}>
             {label === '지출' || label === '고정 지출' ? `새 ${label}로 추가` : `새 ${label}으로 추가`}
           </Button>
         </div>
@@ -122,6 +135,8 @@ const lines = (items?: readonly { label: string; amount: string | number | null 
     ?.filter((i) => i.amount != null)
     .map((i) => i.label + ' ' + formatWon(Number(i.amount)))
     .join(' · ');
+
+/** 선택한 후보의 기존 수입 또는 고정 규칙을 찾아 해당 편집 폼에 전달한다. */
 export const AiIncomeOrRuleComparison = ({
   ledgerId,
   item,

@@ -131,3 +131,30 @@ describe('buildPrepayReflectionPlan (S23-4)', () => {
     ]);
   });
 });
+
+describe('납부 대기 확보금 사용', () => {
+  const pending = { ...round, status: 'pending' as const };
+  const input = { plan, selectedRounds: [pending, round], payoffAmount: 150000, status: 'pending' as const, accounts, assetStates };
+  it('이미 확보한 금액을 제외한 차액만 이체한다', () => {
+    const result = buildPrepayReflectionPlan(input)!;
+    expect(result.items[0]?.amount).toBe(50000);
+    expect(result.resolveSelection(['prepay-body'], {}).map((item) => item.delta)).toEqual(['-50000', '50000']);
+    expect(result.resolveSelection([], {})).toEqual([]);
+  });
+  it('전액 확보했거나 같은 계좌이면 다른 계좌에서 이체하지 않는다', () => {
+    for (const item of [
+      { ...input, payoffAmount: 70000 },
+      { ...input, selectedRounds: [{ ...round, occurrenceRecord: { ...round.occurrenceRecord, fundingAssetId: 'acc-pay' } }] }
+    ]) {
+      expect(buildPrepayReflectionPlan(item)!.resolveSelection(['prepay-body'], {})).toEqual([]);
+    }
+  });
+  it('납부 완료는 확보금과 관계없이 실제 출금액을 한 번만 반영한다', () => {
+    expect(buildPrepayReflectionPlan({ ...input, status: 'paid' })!.resolveSelection(['prepay-body'], {})).toEqual([{ accountId: 'acc-pay', delta: '-150000', accountVersion: '3' }]);
+  });
+  it('이전 보정 잔액만 차감하며 다른 결제 계좌의 확보금은 제외한다', () => {
+    const other = { ...pending, occurrenceRecord: { ...pending.occurrenceRecord, paymentAssetId: 'other' } };
+    const result = buildPrepayReflectionPlan({ ...input, plan: { ...plan, prepayCredit: '30000' }, selectedRounds: [round, other] })!;
+    expect(result.items[0]?.amount).toBe(120000);
+  });
+});

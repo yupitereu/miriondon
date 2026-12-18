@@ -55,12 +55,19 @@ const makeAnnualData = (): AnnualSettlementData => ({
     { month: 1, categoryId: 'cat-1', ownerMemberId: 'm-1', amount: 800000 },
     { month: 2, categoryId: 'cat-2', ownerMemberId: 'm-1', amount: 400000 }
   ],
+  expenseStructure: {
+    fixedSpent: 400000,
+    variableSpent: 800000,
+    installmentSpent: 200000,
+    byMemberId: { 'm-1': { fixedSpent: 400000, variableSpent: 800000, installmentSpent: 200000 } }
+  },
   incomes: [
     {
       id: 'i-1',
       month: 1,
       kind: '근로소득',
       status: 'received',
+      isFixed: true,
       ownerMemberId: 'm-1',
       payments: [{ name: '급여', amount: 2000000 }],
       deductions: [{ name: '세금', amount: 200000 }]
@@ -83,6 +90,7 @@ const makeAnnualData = (): AnnualSettlementData => ({
       month: 1,
       kind: '근로소득',
       status: 'received',
+      isFixed: true,
       ownerMemberId: 'm-1',
       payments: [{ name: '급여', amount: 1800000 }],
       deductions: [{ name: '세금', amount: 150000 }]
@@ -105,7 +113,6 @@ describe('AnnualSettlementView', () => {
     expect(screen.getByText('연간 예산 대비 소진율')).toBeTruthy();
     expect(screen.getByText('분류별 내역')).toBeTruthy();
     expect(screen.getByText('연간 수입 · 공제')).toBeTruthy();
-    expect(screen.getByText('월별 · 항목별 상세 내역')).toBeTruthy();
     expect(screen.getAllByText('근로소득').length).toBeGreaterThan(0);
   });
 });

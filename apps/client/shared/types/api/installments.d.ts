@@ -99,6 +99,8 @@ export interface InstallmentPlanDto {
   memo: string;
   categoryName: string;
   paymentMethod: string;
+  defaultPrepayMethod?: "equal" | "current_then_last" | "shorten" | "current_then_equal";
+  prepayCredit?: string;
   cardId?: string | null;
   userMemberId: string;
   approvalDate: string;
@@ -153,7 +155,12 @@ export interface PrepayInstallmentParams {
 
 /** POST /ledgers/{ledgerId}/installments/{installmentId}/prepay — request body */
 export interface PrepayInstallmentRequest {
-  occurrenceIds: string[];
+  rounds: {
+    id: string;
+    version: string;
+  }[];
+  method: "equal" | "current_then_last" | "shorten" | "current_then_equal";
+  payoffFee: string;
   payoffAmount: string;
   budgetMonth: string;
   payoffDate: string;

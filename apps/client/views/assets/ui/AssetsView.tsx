@@ -409,7 +409,7 @@ export const AssetsView = ({
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  부채를 제외한 수동 보유금과 평가액(외화·금 참고 환산 포함) 합계예요.
+                  부채를 제외한 수동 보유금과 평가액(외화·금·은 참고 환산 포함) 합계예요.
                 </PopoverContent>
               </Popover>
               {hasActiveFilters ? (
@@ -487,7 +487,7 @@ export const AssetsView = ({
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금 참고 환산 포함)만 합산해요.
+                  <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
                 </PopoverContent>
               </Popover>
               {hasActiveFilters ? (
@@ -888,7 +888,7 @@ export const AssetsView = ({
           onOpenChange={(open) => setDetailAssetState((prev) => ({ ...prev, open }))}
           asset={detailAsset}
           ownerMember={memberById.get(detailAsset.ownerMemberId)}
-          goldReferenceRate={data.goldReferenceRate}
+          metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
           onSave={(payload) => onSaveBalance(payload, () => setDetailAssetState((prev) => ({ ...prev, open: false })))}
           onOpenSettings={() => {

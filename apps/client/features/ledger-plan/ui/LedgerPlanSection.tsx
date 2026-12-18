@@ -8,7 +8,7 @@ import { CircleHelp, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '../api/planQueries';
-import { PLAN_OPTION_MAP, PLAN_RANK, formatDateDots, type CreditPackCode, type PlanCode } from '../model/types';
+import { CREDIT_PACK_OPTIONS, PLAN_OPTION_MAP, PLAN_RANK, formatDateDots, type CreditPackCode, type PlanCode } from '../model/types';
 
 import { CreditChargeDialog } from './CreditChargeDialog';
 import { CreditTrack } from './CreditTrack';
@@ -19,6 +19,7 @@ import { PlanChangeDialog } from './PlanChangeDialog';
 import type { LedgerMember } from '@/entities/ledger';
 import { PROFILE_QUERY_KEY } from '@/features/auth-session';
 import { apiClient } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 
 export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: string; members: readonly LedgerMember[]; isOwner: boolean }) => {
   const queryClient = useQueryClient();
@@ -105,6 +106,47 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
     onError: (error) => handleMutationError(error, '크레딧을 충전하지 못했어요')
   });
 
+  const activeMembers = members.filter((member) => !member.pending);
+  const nonOwnerParticipants = activeMembers.filter((member) => member.role !== '소유자');
+  const keptMember = planQuery.data?.scheduledChange?.retainMemberId ? nonOwnerParticipants.find((member) => member.id === planQuery.data?.scheduledChange?.retainMemberId) : undefined;
+  const confirmTrial = async () => {
+    if (
+      await dialog.confirm({
+        title: `플러스를 ${planQuery.data?.trialMonths}개월 체험할까요?`,
+        description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
+        confirmText: '체험 시작'
+      })
+    ) {
+      startTrial.mutate();
+    }
+  };
+  const openPlanModal = (defaultTarget?: PlanCode) => {
+    const initialTarget = defaultTarget ?? (planQuery.data?.plan === 'free' ? 'basic' : 'plus');
+    setSelectedPlan(initialTarget);
+    setKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
+    setPlanModalOpen(true);
+  };
+
+  const openKeepMemberModal = () => {
+    setDraftKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
+    setKeepMemberModalOpen(true);
+  };
+
+  useAssistantReview(isOwner && planQuery.data ? ledgerId : undefined, ['trial', 'planChange', 'planSchedule', 'planCancel', 'charge'], async ({ kind, value }) => {
+    if (kind === 'trial') return confirmTrial();
+    if (kind === 'charge') {
+      const pack = CREDIT_PACK_OPTIONS.find((row) => row.code === value);
+      if (pack) setSelectedPack(pack.code);
+      return setChargeModalOpen(true);
+    }
+    if (kind === 'planSchedule') return openKeepMemberModal();
+    if (kind === 'planCancel') {
+      if (await dialog.confirm({ title: '플랜 전환 예약을 취소할까요?', confirmText: '예약 취소' })) cancelScheduled.mutate();
+      return;
+    }
+    openPlanModal(value === 'free' || value === 'basic' || value === 'plus' || value === 'family' ? value : undefined);
+  });
+
   if (planQuery.isPending) {
     return (
       <section className="rounded-xl border border-border bg-card p-4 sm:p-5" aria-label="플랜과 AI 사용량">
@@ -128,13 +170,10 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   }
 
   const data = planQuery.data;
-  const activeMembers = members.filter((member) => !member.pending);
   const pendingMembers = members.filter((member) => member.pending);
-  const nonOwnerParticipants = activeMembers.filter((member) => member.role !== '소유자');
   const usedSeats = activeMembers.length + pendingMembers.length;
 
   const currentOption = PLAN_OPTION_MAP[data.plan];
-  const keptMember = data.scheduledChange?.retainMemberId ? nonOwnerParticipants.find((member) => member.id === data.scheduledChange?.retainMemberId) : undefined;
   const hasAiAccess = data.credits.totalAvailable > 0;
   const creditTracks = [
     {
@@ -161,18 +200,6 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
     }
   ].filter((track) => track.total > 0);
   const aiStatusBadge = hasAiAccess ? { variant: 'positive' as const, label: '이용 가능' } : { variant: 'neutral' as const, label: '크레딧 없음' };
-
-  const openPlanModal = (defaultTarget?: PlanCode) => {
-    const initialTarget = defaultTarget ?? (data.plan === 'free' ? 'basic' : 'plus');
-    setSelectedPlan(initialTarget);
-    setKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
-    setPlanModalOpen(true);
-  };
-
-  const openKeepMemberModal = () => {
-    setDraftKeepMemberId(keptMember?.id ?? nonOwnerParticipants[0]?.id ?? '');
-    setKeepMemberModalOpen(true);
-  };
 
   const isSelectedCurrentPaid = selectedPlan === data.plan && data.status !== 'trial';
   const isSelectedUpgrade = PLAN_RANK[selectedPlan] > PLAN_RANK[data.plan] || (data.status === 'trial' && selectedPlan === 'plus');
@@ -320,23 +347,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                         이용권 사용 기한 {new Date(data.trialPassExpiresAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 전까지 (한국 시간)
                       </p>
                     ) : null}
-                    <Button
-                      type="button"
-                      size="lg"
-                      className="w-full sm:w-auto"
-                      disabled={startTrial.isPending}
-                      onClick={async () => {
-                        if (
-                          await dialog.confirm({
-                            title: `플러스를 ${data.trialMonths}개월 체험할까요?`,
-                            description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
-                            confirmText: '체험 시작'
-                          })
-                        ) {
-                          startTrial.mutate();
-                        }
-                      }}
-                    >
+                    <Button type="button" size="lg" className="w-full sm:w-auto" disabled={startTrial.isPending} onClick={confirmTrial}>
                       <Sparkles aria-hidden="true" />
                       플러스 {data.trialMonths}개월 무료 체험
                     </Button>

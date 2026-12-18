@@ -11,7 +11,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { IncomeView } from './IncomeView';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerMonthKeys, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useLedgerSelection, LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerMonthKeys, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { resolveIncomeKind } from '@/features/ledger-budget';
 import {
@@ -44,7 +44,7 @@ import {
   type BudgetEditPeriodTab
 } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
@@ -69,8 +69,10 @@ type BudgetTargetState = {
 export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
+  const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getKstYearMonth());
+  const [deleteOnOpen, setDeleteOnOpen] = useState(false);
+  const [proposedIncome, setProposedIncome] = useState<IncomeEditorDraft>();
   const [editingDraft, setEditingDraft] = useState<IncomeEditorDraft | null>(null);
 
   const [budgetTargets, setBudgetTargets] = useState<BudgetTargetState[]>([]);
@@ -344,6 +346,34 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     }
   });
 
+  useAssistantReview(
+    incomesQuery.data && assetStates.data && memberProfiles.data ? activeLedgerId : undefined,
+    ['incomeEdit', 'incomeDelete'],
+    ({ kind, targetId, field, value, mode, paymentDate }) => {
+      const record = incomesQuery.data?.incomes.find((row) => row.id === targetId);
+      if (!record) return void toast({ title: '요청한 수입 내역을 찾지 못했어요.' });
+      const original = toIncomeEditorDraft(record);
+      setDeleteOnOpen(kind === 'incomeDelete');
+      setEditingDraft(original);
+      setProposedIncome(
+        kind === 'incomeEdit' && value
+          ? {
+              ...original,
+              ...(field === 'title' || field === 'payer' ? { [field]: value } : {}),
+              ...(field === 'assetId' ? { accountId: value } : {}),
+              // 실제 수령일만 바뀌어도 기존 장부 월과 소득 귀속월은 그대로 유지한다.
+              ...(paymentDate ? { date: paymentDate } : {}),
+              ...(field === 'status' && (value === 'pending' || value === 'received') ? { status: value } : {}),
+              ...(field === 'amount' && mode === 'set' && original.payments.length === 1 && /^\d{1,15}$/.test(value)
+                ? { payments: original.payments.map((row) => ({ ...row, amount: Number(value) })) }
+                : {})
+            }
+          : undefined
+      );
+    },
+    { periodMonth, setPeriodMonth }
+  );
+
   if (
     profile.isPending ||
     (Boolean(activeLedgerId) && (incomesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
@@ -417,10 +447,14 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
 
   const handleAddIncome = () => {
     const defaultOwner = data.members.find((m) => m.id === data.myMemberId)?.id ?? data.members[0]?.id ?? '';
+    setDeleteOnOpen(false);
+    setProposedIncome(undefined);
     setEditingDraft(createEmptyIncomeDraft(formatMonth(periodMonth), defaultOwner, data.taxRecordingEnabled));
   };
 
   const handleEditIncome = (record: IncomeRecordDto) => {
+    setDeleteOnOpen(false);
+    setProposedIncome(undefined);
     setEditingDraft(toIncomeEditorDraft(record));
   };
 
@@ -439,7 +473,10 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
         confirmText: '삭제',
         variant: 'destructive'
       });
-      if (!confirmed) return;
+      if (!confirmed) {
+        if (deleteOnOpen) setEditingDraft(null);
+        return;
+      }
     }
 
     await deleteIncomeMutation.mutateAsync({
@@ -608,6 +645,8 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
           key={editingDraft.id ?? 'new-income'}
           ledgerId={activeLedgerId}
           initialDraft={editingDraft}
+          confirmDeleteOnOpen={deleteOnOpen}
+          reviewDraft={proposedIncome}
           members={data.members}
           depositAccounts={data.depositAccounts}
           assetStates={assetStates.data}

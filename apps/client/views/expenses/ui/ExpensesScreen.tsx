@@ -10,7 +10,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ExpensesView } from './ExpensesView';
 
 import { useAssetStates } from '@/entities/asset';
-import { useRequiredLedgerProfile } from '@/features/auth-session';
 import {
   LEDGER_ICON_OPTIONS,
   ledgerMonthKeysQueryOptions,
@@ -21,7 +20,8 @@ import {
   type LedgerIconKey,
   type LedgerSummary
 } from '@/entities/ledger';
-import { formatMonthKey, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
+import { toExpenseFormDraft, formatMonthKey, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import {
   START_MONTH_CHANGED_NOTICE,
@@ -33,8 +33,7 @@ import {
   getLedgerMonthCellStatus,
   resolveAccessibleLedgerPeriod
 } from '@/features/settlement-budget';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { useAssistantReview } from '@/shared/lib';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -151,6 +150,31 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
     },
     FormOverlayComponent: ExpenseFormOverlayWithAssistant
   });
+
+  useAssistantReview(
+    expensesQuery.data && assetStates.data && ledgerSettingsQuery.data && memberProfiles.data ? activeLedgerId : undefined,
+    ['expenseEdit', 'expenseDelete'],
+    ({ kind, targetId, field, value, mode }) => {
+      const record = expensesQuery.data?.expenses.find((row) => row.id === targetId);
+      if (!record) return void toast({ title: '요청한 지출 내역을 찾지 못했어요.' });
+      const original = toExpenseFormDraft(record, periodMonth);
+      if (kind === 'expenseDelete') return void editor.confirmDelete(original);
+      const draft =
+        kind === 'expenseEdit' && value
+          ? {
+              ...(field === 'name' ? { merchant: value } : {}),
+              ...(field === 'memo' ? { memo: value } : {}),
+              ...(field === 'cardId' || field === 'assetId' ? { paymentMethodKey: (field === 'cardId' ? 'card:' : 'asset:') + value } : {}),
+              ...(field === 'categoryId' && original.splits.length === 1 ? { splits: original.splits.map((split) => ({ ...split, categoryId: value })) } : {}),
+              ...(field === 'amount' && mode === 'set' && original.paymentPlan !== 'installment' && original.splits.length === 1 && /^\d{1,15}$/.test(value)
+                ? { paymentAmount: Number(value), splits: original.splits.map((split) => ({ ...split, amount: Number(value) })) }
+                : {})
+            }
+          : undefined;
+      editor.openEdit(record, periodMonth, draft);
+    },
+    { periodMonth, setPeriodMonth }
+  );
 
   if (
     profile.isPending ||

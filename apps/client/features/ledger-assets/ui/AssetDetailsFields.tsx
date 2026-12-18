@@ -1,9 +1,12 @@
 'use client';
 
+import { metalForSubtype } from '@repo/domain';
 import { FormField } from '@repo/ui-core';
 import type { ReactNode } from 'react';
 
 import type { AssetDetailsFormValue } from '../model/types';
+
+import { InstitutionComboboxField } from './InstitutionComboboxField';
 
 import { MemberSelect } from '@/entities/ledger';
 import { SettingsSelectField, SettingsTextField } from '@/shared/ui';
@@ -66,45 +69,101 @@ export const AssetDetailsFields = ({
   onChangeInstitution: (institution: string) => void;
   onChangeMemo: (memo: string) => void;
 }) => {
+  // 화면에서는 보관 형태와 귀금속을 따로 고르되 저장·수정에는 기존의 단일 세부 유형 코드를 사용한다.
+  const metal = metalForSubtype(value.subtype);
+  const physical = value.subtype.startsWith('physical_');
+  const groupedOptions = subtypeOptions
+    .filter((option) => metalForSubtype(option.value) !== 'silver')
+    .map((option) => {
+      if (option.value === 'gold_account') return { value: 'metal_account', label: '금/은 통장' };
+      if (option.value === 'physical_gold') return { value: 'physical_metal', label: '금/은 현물' };
+      return option;
+    });
   const isDebt = value.kind === 'liability';
   const nameLabel = isDebt ? '부채명' : '자산명';
-  const showInstitution = !['cash', 'foreign_cash', 'physical_gold', 'real_estate'].includes(value.subtype);
+  const showInstitution = !['cash', 'foreign_cash', 'physical_gold', 'physical_silver', 'real_estate'].includes(value.subtype);
+  const nameField = (
+    <SettingsTextField label={nameLabel} placeholder={namePlaceholder} maxLength={80} value={value.name} invalid={nameInvalid} onChange={(event) => onChangeName(event.target.value)} />
+  );
+  const metalField = metal ? (
+    <SettingsSelectField
+      label="품목"
+      value={metal}
+      options={[
+        { value: 'gold', label: '금' },
+        { value: 'silver', label: '은' }
+      ]}
+      disabled={subtypeDisabled}
+      onChange={(next) => onChangeSubtype(physical ? 'physical_' + next : next + '_account')}
+    />
+  ) : null;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsSelectField label="자산 구분" value={value.kind} options={kindOptions} disabled={kindDisabled} onChange={onChangeKind} />
-        <SettingsSelectField label="세부 유형" value={value.subtype} options={subtypeOptions} disabled={subtypeDisabled} onChange={onChangeSubtype} />
+        <SettingsSelectField
+          label="세부 유형"
+          value={metal ? (physical ? 'physical_metal' : 'metal_account') : value.subtype}
+          options={groupedOptions}
+          disabled={subtypeDisabled}
+          onChange={(next) => onChangeSubtype(next === 'metal_account' ? (metal ?? 'gold') + '_account' : next === 'physical_metal' ? 'physical_' + (metal ?? 'gold') : next)}
+        />
       </div>
       <FormField label="소유자">
-        {(id) => <MemberSelect
-          id={id}
-          ledgerId={ledgerId}
-          label="소유자"
-          value={value.ownerMemberId}
-          options={ownerOptions.map(({ value: id }) => ({ id }))}
-          invalid={ownerInvalid}
-          disabled={ownerDisabled}
-          onChange={onChangeOwner}
-        />}
+        {(id) => (
+          <MemberSelect
+            id={id}
+            ledgerId={ledgerId}
+            label="소유자"
+            value={value.ownerMemberId}
+            options={ownerOptions.map(({ value: id }) => ({ id }))}
+            invalid={ownerInvalid}
+            disabled={ownerDisabled}
+            onChange={onChangeOwner}
+          />
+        )}
       </FormField>
-      {nameInlineSlot ? (
+      {metal ? (
+        <>
+          {nameField}
+          {nameInlineSlot ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {metalField}
+              {nameInlineSlot}
+            </div>
+          ) : (
+            metalField
+          )}
+        </>
+      ) : nameInlineSlot ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <SettingsTextField label={nameLabel} placeholder={namePlaceholder} maxLength={80} value={value.name} invalid={nameInvalid} onChange={(event) => onChangeName(event.target.value)} />
+          {nameField}
           {nameInlineSlot}
         </div>
       ) : (
-        <SettingsTextField label={nameLabel} placeholder={namePlaceholder} maxLength={80} value={value.name} invalid={nameInvalid} onChange={(event) => onChangeName(event.target.value)} />
+        nameField
       )}
       {valuationSlot}
       {showInstitution ? (
-        <SettingsTextField
-          label={getAssetInstitutionLabel(value.kind, isEdit)}
-          placeholder={institutionPlaceholder}
-          maxLength={80}
-          value={value.institution}
-          onChange={(event) => onChangeInstitution(event.target.value)}
-        />
+        value.kind === 'cash_account' || value.kind === 'savings_investment' ? (
+          <InstitutionComboboxField
+            label={getAssetInstitutionLabel(value.kind, isEdit)}
+            subtype={value.subtype}
+            placeholder={institutionPlaceholder}
+            maxLength={80}
+            value={value.institution}
+            onChange={onChangeInstitution}
+          />
+        ) : (
+          <SettingsTextField
+            label={getAssetInstitutionLabel(value.kind, isEdit)}
+            placeholder={institutionPlaceholder}
+            maxLength={80}
+            value={value.institution}
+            onChange={(event) => onChangeInstitution(event.target.value)}
+          />
+        )
       ) : null}
       <SettingsTextField label="용도 · 메모 (선택)" placeholder={memoPlaceholder} maxLength={80} value={value.memo} onChange={(event) => onChangeMemo(event.target.value)} />
     </div>

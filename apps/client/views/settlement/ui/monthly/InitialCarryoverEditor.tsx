@@ -18,7 +18,7 @@ import axios from 'axios';
 import { useId, useState, type FormEvent } from 'react';
 
 import { apiClient } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { SettlementInitialCarryoverDto, UpdateInitialCarryoversRequestDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 
@@ -30,6 +30,19 @@ export const InitialCarryoverEditor = ({ ledgerId, period, initialCarryover }: {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DraftCategory[]>([]);
   const [error, setError] = useState('');
+  useAssistantReview(ledgerId, ['carryover'], ({ targetId, after }) => {
+    if (!initialCarryover.categories.some((row) => row.id === targetId)) return;
+    setDraft(
+      initialCarryover.categories.map((item) => ({
+        ...item,
+        previousAmount: item.amount,
+        amount: item.id === targetId && after ? Number(after) : item.amount
+      }))
+    );
+    setError('');
+    setOpen(true);
+  });
+
   const changes = draft.filter(({ amount, previousAmount }) => amount !== previousAmount);
   const hasSavedAmounts = initialCarryover.categories.some(({ amount }) => amount !== null);
   const total = draft.reduce((sum, { amount }) => sum + (amount ?? 0), 0);

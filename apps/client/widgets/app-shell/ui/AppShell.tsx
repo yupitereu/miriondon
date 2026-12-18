@@ -1,6 +1,6 @@
 'use client';
 
-import { PROFILE_AVATAR_COLORS, type ProfileAvatarColor } from '@repo/ui-composition';
+import { dialog, toast, PROFILE_AVATAR_COLORS, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button, cn } from '@repo/ui-core';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -24,8 +24,9 @@ import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
 import { useCachedLedgerProfile, useCachedSession, useLogout, useProfileAvatarHints } from '@/features/auth-session';
-import { PersonalProfileOverlay } from '@/features/personal-profile';
+import { PersonalProfileOverlay, useDefaultLedgerSave } from '@/features/personal-profile';
 import { apiAssetUrl } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 import type { AiChatEntrySource } from '@/shared/ui';
 
 const OpenAssistantContext = createContext<((source?: AiChatEntrySource) => void) | null>(null);
@@ -151,6 +152,18 @@ export const AppShell = ({
   const currentLedger = (ledgerId ? ledgers.find((item) => item.id === ledgerId) : undefined) ?? ledgers[0] ?? null;
   const confirmations = useTransactionConfirmations(useSessionProfile && suppliedCount === undefined ? currentLedger?.id : undefined);
   const confirmationCount = suppliedCount ?? confirmations.count;
+  const defaultLedgerSave = useDefaultLedgerSave();
+  useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions'], async ({ kind, value }) => {
+    if (kind === 'confirmTransactions') return (suppliedOpen ?? confirmations.open)();
+    if (!currentLedger || defaultLedgerSave.isPending) return;
+    const next = value === 'last' ? null : currentLedger.id;
+    const label = next === null ? '마지막으로 본 가계부' : currentLedger.name;
+    if (ledgerProfile.data?.defaultLedgerId === next) return void dialog.alert({ title: '이미 기본 진입 가계부로 설정되어 있어요.' });
+    if (await dialog.confirm({ title: '기본 진입 가계부를 변경할까요?', description: `다음에 앱을 열면 ‘${label}’부터 보여드려요.`, confirmText: '변경' })) {
+      defaultLedgerSave.mutate(next, { onSuccess: () => toast({ title: '기본 진입 가계부를 변경했어요.' }) });
+    }
+  });
+
   const onOpenConfirmations = suppliedOpen ?? confirmations.open;
   const assistantIndicator = useAssistantIndicator(currentLedger?.id, assistantOpen, openAssistant);
   const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
@@ -342,6 +355,7 @@ export const AppShell = ({
           selectAll={confirmations.selectAll}
           pending={confirmations.pending}
           onClose={confirmations.close}
+          onDismissForToday={confirmations.isAutoOpened ? confirmations.dismissForToday : undefined}
           onSave={confirmations.save}
         />
       ) : null}

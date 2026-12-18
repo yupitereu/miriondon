@@ -1,6 +1,6 @@
 'use client';
 
-import { GOLD_UNIT_VALUES } from '@repo/domain';
+import { metalCentigrams, metalValue, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
 import { ProfileAvatar } from '@repo/ui-composition';
 import {
   Button,
@@ -36,7 +36,7 @@ export type AssetBalanceEditSubmitPayload = {
   version: string;
   balance?: string;
   quantity?: string;
-  quantityUnit?: 'g' | '돈';
+  quantityUnit?: MetalUnit;
 };
 
 const parseQuantity = (text: string, ratePerUnit: number | null) => {
@@ -86,7 +86,7 @@ export const AssetDetailDialog = ({
   onOpenChange,
   asset,
   ownerMember,
-  goldReferenceRate,
+  metalReferenceRate,
   isSaving,
   onSave,
   onOpenSettings
@@ -96,7 +96,7 @@ export const AssetDetailDialog = ({
   onOpenChange: (open: boolean) => void;
   asset: AssetOverviewItemDto;
   ownerMember?: LedgerMemberProfileDto;
-  goldReferenceRate: GoldReferenceRateDto | null;
+  metalReferenceRate: GoldReferenceRateDto | null;
   isSaving: boolean;
   onSave: (payload: AssetBalanceEditSubmitPayload) => void;
   onOpenSettings: () => void;
@@ -107,18 +107,17 @@ export const AssetDetailDialog = ({
   const [initialAsset] = useState(asset);
 
   const [quantityText, setQuantityText] = useState<string>(() => (quote ? String(quote.quantity) : ''));
-  const [unitLabel, setUnitLabel] = useState<'g' | '돈'>(() => (quote?.unitLabel === 'g' ? 'g' : '돈'));
+  const [unitLabel, setUnitLabel] = useState<MetalUnit>(() => (quote?.unitLabel === 'kg' ? 'kg' : quote?.unitLabel === 'g' ? 'g' : '돈'));
   const [manualAmount, setManualAmount] = useState<number | null>(() => getAssetCurrentValuation(asset));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const effectiveRatePerUnit =
-    quote?.assetKind === 'gold' ? (goldReferenceRate ? (unitLabel === '돈' ? goldReferenceRate.ratePerDon : goldReferenceRate.ratePerGram) : null) : (quote?.ratePerUnit ?? null);
+  const effectiveRatePerUnit = quote && quote.assetKind !== 'fx' ? (metalReferenceRate ? Number(metalValue(metalReferenceRate.gramPrice, unitLabel)) : null) : (quote?.ratePerUnit ?? null);
 
   const parsedQuantity = quote ? parseQuantity(quantityText, effectiveRatePerUnit) : null;
   const counterpartyName = asset.counterpartyMemberId ? counterpartyProfile.name : asset.counterparty;
   const initialQuote = initialAsset.marketQuote;
   const quantityChanged = Boolean(
-    initialQuote && parsedQuantity?.isValid && (parsedQuantity.quantity !== initialQuote.quantity || (initialQuote.assetKind === 'gold' && unitLabel !== initialQuote.unitLabel))
+    initialQuote && parsedQuantity?.isValid && (parsedQuantity.quantity !== initialQuote.quantity || (initialQuote.assetKind !== 'fx' && unitLabel !== initialQuote.unitLabel))
   );
   const hasChanges = asset.canEdit ? (quote ? quantityChanged : manualAmount !== getAssetCurrentValuation(initialAsset)) : false;
   useUnsavedChanges(open && hasChanges);
@@ -130,7 +129,7 @@ export const AssetDetailDialog = ({
     if (quote) {
       const { isValid, normalized } = parseQuantity(quantityText, effectiveRatePerUnit);
       if (!isValid) {
-        setErrorMessage(`0 이상의 보유량(${quote.assetKind === 'gold' ? unitLabel : quote.unitLabel})을 입력해 주세요.`);
+        setErrorMessage(`0 이상의 보유량(${quote.assetKind !== 'fx' ? unitLabel : quote.unitLabel})을 입력해 주세요.`);
         return;
       }
       setErrorMessage(null);
@@ -138,7 +137,7 @@ export const AssetDetailDialog = ({
         assetId: asset.id,
         version: initialAsset.version,
         quantity: normalized,
-        ...(quote.assetKind === 'gold' ? { quantityUnit: unitLabel } : {})
+        ...(quote.assetKind !== 'fx' ? { quantityUnit: unitLabel } : {})
       });
       return;
     }
@@ -156,9 +155,9 @@ export const AssetDetailDialog = ({
     });
   };
 
-  const displayUnit = quote ? (quote.assetKind === 'gold' ? unitLabel : quote.unitLabel) : '';
-  const { computedKrw } = parsedQuantity ?? { computedKrw: null };
-  const rateTimestamp = formatQuoteRateTimestamp(quote?.rateUpdatedAt ?? goldReferenceRate?.quotedAt ?? null);
+  const displayUnit = quote ? (quote.assetKind !== 'fx' ? unitLabel : quote.unitLabel) : '';
+  const computedKrw = metalReferenceRate && parsedQuantity?.isValid ? Number(metalValue(metalReferenceRate.gramPrice, unitLabel, parsedQuantity.normalized)) : (parsedQuantity?.computedKrw ?? null);
+  const rateTimestamp = formatQuoteRateTimestamp(quote?.rateUpdatedAt ?? metalReferenceRate?.quotedAt ?? null);
   const counterpartyRole = getCounterpartyRoleLabel(asset.kind);
   const groupLabel = ASSET_GROUP_ORDER.find((group) => group.key === asset.kind)?.label ?? asset.kind;
   const subtypeLabel = getAssetSubtypeLabel(asset.kind, asset.subtype);
@@ -255,9 +254,7 @@ export const AssetDetailDialog = ({
                 <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-border bg-muted/35 p-3 text-center text-xs tabular-nums">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-muted-foreground">보유량</span>
-                    <strong className={cn('text-sm font-bold', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>
-                      {current !== null ? formatWon(current) : '—'}
-                    </strong>
+                    <strong className={cn('text-sm font-bold', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>{current !== null ? formatWon(current) : '—'}</strong>
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <span className="text-muted-foreground">입출금 예정</span>
@@ -279,23 +276,37 @@ export const AssetDetailDialog = ({
             {asset.canEdit ? (
               quote ? (
                 <div className="flex flex-col gap-3 border-t border-border pt-3">
-                  {quote.assetKind === 'gold' ? (
+                  {quote.assetKind !== 'fx' ? (
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor="asset-gold-unit" className="text-xs font-semibold text-foreground">
+                      <label htmlFor="asset-metal-unit" className="text-xs font-semibold text-foreground">
                         단위
                       </label>
                       <Select
                         value={unitLabel}
                         onValueChange={(next) => {
-                          setUnitLabel(next as 'g' | '돈');
+                          // 표기 단위만 바꿀 때 보유 중량이 달라지지 않도록 소수 여섯 자리 정수로 환산한다.
+                          const raw = parsedQuantity?.normalized;
+                          setUnitLabel(next as MetalUnit);
                           setErrorMessage(null);
+                          if (!raw || !parsedQuantity.isValid) return;
+                          const [whole, part = ''] = raw.split('.');
+                          const scaled = BigInt(whole + part.padEnd(6, '0')) * metalCentigrams(unitLabel);
+                          const divisor = metalCentigrams(next);
+                          const converted = scaled / divisor;
+                          if (scaled % divisor !== 0n || converted >= 10n ** 21n) {
+                            setQuantityText('');
+                            setErrorMessage('선택한 단위로 정확히 환산할 수 없어요. 보유량을 직접 입력해 주세요.');
+                            return;
+                          }
+                          const digits = converted.toString().padStart(7, '0');
+                          setQuantityText(digits.slice(0, -6) + ('.' + digits.slice(-6)).replace(/\.?0+$/, ''));
                         }}
                       >
-                        <SelectTrigger id="asset-gold-unit">
+                        <SelectTrigger id="asset-metal-unit">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {GOLD_UNIT_VALUES.map((u) => (
+                          {METAL_UNIT_VALUES.map((u) => (
                             <SelectItem key={u} value={u}>
                               {u}
                             </SelectItem>
@@ -332,7 +343,8 @@ export const AssetDetailDialog = ({
                     </div>
                     {effectiveRatePerUnit !== null ? (
                       <span className="text-[11px] text-muted-foreground">
-                        {quote.rateSource ?? goldReferenceRate?.provider ?? '참고 시세'} · {quote.assetKind === 'fx' ? `1 ${displayUnit}` : `1${displayUnit}`} = {formatWon(effectiveRatePerUnit)}
+                        {quote.rateSource ?? metalReferenceRate?.provider ?? '참고 시세'}
+                        {quote.assetKind === 'silver' ? ' · 국제 은 시세' : ''} · {quote.assetKind === 'fx' ? `1 ${displayUnit}` : `1${displayUnit}`} = {formatWon(effectiveRatePerUnit)}
                       </span>
                     ) : (
                       <span className="text-[11px] text-muted-foreground">등록된 참고 시세가 없어 평가액은 ‘—’로 표시되고 합계에서 제외돼요.</span>
@@ -366,9 +378,7 @@ export const AssetDetailDialog = ({
               <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/35 p-3 text-xs tabular-nums">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">{amountLabel}</span>
-                  <strong className={cn('text-sm font-extrabold', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>
-                    {current !== null ? formatWon(current) : '—'}
-                  </strong>
+                  <strong className={cn('text-sm font-extrabold', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>{current !== null ? formatWon(current) : '—'}</strong>
                 </div>
                 {quote ? (
                   <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -478,9 +488,7 @@ export const LivingBudgetDiffDialog = ({
           </div>
 
           <NoticeBox variant="warning">
-            <p className="text-xs leading-relaxed text-foreground break-keep">
-              차액은 초기 잔액·미등록 거래·이월 잔여 등에서 발생할 수 있어요. 실제 잔액이 다르면 각 계좌를 눌러 맞출 수 있어요.
-            </p>
+            <p className="text-xs leading-relaxed text-foreground break-keep">차액은 초기 잔액·미등록 거래·이월 잔여 등에서 발생할 수 있어요. 실제 잔액이 다르면 각 계좌를 눌러 맞출 수 있어요.</p>
           </NoticeBox>
         </DialogBody>
 

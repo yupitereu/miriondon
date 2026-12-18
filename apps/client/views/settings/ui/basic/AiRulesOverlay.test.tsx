@@ -24,7 +24,11 @@ it.each([true, false])('AI 규칙의 편집 권한과 저장 범위를 확인한
       <AiRulesOverlay ledgerId="ledger" memberId="member" canManage={canManage} onClose={onClose} />
     </QueryClientProvider>
   );
-  const shared = await screen.findByLabelText('공통 규칙');
+  const shared = screen.getByLabelText('공통 규칙') as HTMLTextAreaElement;
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(shared.disabled).toBe(true);
+  await waitFor(() => expect(shared.disabled).toBe(false));
+  expect(shared.value).toBe('식비 기준');
   expect(shared.hasAttribute('readonly')).toBe(!canManage);
   const save = screen.getByRole('button', { name: '저장' });
   expect(save.hasAttribute('disabled')).toBe(true);

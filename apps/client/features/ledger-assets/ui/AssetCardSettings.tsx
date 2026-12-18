@@ -36,6 +36,7 @@ import { getCardBillingPeriod } from './cardPaymentDayOptions';
 import { CardConditionText } from '@/entities/card';
 import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
@@ -158,6 +159,7 @@ export const AssetCardSettings = ({
   const memberProfiles = useLedgerMemberProfiles(settings.ledger.id);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
   const [cardId, setCardId] = useState<string | null>(null);
+  const [proposedQuery, setProposedQuery] = useState<string>();
   const [registering, setRegistering] = useState(false);
   const [isReorderingCards, setIsReorderingCards] = useState(false);
   const [cardOrderDraftByGroup, setCardOrderDraftByGroup] = useState<Record<string, string[]>>({});
@@ -178,10 +180,7 @@ export const AssetCardSettings = ({
   const reorderCardsMutation = useMutation({
     mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }),
-        queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })
-      ]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
       setIsReorderingCards(false);
       setCardOrderDraftByGroup({});
     },
@@ -231,6 +230,16 @@ export const AssetCardSettings = ({
       return { ...prev, [groupKey]: next };
     });
   };
+
+  useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, value }) => {
+    if (kind === 'cardOrder') {
+      if (canReorderCards) startCardReorder();
+      else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
+    } else if (hasLivingAccount) {
+      setProposedQuery(value ?? undefined);
+      setRegistering(true);
+    }
+  });
 
   const saveCardReorder = () => {
     const flattened = cardReorderGroups.flatMap((group) => cardOrderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
@@ -596,7 +605,16 @@ export const AssetCardSettings = ({
           </ResponsiveOverlayContent>
         </ResponsiveOverlay>
       ) : null}
-      {registering ? <CardRegistrationDialog settings={settings} onClose={() => setRegistering(false)} /> : null}
+      {registering ? (
+        <CardRegistrationDialog
+          initialQuery={proposedQuery}
+          settings={settings}
+          onClose={() => {
+            setProposedQuery(undefined);
+            setRegistering(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

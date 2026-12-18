@@ -23,10 +23,32 @@ import { parseProfileAvatarColor, useProfileEditorSubView } from '@/features/per
 import { apiAssetUrl } from '@/shared/api';
 import { useUnsavedChanges } from '@/shared/ui';
 
+export const confirmMemberRemoval = (member: LedgerMember) =>
+  dialog.confirm({
+    title: member.pending ? `${member.name}님 초대를 취소할까요?` : `${member.name}님을 내보낼까요?`,
+    description: member.pending ? '초대는 취소되지만 미참여 구성원과 연결된 기록은 유지돼요.' : '가계부 접근은 종료되며 기존 금융 기록은 유지돼요.',
+    confirmText: member.pending ? '초대 취소' : '내보내기',
+    variant: 'destructive'
+  });
+export const confirmOutsiderRemoval = (person: LedgerOutsider) =>
+  dialog.confirm({
+    title: `${person.name}님을 삭제할까요?`,
+    description: '기존 거래 내역은 유지돼요.',
+    confirmText: '삭제',
+    variant: 'destructive'
+  });
+export const confirmOwnershipTransfer = (member: LedgerMember) =>
+  dialog.confirm({
+    title: '소유권을 이전할까요?',
+    description: `${member.name}님이 새 소유자가 되고, 내 역할은 관리자로 변경돼요.`,
+    confirmText: '소유권 이전'
+  });
+
 /**
  * 참여 구성원·초대중 구성원 관리(권한 변경, 초대 재발송/취소, 내보내기, 세무·사업자 설정) 모달.
  */
 export const LedgerMemberEditOverlay = ({
+  startResending = false,
   memberEditor,
   currentMemberId,
   taxEnabled,
@@ -47,6 +69,7 @@ export const LedgerMemberEditOverlay = ({
   resendPending,
   onClose
 }: {
+  startResending?: boolean;
   memberEditor: LedgerMember | null;
   currentMemberId: string;
   taxEnabled: boolean;
@@ -79,7 +102,7 @@ export const LedgerMemberEditOverlay = ({
     onDeleteBusiness: (businessId) => onPersistTaxProfile({ ...memberEditorTaxProfile, businesses: memberEditorTaxProfile.businesses.filter((item) => item.id !== businessId) })
   });
   const profileEditor = useProfileEditorSubView();
-  const [resending, setResending] = useState(false);
+  const [resending, setResending] = useState(startResending);
   const resendEmailId = useId();
 
   return (
@@ -252,40 +275,17 @@ export const LedgerMemberEditOverlay = ({
               </>
             ) : (
               <>
-                {canManageSettings && memberEditor.pending ? (
+                {canManageSettings && (memberEditor.pending || (memberEditor.id !== currentMemberId && memberEditor.role !== '소유자' && (memberEditor.role !== '관리자' || isOwner))) ? (
                   <Button
                     type="button"
                     variant="ghost"
                     className="mr-auto text-destructive"
+                    disabled={memberActionPending}
                     onClick={async () => {
-                      const confirmed = await dialog.confirm({
-                        title: `${memberEditor.name}님 초대를 취소할까요?`,
-                        description: '초대는 취소되지만 미참여 구성원과 연결된 기록은 유지돼요.',
-                        confirmText: '초대 취소',
-                        variant: 'destructive'
-                      });
-                      if (confirmed) onMemberAction({ memberId: memberEditor.id });
+                      if (await confirmMemberRemoval(memberEditor)) onMemberAction({ memberId: memberEditor.id });
                     }}
                   >
-                    초대 취소
-                  </Button>
-                ) : null}
-                {!memberEditor.pending && canManageSettings && memberEditor.id !== currentMemberId && memberEditor.role !== '소유자' && (memberEditor.role !== '관리자' || isOwner) ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mr-auto text-destructive"
-                    onClick={async () => {
-                      const confirmed = await dialog.confirm({
-                        title: `${memberEditor.name}님을 내보낼까요?`,
-                        description: '가계부 접근은 종료되며 기존 금융 기록은 유지돼요.',
-                        confirmText: '내보내기',
-                        variant: 'destructive'
-                      });
-                      if (confirmed) onMemberAction({ memberId: memberEditor.id });
-                    }}
-                  >
-                    내보내기
+                    {memberEditor.pending ? '초대 취소' : '내보내기'}
                   </Button>
                 ) : null}
                 {memberEditor.pending && canManageSettings ? (
@@ -318,14 +318,7 @@ export const LedgerMemberEditOverlay = ({
                     type="button"
                     disabled={memberActionPending || memberRole === memberEditor.role}
                     onClick={async () => {
-                      if (memberRole === '소유자') {
-                        const confirmed = await dialog.confirm({
-                          title: '소유권을 이전할까요?',
-                          description: `${memberEditor.name}님이 새 소유자가 되고, 내 역할은 관리자로 변경돼요.`,
-                          confirmText: '소유권 이전'
-                        });
-                        if (!confirmed) return;
-                      }
+                      if (memberRole === '소유자' && !(await confirmOwnershipTransfer(memberEditor))) return;
                       onMemberAction({ memberId: memberEditor.id, role: memberRole });
                     }}
                   >
@@ -345,6 +338,7 @@ export const LedgerMemberEditOverlay = ({
  * 미참여 구성원(외부 인물) 프로필 수정, 초대 전환, 삭제 및 세무·사업자 설정을 관리하는 모달.
  */
 export const LedgerOutsiderEditOverlay = ({
+  startEditing = false,
   outsiderEditor,
   outsiderName,
   onOutsiderNameChange,
@@ -359,6 +353,7 @@ export const LedgerOutsiderEditOverlay = ({
   outsiderActionPending,
   onClose
 }: {
+  startEditing?: boolean;
   outsiderEditor: LedgerOutsider | null;
   outsiderName: string;
   onOutsiderNameChange: (name: string) => void;
@@ -373,7 +368,7 @@ export const LedgerOutsiderEditOverlay = ({
   outsiderActionPending: boolean;
   onClose: () => void;
 }) => {
-  const [editingProfile, setEditingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(startEditing);
   const nameId = useId();
   const outsiderTaxSubView = useMemberBusinessSubView({
     taxProfile: outsiderEditorTaxProfile,
@@ -522,13 +517,7 @@ export const LedgerOutsiderEditOverlay = ({
                   variant="ghost"
                   className="mr-auto text-destructive"
                   onClick={async () => {
-                    const confirmed = await dialog.confirm({
-                      title: `${outsiderEditor.name}님을 삭제할까요?`,
-                      description: '기존 거래 내역은 유지돼요.',
-                      confirmText: '삭제',
-                      variant: 'destructive'
-                    });
-                    if (confirmed) void onOutsiderAction({ personId: outsiderEditor.id });
+                    if (await confirmOutsiderRemoval(outsiderEditor)) void onOutsiderAction({ personId: outsiderEditor.id });
                   }}
                 >
                   삭제

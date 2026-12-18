@@ -27,10 +27,10 @@ export const useSettingsData = () => {
   return context;
 };
 const SETTING_MENU = [
+  { value: 'ledger', label: '가계부 관리', icon: Settings2 },
   { value: 'assets', label: '자산 · 카드', icon: CreditCard },
   { value: 'fixed', label: '고정 수입 · 지출', icon: Repeat },
-  { value: 'budget', label: '분류 · 예산', icon: Tags },
-  { value: 'ledger', label: '가계부 관리', icon: Settings2 }
+  { value: 'budget', label: '분류 · 예산', icon: Tags }
 ] as const;
 export const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const resolveRole = (value: string): LedgerSummary['role'] => (value === 'owner' ? '소유자' : value === 'admin' ? '관리자' : '구성원');
@@ -43,7 +43,7 @@ const toLedgerSummary = (ledger: ProfileSettingsDto['ledgers'][number], active?:
 
 export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
-  const activeTab = SETTING_MENU.find(({ value }) => pathname === `/settings/${value}`)?.value ?? 'assets';
+  const activeTab = SETTING_MENU.find(({ value }) => pathname === `/settings/${value}`)?.value ?? 'ledger';
   const profile = useRequiredLedgerProfile();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());

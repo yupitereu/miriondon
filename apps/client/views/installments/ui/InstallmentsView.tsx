@@ -54,7 +54,7 @@ import {
   type InstallmentTabKey,
   type PrepayInstallmentSubmitPayload
 } from '@/features/ledger-installments';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { useAssistantReview, formatSignedWon, formatWon } from '@/shared/lib';
 import type { InstallmentPlanDto, InstallmentRoundDto, InstallmentsResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
@@ -124,7 +124,7 @@ export const InstallmentsView = ({
   const [showAllTimelineMonths, setShowAllTimelineMonths] = useState(false);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Set<string>>(() => new Set());
 
-  const [prepayState, setPrepayState] = useState<{ open: boolean; planId: string; nonce: number }>({
+  const [prepayState, setPrepayState] = useState<{ open: boolean; planId: string; nonce: number; proposedPrincipal?: number }>({
     open: false,
     planId: '',
     nonce: 0
@@ -294,27 +294,20 @@ export const InstallmentsView = ({
     });
   };
 
-  const handleOpenPrepay = async (plan: InstallmentPlanDto) => {
+  const handleOpenPrepay = async (plan: InstallmentPlanDto, proposedPrincipal?: number) => {
     const summary = computeInstallmentPlanSummary(plan);
     if (summary.remainingRegularRounds.length === 0) {
       await dialog.alert({ title: '선결제 대상 없음', description: '남은 미납부 회차가 없어요.' });
       return;
     }
-    if (summary.prepayableRounds.length === 0) {
-      if (summary.hasWaitingRound) {
-        await dialog.alert({
-          title: '선결제 불가',
-          description: '선결제할 수 있는 납부 준비 필요 회차가 없어요. 납부 대기 회차는 납부 관리에서 정리한 뒤 다시 시도해 주세요.'
-        });
-        return;
-      }
+    if (summary.prepayableRounds.length !== summary.remainingRegularRounds.length) {
       await dialog.alert({
         title: '선결제 불가',
         description: '남은 회차에 지출금 회수 내역이 연결되어 있어요. 해당 회차의 회수 설정을 먼저 정리해 주세요.'
       });
       return;
     }
-    setPrepayState((prev) => ({ open: true, planId: plan.id, nonce: prev.nonce + 1 }));
+    setPrepayState((prev) => ({ open: true, planId: plan.id, proposedPrincipal, nonce: prev.nonce + 1 }));
   };
 
   const handleConfirmPrepaySubmit = async (payload: PrepayInstallmentSubmitPayload) => {
@@ -360,6 +353,11 @@ export const InstallmentsView = ({
     await onDeletePlan(plan.id);
   };
 
+  useAssistantReview(activeLedgerId, ['installmentPrepay', 'installmentDelete'], ({ kind, targetId, value }) => {
+    const plan = data.plans.find((row) => row.id === targetId);
+    if (plan) void (kind === 'installmentDelete' ? handleDeletePlanClick(plan) : handleOpenPrepay(plan, value && /^\d{1,15}$/.test(value) ? Number(value) : undefined));
+  });
+
   const activePrepayPlan = data.plans.find((plan) => plan.id === prepayState.planId) ?? null;
   const activePrepaySummary = activePrepayPlan ? computeInstallmentPlanSummary(activePrepayPlan) : null;
 
@@ -370,10 +368,8 @@ export const InstallmentsView = ({
     const payoffDisabledReason =
       summary.remainingRegularRounds.length === 0
         ? '남은 미납부 회차가 없어요.'
-        : summary.prepayableRounds.length === 0
-          ? summary.hasWaitingRound
-            ? '선결제할 수 있는 납부 준비 필요 회차가 없어요. 납부 대기 회차는 납부 관리에서 정리해 주세요.'
-            : '남은 회차에 지출금 회수 내역이 연결되어 있어요. 회수 설정을 먼저 해제해 주세요.'
+        : summary.prepayableRounds.length !== summary.remainingRegularRounds.length
+          ? '남은 회차에 지출금 회수 내역이 연결되어 있어요. 회수 설정을 먼저 해제해 주세요.'
           : null;
     const deleteDisabledReason =
       summary.rounds.length === 0
@@ -385,16 +381,17 @@ export const InstallmentsView = ({
             : null;
     const disabledFooterHint =
       payoffDisabledReason && deleteDisabledReason
-        ? '납부 대기·완료 회차가 있어 선결제 및 삭제가 잠겨 있어요.'
+        ? '회수 연결과 납부 상태를 확인해 주세요.'
         : deleteDisabledReason
           ? '진행된 회차가 있어 할부 삭제가 잠겨 있어요.'
           : payoffDisabledReason
-            ? '납부 대기·회수 연결 회차가 있어 선결제가 잠겨 있어요.'
+            ? '회수 연결 회차가 있어 선결제가 잠겨 있어요.'
             : null;
 
     const interestLabel = INSTALLMENT_KIND_LABELS[plan.installmentKind];
     const nextUnpaidRound = summary.remainingRounds[0] ?? null;
-    const progressPercent = plan.totalMonths > 0 ? Math.min(100, Math.round((summary.paidRounds.length / plan.totalMonths) * 100)) : 0;
+    const completedCount = Math.max(0, plan.totalMonths - summary.remainingRegularRounds.length);
+    const progressPercent = plan.totalMonths > 0 ? Math.round((completedCount / plan.totalMonths) * 100) : 0;
     const completedBadgeLabel = plan.isEarlyPaid ? '선결제 완료' : '완납 완료';
 
     return (
@@ -449,7 +446,7 @@ export const InstallmentsView = ({
                 ) : (
                   <>
                     <span className="font-semibold text-foreground">
-                      {summary.paidRounds.length}/{plan.totalMonths}회
+                      {completedCount}/{plan.totalMonths}회
                     </span>{' '}
                     완료
                   </>
@@ -974,6 +971,7 @@ export const InstallmentsView = ({
           open={prepayState.open}
           onOpenChange={(open) => setPrepayState((prev) => ({ ...prev, open }))}
           plan={activePrepayPlan}
+          proposedPrincipal={prepayState.proposedPrincipal}
           remainingRegularRounds={activePrepaySummary.remainingRegularRounds}
           defaultPeriod={currentPeriod}
           isPending={isPrepayPending}

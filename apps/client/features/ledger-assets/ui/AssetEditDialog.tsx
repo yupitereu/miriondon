@@ -15,21 +15,36 @@ import { AssetDetailsFields } from './AssetDetailsFields';
 import { assetStatesQueryKey, assetsOverviewQueryKey, getAssetBalance, updateAssetState } from '@/entities/asset';
 import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
+import { useAssistantConfirmation } from '@/shared/lib';
 import type { AssetStateDto, LedgerAssetUpdatedDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { SettingsEditDialog, useUnsavedChanges } from '@/shared/ui';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
 
-export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asset: Asset; assetState: AssetStateDto; settings: LedgerSettingsResponseDto; onClose: () => void }) => {
+export const AssetEditDialog = ({
+  confirmDeleteOnOpen,
+  proposal,
+  asset,
+  assetState,
+  settings,
+  onClose
+}: {
+  confirmDeleteOnOpen?: boolean;
+  proposal?: { field: string; value: string };
+  asset: Asset;
+  assetState: AssetStateDto;
+  settings: LedgerSettingsResponseDto;
+  onClose: () => void;
+}) => {
   const ledgerId = settings.ledger.id;
   const queryClient = useQueryClient();
   const canSwitchBankAccountKind = asset.subtype === 'bank_account' && (asset.kind === 'cash_account' || asset.kind === 'savings_investment');
   const [kind, setKind] = useState(asset.kind);
   const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
   const [initialVersion] = useState(assetState.version);
-  const [name, setName] = useState(asset.name);
-  const [institution, setInstitution] = useState(asset.institution);
-  const [memo, setMemo] = useState(asset.memo);
+  const [name, setName] = useState(proposal?.field === 'name' ? proposal.value : asset.name);
+  const [institution, setInstitution] = useState(proposal?.field === 'institution' ? proposal.value : asset.institution);
+  const [memo, setMemo] = useState(proposal?.field === 'memo' ? proposal.value : asset.memo);
   const [nameInvalid, setNameInvalid] = useState(false);
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
@@ -103,7 +118,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       void dialog.alert({ title: '자산 상태를 변경하지 못했어요', description: message });
     }
   });
-  const collectDeactivationBlockers = (): AssetDeactivationBlockInfo | null => {
+  const collectDeactivationBlockers = (action: 'deactivate' | 'delete'): AssetDeactivationBlockInfo | null => {
     const currentBalance = getAssetBalance(assetState) ?? 0;
     const connectedCards = settings.cards.filter((card) => card.paymentAssetId === asset.id || (card.cardType !== 'debit' && card.fundingAssetId === asset.id)).map((card) => card.name);
     const connectedFixedIncomes = settings.recurringRules.filter((rule) => rule.assetId === asset.id && rule.kind === 'income' && rule.status !== 'deleted').map((rule) => rule.title);
@@ -114,6 +129,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
     }
 
     return {
+      action,
       assetName: asset.name,
       currentBalance,
       connectedCards,
@@ -121,10 +137,10 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       connectedFixedExpenses
     };
   };
-  const handleToggleInactive = async () => {
+  const handleToggleInactive = async (closeOnCancel = false) => {
     const nextInactive = !asset.inactive;
     if (nextInactive) {
-      const blockers = collectDeactivationBlockers();
+      const blockers = collectDeactivationBlockers('deactivate');
       if (blockers) {
         setDeactivationBlock(blockers);
         return;
@@ -136,7 +152,10 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       confirmText: nextInactive ? '사용 중지' : '다시 사용',
       variant: nextInactive ? 'destructive' : 'default'
     });
-    if (!confirmed) return;
+    if (!confirmed) {
+      if (closeOnCancel) onClose();
+      return;
+    }
     toggleInactive.mutate(nextInactive);
   };
   const remove = useMutation({
@@ -152,9 +171,8 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       void dialog.alert({ title: '자산을 삭제하지 못했어요', description: message });
     }
   });
-  const handleDelete = async () => {
-    if (!asset.inactive) return;
-    const blockers = collectDeactivationBlockers();
+  const handleDelete = async (closeOnCancel = false) => {
+    const blockers = collectDeactivationBlockers('delete');
     if (blockers) {
       setDeactivationBlock(blockers);
       return;
@@ -165,9 +183,14 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
       confirmText: '삭제',
       variant: 'destructive'
     });
-    if (!confirmed) return;
+    if (!confirmed) {
+      if (closeOnCancel) onClose();
+      return;
+    }
     remove.mutate();
   };
+  const requestedStatus = proposal?.field === 'status' && proposal.value === (asset.inactive ? 'active' : 'inactive');
+  useAssistantConfirmation(confirmDeleteOnOpen ? () => void handleDelete(true) : requestedStatus ? () => void handleToggleInactive(true) : undefined);
   const busy = save.isPending || toggleInactive.isPending || remove.isPending;
   const nameLabel = asset.kind === 'liability' ? '부채명' : '자산명';
 
@@ -175,7 +198,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
     <>
       <SettingsEditDialog
         title="자산 정보 수정"
-        description={asset.inactive ? '속성 변경과 재사용을 관리해요.' : '속성 변경과 사용 중지 여부를 관리해요.'}
+        description={asset.inactive ? '속성 변경과 재사용을 관리해요.' : '속성 변경과 사용 중지·삭제를 관리해요.'}
         size="lg"
         saving={busy}
         saveDisabled={!hasChanges}
@@ -185,9 +208,14 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
               삭제
             </Button>
           ) : (
-            <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleToggleInactive()}>
-              사용 중지
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => void handleToggleInactive()}>
+                사용 중지
+              </Button>
+              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
+                삭제
+              </Button>
+            </div>
           )
         }
         onClose={onClose}
@@ -207,7 +235,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
               <Badge variant="neutral">사용 중지</Badge>
               <p className="mt-1 text-xs text-muted-foreground break-keep">새 거래 선택에서 제외돼요.</p>
             </div>
-            <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
+            <Button type="button" size="sm" variant={requestedStatus ? 'primary' : 'outline'} className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
               다시 사용
             </Button>
           </div>
@@ -220,7 +248,7 @@ export const AssetEditDialog = ({ asset, assetState, settings, onClose }: { asse
           ownerOptions={owners}
           kindDisabled={!canSwitchBankAccountKind}
           subtypeDisabled
-          ownerDisabled={settings.ledger.role === 'member'}
+          ownerDisabled
           nameInvalid={nameInvalid}
           isEdit
           onChangeKind={(nextKind) => {

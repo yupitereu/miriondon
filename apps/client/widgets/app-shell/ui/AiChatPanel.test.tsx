@@ -103,6 +103,54 @@ describe('AiChatPanel', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('검토 전에 이동할 화면과 AI 오류 가능성을 알리고 차단된 작업에는 이동 안내를 붙이지 않는다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    get.mockResolvedValue({ data: { credits: { totalAvailable: 120 } } });
+    const action = { kind: 'categoryCreate', label: '분류 추가', value: '여행', targetId: null, month: null, mode: null, unit: null };
+    post.mockResolvedValueOnce({
+      data: { reply: '요청하신 항목을 검토해 주세요.', actions: [action, { ...action, value: '간식' }, { ...action, kind: 'assetDelete', label: '자산 삭제', reason: '잔액이 남아 있어요.' }] }
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId="ledger-notice" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const notice = 'AI는 실수할 수 있어요. 저장 전 내용을 확인해 주세요.';
+    const input = screen.getByRole('textbox', { name: 'AI 비서 꿀이 메시지 입력', description: notice });
+    fireEvent.change(input, { target: { value: '분류 추가하고 통장 삭제해줘' } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    expect(await screen.findAllByRole('button', { name: '분류·예산 설정에서 검토하기' })).toHaveLength(2);
+    expect(screen.getAllByText(notice)).toHaveLength(1);
+    expect(screen.queryByText('자산·카드 설정에서 삭제 검토하기')).toBeNull();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('후속 질문에는 진행이 막힌 대상과 이유를 전달하고 내부 식별자는 제외한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    get.mockResolvedValue({ data: { credits: { totalAvailable: 120 } } });
+    post
+      .mockResolvedValueOnce({
+        data: { reply: '이유를 확인해 줘.', actions: [{ kind: 'incomeEdit', targetId: 'hidden-id', label: '수입 수정 · 테스트건', reason: '미래 날짜야.', month: '2026-12' }] }
+      })
+      .mockResolvedValueOnce({ data: { reply: '언제 받았어?' } });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId="ledger-context" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const input = screen.getByLabelText('AI 비서 꿀이 메시지 입력');
+    const send = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    };
+    send('입금 처리해 줘');
+    await screen.findByText('미래 날짜야.');
+    send('수입 날짜 못 바꿔?');
+    await screen.findByText('언제 받았어?');
+    const context = post.mock.calls[1]?.[1].messages[1].content;
+    expect(context).toContain('진행 불가 · 수입 수정 · 테스트건 · 2026-12 · 미래 날짜야.');
+    expect(context).not.toContain('hidden-id');
+  });
   it.each([true, false])('월별 장부는 미리보기가 허용되고 사용자가 확인한 경우에만 생성한다 (허용 %s)', async (allowed) => {
     Element.prototype.scrollIntoView = vi.fn();
     const url = '/ledgers/ledger-month/settlement/months';
@@ -127,7 +175,7 @@ describe('AiChatPanel', () => {
       return;
     }
 
-    expect(await screen.findByText(/새 고정 수입 1건 · 새 고정 지출 2건 · 등록된 할부 3건/)).toBeTruthy();
+    expect(await screen.findByText(/고정 수입 1건 · 고정 지출 2건 · 등록된 할부 3건/)).toBeTruthy();
     expect(post).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '장부 생성' }));
     expect(await screen.findByText('2027년 1월 장부 생성 완료')).toBeTruthy();
@@ -417,6 +465,7 @@ describe('AiChatPanel', () => {
     );
 
     expect(await screen.findByText('저장 완료 1건')).toBeTruthy();
+    expect(screen.getAllByText(/AI는 실수할 수 있어요/)).toHaveLength(1);
     expect(screen.getByText('12.16')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /초안 검토 및 저장|저장 내역 보기/ })).toBeNull();
   });
@@ -548,7 +597,7 @@ describe('AiChatPanel', () => {
     const receipt = new File(['dummy-png'], 'receipt.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [receipt] } });
 
-    expect(screen.getByText('receipt.png')).toBeTruthy();
+    expect(await screen.findByText('receipt.png')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/ledgers/ledger-files/ai/chat-with-files', expect.any(FormData), expect.objectContaining({ errorNotice: 'handled' })));
@@ -787,6 +836,8 @@ describe('AiChatPanel', () => {
   it('정보가 빠진 고정 지출 한 건도 검토 목록 없이 입력폼에서 보완한다', async () => {
     await reviewBatch('fixed-single', [{ ...expense, title: 'OpenAI', payer: 'OpenAI', categoryId: null, assetId: null, amount: null, recurring: { ...recurring, day: null } }]);
     await screen.findByText('고정 지출 추가');
+    expect(screen.queryByRole('list', { name: '등록 진행 상황' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '건너뛰기' })).toBeNull();
     expect(screen.queryByText('고정 지출 검토')).toBeNull();
     expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '적용' })).toBeNull();
@@ -813,7 +864,7 @@ describe('AiChatPanel', () => {
     await screen.findByText('고정 지출 추가');
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    await screen.findByText('2/2단계 · 고정 수입');
+    await screen.findByRole('listitem', { name: /^2\/2단계 · 고정 수입 ·/, current: 'step' });
     expect(post).toHaveBeenCalledTimes(1);
     await screen.findByText('고정 수입 추가');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -884,7 +935,7 @@ describe('AiChatPanel', () => {
     await screen.findByText(/1건 저장에 실패했어요/);
     await screen.findByRole('button', { name: '저장 가능 1건' });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    await screen.findByText('2/2단계 · 고정 수입');
+    await screen.findByRole('listitem', { name: /^2\/2단계 · 고정 수입 ·/, current: 'step' });
     await screen.findByText('고정 수입 추가');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 3건');
@@ -965,7 +1016,7 @@ describe('AiChatPanel', () => {
     await reviewBatch('payroll-save', [payroll, { ...payroll, recurring }]);
     await screen.findByText('수입 추가');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    await screen.findByText('2/2단계 · 고정 수입');
+    await screen.findByRole('listitem', { name: /^2\/2단계 · 고정 수입 ·/, current: 'step' });
     await screen.findByText('고정 수입 추가');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 2건');
@@ -1040,11 +1091,12 @@ describe('AiChatPanel', () => {
   it('떨어진 지출은 함께 저장하고 단건 수입에서 닫아도 완료한 지출은 다시 열지 않는다', async () => {
     const normal = { ...expense, recurring: undefined, status: 'needs_preparation' };
     await reviewBatch('mixed', [normal, { ...income, status: 'received' }, { ...normal, title: '인터넷' }, expense, { ...expense, title: '구독' }]);
-    await screen.findByText('1/3단계 · 지출');
+    await screen.findByRole('listitem', { name: /^1\/3단계 · 지출 ·/, current: 'step' });
     expect(screen.getByRole('button', { name: '저장 가능 2건' })).toBeTruthy();
     expect(screen.queryByRole('switch', { name: '월급 적용' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    await screen.findByText('2/3단계 · 수입');
+    await screen.findByRole('listitem', { name: /^2\/3단계 · 수입 ·/, current: 'step' });
+    expect(screen.getByRole('listitem', { name: '1/3단계 · 지출 · 2건 · 저장 완료' })).toBeTruthy();
     expect(post.mock.calls.map(([url]) => url)).toEqual(['/ledgers/mixed/expenses', '/ledgers/mixed/expenses']);
     fireEvent.click(screen.getAllByRole('button', { name: '닫기' })[0]!);
     fireEvent.click(await screen.findByRole('button', { name: '2/3 수입 이어서 검토' }));
@@ -1053,15 +1105,63 @@ describe('AiChatPanel', () => {
     await screen.findByText('자산 현황에 어떻게 반영할까요?');
     expect(post).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    await screen.findByText('3/3단계 · 고정 지출');
+    await screen.findByRole('listitem', { name: /^3\/3단계 · 고정 지출 ·/, current: 'step' });
     expect(post).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByRole('switch', { name: '통신료 적용' }));
     fireEvent.click(screen.getByRole('switch', { name: '구독 적용' }));
-    fireEvent.click(screen.getByRole('button', { name: '이 단계 건너뛰기' }));
+    fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
     await screen.findByText('건너뜀');
     expect(screen.queryByRole('button', { name: /이어서 검토/ })).toBeNull();
     expect(post).toHaveBeenCalledTimes(3);
   });
+  it('필수 정보가 빠진 단건 수입을 건너뛰고 지출만 저장한다', async () => {
+    await reviewBatch('skip-income', [
+      { ...income, amount: null },
+      { ...expense, recurring: undefined, status: 'needs_preparation' }
+    ]);
+    await screen.findByText('수입 추가');
+    fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('지출 추가');
+    expect(showValidationAlert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText('저장 완료 1건');
+    expect(screen.getByText('건너뜀 1건')).toBeTruthy();
+    expect(post.mock.calls.map(([url]) => url)).toEqual(['/ledgers/skip-income/expenses']);
+  });
+
+  it('선택된 여러 건과 단건을 모두 건너뛰면 저장 없이 검토가 종료된다', async () => {
+    await reviewBatch('skip-all', [income, { ...income, title: '상여' }, { ...expense, recurring: undefined }, expense, { ...income, recurring }]);
+    for (const [index, label] of ['수입', '지출', '고정 지출', '고정 수입'].entries()) {
+      const progress = await screen.findByRole('list', { name: '등록 진행 상황' });
+      expect(progress.children).toHaveLength(4);
+      expect(progress.children[index]?.getAttribute('aria-current')).toBe('step');
+      expect(progress.children[index]?.textContent).toContain(label);
+      if (index > 0) expect(progress.children[index - 1]?.textContent).toContain('건너뜀');
+      if (index < 3) expect(progress.children[index + 1]?.textContent).toContain('대기');
+      fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
+    }
+    await screen.findByText('건너뜀 5건');
+    expect(screen.queryByRole('button', { name: /이어서 검토|초안 검토 및 저장/ })).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('일부 저장 후 건너뛰면 성공한 건을 유지하고 실패한 건만 제외한다', async () => {
+    await reviewBatch('skip-failed', [expense, { ...expense, title: '인터넷' }, income]);
+    await screen.findByRole('button', { name: '저장 가능 2건' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(false));
+    post.mockResolvedValueOnce({ data: { ok: true } }).mockRejectedValueOnce(new Error('failed'));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText(/1건 저장에 실패했어요/);
+    fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('수입 추가');
+    fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('저장 1건 · 건너뜀 1건');
+    expect(screen.getByText('저장 완료 1건')).toBeTruthy();
+    expect(screen.getByText('건너뜀 2건')).toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
   it('지출 한 건 저장 직후 다음 단건 수입 폼을 연다', async () => {
     await reviewBatch('singles', [{ ...expense, recurring: undefined, status: 'needs_preparation' }, income]);
     await screen.findByText('지출 추가');

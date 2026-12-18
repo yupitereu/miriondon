@@ -1,25 +1,28 @@
 'use client';
 
 import { toast } from '@repo/ui-composition';
-import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger } from '@repo/ui-core';
+import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Image as ImageIcon, Loader2, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Image as ImageIcon, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { actionSummary } from '../model/ai-action-summary';
 import { dayLabel, draftLabel } from '../model/ai-recurring-review';
 import { previousAttachments } from '../model/previous-attachments';
+import { useFloatingPanelFrame, type ResizeDirection } from '../model/useFloatingPanelFrame';
 
+import { AiActionReview, type ReviewItem } from './AiActionReview';
+import { AiDraftProgress } from './AiDraftProgress';
 import { AiDraftReviewModal, editTarget, getDraftMissingFields, type AiDraftReviewItem } from './AiDraftReviewModal';
 import { AiMonthPreview } from './AiMonthPreview';
+import { AssistantMessageBody } from './AssistantMessageBody';
 
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
 import { apiClient } from '@/shared/api';
-import { openChatFiles, clearChatFiles, rememberChatFiles, restoreChatFile } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, restoreChatFile } from '@/shared/lib';
 import type { AiChatResponseDto, AiNavigationActionDto, ChatWithAiAssistantRequest } from '@/shared/types';
 import type { AiChatEntrySource } from '@/shared/ui';
 
@@ -31,15 +34,26 @@ type ChatMessageItem = {
   attachmentIds?: string[];
   navigation?: AiNavigationActionDto | null;
   drafts?: AiDraftReviewItem[] | null;
+  actions?: ReviewItem[];
   createMonth?: string;
   error?: boolean;
   unread?: boolean;
 };
 
 const STORAGE_KEY_PREFIX = 'miriondon-ai-chat:';
+const FRAME_STORAGE_KEY = 'miriondon-ai-chat-frame';
+const RESIZE_HANDLES: ReadonlyArray<{ direction: ResizeDirection; className: string }> = [
+  { direction: 'n', className: 'inset-x-3 top-0 h-1.5 cursor-ns-resize' },
+  { direction: 's', className: 'inset-x-3 bottom-0 h-1.5 cursor-ns-resize' },
+  { direction: 'w', className: 'inset-y-3 left-0 w-1.5 cursor-ew-resize' },
+  { direction: 'e', className: 'inset-y-3 right-0 w-1.5 cursor-ew-resize' },
+  { direction: 'nw', className: 'top-0 left-0 size-3.5 cursor-nwse-resize' },
+  { direction: 'ne', className: 'top-0 right-0 size-3.5 cursor-nesw-resize' },
+  { direction: 'sw', className: 'bottom-0 left-0 size-3.5 cursor-nesw-resize' },
+  { direction: 'se', className: 'right-0 bottom-0 size-3.5 cursor-nwse-resize' }
+];
 const LONG_CHAT_TIP_THRESHOLD = 10;
 const MAX_ATTACHMENTS = 5;
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const ACCEPTED_FILE_ATTR = 'image/*,.pdf,.csv,.xls,.html,.htm';
 const DEFAULT_ATTACHMENT_PROMPT = '첨부한 파일에서 지출·수입 내역을 추출해 주세요.';
 const EMPTY_MESSAGES: ChatMessageItem[] = [];
@@ -160,16 +174,6 @@ const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
 
 const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '내 자산 현황 알려줘', '생활비 통장을 자산으로 등록하고 싶어', '식비 예산은 어떻게 설정해?', '가계부에 가족을 초대하고 싶어'] as const;
 
-const isSafeExternalHref = (href?: string) => {
-  if (!href) return false;
-  try {
-    const parsed = new URL(href);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-};
-
 // 네 거래 영역은 독립적이므로 첫 등장 순서를 유지한다. 선택 해제는 저장 또는 단계 건너뛰기 전까지 완료가 아니다.
 const reviewSteps = (drafts: AiDraftReviewItem[]) => {
   const groups = new Map<string, AiDraftReviewItem[]>();
@@ -179,20 +183,23 @@ const reviewSteps = (drafts: AiDraftReviewItem[]) => {
     if (rows) rows.push(item);
     else groups.set(key, [item]);
   }
-  const steps = Array.from(groups, ([key, items]) => ({
-    key,
-    items,
-    label: draftLabel(items[0]!),
-    done: items.every((row) => row.saved || row.skippedAtSave),
-    failed: items.some((row) => !row.saved && !row.skippedAtSave && row.saveError)
-  }));
+  const steps = Array.from(groups, ([key, items]) => {
+    const saved = items.filter((row) => row.saved).length;
+    const skipped = items.filter((row) => row.skippedAtSave && !row.saved).length;
+    const done = saved + skipped === items.length;
+    const failed = items.some((row) => !row.saved && !row.skippedAtSave && row.saveError);
+    const result = saved && skipped ? `저장 ${saved}건 · 건너뜀 ${skipped}건` : saved ? '저장 완료' : '건너뜀';
+
+    return { key, items, count: items.length, saved, label: draftLabel(items[0]!), done, failed, result };
+  });
   const index = steps.findIndex((step) => !step.done);
   return { steps, index, current: steps[index] };
 };
 
+/** 검토 중에는 남은 초안을, 완료 후에는 저장 내역과 유형별 처리 결과를 보여 준다. */
 const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onReview: () => void }) => {
   const saved = drafts.filter((item) => item.saved);
-  const pending = drafts.filter((item) => !item.saved && item.selected);
+  const pending = drafts.filter((item) => !item.saved && !item.skippedAtSave && item.selected);
   const { steps, index, current } = reviewSteps(drafts);
   const complete = !current;
   const mixed = steps.length > 1;
@@ -200,11 +207,11 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
   const failed = pending.filter((item) => item.saveError).length;
   const duplicates = pending.filter((item) => item.duplicateCandidates?.length && item.duplicateDecision !== 'include').length;
   const edits = pending.filter((item) => editTarget(item)).length;
-  const excludedDuplicates = drafts.filter((item) => !item.saved && !item.selected && (item.autoExcluded || item.duplicateDecision === 'exclude')).length;
+  const excludedDuplicates = drafts.filter((item) => !item.saved && !item.skippedAtSave && !item.selected && (item.autoExcluded || item.duplicateDecision === 'exclude')).length;
   const rows = mixed && !complete ? pending.slice(0, 3) : saved.length ? saved : pending.slice(0, 3);
 
   return (
-    <div className="w-full space-y-2 rounded-xl border border-border bg-card p-3 text-xs">
+    <div className="w-full space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {saved.length ? (
           <span role="status" className="inline-flex items-center gap-1 font-semibold text-primary">
@@ -219,7 +226,7 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
         )}
         <span className="text-muted-foreground">
           {complete
-            ? drafts.length > saved.length && `적용 안 함 ${drafts.length - saved.length}건`
+            ? drafts.length > saved.length && `${mixed ? '건너뜀' : '적용 안 함'} ${drafts.length - saved.length}건`
             : failed
               ? `저장 실패 ${failed}건`
               : missing
@@ -237,7 +244,7 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
                 {i + 1}. {step.label} {step.items.length}건
               </span>
               <Badge variant={step.done ? 'neutral' : step.failed ? 'destructive' : i === index ? 'wine' : 'neutral'}>
-                {step.done ? (step.items.some((row) => row.saved) ? '저장 완료' : '건너뜀') : step.failed ? '저장 실패' : i === index ? '검토 차례' : '대기'}
+                {step.done ? step.result : step.failed ? '저장 실패' : i === index ? '검토 차례' : '대기'}
               </Badge>
             </li>
           ))}
@@ -251,11 +258,11 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
       <ul className="space-y-1 text-muted-foreground">
         {rows.map((item) => (
           <li key={item.id} className="flex items-start justify-between gap-2">
-            <span className={item.saved ? 'min-w-0 break-words' : 'truncate'}>
+            <span className="min-w-0 break-words font-semibold text-foreground">
               {item.saved && <span className="tabular-nums">{item.recurring ? dayLabel(item.recurring.day) : item.date.slice(5).replace('-', '.')} </span>}[{draftLabel(item)}
               {editTarget(item) ? (item.saved ? ' 수정' : ' 수정 예정') : ''}] {item.title}
             </span>
-            <span className="shrink-0 text-right font-medium tabular-nums text-foreground">
+            <span className="shrink-0 text-right font-bold tabular-nums text-foreground">
               {item.amount ? `${item.amount.toLocaleString('ko-KR')}원` : '금액 미확인'}
               {item.cardDiscount && item.amount ? <span className="block text-muted-foreground">실결제 {(item.amount - item.cardDiscount).toLocaleString('ko-KR')}원</span> : null}
               {item.cardPoints ? <span className="block text-primary">예상 적립 {item.cardPoints.toLocaleString('ko-KR')}P</span> : null}
@@ -265,7 +272,7 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
         {(!saved.length || mixed) && pending.length > rows.length ? <li>외 {pending.length - rows.length}건 더 있음</li> : null}
       </ul>
       {!complete && (
-        <Button type="button" size="sm" className="w-full" onClick={onReview}>
+        <Button type="button" variant="soft" size="sm" className="w-full" onClick={onReview}>
           {failed ? '실패 항목 검토 및 재시도' : mixed && index > 0 ? `${index + 1}/${steps.length} ${current.label} 이어서 검토` : '초안 검토 및 저장'}
         </Button>
       )}
@@ -273,39 +280,7 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
   );
 };
 
-const AssistantMessageBody = ({ content }: { content: string }) => (
-  <div className="flex flex-col gap-1.5 text-sm leading-relaxed break-words">
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
-        strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-        ul: ({ children }) => <ul className="list-disc space-y-0.5 pl-4">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal space-y-0.5 pl-4">{children}</ol>,
-        li: ({ children }) => <li>{children}</li>,
-        code: ({ children }) => <code className="rounded bg-background/70 px-1 py-0.5 text-[0.85em]">{children}</code>,
-        table: ({ children }) => (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">{children}</table>
-          </div>
-        ),
-        th: ({ children }) => <th className="border border-border bg-background/60 px-2 py-1 text-left font-semibold">{children}</th>,
-        td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
-        a: ({ href, children }) =>
-          isSafeExternalHref(href) ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
-              {children}
-            </a>
-          ) : (
-            <span>{children}</span>
-          )
-      }}
-    >
-      {content}
-    </ReactMarkdown>
-  </div>
-);
-
+/** 꿀이 대화와 초안을 관리하고, 검토를 다시 열면 저장·건너뛰기가 끝나지 않은 첫 단계부터 이어간다. */
 export const AiChatPanel = ({
   open,
   entrySource,
@@ -321,6 +296,7 @@ export const AiChatPanel = ({
 }) => {
   const router = useRouter();
   const pathname = usePathname();
+  const reviewNoticeId = useId();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState('');
   const [previousFiles, setPreviousFiles] = useState<{ id: string; name: string }[]>([]);
@@ -331,6 +307,7 @@ export const AiChatPanel = ({
   const [activeDraftMessageId, setActiveDraftMessageId] = useState<string | null>(null);
   const [longChatTipDismissed, setLongChatTipDismissed] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
+  const { isDesktop, interacting, hasCustomFrame, panelStyle, dragHandlers, createResizeHandlers, resetFrame } = useFloatingPanelFrame(panelRef, FRAME_STORAGE_KEY);
   const [mounted, setMounted] = useState(open);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -406,6 +383,7 @@ export const AiChatPanel = ({
           role: 'assistant',
           unread: true,
           content: data.reply,
+          actions: data.actions,
           navigation: data.navigation,
           createMonth: data.createMonth,
           ...(reviewDrafts ? { drafts: reviewDrafts } : {})
@@ -457,23 +435,27 @@ export const AiChatPanel = ({
   const suggestions = entrySource ? SUGGESTIONS_BY_SOURCE[entrySource] : DEFAULT_SUGGESTIONS;
   const canSend = Boolean(ledgerId) && !preparing && !isChatPending && !hasNoCredits;
 
-  const appendFiles = (incoming: FileList | File[]) => {
+  const appendFiles = async (incoming: FileList | File[]) => {
     const list = Array.from(incoming);
     if (list.length === 0) return;
 
-    const oversized = list.find((file) => file.size > MAX_ATTACHMENT_BYTES);
-    if (oversized) {
-      setFileError(`파일(${oversized.name}) 크기가 8MB를 초과해요.`);
-      return;
-    }
+    const optimized = await Promise.all(list.map((file) => optimizeUploadImage(file)));
 
     setPendingFiles((prev) => {
-      if (prev.length + list.length > MAX_ATTACHMENTS) {
+      if (prev.length + optimized.length > MAX_ATTACHMENTS) {
         setFileError(`파일은 한 번에 최대 ${MAX_ATTACHMENTS}개까지 첨부할 수 있어요.`);
         return prev;
       }
+
+      const next = [...prev, ...optimized];
+      const totalBytes = next.reduce((sum, file) => sum + file.size, 0);
+      if (totalBytes > MAX_UPLOAD_TOTAL_BYTES) {
+        setFileError('첨부 파일은 합산 4MB 이하만 보낼 수 있어요.');
+        return prev;
+      }
+
       setFileError(null);
-      return [...prev, ...list];
+      return next;
     });
   };
 
@@ -492,6 +474,10 @@ export const AiChatPanel = ({
         setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.');
         return;
       }
+      if (filesToSend.reduce((sum, file) => sum + file.size, 0) > MAX_UPLOAD_TOTAL_BYTES) {
+        setFileError('첨부 파일은 합산 4MB 이하만 보낼 수 있어요.');
+        return;
+      }
       const attachmentPrompt =
         entrySource === 'fixed-income'
           ? '첨부한 파일에서 고정 수입 등록 초안을 만들어 주세요.'
@@ -504,7 +490,31 @@ export const AiChatPanel = ({
       const messageId = crypto.randomUUID();
       const attachmentIds = filesToSend.length ? await rememberChatFiles(ledgerId, messageId, filesToSend) : [];
       if (filesToSend.length && readStoredMessages(ledgerId) !== messages) return;
-      const historyForRequest = [...messages.filter((item) => !item.error).map((item) => ({ role: item.role, content: item.content })), { role: 'user' as const, content }].slice(-20);
+      // 말풍선 외에 사용자가 본 카드도 대화 문맥에 포함한다. ID·버전은 재사용하지 않고 서버에서 다시 조회한다.
+      const historyForRequest = [
+        ...messages
+          .filter((item) => !item.error)
+          .map((item) => {
+            if (item.role !== 'assistant' || !item.actions?.length) return { role: item.role, content: item.content };
+            const context = item.actions.map((action) => {
+              const { operation, title, detail, amount, changes } = actionSummary(action);
+              return [
+                action.outcome === 'saved' ? '저장 완료' : action.outcome === 'skipped' ? '건너뜀' : action.reason ? '진행 불가' : '검토 제안',
+                operation,
+                title,
+                action.month,
+                action.kind === 'aiPersonal' || action.kind === 'aiShared' || action.kind === 'invite' ? undefined : detail,
+                amount,
+                changes?.map((c) => c.field + ' ' + c.from + ' → ' + c.to).join(', '),
+                action.reason
+              ]
+                .filter(Boolean)
+                .join(' · ');
+            });
+            return { role: item.role, content: [item.content, ...context].join('\n').slice(0, 2000) };
+          }),
+        { role: 'user' as const, content }
+      ].slice(-20);
 
       writeStoredMessages(ledgerId, [
         ...messages,
@@ -573,11 +583,15 @@ export const AiChatPanel = ({
       inert={!open}
       data-state={open ? 'open' : 'closed'}
       aria-label="AI 비서 꿀이 대화"
+      style={panelStyle}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className="fixed inset-x-0 top-0 bottom-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(40rem,calc(100dvh-2rem))] md:w-[min(26rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]"
+      className={cn(
+        'fixed inset-x-0 top-0 bottom-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(48rem,calc(100dvh-2rem))] md:w-[min(27rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]',
+        interacting && 'select-none'
+      )}
     >
       {isDraggingFiles && canSend ? (
         <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-primary-tint/90 p-6 text-center text-primary">
@@ -586,7 +600,7 @@ export const AiChatPanel = ({
           <p className="text-xs">영수증·결제 캡처 이미지, PDF, CSV, HTML/XLS 표 파일 (최대 5개)</p>
         </div>
       ) : null}
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
+      <header {...dragHandlers} className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 md:cursor-grab md:touch-none md:select-none md:active:cursor-grabbing">
         <span className="flex size-10 items-center justify-center rounded-full bg-primary-tint text-primary">
           <Sparkles aria-hidden="true" className="size-5" />
         </span>
@@ -594,6 +608,16 @@ export const AiChatPanel = ({
           <h2 className="text-sm font-bold">AI 비서 꿀이</h2>
           {ledgerName ? <p className="truncate text-xs text-muted-foreground">{ledgerName}</p> : null}
         </div>
+        {hasCustomFrame ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="기본 위치·크기로 되돌리기" onClick={resetFrame}>
+                <PanelLeft aria-hidden="true" className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent align="end">기본 위치·크기로 되돌리기</TooltipContent>
+          </Tooltip>
+        ) : null}
         {messages.length > 0 && ledgerId ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -663,12 +687,12 @@ export const AiChatPanel = ({
                     <div className="rounded-xl bg-primary px-3 py-2 text-sm whitespace-pre-wrap break-words text-primary-foreground">{message.content}</div>
                   </div>
                 ) : (
-                  <div className="mr-auto flex max-w-[90%] flex-col items-start gap-2">
+                  <div className="mr-auto flex w-full min-w-0 max-w-full flex-col items-start gap-2">
                     <div
                       className={
                         message.error
                           ? 'rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words text-destructive'
-                          : 'rounded-xl bg-muted px-3 py-2'
+                          : 'min-w-0 max-w-full rounded-xl bg-muted px-3 py-2.5 has-[table]:w-full has-[figure]:w-full'
                       }
                     >
                       {message.error ? message.content : <AssistantMessageBody content={message.content} />}
@@ -681,6 +705,19 @@ export const AiChatPanel = ({
                           writeStoredMessages(
                             ledgerId,
                             readStoredMessages(ledgerId).map((item) => (item.id === message.id ? { ...item, content, createMonth: undefined } : item))
+                          )
+                        }
+                      />
+                    ) : null}
+                    {open && ledgerId && message.actions?.length ? (
+                      <AiActionReview
+                        ledgerId={ledgerId}
+                        items={message.actions}
+                        onClose={onClose}
+                        onChange={(actions) =>
+                          writeStoredMessages(
+                            ledgerId,
+                            readStoredMessages(ledgerId).map((row) => (row.id === message.id ? { ...row, actions } : row))
                           )
                         }
                       />
@@ -815,6 +852,7 @@ export const AiChatPanel = ({
           />
           <textarea
             aria-label="AI 비서 꿀이 메시지 입력"
+            aria-describedby={reviewNoticeId}
             value={draft}
             disabled={!canSend}
             onChange={(event) => {
@@ -844,8 +882,8 @@ export const AiChatPanel = ({
               }
             }}
             placeholder="조회, 등록 요청 또는 영수증·카드 파일 첨부"
-            rows={2}
-            className="w-full resize-none bg-transparent px-1 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
+            rows={1}
+            className="block max-h-32 min-h-7 w-full resize-none bg-transparent px-1 py-1 [field-sizing:content] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
           />
           <div className="flex items-center justify-between gap-2">
             <Tooltip>
@@ -869,6 +907,10 @@ export const AiChatPanel = ({
             </div>
           </div>
         </div>
+        {/* 대화가 길어져도 입력창 아래에 한 번만 표시한다. */}
+        <p id={reviewNoticeId} className="mt-2 text-center text-xs leading-relaxed text-balance text-muted-foreground break-keep">
+          AI는 실수할 수 있어요. 저장 전 내용을 확인해 주세요.
+        </p>
       </div>
       {open && ledgerId && activeDraftMessageId && current ? (
         <AiDraftReviewModal
@@ -876,8 +918,9 @@ export const AiChatPanel = ({
           open
           ledgerId={ledgerId}
           items={current.items}
-          stepLabel={steps.length > 1 ? `${index + 1}/${steps.length}단계 · ${current.label}` : undefined}
+          progress={steps.length > 1 ? <AiDraftProgress steps={steps} index={index} /> : undefined}
           onChangeItems={(nextDrafts) => {
+            // 검토 모달은 현재 유형만 돌려준다. 다른 유형의 진행 상태와 원래 순서를 유지하도록 초안 ID로 병합한다.
             const updated = new Map(nextDrafts.map((row) => [row.id, row]));
             writeStoredMessages(
               ledgerId,
@@ -888,6 +931,9 @@ export const AiChatPanel = ({
           onClose={() => setActiveDraftMessageId(null)}
         />
       ) : null}
+      {isDesktop
+        ? RESIZE_HANDLES.map(({ direction, className }) => <div key={direction} aria-hidden="true" {...createResizeHandlers(direction)} className={cn('absolute z-10 touch-none', className)} />)
+        : null}
     </section>
   );
 };

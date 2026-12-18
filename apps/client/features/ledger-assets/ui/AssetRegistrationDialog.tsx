@@ -1,6 +1,6 @@
 'use client';
 
-import { CURRENCY_NAMES, CURRENCY_OPTIONS, GOLD_UNIT_OPTIONS } from '@repo/domain';
+import { metalForSubtype, metalValue, CURRENCY_NAMES, CURRENCY_OPTIONS, METAL_UNIT_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -24,16 +24,26 @@ import { assetStatesQueryKey, assetsOverviewQueryKey } from '@/entities/asset';
 import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import { showValidationAlert } from '@/shared/lib';
-import type { LedgerSettingsResponseDto, MarketPriceDto } from '@/shared/types';
+import type { AiActionReviewDto, LedgerSettingsResponseDto, MarketPriceDto } from '@/shared/types';
 import { AiChatEntryBanner, type AiChatEntrySource, SettingsSelectField, useUnsavedChanges } from '@/shared/ui';
 const fieldClass = 'flex flex-col gap-1.5';
 const labelClass = 'text-xs font-semibold text-foreground';
 
+const formatQuotePrice = (raw: string) => {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(raw.trim());
+  if (!match) return raw;
+  const intFormatted = BigInt(match[1]!).toLocaleString('ko-KR');
+  const fraction = match[2]?.replace(/0+$/, '');
+  return fraction ? `${intFormatted}.${fraction}` : intFormatted;
+};
+
 export const AssetRegistrationDialog = ({
+  initialAsset,
   settings,
   onClose,
   onOpenAssistant: openAssistant
 }: {
+  initialAsset?: Pick<AiActionReviewDto, 'value' | 'assetDraft' | 'unit'>;
   settings: LedgerSettingsResponseDto;
   onClose: () => void;
   onOpenAssistant?: ((source?: AiChatEntrySource) => void) | null;
@@ -43,8 +53,19 @@ export const AssetRegistrationDialog = ({
   const { id: ledgerId, memberId, role } = settings.ledger;
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const [form, setForm] = useState({ kind: 'cash_account', subtype: 'bank_account', ownerMemberId: memberId, name: '', balance: 0 as number | null, institution: '', memo: '', unit: 'KRW' });
-  const [quantity, setQuantity] = useState('0');
+  // 검토를 거친 신규 자산만 초기화에 사용한다. 이후 사용자 수정과 수동 등록에는 다시 덮어쓰지 않는다.
+  const draft = initialAsset?.assetDraft;
+  const [form, setForm] = useState({
+    kind: (draft?.kind ?? 'cash_account') as string,
+    subtype: (draft?.subtype ?? 'bank_account') as string,
+    ownerMemberId: memberId,
+    name: initialAsset?.value ?? '',
+    balance: Number(draft?.balance ?? 0) as number | null,
+    institution: draft?.institution ?? '',
+    memo: draft?.memo ?? '',
+    unit: draft?.quantity != null ? (initialAsset?.unit ?? 'KRW') : 'KRW'
+  });
+  const [quantity, setQuantity] = useState(draft?.quantity ?? '0');
   const [invalid, setInvalid] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const ownerOptions = [...settings.members, ...settings.outsiders]
@@ -58,16 +79,17 @@ export const AssetRegistrationDialog = ({
   const needsCounterparty = isDebt || form.kind === 'receivable_deposit';
   const isForeignCash = form.subtype === 'foreign_cash';
   const isForeignAccount = form.subtype === 'foreign_currency_account';
-  const isGold = form.subtype === 'gold_account' || form.subtype === 'physical_gold';
-  const needsQuote = isGold || isForeignAccount || isForeignCash;
-  const supportsQuantity = isForeignCash || isGold;
+  const metal = metalForSubtype(form.subtype);
+  const isMetal = metal !== null;
+  const needsQuote = isMetal || isForeignAccount || isForeignCash;
+  const supportsQuantity = isForeignCash || isForeignAccount || isMetal;
   const rate = useQuery({
-    queryKey: isGold ? ['asset-gold-price', ledgerId] : ['asset-exchange-rate', ledgerId, form.unit],
+    queryKey: isMetal ? ['asset-metal-price', ledgerId, metal] : ['asset-exchange-rate', ledgerId, form.unit],
     enabled: supportsQuantity,
-    queryFn: async () => (await apiClient.get<MarketPriceDto>(`/ledgers/${ledgerId}/assets/${isGold ? 'gold-price' : `exchange-rates/${form.unit}`}`, { errorNotice: 'handled' })).data
+    queryFn: async () => (await apiClient.get<MarketPriceDto>(`/ledgers/${ledgerId}/assets/${isMetal ? metal + '-price' : `exchange-rates/${form.unit}`}`, { errorNotice: 'handled' })).data
   });
-  const hasUnits = isForeignAccount || isForeignCash || isGold;
-  const showInstitution = !needsCounterparty && !isCash && !isForeignCash && !['physical_gold', 'real_estate'].includes(form.subtype);
+  const hasUnits = isForeignAccount || isForeignCash || isMetal;
+  const showInstitution = !needsCounterparty && !isCash && !isForeignCash && !['physical_gold', 'physical_silver', 'real_estate'].includes(form.subtype);
   const balanceLabel = isDebt ? '초기 남은 원금' : form.kind === 'cash_account' || form.subtype === 'bank_account' ? '초기 잔액' : '초기 평가액';
   const nameLabel = isDebt ? '부채명' : '자산명';
   const namePlaceholder = isDebt
@@ -83,11 +105,14 @@ export const AssetRegistrationDialog = ({
   const amountValid = /^\d{1,15}(?:\.\d{1,6})?$/.test(quantity);
   let valuation: string | null = null;
   if (supportsQuantity && amountValid && rate.data && /^\d+(?:\.\d+)?$/.test(rate.data.price)) {
-    const [integer, fraction = ''] = quantity.split('.');
-    const [priceInteger, priceFraction = ''] = rate.data.price.split('.');
-    const numerator = BigInt(integer + fraction) * BigInt(priceInteger + priceFraction) * (isGold && form.unit === '돈' ? 375n : 1n);
-    const divisor = 10n ** BigInt(fraction.length + priceFraction.length) * (isGold && form.unit === '돈' ? 100n : rate.data.baseUnit.endsWith('(100)') ? 100n : 1n);
-    valuation = ((numerator + divisor / 2n) / divisor).toLocaleString('ko-KR');
+    if (isMetal) valuation = metalValue(rate.data.price, form.unit, quantity).toLocaleString('ko-KR');
+    else {
+      const [integer, fraction = ''] = quantity.split('.');
+      const [priceInteger, priceFraction = ''] = rate.data.price.split('.');
+      const numerator = BigInt(integer + fraction) * BigInt(priceInteger + priceFraction);
+      const divisor = 10n ** BigInt(fraction.length + priceFraction.length) * (rate.data.baseUnit.endsWith('(100)') ? 100n : 1n);
+      valuation = ((numerator + divisor / 2n) / divisor).toLocaleString('ko-KR');
+    }
   }
   const quantityCurrency = CURRENCY_NAMES[form.unit];
 
@@ -101,9 +126,9 @@ export const AssetRegistrationDialog = ({
         balance: String(form.balance ?? 0),
         institution: showInstitution || needsCounterparty ? form.institution.trim() : '',
         memo: form.memo.trim(),
-        currency: isGold ? 'KRW' : form.unit,
+        currency: isMetal ? 'KRW' : form.unit,
         ...(supportsQuantity ? { quantity } : {}),
-        ...(isGold ? { quantityUnit: form.unit } : {})
+        ...(isMetal ? { quantityUnit: form.unit } : {})
       }),
     onSuccess: async () => {
       await Promise.all([
@@ -197,7 +222,12 @@ export const AssetRegistrationDialog = ({
               memoPlaceholder={memoPlaceholder}
               nameInlineSlot={
                 hasUnits ? (
-                  <SettingsSelectField label={isGold ? '단위' : '통화'} value={form.unit} options={isGold ? GOLD_UNIT_OPTIONS : CURRENCY_OPTIONS.slice(1)} onChange={(unit) => change('unit', unit)} />
+                  <SettingsSelectField
+                    label={isMetal ? '단위' : '통화'}
+                    value={form.unit}
+                    options={isMetal ? METAL_UNIT_OPTIONS : CURRENCY_OPTIONS.slice(1)}
+                    onChange={(unit) => change('unit', unit)}
+                  />
                 ) : undefined
               }
               valuationSlot={
@@ -205,7 +235,7 @@ export const AssetRegistrationDialog = ({
                   <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
                     <div className={fieldClass}>
                       <label htmlFor={quantityId} className={labelClass}>
-                        보유량 ({isGold ? form.unit : `${form.unit} · ${quantityCurrency}`})
+                        보유량 ({isMetal ? form.unit : `${form.unit} · ${quantityCurrency}`})
                       </label>
                       <Input
                         id={quantityId}
@@ -228,15 +258,15 @@ export const AssetRegistrationDialog = ({
                       </div>
                       {supportsQuantity ? (
                         rate.isPending ? (
-                          <p className="text-[11px] text-muted-foreground">참고 {isGold ? '금 시세를' : '환율을'} 불러오는 중이에요.</p>
+                          <p className="text-[11px] text-muted-foreground">참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오는 중이에요.</p>
                         ) : rate.data ? (
                           <p className="text-[11px] text-muted-foreground">
-                            {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {rate.data.price}원 ·{' '}
+                            {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {formatQuotePrice(rate.data.price)}원 ·{' '}
                             {new Date(rate.data.quotedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 기준
                           </p>
                         ) : (
                           <p className="text-[11px] text-muted-foreground">
-                            참고 {isGold ? '금 시세를' : '환율을'} 불러오지 못했어요. 보유량은 저장할 수 있어요.{' '}
+                            참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오지 못했어요. 보유량은 저장할 수 있어요.{' '}
                             <button type="button" className="cursor-pointer underline" onClick={() => void rate.refetch()}>
                               다시 조회
                             </button>
@@ -261,7 +291,7 @@ export const AssetRegistrationDialog = ({
                 setForm((previous) => ({
                   ...previous,
                   subtype,
-                  unit: ['foreign_currency_account', 'foreign_cash'].includes(subtype) ? 'USD' : ['gold_account', 'physical_gold'].includes(subtype) ? '돈' : 'KRW'
+                  unit: ['foreign_currency_account', 'foreign_cash'].includes(subtype) ? 'USD' : metalForSubtype(subtype) ? (metal ? previous.unit : 'g') : 'KRW'
                 }))
               }
               onChangeOwner={(owner) => change('ownerMemberId', owner)}
