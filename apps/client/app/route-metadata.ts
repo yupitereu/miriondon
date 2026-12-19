@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const siteUrl = 'https://miriondon.vercel.app';
+export const siteUrl = 'https://miriondon.com';
 const siteName = '미리온돈';
 const socialImage = {
   url: '/opengraph-image.png',

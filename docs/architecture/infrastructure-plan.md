@@ -6,7 +6,7 @@
 
 | 영역                   | 구성·방향                                      | 현재 상태                                                                                            |
 | ---------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.vercel.app`, Preview `dev-miriondon.vercel.app` 연결·배포 완료                 |
+| 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.com`, Preview `dev-miriondon.vercel.app` 연결·배포 완료                        |
 | 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결·배포 완료         |
 | 브라우저 쿠키 전송     | Axios credentials 및 API CORS                  | Axios(withCredentials)·CORS 및 `session`·`key_cache` httpOnly 쿠키 발급 구현 완료                    |
 | 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결·배포 완료   |
@@ -30,7 +30,7 @@
 
 | 앱         | Vercel 프로젝트    | Production                    | Preview                           |
 | ---------- | ------------------ | ----------------------------- | --------------------------------- |
-| 클라이언트 | `miriondon-client` | `miriondon.vercel.app`        | `dev-miriondon.vercel.app`        |
+| 클라이언트 | `miriondon-client` | `miriondon.com`               | `dev-miriondon.vercel.app`        |
 | API 서버   | `miriondon-server` | `miriondon-api.vercel.app`    | `dev-miriondon-api.vercel.app`    |
 | 디자인앱   | `miriondon-design` | `miriondon-design.vercel.app` | `dev-miriondon-design.vercel.app` |
 
