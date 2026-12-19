@@ -2,7 +2,7 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
-import { ChevronRight, ClipboardCheck, X } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, MessageSquarePlus, X } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -26,6 +26,7 @@ type DesktopSidebarProps = {
   canCreateLedger?: boolean;
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
+  onOpenFeedback?: () => void;
   confirmationCount: number;
   onOpenConfirmations?: () => void;
   assistantOpen: boolean;
@@ -43,6 +44,7 @@ export const DesktopSidebar = ({
   canCreateLedger = true,
   profile,
   onOpenProfile,
+  onOpenFeedback,
   confirmationCount,
   onOpenConfirmations,
   assistantOpen,
@@ -125,6 +127,18 @@ export const DesktopSidebar = ({
                 <ConfirmationCountBadge count={confirmationCount} placement="compact" />
               </span>
               <span>확인</span>
+            </button>
+          ) : null}
+
+          {onOpenFeedback ? (
+            <button
+              type="button"
+              aria-label="의견 · 버그 제보"
+              onClick={onOpenFeedback}
+              className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0" />
+              <span>제보</span>
             </button>
           ) : null}
 
@@ -233,6 +247,17 @@ export const DesktopSidebar = ({
               <span className="ml-auto">
                 <ConfirmationCountBadge count={confirmationCount} />
               </span>
+            </button>
+          ) : null}
+
+          {onOpenFeedback ? (
+            <button
+              type="button"
+              onClick={onOpenFeedback}
+              className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0" />
+              <span>의견 · 버그 제보</span>
             </button>
           ) : null}
 

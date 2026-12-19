@@ -2,7 +2,7 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, Plus, Wallet, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, MessageSquarePlus, Plus, Wallet, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -144,6 +144,7 @@ type MobileBottomNavProps = {
   canCreateLedger?: boolean;
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
+  onOpenFeedback?: () => void;
 };
 
 export const MobileBottomNav = ({
@@ -158,7 +159,8 @@ export const MobileBottomNav = ({
   createLedgerHref,
   canCreateLedger = true,
   profile,
-  onOpenProfile
+  onOpenProfile,
+  onOpenFeedback
 }: MobileBottomNavProps) => {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
@@ -425,6 +427,25 @@ export const MobileBottomNav = ({
                 );
               })}
             </div>
+
+            {onOpenFeedback ? (
+              <button
+                type="button"
+                onClick={() => {
+                  closeSheet();
+                  onOpenFeedback();
+                }}
+                className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                    <MessageSquarePlus aria-hidden="true" className="size-4" />
+                  </span>
+                  <span className="truncate text-sm font-bold text-foreground">의견 · 버그 제보</span>
+                </div>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            ) : null}
           </SheetBody>
         </SheetContent>
       </Sheet>

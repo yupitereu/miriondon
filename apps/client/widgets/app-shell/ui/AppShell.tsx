@@ -20,6 +20,7 @@ import { useTransactionConfirmations } from '../model/useTransactionConfirmation
 
 import { AiChatPanel, useAssistantIndicator } from './AiChatPanel';
 import { DesktopSidebar } from './DesktopSidebar';
+import { FeedbackOverlay } from './FeedbackOverlay';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
@@ -105,6 +106,7 @@ export const AppShell = ({
   const pathname = usePathname();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantSource, setAssistantSource] = useState<AiChatEntrySource | null>(null);
   const avatarHints = useProfileAvatarHints();
@@ -207,6 +209,7 @@ export const AppShell = ({
         canCreateLedger={canCreateLedger}
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
+        onOpenFeedback={() => setFeedbackOpen(true)}
         confirmationCount={confirmationCount}
         onOpenConfirmations={onOpenConfirmations}
         assistantOpen={assistantOpen}
@@ -341,6 +344,7 @@ export const AppShell = ({
         canCreateLedger={canCreateLedger}
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
+        onOpenFeedback={() => setFeedbackOpen(true)}
       />
 
       {useSessionProfile && !onOpenProfile && session.data ? (
@@ -359,6 +363,7 @@ export const AppShell = ({
           onSave={confirmations.save}
         />
       ) : null}
+      <FeedbackOverlay open={feedbackOpen} pathname={pathname} onOpenChange={setFeedbackOpen} />
       <AiChatPanel key={currentLedger?.id} open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerId={currentLedger?.id} ledgerName={currentLedger?.name} />
     </div>
   );

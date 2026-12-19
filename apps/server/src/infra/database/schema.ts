@@ -3058,3 +3058,64 @@ export const priceSnapshots = app.table('price_snapshots', {
   /** 로컬 환경 저장 확인 시각 */
   locAt: timestamp('loc_at', { withTimezone: true })
 });
+
+/** 사용자 피드백 및 버그 제보 */
+export const userFeedback = app.table(
+  'user_feedback',
+  {
+    /** 피드백 식별자 */
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** 작성자 계정; 탈퇴 시 연결 해제 */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null', onUpdate: 'restrict' }),
+    /** 유형 (bug, feature, other) */
+    category: text('category').notNull(),
+    /** 제보 내용 */
+    content: text('content').notNull(),
+    /** 첨부 이미지 스토리지 경로 목록 */
+    imageKeys: jsonb('image_keys').$type<string[]>().notNull().default([]),
+    /** 작성 시점 화면 경로 */
+    pagePath: text('page_path'),
+    /** 작성 시점 브라우저 정보 */
+    userAgent: text('user_agent'),
+    /** 처리 상태 (open, reviewed, resolved) */
+    status: text('status').notNull().default('open'),
+    /** 등록 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    index('user_feedback_created_at_idx').on(t.createdAt),
+    index('user_feedback_user_created_idx').on(t.userId, t.createdAt),
+    check('user_feedback_category_check', sql`${t.category} IN ('bug', 'feature', 'other')`),
+    check('user_feedback_status_check', sql`${t.status} IN ('open', 'reviewed', 'resolved')`)
+  ]
+);
+
+/** 서버 500번대 미처리 예외 기록 */
+export const serverErrors = app.table(
+  'server_errors',
+  {
+    /** 에러 기록 식별자 */
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** 발생 시점 인증 사용자; 탈퇴 시 연결 해제 */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null', onUpdate: 'restrict' }),
+    /** HTTP 메서드 */
+    method: text('method').notNull(),
+    /** 쿼리스트링을 제외한 요청 경로 */
+    path: text('path').notNull(),
+    /** HTTP 상태 코드 */
+    statusCode: smallint('status_code').notNull(),
+    /** 예외 클래스명 */
+    errorName: text('error_name').notNull(),
+    /** 예외 메시지 */
+    errorMessage: text('error_message').notNull(),
+    /** DB 또는 런타임 에러 코드 */
+    errorCode: text('error_code'),
+    /** 스택 트레이스 */
+    stack: text('stack'),
+    /** 요청 브라우저 정보 */
+    userAgent: text('user_agent'),
+    /** 발생 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [index('server_errors_created_at_idx').on(t.createdAt), index('server_errors_path_created_idx').on(t.path, t.createdAt)]
+);
