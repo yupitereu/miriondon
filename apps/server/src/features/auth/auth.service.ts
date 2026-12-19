@@ -110,7 +110,8 @@ export class AuthService {
     } catch (error) {
       console.error('[auth] Kakao login start failed', {
         stage,
-        causeType: error instanceof Error ? error.name : 'unknown'
+        causeType: error instanceof Error ? error.name : 'unknown',
+        ...(stage !== 'redis-state' && error instanceof Error ? { reason: error.message } : {})
       });
       throw error;
     }
