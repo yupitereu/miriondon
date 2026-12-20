@@ -658,7 +658,7 @@ export const SettingsPreview = ({ activeTab = 'assets', previewQuery }: { active
             <section className={sectionClass}>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="text-base font-bold">기본 정보</h2>
-                {isOwner ? (
+                {isOwner || myRole === '관리자' ? (
                   <Button
                     variant="outline"
                     size="sm"

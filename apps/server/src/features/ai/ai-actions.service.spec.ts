@@ -162,9 +162,14 @@ describe('꿀이 작업 사전 검사', () => {
     expect(rows[1]?.after).toBe('320000');
     expect(rows[2]?.reason).toContain('예약');
   });
-  it.each(['ledgerEdit', 'ledgerDelete', 'transferOwner', 'trial', 'planChange', 'planCancel', 'charge', 'taxToggle'] as const)('%s는 관리자도 실행할 수 없다', (kind) => {
+  it.each(['ledgerDelete', 'transferOwner', 'trial', 'planChange', 'planCancel', 'charge', 'taxToggle'] as const)('%s는 관리자도 실행할 수 없다', (kind) => {
     expect(actionPermission(kind, 'admin')).toContain('소유자');
     expect(actionPermission(kind, 'owner')).toBeUndefined();
+  });
+  it('ledgerEdit는 소유자와 관리자만 실행할 수 있다', () => {
+    expect(actionPermission('ledgerEdit', 'owner')).toBeUndefined();
+    expect(actionPermission('ledgerEdit', 'admin')).toBeUndefined();
+    expect(actionPermission('ledgerEdit', 'member')).toBeDefined();
   });
   it('골드투자통장 추가에 잘못 분리된 보유량은 하나의 신규 자산으로 검토한다', async () => {
     get.mockResolvedValue({ ...settings, ledger: { ...settings.ledger, memberId: id } });

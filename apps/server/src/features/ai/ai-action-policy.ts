@@ -29,8 +29,9 @@ export const describeActionReply = (reviews: AiActionReviewDto[]) => {
   return '변경할 내용을 확인해 주세요. 아직 반영되지 않았어요.';
 };
 
-const ownerOnly = new Set<ActionKind>(['ledgerEdit', 'ledgerDelete', 'taxToggle', 'transferOwner', 'trial', 'planChange', 'planSchedule', 'planCancel', 'charge']);
+const ownerOnly = new Set<ActionKind>(['ledgerDelete', 'taxToggle', 'transferOwner', 'trial', 'planChange', 'planSchedule', 'planCancel', 'charge']);
 const managers = new Set<ActionKind>([
+  'ledgerEdit',
   'cardOrder',
   'assetOrder',
   'categoryCreate',

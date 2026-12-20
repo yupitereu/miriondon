@@ -23,7 +23,10 @@ export class LedgerBasicSettingsService {
   async updateBasic(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: LedgerBasicSettingsInput, secret: string) {
     const { row, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      if (row.role !== 'owner') throw new ForbiddenException('가계부 소유자만 기본 정보를 수정할 수 있습니다.');
+      if (row.role !== 'owner' && row.role !== 'admin') throw new ForbiddenException('가계부 소유자 또는 관리자만 기본 정보를 수정할 수 있습니다.');
+      if (row.role !== 'owner' && input.taxEnabled !== row.taxEnabled) {
+        throw new ForbiddenException('세무정보 기록 여부는 가계부 소유자만 변경할 수 있습니다.');
+      }
       const now = new Date();
       const nameCipher = this.crypto.encrypt(key, input.name, `ledger:${ledgerId}:ledgers:${ledgerId}:name:${nameVersion}`, nameVersion);
       await this.db.orm.transaction(async (tx) => {
