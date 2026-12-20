@@ -64,10 +64,10 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
         <button
           type="button"
           onClick={() => void handleOpen()}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-tint/45 px-3.5 py-2 text-left transition-colors hover:bg-primary-tint/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
               <Smartphone aria-hidden="true" className="size-4" />
             </span>
             <span className="min-w-0 flex-1">

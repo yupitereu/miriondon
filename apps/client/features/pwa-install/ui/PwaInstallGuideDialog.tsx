@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NoticeBox } from '@repo/ui-core';
-import { Copy, Download, ExternalLink, MoreVertical, PlusSquare, Share, Smartphone } from 'lucide-react';
+import { AlignLeft, Copy, Download, ExternalLink, MoreVertical, PlusSquare, Share, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { getInAppBrowserLabel, type InAppBrowserKind, type PwaInstallMode, type PwaPlatform } from '../model/pwa-install';
@@ -137,7 +137,11 @@ export const PwaInstallGuideDialog = ({
                       description={
                         platform === 'ios' ? (
                           <>
-                            Safari 공유{' '}
+                            Safari 주소창 옆 메뉴{' '}
+                            <InlineButtonIcon label="메뉴 아이콘">
+                              <AlignLeft aria-hidden="true" className="size-3.5" />
+                            </InlineButtonIcon>{' '}
+                            → 공유{' '}
                             <InlineButtonIcon label="공유 아이콘">
                               <Share aria-hidden="true" className="size-3.5" />
                             </InlineButtonIcon>{' '}
@@ -169,7 +173,7 @@ export const PwaInstallGuideDialog = ({
                 title={
                   isIosChrome ? (
                     <>
-                      Chrome 오른쪽 위 주소창의 공유{' '}
+                      Chrome의 공유{' '}
                       <InlineButtonIcon label="공유 아이콘">
                         <Share aria-hidden="true" className="size-3.5" />
                       </InlineButtonIcon>{' '}
@@ -177,7 +181,11 @@ export const PwaInstallGuideDialog = ({
                     </>
                   ) : (
                     <>
-                      Safari의 공유{' '}
+                      Safari 주소창 옆 메뉴{' '}
+                      <InlineButtonIcon label="메뉴 아이콘">
+                        <AlignLeft aria-hidden="true" className="size-3.5" />
+                      </InlineButtonIcon>{' '}
+                      → 공유{' '}
                       <InlineButtonIcon label="공유 아이콘">
                         <Share aria-hidden="true" className="size-3.5" />
                       </InlineButtonIcon>{' '}
@@ -185,7 +193,11 @@ export const PwaInstallGuideDialog = ({
                     </>
                   )
                 }
-                description={isIosChrome ? '주소창 오른쪽에 있는 네모 위 화살표 아이콘이에요.' : 'iPhone은 화면 하단 가운데, iPad는 상단 주소창 오른쪽에 있어요.'}
+                description={
+                  isIosChrome
+                    ? '화면 상단(왼쪽·오른쪽)이나 주소창 옆에 있는 네모 위 화살표 아이콘이에요.'
+                    : 'URL 왼쪽의 세 줄 버튼을 누르면 공유가 나와요. 이전 iOS는 화면 하단 가운데에 공유 버튼이 바로 보여요.'
+                }
               />
               <StepItem
                 step={2}

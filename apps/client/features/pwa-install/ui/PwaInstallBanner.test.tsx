@@ -172,7 +172,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     setUserAgent('Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 KAKAOTALK 11.0.0');
     render(<PwaInstallBanner />);
 
-    expect(screen.getByText('앱처럼 쓰려면 외부 브라우저로 열어 주세요')).toBeTruthy();
+    expect(screen.getByText('외부 브라우저로 열어 주세요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '열기 안내' }));
     expect(await screen.findByRole('button', { name: '외부 브라우저로 열기' })).toBeTruthy();
   });
@@ -242,6 +242,6 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     render(<PwaInstallBanner />);
 
     fireEvent.click(screen.getByRole('button', { name: '방법 보기' }));
-    expect(await screen.findByText(/Chrome 오른쪽 위 주소창의 공유/)).toBeTruthy();
+    expect(await screen.findByText(/Chrome의 공유/)).toBeTruthy();
   });
 });

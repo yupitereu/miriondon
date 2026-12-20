@@ -175,7 +175,6 @@ export const AppShell = ({
   const assistantIndicator = useAssistantIndicator(currentLedger?.id, assistantOpen, openAssistant);
   const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
   const signupPassNotice = useSignupPassNotice({ passes: ledgerProfile.data?.passes, pathname });
-  const hasOwnedLedger = ledgers.length === 0 || ledgers.some((ledger) => ledger.role === '소유자');
 
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;
@@ -227,14 +226,17 @@ export const AppShell = ({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] md:pb-0">
         <MobileHeader
+          activeNav={activeNav}
           title={title}
           back={back}
           periodControl={periodControl}
           mobilePeriodInTitle={mobilePeriodInTitle}
           mobileActions={resolvedMobileActions}
+          ledgers={ledgers}
           currentLedger={currentLedger}
-          profile={resolvedProfile}
-          onOpenProfile={resolvedOnOpenProfile}
+          onSelectLedger={onLedgerChange}
+          createLedgerHref={createLedgerHref}
+          canCreateLedger={canCreateLedger}
           confirmationCount={confirmationCount}
           onOpenConfirmations={onOpenConfirmations}
         />
@@ -272,7 +274,7 @@ export const AppShell = ({
             <SignupPassBanner
               pass={signupPassNotice.pass}
               isUrgent={signupPassNotice.isUrgent}
-              hasOwnedLedger={hasOwnedLedger}
+              hasOwnedLedger
               onOpenProfile={resolvedOnOpenProfile}
               onDismiss={signupPassNotice.dismiss}
             />

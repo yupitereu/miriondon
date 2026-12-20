@@ -138,6 +138,7 @@ export const DesignAppShell = ({
   const [railLedgerMenuOpen, setRailLedgerMenuOpen] = useState(false);
   const [sidebarLedgerMenuOpen, setSidebarLedgerMenuOpen] = useState(false);
   const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
+  const [mobileLedgerSheetOpen, setMobileLedgerSheetOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const { open: chatOpen, setOpen: setChatOpen } = useAiChat();
   const [profileOpen, setProfileOpen] = useState(false);
@@ -161,6 +162,7 @@ export const DesignAppShell = ({
     setRailLedgerMenuOpen(false);
     setSidebarLedgerMenuOpen(false);
     setSheetLedgerMenuOpen(false);
+    setMobileLedgerSheetOpen(false);
   };
 
   const navigateToHref = (href: string) => {
@@ -197,6 +199,7 @@ export const DesignAppShell = ({
     setRailLedgerMenuOpen(false);
     setSidebarLedgerMenuOpen(false);
     setSheetLedgerMenuOpen(false);
+    setMobileLedgerSheetOpen(false);
     setMobileMoreOpen(false);
     if (ledgers.some((ledger) => ledger.role.startsWith('소유자') && (getDesignPlan(ledger.id).plan === '무료' || getDesignPlan(ledger.id).trial))) {
       void dialog.alert({
@@ -226,16 +229,13 @@ export const DesignAppShell = ({
             key={ledger.id}
             type="button"
             onClick={() => handleSelectLedger(ledger.id)}
-            className={cn('flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent', selected && 'bg-primary-tint text-primary')}
+            className={cn('flex min-h-control-md cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent', selected && 'bg-primary-tint text-primary')}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
                 <LedgerIcon iconKey={ledger.iconKey} className="size-3.5" />
               </span>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold">{ledger.name}</span>
-                <span className="text-[11px] text-muted-foreground">{ledger.role}</span>
-              </div>
+              <span className="truncate text-sm font-semibold">{ledger.name}</span>
             </div>
             {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
           </button>
@@ -245,10 +245,10 @@ export const DesignAppShell = ({
         <button
           type="button"
           onClick={handleOpenCreateLedger}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="flex min-h-control-md w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
-            <Plus aria-hidden="true" className="size-4" />
+          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
+            <Plus aria-hidden="true" className="size-3.5" />
           </span>
           <span>가계부 추가하기</span>
         </button>
@@ -555,28 +555,32 @@ export const DesignAppShell = ({
         ) : (
           <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur md:hidden">
             <div className="flex h-12 items-center justify-between gap-2 px-page-mobile">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
                   aria-label="미리온돈 월간 결산으로 이동"
                   onClick={() => void handleNavClick('settlement')}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <MiriondonSymbol className="hidden size-5 shrink-0 min-[360px]:block" />
                   <MiriondonWordmark size="sm" />
                 </button>
                 {currentLedger ? (
-                  <div
-                    role="group"
-                    aria-label={`현재 가계부 ${currentLedger.name}`}
-                    className="inline-flex h-8 max-w-[146px] min-w-0 items-center gap-1.5 rounded-full bg-muted/70 px-2.5 text-xs font-semibold text-foreground min-[360px]:max-w-[184px]"
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={mobileLedgerSheetOpen}
+                    aria-label={`현재 가계부 ${currentLedger.name} · 전환 및 설정`}
+                    onClick={() => setMobileLedgerSheetOpen(true)}
+                    className="inline-flex h-8 max-w-[160px] min-w-0 cursor-pointer items-center gap-1 rounded-full bg-muted/70 px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary min-[360px]:max-w-[200px]"
                   >
                     <LedgerIcon iconKey={currentLedger.iconKey} className="size-3.5 shrink-0 text-primary" />
                     <span className="truncate">{currentLedger.name}</span>
-                  </div>
+                    <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  </button>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1">
                 {confirmationItems.length > 0 ? (
                   <button
                     type="button"
@@ -588,18 +592,53 @@ export const DesignAppShell = ({
                     <ConfirmationCountBadge count={confirmationItems.length} placement="header" />
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  aria-label="내 정보"
-                  onClick={() => setProfileOpen(true)}
-                  className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} className="size-7 text-[11px]" />
-                </button>
+                {activeNav !== 'settings' ? (
+                  <button
+                    type="button"
+                    aria-label="가계부 설정"
+                    onClick={() => void handleNavClick('settings')}
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <Settings aria-hidden="true" className="size-4.5" />
+                  </button>
+                ) : null}
               </div>
             </div>
           </header>
         )}
+        {currentLedger ? (
+          <Sheet open={mobileLedgerSheetOpen} onOpenChange={setMobileLedgerSheetOpen}>
+            <SheetContent side="bottom" aria-describedby={undefined}>
+              <SheetHeader>
+                <SheetTitle>가계부 전환 · 설정</SheetTitle>
+              </SheetHeader>
+              <SheetBody className="max-h-[70dvh] gap-3 overflow-y-auto pb-1">
+                <div className="rounded-lg border border-border bg-card p-1.5">{renderLedgerOptions()}</div>
+                {activeNav !== 'settings' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileLedgerSheetOpen(false);
+                      void handleNavClick('settings');
+                    }}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
+                        <Settings aria-hidden="true" className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-foreground">가계부 설정</p>
+                        <p className="truncate text-xs text-muted-foreground">가계부 관리 · 자산 · 고정 내역 · 예산</p>
+                      </div>
+                    </div>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                ) : null}
+              </SheetBody>
+            </SheetContent>
+          </Sheet>
+        ) : null}
 
         {/* Tablet & PC Header (>= 768px) — 사이드바(236px) + 본문(1684px) = 1920px(FHD 100% · UHD 50%) */}
         <header className="sticky top-0 z-30 hidden h-header-desktop border-b border-border bg-card/95 backdrop-blur md:block">
@@ -810,7 +849,7 @@ export const DesignAppShell = ({
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </button>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 border-b border-border pb-3">
               <span className="px-0.5 text-[11px] font-bold text-muted-foreground">가계부 선택</span>
               <button
                 type="button"
@@ -829,6 +868,7 @@ export const DesignAppShell = ({
             </div>
 
             <div className="flex flex-col gap-2">
+              <span className="px-0.5 text-[11px] font-bold text-muted-foreground">메뉴</span>
               {NAV_ITEMS.map((item) => {
                 const NavIcon = item.icon;
                 const active = activeNav === item.key;

@@ -38,8 +38,8 @@ export const PwaInstallBanner = () => {
             <Smartphone aria-hidden="true" className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-foreground">{isInApp ? '앱처럼 쓰려면 외부 브라우저로 열어 주세요' : '홈 화면에 추가해 앱처럼 써 보세요'}</p>
-            <p className="truncate text-[11px] text-muted-foreground">{isInApp ? '외부 브라우저에서 홈 화면에 추가할 수 있어요' : '주소창 없이 한 번에 가계부를 열 수 있어요'}</p>
+            <p className="text-xs leading-snug font-bold text-foreground break-keep">{isInApp ? '외부 브라우저로 열어 주세요' : '홈 화면에 추가해 보세요'}</p>
+            <p className="text-[11px] leading-snug text-muted-foreground break-keep">{isInApp ? '외부 브라우저에서 앱처럼 추가해요' : '앱처럼 사용할 수 있어요'}</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">

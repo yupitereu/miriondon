@@ -44,8 +44,8 @@ export const SignupPassBanner = ({
           <Sparkles aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-bold text-foreground">{title}</p>
-          <p className="truncate text-[11px] text-muted-foreground">{description}</p>
+          <p className="text-xs leading-snug font-bold text-foreground break-keep">{title}</p>
+          <p className="text-[11px] leading-snug text-muted-foreground break-keep">{description}</p>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">

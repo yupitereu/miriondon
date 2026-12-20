@@ -462,4 +462,27 @@ describe('AppShell', () => {
     await new Promise((resolve) => window.setTimeout(resolve, 450));
     expect(screen.queryByRole('dialog', { name: '확인할 거래' })).toBeNull();
   });
+
+  it('exposes direct settings link and ledger switcher/settings sheet in mobile header', async () => {
+    const onLedgerChange = vi.fn();
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" onLedgerChange={onLedgerChange} profile={SAMPLE_PROFILE}>
+        <div>본문</div>
+      </AppShell>
+    );
+
+    const headerSettingsLinks = screen.getAllByRole('link', { name: '가계부 설정' });
+    expect(headerSettingsLinks.some((link) => link.getAttribute('href') === '/settings/ledger')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '현재 가계부 우리집 가계부 · 전환 및 설정' }));
+
+    const sheet = await screen.findByRole('dialog', { name: '가계부 전환 · 설정' });
+    expect(sheet).toBeTruthy();
+
+    const sheetSettingsLinks = screen.getAllByRole('link', { name: /가계부 설정/ });
+    expect(sheetSettingsLinks.some((link) => link.getAttribute('href') === '/settings/ledger')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /제주 여행/ }));
+    expect(onLedgerChange).toHaveBeenCalledWith('ledger-trip');
+  });
 });
