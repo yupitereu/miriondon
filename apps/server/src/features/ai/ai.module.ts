@@ -7,6 +7,7 @@ import { AssetsModule } from '../assets/assets.module';
 import { AuthModule } from '../auth/auth.module';
 import { ExpensesModule } from '../expenses/expenses.module';
 import { FundsModule } from '../funds/funds.module';
+import { IncomesModule } from '../incomes/incomes.module';
 import { InstallmentsModule } from '../installments/installments.module';
 import { LedgerMonthsModule } from '../ledger-months/ledger-months.module';
 import { LedgerAccessModule } from '../ledger-settings/access/ledger-access.module';
@@ -15,6 +16,7 @@ import { LedgerMembersModule } from '../ledger-settings/members/ledger-members.m
 import { ReceivablesModule } from '../receivables/receivables.module';
 import { SettlementModule } from '../settlement/settlement.module';
 
+import { AiActionApplyService } from './ai-action-apply.service';
 import { AiActionsService } from './ai-actions.service';
 import { AiCreditsService } from './ai-credits.service';
 import { AiRulesService } from './ai-rules.service';
@@ -36,10 +38,11 @@ import { AiService } from './ai.service';
     FundsModule,
     ReceivablesModule,
     ExpensesModule,
+    IncomesModule,
     InstallmentsModule,
     LedgerMembersModule
   ],
   controllers: [AiController],
-  providers: [AiActionsService, AiService, AiRulesService, AiToolsService, AiCreditsService]
+  providers: [AiActionsService, AiActionApplyService, AiService, AiRulesService, AiToolsService, AiCreditsService]
 })
 export class AiModule {}

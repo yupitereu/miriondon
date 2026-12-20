@@ -52,6 +52,23 @@ export interface AiActionReviewDto {
   quantity?: boolean;
 }
 
+export interface AiActionApplyRequestDto {
+  actions: AiActionDto[];
+}
+
+export interface AiActionApplyItemResultDto {
+  index: number;
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  ok: boolean;
+  message?: string;
+}
+
+export interface AiActionApplyResponseDto {
+  appliedCount: number;
+  failedCount: number;
+  results: AiActionApplyItemResultDto[];
+}
+
 export interface AiRulesDto {
   shared: string;
   personal: string;
@@ -156,6 +173,11 @@ export interface AiChatResponseDto {
 
 /** POST /ledgers/{ledgerId}/ai/actions/review — path params */
 export interface ReviewAiActionParams {
+  ledgerId: string;
+}
+
+/** POST /ledgers/{ledgerId}/ai/actions/apply — path params */
+export interface ApplyAiActionsParams {
   ledgerId: string;
 }
 

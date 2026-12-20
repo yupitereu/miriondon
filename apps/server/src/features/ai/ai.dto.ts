@@ -141,7 +141,7 @@ export const aiModelDraftItemSchema = rawDraftSchema.transform(({ paymentPlanTex
 
 export const aiModelOutputSchema = z.object({
   needsInput: z.boolean().optional(),
-  actions: z.array(actionSchema).max(12).nullish(),
+  actions: z.array(actionSchema).max(30).nullish(),
   reply: z.string().trim().min(1).max(4000),
   navigation: aiNavigationSchema.nullable(),
   createMonth: z

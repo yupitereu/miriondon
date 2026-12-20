@@ -199,4 +199,38 @@ describe('꿀이 작업 검토', () => {
     expect(patch).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('일괄 적용 가능한 항목이 2건 이상이면 한 번에 검토 모달로 일괄 적용한다', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+    const batchItems: ReviewItem[] = [
+      { kind: 'categoryEdit', label: '분류 수정 · 식비', targetId: 'cat-1', month: null, field: 'name', value: '식품/외식', mode: null, unit: null },
+      { kind: 'categoryCreate', label: '분류 추가', targetId: null, month: null, field: 'name', value: '보험/대출', categoryType: 'consumption', defaultBudget: '0', mode: null, unit: null }
+    ];
+    post.mockResolvedValueOnce({
+      data: {
+        appliedCount: 2,
+        failedCount: 0,
+        results: [
+          { index: 0, kind: 'categoryEdit', ok: true },
+          { index: 1, kind: 'categoryCreate', ok: true }
+        ]
+      }
+    });
+    renderReview(batchItems);
+
+    fireEvent.click(screen.getByRole('button', { name: '한 번에 검토하기 (2건)' }));
+    expect(await screen.findByRole('dialog', { name: '변경 작업 일괄 검토' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '선택한 2건 적용' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/ledgers/ledger/ai/actions/apply', expect.objectContaining({ actions: expect.any(Array) }), { errorNotice: 'handled' }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ kind: 'categoryEdit', outcome: 'saved' }),
+        expect.objectContaining({ kind: 'categoryCreate', outcome: 'saved' })
+      ])
+    );
+  });
 });

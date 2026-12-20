@@ -20,6 +20,18 @@ export interface SettlementMonthSaveDto {
   firstMonthChanged: boolean;
 }
 
+export interface SettlementMonthDeletePreviewDto {
+  manualExpenseCount: number;
+  manualIncomeCount: number;
+  recurringExpenseCount: number;
+  recurringIncomeCount: number;
+  installmentCount: number;
+}
+
+export interface SettlementMonthDeleteDto {
+  ok: boolean;
+}
+
 export interface SettlementIncomeAmountsDto {
   payments: number;
   deductions: number;
@@ -270,6 +282,17 @@ export interface CreateSettlementMonthRequest {
   previewToken?: string;
 }
 
+/** DELETE /ledgers/{ledgerId}/settlement/months — path params */
+export interface DeleteSettlementMonthParams {
+  ledgerId: string;
+}
+
+/** DELETE /ledgers/{ledgerId}/settlement/months — query params */
+export interface DeleteSettlementMonthQuery {
+  month: number;
+  year: number;
+}
+
 /** GET /ledgers/{ledgerId}/settlement/months/preview — path params */
 export interface PreviewSettlementMonthParams {
   ledgerId: string;
@@ -277,6 +300,17 @@ export interface PreviewSettlementMonthParams {
 
 /** GET /ledgers/{ledgerId}/settlement/months/preview — query params */
 export interface PreviewSettlementMonthQuery {
+  month: number;
+  year: number;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/months/delete-preview — path params */
+export interface PreviewDeleteSettlementMonthParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/months/delete-preview — query params */
+export interface PreviewDeleteSettlementMonthQuery {
   month: number;
   year: number;
 }

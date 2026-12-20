@@ -9,7 +9,15 @@ import { AuthService } from '../auth/auth.service';
 import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema, LedgerOkDto } from '../ledger-settings/access/ledger-access.service';
 
-import { actionSchema, AiActionDto, AiActionReviewDto } from './ai-actions.dto';
+import { AiActionApplyService } from './ai-action-apply.service';
+import {
+  actionSchema,
+  AiActionApplyRequestDto,
+  AiActionApplyResponseDto,
+  AiActionDto,
+  AiActionReviewDto,
+  applyAiActionsSchema
+} from './ai-actions.dto';
 import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
 import { casualNotice, prefersCasual } from './ai-reply';
@@ -24,6 +32,7 @@ export class AiController {
   constructor(
     private readonly ai: AiService,
     private readonly actions: AiActionsService,
+    private readonly actionApply: AiActionApplyService,
     private readonly rules: AiRulesService,
     private readonly auth: AuthService
   ) {}
@@ -43,6 +52,18 @@ export class AiController {
       if ('shared' in preferences && prefersCasual(preferences)) review.reason = casualNotice(review.reason);
     }
     return review;
+  }
+
+  /** 사용자가 일괄 검토 화면에서 최종 승인한 여러 작업을 한 번에 적용한다. */
+  @Post('actions/apply')
+  @ApiOperation({ operationId: 'applyAiActions', summary: '꿀이 작업 일괄 적용' })
+  @ApiBody({ type: AiActionApplyRequestDto })
+  @ApiOkResponse({ type: AiActionApplyResponseDto })
+  async applyActions(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const input = z.tuple([ledgerIdSchema, applyAiActionsSchema]).safeParse([ledgerId, body]);
+    if (!input.success) throw new BadRequestException('적용할 작업을 확인해 주세요.');
+    const secret = ensureRequestKeySecret(this.auth, req, res);
+    return this.actionApply.applyBatch(req.authenticated, input.data[0], secret, input.data[1].actions);
   }
 
   /** 가계부 공통 규칙과 현재 사용자의 규칙을 조회한다. */

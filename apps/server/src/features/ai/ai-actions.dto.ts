@@ -145,3 +145,43 @@ export class AiActionReviewDto extends AiActionDto {
   @ApiPropertyOptional() version?: string;
   @ApiPropertyOptional() quantity?: boolean;
 }
+
+export const BATCH_APPLICABLE_ACTION_KINDS = [
+  'categoryCreate',
+  'categoryEdit',
+  'categoryDelete',
+  'categoryRestore',
+  'defaultBudget',
+  'monthlyBudget',
+  'ruleEdit',
+  'ruleDelete',
+  'expenseDelete',
+  'incomeDelete'
+] as const;
+
+export type BatchApplicableActionKind = (typeof BATCH_APPLICABLE_ACTION_KINDS)[number];
+
+export const applyAiActionsSchema = z
+  .object({
+    actions: z.array(actionSchema).min(1).max(30)
+  })
+  .strict();
+
+export type ApplyAiActionsInput = z.infer<typeof applyAiActionsSchema>;
+
+export class AiActionApplyRequestDto {
+  @ApiProperty({ type: [AiActionDto] }) actions!: AiActionDto[];
+}
+
+export class AiActionApplyItemResultDto {
+  @ApiProperty() index!: number;
+  @ApiProperty({ enum: ACTION_KINDS }) kind!: ActionKind;
+  @ApiProperty() ok!: boolean;
+  @ApiPropertyOptional() message?: string;
+}
+
+export class AiActionApplyResponseDto {
+  @ApiProperty() appliedCount!: number;
+  @ApiProperty() failedCount!: number;
+  @ApiProperty({ type: [AiActionApplyItemResultDto] }) results!: AiActionApplyItemResultDto[];
+}

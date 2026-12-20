@@ -314,9 +314,33 @@ export const BudgetSettingsView = () => {
     setDraftBudgets((prev) => ({ ...prev, [category.id]: 0 }));
   };
 
-  const handleStartReorder = () => {
+  const resolveProposedOrderIds = (proposedText: string | null | undefined): string[] => {
+    const defaultIds = activeCategories.map((item) => item.id);
+    if (!proposedText?.trim()) return defaultIds;
+    const byName = new Map(activeCategories.map((item) => [item.name.trim(), item.id]));
+    const tokens = proposedText
+      .split(/[\n,>→]+/)
+      .map((token) => token.replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      const matchedId = byName.get(token);
+      if (matchedId && !seen.has(matchedId)) {
+        ordered.push(matchedId);
+        seen.add(matchedId);
+      }
+    }
+    if (ordered.length === 0) return defaultIds;
+    for (const id of defaultIds) {
+      if (!seen.has(id)) ordered.push(id);
+    }
+    return ordered;
+  };
+
+  const handleStartReorder = (proposedIds?: string[]) => {
     if (!canConfigure || activeCategories.length < 2) return;
-    setOrderDraftIds(activeCategories.map((item) => item.id));
+    setOrderDraftIds(proposedIds && proposedIds.length === activeCategories.length ? proposedIds : activeCategories.map((item) => item.id));
     setIsReordering(true);
   };
 
@@ -346,7 +370,7 @@ export const BudgetSettingsView = () => {
       return setAddOpen(true);
     }
     setProposedName(action.kind === 'categoryEdit' && action.field === 'name' && action.value ? action.value : undefined);
-    if (action.kind === 'categoryOrder') return handleStartReorder();
+    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value));
     const category = allCategories.find((row) => row.id === action.targetId);
     if (!category) return;
     switch (action.kind) {
@@ -404,7 +428,7 @@ export const BudgetSettingsView = () => {
           ) : (
             <div className="flex shrink-0 items-center gap-1.5">
               {activeCategories.length > 1 ? (
-                <Button type="button" variant="outline" size="sm" aria-label="분류 순서 변경" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={handleStartReorder}>
+                <Button type="button" variant="outline" size="sm" aria-label="분류 순서 변경" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={() => handleStartReorder()}>
                   <ArrowUpDown className="size-3.5" />
                   <span className="hidden min-[380px]:inline">순서 변경</span>
                 </Button>

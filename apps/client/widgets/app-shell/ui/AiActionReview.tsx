@@ -4,11 +4,13 @@ import { dialog } from '@repo/ui-composition';
 import { Button, Badge } from '@repo/ui-core';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Layers } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { actionSummary, describeChange, splitActionLabel } from '../model/ai-action-summary';
+
+import { AiActionBatchModal, isBatchApplicableAction } from './AiActionBatchModal';
 
 import { patchAssetBalance, updateAssetState } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
@@ -97,6 +99,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [batchOpen, setBatchOpen] = useState(false);
   const lock = useRef(false);
   // 재검사가 끝나기 전에 대화가 닫히거나 가계부가 바뀌면 이전 요청으로 화면을 열지 않는다.
   const active = useRef<string | null>(null);
@@ -194,9 +197,26 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       setBusy(false);
     }
   };
+  const batchCandidates = items
+    .map((item, index) => ({ index, item }))
+    .filter(({ item }) => !item.reason && !item.outcome && isBatchApplicableAction(item.kind));
+  const showBatchTrigger = batchCandidates.length >= 2;
+
   return (
-    <ol className="w-full min-w-0 space-y-2" aria-label="변경 요청">
-      {items.map((item, index) => {
+    <>
+      <ol className="w-full min-w-0 space-y-2" aria-label="변경 요청">
+        {showBatchTrigger ? (
+          <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-tint/50 px-3 py-2.5 text-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              <Layers aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <span className="text-xs font-semibold text-foreground break-keep">{batchCandidates.length}건을 한 번에 검토하고 적용할 수 있어요</span>
+            </div>
+            <Button type="button" size="sm" disabled={busy} onClick={() => setBatchOpen(true)} className="h-8 shrink-0 px-3 text-xs">
+              한 번에 검토하기 ({batchCandidates.length}건)
+            </Button>
+          </li>
+        ) : null}
+        {items.map((item, index) => {
         const { operation, title, detail, amount, changes } = actionSummary(item);
         const removal = item.kind.endsWith('Delete');
         const path = routes[item.kind];
@@ -273,5 +293,18 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
         </li>
       )}
     </ol>
+    {batchOpen && batchCandidates.length > 0 ? (
+      <AiActionBatchModal
+        key={batchCandidates.map((c) => c.index).join(',')}
+        open={batchOpen}
+        ledgerId={ledgerId}
+        candidates={batchCandidates}
+        onClose={() => setBatchOpen(false)}
+        onApplied={(updates) => {
+          onChange(items.map((row, idx) => (updates.has(idx) ? { ...row, ...updates.get(idx) } : row)));
+        }}
+      />
+    ) : null}
+    </>
   );
 };

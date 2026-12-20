@@ -207,6 +207,7 @@ export class AiActionsService {
         if (!targets) delete item.needsInput;
         results.push(item);
       }
+      this.applyBatchCrossChecks(results);
       return results;
     } finally {
       if (!chatKey) context?.key.fill(0);
@@ -214,6 +215,33 @@ export class AiActionsService {
   }
 
   /** 월별 금액은 해당 화면과 같은 조회 결과를 기준으로 계산한다. 기본 예산과 월별 예산을 섞지 않는다. */
+  private applyBatchCrossChecks(results: CheckedAction[]) {
+    const claimedCategoryNames = new Set<string>();
+    const seenDestructiveTargets = new Set<string>();
+    for (const item of results) {
+      if (item.reason) continue;
+      if ((item.kind === 'categoryCreate' || (item.kind === 'categoryEdit' && item.field === 'name')) && item.value) {
+        const normalized = item.value.trim();
+        if (claimedCategoryNames.has(normalized)) {
+          item.reason = '같은 요청 안에 같은 이름의 분류 변경이 중복되어 있어요.';
+          continue;
+        }
+        claimedCategoryNames.add(normalized);
+      }
+      if (
+        item.targetId &&
+        ['categoryDelete', 'categoryDisable', 'expenseDelete', 'incomeDelete', 'ruleDelete'].includes(item.kind)
+      ) {
+        const key = `${item.kind}:${item.targetId}`;
+        if (seenDestructiveTargets.has(key)) {
+          item.reason = '같은 대상에 대한 작업이 중복되어 있어요.';
+          continue;
+        }
+        seenDestructiveTargets.add(key);
+      }
+    }
+  }
+
   private async checkPeriod(auth: Auth, ledgerId: string, secret: string, item: AiActionReviewDto) {
     if (!item.month) return ask(item, '대상 장부의 연월을 알려 주세요.');
     const period = { year: Number(item.month.slice(0, 4)), month: Number(item.month.slice(5)) };

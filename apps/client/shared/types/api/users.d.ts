@@ -25,7 +25,7 @@ export interface ProfileSettingsDto {
   defaultLedgerId: string | null;
   canCreateLedger: boolean;
   ledgers: ProfileLedgerDto[];
-  passes?: ProfilePassDto[];
+  passes: ProfilePassDto[];
 }
 
 export interface ProfileUpdateDto {
