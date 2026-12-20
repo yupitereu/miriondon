@@ -51,12 +51,33 @@ const readIsCoarsePointer = (): boolean => {
   return window.matchMedia('(pointer: coarse)').matches;
 };
 
+const IN_APP_REFERRER_SESSION_KEY = 'miriondon-pwa-inapp-referrer';
+
+const readInAppReferrer = (): string => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+  const current = document.referrer ?? '';
+  if (current.startsWith('android-app://')) {
+    try {
+      window.sessionStorage.setItem(IN_APP_REFERRER_SESSION_KEY, current);
+    } catch {
+      // sessionStorage 접근 제한 시 현재 referrer만 사용한다.
+    }
+    return current;
+  }
+  try {
+    return window.sessionStorage.getItem(IN_APP_REFERRER_SESSION_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
 const computeClientSnapshot = (): PwaSnapshot => {
   if (typeof window === 'undefined') return SERVER_SNAPSHOT;
   const env = detectPwaInstallEnvironment({
     userAgent: window.navigator.userAgent,
     maxTouchPoints: window.navigator.maxTouchPoints ?? 0,
     isCoarsePointer: readIsCoarsePointer(),
+    referrer: readInAppReferrer(),
     isStandalone: readIsStandalone(),
     hasNativePrompt: Boolean(deferredPromptEvent)
   });

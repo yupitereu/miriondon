@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import '@repo/ui-core/globals.css';
 
 import { Providers } from './providers';
+import { APPLE_STARTUP_IMAGES } from './pwa-startup-images';
 import { siteUrl } from './route-metadata';
 
 const notoSansKr = Noto_Sans_KR({
@@ -25,7 +26,8 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: '미리온돈',
-    statusBarStyle: 'default'
+    statusBarStyle: 'default',
+    startupImage: APPLE_STARTUP_IMAGES
   },
   icons: {
     icon: [
@@ -65,8 +67,8 @@ export default async function RootLayout({
 }>) {
   await connection();
   return (
-    <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light' }}>
-      <body className="font-sans bg-background text-foreground antialiased">
+    <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light', backgroundColor: '#fbfaf9' }}>
+      <body className="font-sans bg-background text-foreground antialiased" style={{ backgroundColor: '#fbfaf9' }}>
         <Providers>{children}</Providers>
         <CommonDialogHost />
         <CommonToastHost />
