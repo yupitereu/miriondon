@@ -21,6 +21,21 @@ import { PROFILE_QUERY_KEY } from '@/features/auth-session';
 import { apiClient } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
 
+const formatTrialPassDeadline = (iso: string) => {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return `${iso} 전까지`;
+  const kstMs = parsed.getTime() + 9 * 60 * 60 * 1000;
+  const kst = new Date(kstMs);
+  if (kst.getUTCHours() === 0 && kst.getUTCMinutes() === 0 && kst.getUTCSeconds() === 0) {
+    const prevDay = new Date(kstMs - 24 * 60 * 60 * 1000);
+    const y = prevDay.getUTCFullYear();
+    const m = String(prevDay.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(prevDay.getUTCDate()).padStart(2, '0');
+    return `${y}.${m}.${d}까지`;
+  }
+  return `${parsed.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 전까지 (한국 시간)`;
+};
+
 export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: string; members: readonly LedgerMember[]; isOwner: boolean }) => {
   const queryClient = useQueryClient();
   const planQuery = useQuery({
@@ -348,9 +363,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
                 {data.plan === 'free' && data.trialEligible && data.trialMonths ? (
                   <>
                     {data.trialPassExpiresAt ? (
-                      <p className="w-full text-sm text-muted-foreground sm:text-right">
-                        이용권 사용 기한 {new Date(data.trialPassExpiresAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 전까지 (한국 시간)
-                      </p>
+                      <p className="w-full text-sm text-muted-foreground sm:text-right">이용권 사용 기한 {formatTrialPassDeadline(data.trialPassExpiresAt)}</p>
                     ) : null}
                     <Button type="button" size="lg" className="w-full sm:w-auto" disabled={startTrial.isPending} onClick={confirmTrial}>
                       <Sparkles aria-hidden="true" />

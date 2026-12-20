@@ -18,7 +18,7 @@ import { confirmMemberRemoval, confirmOutsiderRemoval, confirmOwnershipTransfer,
 import { ledgerMemberProfilesQueryKey, LedgerIcon, MemberAvatar, useLedgerMemberProfiles, type LedgerIconKey } from '@/entities/ledger';
 import type { LedgerMember, LedgerOutsider, LedgerRole, MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberInviteDialog, OutsiderAddDialog } from '@/features/ledger-members';
-import { LedgerPlanSection, ledgerPlanQueryKey, type LedgerPlanDto } from '@/features/ledger-plan';
+import { LedgerPlanSection, fetchLedgerPlan, ledgerPlanQueryKey, type LedgerPlanDto } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
@@ -60,6 +60,25 @@ export const LedgerSettingsView = () => {
   const [invitePerson, setInvitePerson] = useState<LedgerOutsider | null>(null);
   const [outsiderOpen, setOutsiderOpen] = useState(false);
   const current = settings.ledger;
+  const planQuery = useQuery({
+    queryKey: ledgerPlanQueryKey(activeLedgerId),
+    enabled: Boolean(activeLedgerId),
+    queryFn: () => fetchLedgerPlan(activeLedgerId)
+  });
+
+  const openInviteDialog = (person: LedgerOutsider | null) => {
+    if (planQuery.data?.plan === 'free') {
+      void dialog.alert({
+        title: '구성원을 초대할 수 없어요',
+        description: '2명 이상이 함께 가계부를 관리하려면 플러스 플랜 이상을 구독해야 해요.'
+      });
+      return;
+    }
+    setMemberProposal(undefined);
+    setInvitePerson(person);
+    if (person) setOutsiderEditor(null);
+    setInviteOpen(true);
+  };
 
   const saveBasic = useMutation({
     mutationFn: async (value: BasicSettings) => (await apiClient.patch(`/ledgers/${activeLedgerId}/basic`, value)).data,
@@ -544,11 +563,7 @@ export const LedgerSettingsView = () => {
           taxProfilesByKey={taxProfilesByKey}
           currentUserId={current.memberId}
           canManageSettings={canManageSettings}
-          onOpenInvite={() => {
-            setMemberProposal(undefined);
-            setInvitePerson(null);
-            setInviteOpen(true);
-          }}
+          onOpenInvite={() => openInviteDialog(null)}
           onOpenAddOutsider={() => {
             setMemberProposal(undefined);
             setOutsiderOpen(true);
@@ -681,12 +696,7 @@ export const LedgerSettingsView = () => {
         taxEnabled={current.taxEnabled}
         outsiderEditorTaxProfile={outsiderEditorTaxProfile}
         onPersistTaxProfile={persistOutsiderTaxProfile}
-        onInviteOutsider={(person) => {
-          setMemberProposal(undefined);
-          setInvitePerson(person);
-          setOutsiderEditor(null);
-          setInviteOpen(true);
-        }}
+        onInviteOutsider={(person) => openInviteDialog(person)}
         onOutsiderAction={(input) => outsiderAction.mutateAsync(input)}
         outsiderActionPending={outsiderAction.isPending}
         onClose={() => setOutsiderEditor(null)}
