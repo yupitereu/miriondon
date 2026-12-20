@@ -1,0 +1,247 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  PWA_DISMISS_DURATION_MS,
+  PWA_INSTALL_DISMISSED_UNTIL_KEY,
+  buildKakaoExternalBrowserUrl,
+  detectPwaInstallEnvironment,
+  dismissPwaBanner,
+  isPwaBannerDismissed
+} from '../model/pwa-install';
+import { resetPwaInstallPromptStateForTest } from '../model/usePwaInstall';
+
+import { PwaInstallBanner } from './PwaInstallBanner';
+import { PwaInstallMenuButton } from './PwaInstallMenuButton';
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@repo/ui-composition', () => ({ toast }));
+
+const setUserAgent = (value: string) => {
+  Object.defineProperty(window.navigator, 'userAgent', { value, configurable: true });
+};
+
+const setStandalone = (standalone: boolean) => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(display-mode: standalone)' ? standalone : false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    }))
+  });
+};
+
+describe('pwa-install environment detection', () => {
+  it('classifies desktop, standalone, in-app, ios, and android environments', () => {
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0.0.0',
+        isStandalone: false,
+        hasNativePrompt: false
+      }).mode
+    ).toBe('unsupported');
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1',
+        isStandalone: true,
+        hasNativePrompt: false
+      }).mode
+    ).toBe('installed');
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 KAKAOTALK 11.0.0',
+        isStandalone: false,
+        hasNativePrompt: false
+      })
+    ).toEqual({ mode: 'in-app-browser', platform: 'android', inAppBrowser: 'kakao', isIosChrome: false });
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0.0.0',
+        isStandalone: false,
+        hasNativePrompt: true
+      })
+    ).toEqual({ mode: 'native-prompt', platform: 'other', inAppBrowser: null, isIosChrome: false });
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
+        isStandalone: false,
+        hasNativePrompt: false
+      })
+    ).toEqual({ mode: 'ios-guide', platform: 'ios', inAppBrowser: null, isIosChrome: true });
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile Safari/537.36',
+        isStandalone: false,
+        hasNativePrompt: true
+      }).mode
+    ).toBe('native-prompt');
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+        maxTouchPoints: 1,
+        isCoarsePointer: true,
+        isStandalone: false,
+        hasNativePrompt: false
+      }).mode
+    ).toBe('ios-guide');
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+        maxTouchPoints: 5,
+        isCoarsePointer: true,
+        isStandalone: false,
+        hasNativePrompt: false
+      }).mode
+    ).toBe('android-guide');
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1',
+        isStandalone: false,
+        hasNativePrompt: false
+      }).mode
+    ).toBe('ios-guide');
+  });
+
+  it('persists 7-day dismissal and validates external browser URL scheme', () => {
+    const now = 1_700_000_000_000;
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      }
+    };
+    expect(isPwaBannerDismissed(storage, now)).toBe(false);
+    dismissPwaBanner(storage, now);
+    expect(store.get(PWA_INSTALL_DISMISSED_UNTIL_KEY)).toBe(String(now + PWA_DISMISS_DURATION_MS));
+    expect(isPwaBannerDismissed(storage, now + 1000)).toBe(true);
+    expect(isPwaBannerDismissed(storage, now + PWA_DISMISS_DURATION_MS + 1)).toBe(false);
+
+    expect(buildKakaoExternalBrowserUrl('https://miriondon.com/settlement/monthly')).toBe(
+      'kakaotalk://web/openExternal?url=https%3A%2F%2Fmiriondon.com%2Fsettlement%2Fmonthly'
+    );
+    expect(buildKakaoExternalBrowserUrl('javascript:alert(1)')).toBeNull();
+  });
+});
+
+describe('PwaInstallBanner and PwaInstallMenuButton', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetPwaInstallPromptStateForTest();
+    setStandalone(false);
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('shows iOS guide banner, dismisses it for 7 days, and keeps settings entry visible', async () => {
+    setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1');
+    render(
+      <>
+        <PwaInstallBanner />
+        <PwaInstallMenuButton variant="card" />
+      </>
+    );
+
+    expect(screen.getByRole('region', { name: '앱 설치 안내' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '방법 보기' }));
+    expect(await screen.findByLabelText('공유 아이콘')).toBeTruthy();
+    expect(screen.getByLabelText('홈 화면에 추가 아이콘')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '확인했어요' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '7일간 앱 설치 안내 닫기' }));
+    expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
+    expect(localStorage.getItem(PWA_INSTALL_DISMISSED_UNTIL_KEY)).not.toBeNull();
+    expect(screen.getByText('홈 화면에 앱 추가')).toBeTruthy();
+  });
+
+  it('shows in-app browser guidance with external browser button for Android KakaoTalk', async () => {
+    setUserAgent('Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 KAKAOTALK 11.0.0');
+    render(<PwaInstallBanner />);
+
+    expect(screen.getByText('앱처럼 쓰려면 외부 브라우저로 열어 주세요')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '열기 안내' }));
+    expect(await screen.findByRole('button', { name: '외부 브라우저로 열기' })).toBeTruthy();
+  });
+
+  it('triggers native install prompt on Android when beforeinstallprompt is captured', async () => {
+    setUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/130.0.0.0 Mobile Safari/537.36');
+    render(<PwaInstallBanner />);
+
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const event = Object.assign(new Event('beforeinstallprompt'), {
+      platforms: ['web'],
+      prompt,
+      userChoice: Promise.resolve({ outcome: 'accepted' as const, platform: 'web' })
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '설치' }));
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull());
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: '홈 화면에 추가했어요' }));
+  });
+
+  it('hides both banner and menu entry when running in standalone mode', () => {
+    setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1');
+    setStandalone(true);
+    render(
+      <>
+        <PwaInstallBanner />
+        <PwaInstallMenuButton variant="card" />
+      </>
+    );
+
+    expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
+    expect(screen.queryByText('홈 화면에 앱 추가')).toBeNull();
+  });
+
+  it('shows desktop sidebar install button without banner when beforeinstallprompt is captured', async () => {
+    setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0.0.0 Safari/537.36');
+    render(
+      <>
+        <PwaInstallBanner />
+        <PwaInstallMenuButton variant="sidebar" />
+      </>
+    );
+
+    expect(screen.queryByRole('button', { name: '앱으로 설치' })).toBeNull();
+
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const event = Object.assign(new Event('beforeinstallprompt'), {
+      platforms: ['web'],
+      prompt,
+      userChoice: Promise.resolve({ outcome: 'accepted' as const, platform: 'web' })
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+
+    expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: '앱으로 설치' }));
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows Chrome address bar share guidance on iOS Chrome', async () => {
+    setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/130.0.0.0 Mobile/15E148 Safari/604.1');
+    render(<PwaInstallBanner />);
+
+    fireEvent.click(screen.getByRole('button', { name: '방법 보기' }));
+    expect(await screen.findByText(/Chrome 오른쪽 위 주소창의 공유/)).toBeTruthy();
+  });
+});

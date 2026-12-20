@@ -4,12 +4,17 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { InvitationDialog } from '@/features/ledger-invitation';
+import { initPwaInstall } from '@/features/pwa-install';
 import { apiClient, createQueryClient, extractMutatedLedgerId, setupLedgerTabSync } from '@/shared/api';
 import { UnsavedChangesProvider } from '@/shared/ui';
 import { useOnboardingDraftStore } from '@/views/onboarding';
 
 export const Providers = ({ children }: { children: ReactNode }) => {
   const [queryClient] = useState(createQueryClient);
+
+  useEffect(() => {
+    initPwaInstall();
+  }, []);
 
   useEffect(() => {
     const tabSync = setupLedgerTabSync(queryClient);

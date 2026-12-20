@@ -25,7 +25,9 @@ import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
 import { useCachedLedgerProfile, useCachedSession, useLogout, useProfileAvatarHints } from '@/features/auth-session';
+import { SignupPassBanner, useSignupPassNotice } from '@/features/ledger-plan';
 import { PersonalProfileOverlay, useDefaultLedgerSave } from '@/features/personal-profile';
+import { PwaInstallBanner } from '@/features/pwa-install';
 import { apiAssetUrl } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
 import type { AiChatEntrySource } from '@/shared/ui';
@@ -99,6 +101,7 @@ export const AppShell = ({
   onOpenProfile,
   confirmationCount: suppliedCount,
   onOpenConfirmations: suppliedOpen,
+  disableConfirmationAutoOpen = false,
   overlays,
   mainClassName,
   children
@@ -152,7 +155,9 @@ export const AppShell = ({
 
   const activeNav = controlledActiveNav ?? resolveActiveNav(pathname);
   const currentLedger = (ledgerId ? ledgers.find((item) => item.id === ledgerId) : undefined) ?? ledgers[0] ?? null;
-  const confirmations = useTransactionConfirmations(useSessionProfile && suppliedCount === undefined ? currentLedger?.id : undefined);
+  const confirmations = useTransactionConfirmations(useSessionProfile && suppliedCount === undefined ? currentLedger?.id : undefined, {
+    autoOpen: !disableConfirmationAutoOpen
+  });
   const confirmationCount = suppliedCount ?? confirmations.count;
   const defaultLedgerSave = useDefaultLedgerSave();
   useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions'], async ({ kind, value }) => {
@@ -169,6 +174,8 @@ export const AppShell = ({
   const onOpenConfirmations = suppliedOpen ?? confirmations.open;
   const assistantIndicator = useAssistantIndicator(currentLedger?.id, assistantOpen, openAssistant);
   const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
+  const signupPassNotice = useSignupPassNotice({ passes: ledgerProfile.data?.passes, pathname });
+  const hasOwnedLedger = ledgers.length === 0 || ledgers.some((ledger) => ledger.role === '소유자');
 
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;
@@ -261,6 +268,17 @@ export const AppShell = ({
         </header>
 
         <main className={cn('flex w-full max-w-[1684px] flex-1 flex-col gap-stack-mobile p-page-mobile md:p-page-tablet lg:gap-stack-desktop lg:p-page-desktop', mainClassName)}>
+          {signupPassNotice.canShow && signupPassNotice.pass ? (
+            <SignupPassBanner
+              pass={signupPassNotice.pass}
+              isUrgent={signupPassNotice.isUrgent}
+              hasOwnedLedger={hasOwnedLedger}
+              onOpenProfile={resolvedOnOpenProfile}
+              onDismiss={signupPassNotice.dismiss}
+            />
+          ) : (
+            <PwaInstallBanner />
+          )}
           {topNotice}
           {beforePeriodRow ? (
             <>

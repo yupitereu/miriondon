@@ -20,6 +20,7 @@ import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerOptionList } from './LedgerSwitcher';
 
 import { LedgerIcon, type LedgerSummary } from '@/entities/ledger';
+import { PwaInstallMenuButton } from '@/features/pwa-install';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const MOBILE_NAV_ACTIVE_TEXT_CLASS: Partial<Record<AppNavKey, string>> = {
@@ -427,6 +428,8 @@ export const MobileBottomNav = ({
                 );
               })}
             </div>
+
+            <PwaInstallMenuButton variant="sheet" onBeforeOpen={closeSheet} />
 
             {onOpenFeedback ? (
               <button

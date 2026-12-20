@@ -22,6 +22,18 @@ export const metadata: Metadata = {
     template: '%s | 미리온돈'
   },
   description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+  appleWebApp: {
+    capable: true,
+    title: '미리온돈',
+    statusBarStyle: 'default'
+  },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }]
+  },
   openGraph: {
     siteName: '미리온돈',
     locale: 'ko_KR',
@@ -42,7 +54,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
-  userScalable: false
+  userScalable: false,
+  themeColor: '#fbfaf9'
 };
 
 export default async function RootLayout({

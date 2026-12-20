@@ -12,6 +12,7 @@ import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerSwitcher } from './LedgerSwitcher';
 
 import type { LedgerSummary } from '@/entities/ledger';
+import { PwaInstallMenuButton } from '@/features/pwa-install';
 import { BrandBetaBadge, BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
@@ -129,6 +130,8 @@ export const DesktopSidebar = ({
               <span>확인</span>
             </button>
           ) : null}
+
+          <PwaInstallMenuButton variant="sidebar-compact" />
 
           {onOpenFeedback ? (
             <button
@@ -249,6 +252,8 @@ export const DesktopSidebar = ({
               </span>
             </button>
           ) : null}
+
+          <PwaInstallMenuButton variant="sidebar" />
 
           {onOpenFeedback ? (
             <button

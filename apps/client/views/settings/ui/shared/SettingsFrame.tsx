@@ -10,6 +10,7 @@ import { Fragment, createContext, useContext, useState, type ReactNode } from 'r
 
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
+import { PwaInstallMenuButton } from '@/features/pwa-install';
 import type { LedgerSettingsResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
@@ -70,7 +71,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
 
   if (profile.isPending) {
     return (
-      <AppShell activeNav="settings" title="가계부 설정">
+      <AppShell activeNav="settings" title="가계부 설정" disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );
@@ -110,7 +111,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
 
   if (settings.isPending || memberProfiles.isPending || !settings.data || !memberProfiles.data) {
     return (
-      <AppShell activeNav="settings" title="가계부 설정" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
+      <AppShell activeNav="settings" title="가계부 설정" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );
@@ -185,6 +186,8 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
         <SettingsContext value={{ settings: settings.data, ledgers, selectLedger: setSelectedLedgerId, selectedOwners: activeSelectedOwners }}>
           <Fragment key={activeLedgerId}>{children}</Fragment>
         </SettingsContext>
+
+        <PwaInstallMenuButton variant="card" />
       </div>
     </AppShell>
   );
