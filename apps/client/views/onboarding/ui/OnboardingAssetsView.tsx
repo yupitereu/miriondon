@@ -7,6 +7,7 @@ import { useState, type SubmitEvent } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
+import { InstitutionComboboxField } from '@/features/ledger-assets';
 import { formatWon, showValidationAlert } from '@/shared/lib';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
@@ -133,16 +134,19 @@ export const OnboardingAssetsView = () => {
             </div>
 
             {assetKind === '일반계좌' ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="quick-asset-institution" className="text-xs font-semibold text-foreground">
-                  금융기관 (선택)
-                </label>
-                <Input id="quick-asset-institution" maxLength={30} placeholder="예: 국민은행" value={assetInstitution} onChange={(event) => setAssetInstitution(event.target.value)} />
-              </div>
+              <InstitutionComboboxField
+                id="quick-asset-institution"
+                label="금융기관 (선택)"
+                subtype="bank_account"
+                maxLength={30}
+                placeholder="예: KB국민은행"
+                value={assetInstitution}
+                onChange={setAssetInstitution}
+              />
             ) : null}
 
             <div className={cn('flex flex-col gap-1.5', assetKind === '현금' && 'sm:col-span-2')}>
-              <label htmlFor="quick-asset-memo" className="text-xs font-semibold text-foreground">
+              <label htmlFor="quick-asset-memo" className="flex min-h-5 items-center text-xs font-semibold text-foreground">
                 용도 · 메모 (선택)
               </label>
               <Input id="quick-asset-memo" maxLength={80} placeholder="예: 급여 입금 · 생활비 주 계좌" value={assetMemo} onChange={(event) => setAssetMemo(event.target.value)} />
