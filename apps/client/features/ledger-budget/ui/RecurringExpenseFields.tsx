@@ -5,7 +5,7 @@ import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup,
 import { Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import { getCategoryColorValue } from '../model/category-budget';
+import { getCategoryChipToneClass, getCategoryColorValue } from '../model/category-budget';
 import type { ExpenseMethodKind, resolveExpenseTaxMeta } from '../model/expense-tax';
 import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
 
@@ -128,7 +128,7 @@ export const RecurringExpenseFields = ({
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       aria-hidden="true"
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white"
+                      className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(getCategoryColorValue(category.color)))}
                       style={{ backgroundColor: getCategoryColorValue(category.color) }}
                     >
                       <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />

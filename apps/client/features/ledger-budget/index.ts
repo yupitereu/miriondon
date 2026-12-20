@@ -14,12 +14,14 @@ export {
 export { IncomeLineItemsEditor } from './ui/IncomeLineItemsEditor';
 export { IncomeTaxSection, getEligibleRelatedAssets, resolveIncomeTaxMeta } from './ui/IncomeTaxSection';
 export {
+  CATEGORY_COLOR_PICKER_INDICES,
   CATEGORY_COLORS,
   RECOMMENDED_CATEGORY_NAMES,
   buildCategoryUsageSections,
   canHardDeleteCategory,
   computeFixedIncomeSummary,
   formatYearlyAverageSpend,
+  getCategoryChipToneClass,
   getCategoryColorValue,
   toSafeInt,
   type CategoryNature,

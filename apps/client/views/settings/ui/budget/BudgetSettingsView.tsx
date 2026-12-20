@@ -21,6 +21,7 @@ import {
   buildCategoryUsageSections,
   computeFixedIncomeSummary,
   formatYearlyAverageSpend,
+  getCategoryChipToneClass,
   getCategoryColorValue,
   toSafeInt,
   type CategoryNature,
@@ -520,7 +521,7 @@ export const BudgetSettingsView = () => {
                 return (
                   <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-2.5 p-3">
                     <div className="flex items-center gap-2">
-                      <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
+                      <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
                         <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
@@ -658,7 +659,7 @@ export const BudgetSettingsView = () => {
                       <tr key={category.id} data-budget-id={category.id} className="hover:bg-muted/20">
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
+                            <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
                               <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>

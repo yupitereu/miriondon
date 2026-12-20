@@ -43,7 +43,7 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
 import { CategoryIcon, MemberAvatar, MemberSelect, type CategoryIconKey } from '@/entities/ledger';
-import { getCategoryColorValue } from '@/features/ledger-budget';
+import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
 
@@ -1017,7 +1017,7 @@ export const ExpenseFormFields = ({
                             <span className="inline-flex min-w-0 items-center gap-1.5">
                               <span
                                 aria-hidden="true"
-                                className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-white"
+                                className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(getCategoryColorValue(category.color)))}
                                 style={{ backgroundColor: getCategoryColorValue(category.color) }}
                               >
                                 <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />

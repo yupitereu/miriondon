@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 
 import {
+  CATEGORY_COLOR_PICKER_INDICES,
   CATEGORY_COLORS,
   RECOMMENDED_CATEGORY_NAMES,
   buildCategoryUsageSections,
@@ -57,25 +58,38 @@ const CategoryNatureSelector = ({ value, onChange }: { value: CategoryNature; on
   </div>
 );
 
-/** 21색 분류 팔레트 선택기. */
+/** 28색 분류 팔레트 선택기. */
 const CategoryColorPicker = ({ value, onChange }: { value: number; onChange: (next: number) => void }) => (
   <fieldset className="flex flex-col gap-2">
     <legend className="mb-1 text-xs font-semibold text-foreground">색상</legend>
     <div className="grid grid-cols-7 gap-1">
-      {CATEGORY_COLORS.map((color, index) => (
-        <button
-          key={color.name}
-          type="button"
-          aria-label={color.name}
-          aria-pressed={value === index}
-          onClick={() => onChange(index)}
-          className="flex h-10 w-full cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
-        >
-          <span className="flex size-7 items-center justify-center rounded-full" style={{ backgroundColor: color.value }}>
-            {value === index ? <Check className={cn('size-4', index < 5 ? 'text-background' : 'text-white')} strokeWidth={3} /> : null}
-          </span>
-        </button>
-      ))}
+      {CATEGORY_COLOR_PICKER_INDICES.map((index) => {
+        const color = CATEGORY_COLORS[index];
+        if (!color) return null;
+        const isLight = 'isLight' in color && color.isLight;
+        const isDark = 'isDark' in color && color.isDark;
+        return (
+          <button
+            key={color.name}
+            type="button"
+            aria-label={color.name}
+            aria-pressed={value === index}
+            onClick={() => onChange(index)}
+            className="flex h-10 w-full cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <span
+              className={cn(
+                'flex size-7 items-center justify-center rounded-full',
+                isLight && 'ring-1 ring-inset ring-black/10',
+                isDark && 'dark:ring-1 dark:ring-inset dark:ring-white/20'
+              )}
+              style={{ backgroundColor: color.value }}
+            >
+              {value === index ? <Check className={cn('size-4', isLight ? 'text-slate-900' : index < 5 ? 'text-background' : 'text-white')} strokeWidth={3} /> : null}
+            </span>
+          </button>
+        );
+      })}
     </div>
   </fieldset>
 );

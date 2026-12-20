@@ -9,7 +9,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/monthly-settlement-data';
 
 import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
-import { getCategoryColorValue } from '@/features/ledger-budget';
+import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
 const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
@@ -448,7 +448,7 @@ export const MonthlyBudgetSection = ({
                       <div key={item.id} className="flex flex-col gap-2.5 py-3.5">
                         <div className="flex items-start justify-between gap-3">
                           <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: colorValue }}>
+                            <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
                               <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
                             </span>
                             <span className="truncate">{item.name}</span>
@@ -521,7 +521,7 @@ export const MonthlyBudgetSection = ({
                           <tr key={item.id}>
                             <td className="py-3 pr-3 font-semibold text-foreground">
                               <span className="inline-flex items-center gap-2">
-                                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: colorValue }}>
+                                <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
                                   <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
                                 </span>
                                 <span>{item.name}</span>

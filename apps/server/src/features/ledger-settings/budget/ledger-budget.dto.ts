@@ -6,7 +6,7 @@ export const categorySettingsSchema = z
     type: z.enum(['consumption', 'saving_investment']),
     order: z.number().int().min(0),
     status: z.enum(['active', 'inactive']),
-    color: z.number().int().min(0).max(20).optional(),
+    color: z.number().int().min(0).max(27).optional(),
     iconKey: z.string().trim().min(1).max(30).optional(),
     defaultBudget: z.string().regex(/^\d{1,15}$/)
   })
@@ -16,7 +16,7 @@ export const createCategorySchema = z
   .object({
     name: z.string().trim().min(1).max(60),
     type: z.enum(['consumption', 'saving_investment']),
-    color: z.number().int().min(0).max(20).default(0),
+    color: z.number().int().min(0).max(27).default(0),
     iconKey: z.string().trim().min(1).max(30).default('tag'),
     defaultBudget: z
       .string()

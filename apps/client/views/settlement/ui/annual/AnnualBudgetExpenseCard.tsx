@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react';
 import type { AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 
 import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
+import { getCategoryChipToneClass } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -265,7 +266,7 @@ export const AnnualBudgetExpenseCard = ({
                     <div key={row.id} className="flex flex-col gap-2.5 py-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-                          <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: row.color }}>
+                          <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(row.color))} style={{ backgroundColor: row.color }}>
                             <CategoryIcon name={row.name} iconKey={row.iconKey as CategoryIconKey | undefined} size="xs" />
                           </span>
                           <span>{row.name}</span>
@@ -327,7 +328,7 @@ export const AnnualBudgetExpenseCard = ({
                         <tr key={row.id}>
                           <td className="py-3 pr-3 font-semibold text-foreground">
                             <span className="inline-flex items-center gap-2">
-                              <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: row.color }}>
+                              <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(row.color))} style={{ backgroundColor: row.color }}>
                                 <CategoryIcon name={row.name} iconKey={row.iconKey as CategoryIconKey | undefined} size="xs" />
                               </span>
                               <span>{row.name}</span>
