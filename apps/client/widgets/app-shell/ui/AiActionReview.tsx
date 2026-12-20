@@ -109,8 +109,6 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       active.current = null;
     };
   }, [ledgerId]);
-  // 다른 검토 대상으로 넘어갈 수 있을 때만 건너뛰기를 제공한다.
-  const canSkip = items.filter((item) => !item.reason && !item.outcome).length > 1;
   const update = (index: number, next: ReviewItem) => onChange(items.map((row, i) => (i === index ? next : row)));
   const open = async (index: number, item: ReviewItem) => {
     if (lock.current || item.reason || item.outcome) return;
@@ -201,22 +199,41 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
     .map((item, index) => ({ index, item }))
     .filter(({ item }) => !item.reason && !item.outcome && isBatchApplicableAction(item.kind));
   const showBatchTrigger = batchCandidates.length >= 2;
+  const hiddenByBatch = showBatchTrigger ? new Set(batchCandidates.map((c) => c.index)) : null;
 
   return (
     <>
       <ol className="w-full min-w-0 space-y-2" aria-label="변경 요청">
         {showBatchTrigger ? (
-          <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-tint/50 px-3 py-2.5 text-sm">
-            <div className="flex min-w-0 items-center gap-2">
+          <li className="space-y-2.5 rounded-xl border border-primary/25 bg-primary-tint/50 p-3 text-sm">
+            <div className="flex items-center gap-2">
               <Layers aria-hidden="true" className="size-4 shrink-0 text-primary" />
               <span className="text-xs font-semibold text-foreground break-keep">{batchCandidates.length}건을 한 번에 검토하고 적용할 수 있어요</span>
             </div>
-            <Button type="button" size="sm" disabled={busy} onClick={() => setBatchOpen(true)} className="h-8 shrink-0 px-3 text-xs">
+            <ul className="divide-y divide-border/70 rounded-lg border border-border/70 bg-card/90 text-xs">
+              {batchCandidates.map(({ index, item }) => {
+                const { operation, title, detail, amount } = actionSummary(item);
+                const removal = item.kind.endsWith('Delete');
+                return (
+                  <li key={index} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 [overflow-wrap:anywhere]">
+                    <Badge variant={removal ? 'destructive' : 'wine'} size="sm">
+                      {operation}
+                    </Badge>
+                    {item.month ? <span className="text-[11px] text-muted-foreground">{item.month}</span> : null}
+                    {title ? <span className="font-semibold text-foreground">{title}</span> : null}
+                    {detail ? <span className="text-[11px] text-muted-foreground">{detail}</span> : null}
+                    {amount ? <span className="ml-auto font-bold tabular-nums">{amount}</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <Button type="button" size="sm" disabled={busy} onClick={() => setBatchOpen(true)} className="h-8 w-full px-3 text-xs">
               한 번에 검토하기 ({batchCandidates.length}건)
             </Button>
           </li>
         ) : null}
         {items.map((item, index) => {
+          if (hiddenByBatch?.has(index)) return null;
         const { operation, title, detail, amount, changes } = actionSummary(item);
         const removal = item.kind.endsWith('Delete');
         const path = routes[item.kind];
@@ -271,11 +288,6 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
             ) : (
               !item.outcome && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {canSkip && (
-                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => update(index, { ...item, outcome: 'skipped' })}>
-                      건너뛰기
-                    </Button>
-                  )}
                   <Button type="button" variant="soft" size="sm" className="h-auto min-h-8 flex-auto whitespace-normal break-keep" disabled={busy} onClick={() => void open(index, item)}>
                     {destination ? destination + '에서 ' : ''}
                     {removal ? '삭제 검토하기' : '검토하기'}

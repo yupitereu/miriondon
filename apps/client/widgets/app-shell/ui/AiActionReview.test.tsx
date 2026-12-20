@@ -114,20 +114,10 @@ describe('꿀이 작업 검토', () => {
     renderReview([action]);
     expect(screen.getByRole('button').textContent).toBe('검토하기');
   });
-  it('차단되거나 처리한 항목을 제외하고 한 건만 남으면 건너뛰기를 숨긴다', () => {
-    renderReview([{ ...action, reason: '권한이 없어요.' }, { ...action, outcome: 'saved' }, { ...action, outcome: 'skipped' }, action]);
-    expect(screen.getByText('권한이 없어요.')).toBeTruthy();
-    expect(screen.getByRole('button').textContent).toBe('검토하기');
-  });
-  it('검토할 작업이 여러 건이면 선택한 작업만 건너뛴다', () => {
+  it('개별 작업 카드에 건너뛰기 버튼을 노출하지 않는다', () => {
     renderReview([action, { ...action, targetId: 'other' }]);
-    const buttons = screen.getAllByRole('button', { name: '건너뛰기' });
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[1]!);
-    expect(onChange.mock.calls[0]?.[0][0]).toEqual(action);
-    expect(onChange.mock.calls[0]?.[0][1].outcome).toBe('skipped');
-    expect(post).not.toHaveBeenCalled();
-    expect(patch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '건너뛰기' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: '검토하기' })).toHaveLength(2);
   });
   it('재검사에서 삭제가 막히면 화면을 열지 않는다', async () => {
     const deletion = { ...action, kind: 'assetDelete' as const };

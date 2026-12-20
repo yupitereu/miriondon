@@ -201,20 +201,22 @@ export const AiActionBatchModal = ({
             </p>
           ) : null}
         </ResponsiveOverlayBody>
-        <ResponsiveOverlayFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-            취소
-          </Button>
-          <Button type="button" disabled={pending || selected.size === 0} onClick={() => void handleApply()}>
-            {pending ? (
-              <>
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                적용 중…
-              </>
-            ) : (
-              `선택한 ${selected.size}건 적용`
-            )}
-          </Button>
+        <ResponsiveOverlayFooter>
+          <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto">
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+              취소
+            </Button>
+            <Button type="button" disabled={pending || selected.size === 0} onClick={() => void handleApply()}>
+              {pending ? (
+                <>
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  적용 중…
+                </>
+              ) : (
+                `선택한 ${selected.size}건 적용`
+              )}
+            </Button>
+          </div>
         </ResponsiveOverlayFooter>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
