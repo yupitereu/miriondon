@@ -7,6 +7,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
 import {
+  annualCategoryTotals,
   assetEvents,
   assets,
   cards,
@@ -22,6 +23,7 @@ import {
   ledgerMembers,
   ledgerMonths,
   monthlyBudgets,
+  monthlyCategoryTotals,
   operations,
   recurringIncomeItems,
   recurringRuleRevisions,
@@ -278,20 +280,28 @@ export class LedgerBudgetSettingsService {
           .limit(1);
         if (!category) throw new NotFoundException('분류를 찾을 수 없습니다.');
 
-        const [linkedRule] = await tx
-          .select({ id: recurringRules.id })
+        const linkedRules = await tx
+          .select({ id: recurringRules.id, status: recurringRules.status })
           .from(recurringRules)
-          .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.categoryId, categoryId), ne(recurringRules.status, 'deleted')))
-          .limit(1);
-        if (linkedRule) throw new ConflictException('고정 지출에 연결된 분류는 삭제할 수 없습니다.');
+          .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.categoryId, categoryId)));
+        if (linkedRules.some((rule) => rule.status !== 'deleted')) {
+          throw new ConflictException('고정 지출에 연결된 분류는 삭제할 수 없습니다.');
+        }
+        if (linkedRules.length > 0) {
+          throw new ConflictException('삭제된 고정 지출 이력이 남아 있는 분류는 삭제할 수 없어요. 비활성화를 이용해 주세요.');
+        }
 
-        const [linkedSplit] = await tx
-          .select({ id: expenseSplits.id })
+        const linkedSplits = await tx
+          .select({ id: expenseSplits.id, deletedAt: expenseOccurrences.deletedAt })
           .from(expenseSplits)
           .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenseSplits.ledgerId), eq(expenseOccurrences.id, expenseSplits.occurrenceId)))
-          .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.categoryId, categoryId), isNull(expenseOccurrences.deletedAt)))
-          .limit(1);
-        if (linkedSplit) throw new ConflictException('거래 내역이 있는 분류는 삭제할 수 없습니다.');
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.categoryId, categoryId)));
+        if (linkedSplits.some((split) => split.deletedAt === null)) {
+          throw new ConflictException('거래 내역이 있는 분류는 삭제할 수 없습니다.');
+        }
+        if (linkedSplits.length > 0) {
+          throw new ConflictException('삭제된 거래 이력이 남아 있는 분류는 삭제할 수 없어요. 비활성화를 이용해 주세요.');
+        }
 
         const [initialCarryover] = await tx
           .select({ id: ledgerInitialCarryovers.id })
@@ -300,6 +310,8 @@ export class LedgerBudgetSettingsService {
           .limit(1);
         if (initialCarryover) throw new ConflictException('시작 이월금이 기록된 분류는 삭제할 수 없습니다.');
 
+        await tx.delete(monthlyCategoryTotals).where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), eq(monthlyCategoryTotals.categoryId, categoryId)));
+        await tx.delete(annualCategoryTotals).where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.categoryId, categoryId)));
         await tx.delete(monthlyBudgets).where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.categoryId, categoryId)));
         await tx.delete(categoryBudgetRevisions).where(and(eq(categoryBudgetRevisions.ledgerId, ledgerId), eq(categoryBudgetRevisions.categoryId, categoryId)));
         await tx.delete(categories).where(and(eq(categories.ledgerId, ledgerId), eq(categories.id, categoryId)));
