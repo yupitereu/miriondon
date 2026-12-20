@@ -4,6 +4,7 @@
   "git": {
     "deploymentEnabled": false
   },
+  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/dev\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/prd\" ]; then exit 0; fi; npx turbo-ignore miriondon-server",
   "buildCommand": "pnpm run vercel-build",
   "functions": {
     "api/index.js": {

@@ -35,8 +35,7 @@
 | 디자인앱   | `miriondon-design` | `miriondon-design.vercel.app` | `dev-miriondon-design.vercel.app` |
 
 - 세 프로젝트의 Production Branch는 `deploy/prd`로 지정함. `deploy/prd` 푸시는 Production 배포, `deploy/dev` 푸시는 Preview 배포 대상으로 사용함.
-- Ignore Build Step에서 `deploy/dev`, `deploy/prd`만 빌드 대상으로 허용함. 다른 브랜치 푸시는 배포를 건너뜀.
-- 현재 기록된 Ignore Build Step 조건은 브랜치 기준임. 앱별 변경 경로를 기준으로 빌드를 건너뛰는 설정은 확인되지 않음.
+- 각 앱의 `vercel.json`(`ignoreCommand`)에서 `deploy/dev`·`deploy/prd` 브랜치만 허용하고, `npx turbo-ignore <app>`으로 해당 앱 및 의존 패키지에 변경이 있을 때만 빌드함.
 
 ### 배포 브랜치와 스크립트
 
