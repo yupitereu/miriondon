@@ -93,13 +93,13 @@ export function TransactionConfirmationModal({ data: { items, accounts }, select
               ) : null
             )}
           </ResponsiveOverlayBody>
-          <ResponsiveOverlayFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <ResponsiveOverlayFooter className="w-full flex-row items-center justify-between gap-2">
             {onDismissForToday ? (
-              <Button type="button" variant="ghost" size="sm" onClick={onDismissForToday} className="cursor-pointer text-muted-foreground hover:text-foreground">
+              <Button type="button" variant="ghost" size="sm" onClick={onDismissForToday} className="cursor-pointer px-2 text-muted-foreground hover:text-foreground">
                 오늘 하루 보지 않기
               </Button>
             ) : null}
-            <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <Button type="button" variant="outline" onClick={onClose}>
                 닫기
               </Button>

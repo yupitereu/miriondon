@@ -4,7 +4,7 @@ import { toast } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Image as ImageIcon, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,6 +15,7 @@ import { previousAttachments } from '../model/previous-attachments';
 import { useFloatingPanelFrame, type ResizeDirection } from '../model/useFloatingPanelFrame';
 
 import { AiActionReview, type ReviewItem } from './AiActionReview';
+import { ChatImagePreviewOverlay, PendingImageThumb, SentAttachmentItem, type ChatFilePreviewState } from './AiChatImagePreview';
 import { AiDraftProgress } from './AiDraftProgress';
 import { AiDraftReviewModal, editTarget, getDraftMissingFields, type AiDraftReviewItem } from './AiDraftReviewModal';
 import { AiMonthPreview } from './AiMonthPreview';
@@ -305,6 +306,7 @@ export const AiChatPanel = ({
   const [fileError, setFileError] = useState<string | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [activeDraftMessageId, setActiveDraftMessageId] = useState<string | null>(null);
+  const [imagePreview, setImagePreview] = useState<ChatFilePreviewState | null>(null);
   const [longChatTipDismissed, setLongChatTipDismissed] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const { isDesktop, interacting, hasCustomFrame, panelStyle, dragHandlers, createResizeHandlers, resetFrame } = useFloatingPanelFrame(panelRef, FRAME_STORAGE_KEY);
@@ -660,27 +662,20 @@ export const AiChatPanel = ({
                 {message.role === 'user' ? (
                   <div className="ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
                     {message.attachments && message.attachments.length > 0 ? (
-                      <div className="flex flex-wrap justify-end gap-1">
+                      <div className="flex flex-wrap justify-end gap-1.5">
                         {message.attachments.map((fileName, idx) => (
-                          <button
-                            type="button"
+                          <SentAttachmentItem
                             key={`${fileName}-${idx}`}
-                            aria-label={fileName + ' 다시 첨부'}
-                            title="다시 첨부"
-                            disabled={!canSend}
-                            onClick={async () => {
-                              const id = message.attachmentIds?.[idx];
-                              const file = id && ledgerId ? await restoreChatFile(ledgerId, id) : undefined;
-                              if (file) {
-                                if (!pendingFiles.includes(file)) appendFiles([file]);
-                              } else setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.');
+                            ledgerId={ledgerId ?? null}
+                            attachmentId={message.attachmentIds?.[idx]}
+                            fileName={fileName}
+                            canSend={canSend}
+                            onReattach={(file) => {
+                              if (!pendingFiles.includes(file)) appendFiles([file]);
                             }}
-                          >
-                            <Badge variant="neutral" size="sm" className="max-w-[12rem] gap-1 truncate">
-                              <Paperclip aria-hidden="true" className="size-2.5 shrink-0" />
-                              <span className="truncate">{fileName}</span>
-                            </Badge>
-                          </button>
+                            onMissingFile={() => setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.')}
+                            onPreview={setImagePreview}
+                          />
                         ))}
                       </div>
                     ) : null}
@@ -821,21 +816,38 @@ export const AiChatPanel = ({
             </div>
           )}
           {pendingFiles.length > 0 ? (
-            <div className="mb-2 flex flex-wrap gap-1.5 px-1">
-              {pendingFiles.map((file, idx) => (
-                <Badge key={`${file.name}-${file.size}-${idx}`} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
-                  {file.type.startsWith('image/') ? <ImageIcon aria-hidden="true" className="size-3 shrink-0" /> : <FileText aria-hidden="true" className="size-3 shrink-0" />}
-                  <span className="truncate">{file.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`${file.name} 첨부 제거`}
-                    className="ml-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-background/60"
-                    onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    <X aria-hidden="true" className="size-2.5" />
-                  </button>
-                </Badge>
-              ))}
+            <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+              {pendingFiles.map((file, idx) =>
+                file.type.startsWith('image/') ? (
+                  <PendingImageThumb
+                    key={`${file.name}-${file.size}-${idx}`}
+                    file={file}
+                    onRemove={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    onPreview={setImagePreview}
+                  />
+                ) : (
+                  <Badge key={`${file.name}-${file.size}-${idx}`} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
+                    <button
+                      type="button"
+                      aria-label={`${file.name} 미리보기`}
+                      title="미리보기"
+                      onClick={() => setImagePreview({ file })}
+                      className="inline-flex min-w-0 cursor-pointer items-center gap-1 truncate"
+                    >
+                      <FileText aria-hidden="true" className="size-3 shrink-0" />
+                      <span className="truncate">{file.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${file.name} 첨부 제거`}
+                      className="ml-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-background/60"
+                      onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X aria-hidden="true" className="size-2.5" />
+                    </button>
+                  </Badge>
+                )
+              )}
             </div>
           ) : null}
           <input
@@ -929,6 +941,16 @@ export const AiChatPanel = ({
             if (nextDrafts.every((row) => row.saved || row.skippedAtSave)) setActiveDraftMessageId(index + 1 < steps.length ? activeDraftMessageId : null);
           }}
           onClose={() => setActiveDraftMessageId(null)}
+        />
+      ) : null}
+      {imagePreview ? (
+        <ChatImagePreviewOverlay
+          preview={imagePreview}
+          canReattach={canSend}
+          onClose={() => setImagePreview(null)}
+          onReattach={(file) => {
+            if (!pendingFiles.includes(file)) appendFiles([file]);
+          }}
         />
       ) : null}
       {isDesktop

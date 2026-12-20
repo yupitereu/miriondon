@@ -70,7 +70,7 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
     };
   }
   if (kind === 'categoryCreate')
-    return { operation, title: value, amount: formatWon(Number(item.defaultBudget ?? 0)), detail: (item.categoryType === 'saving_investment' ? '저축·투자' : '소비') + ' · 기본 예산' };
+    return { operation, title: value, amount: formatWon(Number(item.defaultBudget ?? 0)), detail: (item.categoryType === 'saving_investment' ? '저축성' : '소비성') + ' · 기본 예산' };
   if (kind === 'invite') return { operation, title: value, detail: item.inviteEmail ?? undefined };
   if (kind === 'ledgerDefault') return { operation, title: value === 'last' ? '마지막으로 본 가계부' : '현재 가계부' };
   if (kind === 'charge') return { operation, title: Number(value).toLocaleString('ko-KR') + ' 크레딧' };

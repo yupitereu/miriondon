@@ -119,7 +119,7 @@ describe('AiChatPanel', () => {
     const input = screen.getByRole('textbox', { name: 'AI 비서 꿀이 메시지 입력', description: notice });
     fireEvent.change(input, { target: { value: '분류 추가하고 통장 삭제해줘' } });
     fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
-    expect(await screen.findAllByRole('button', { name: '분류·예산 설정에서 검토하기' })).toHaveLength(2);
+    expect(await screen.findByRole('button', { name: '한 번에 검토하기 (2건)' })).toBeTruthy();
     expect(screen.getAllByText(notice)).toHaveLength(1);
     expect(screen.queryByText('자산·카드 설정에서 삭제 검토하기')).toBeNull();
     expect(push).not.toHaveBeenCalled();
@@ -595,9 +595,14 @@ describe('AiChatPanel', () => {
     expect(fileInput.hasAttribute('capture')).toBe(false);
 
     const receipt = new File(['dummy-png'], 'receipt.png', { type: 'image/png' });
+    const createObjectURL = vi.fn(() => 'blob:receipt-preview');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
     fireEvent.change(fileInput, { target: { files: [receipt] } });
 
     expect(await screen.findByText('receipt.png')).toBeTruthy();
+    const previewImg = screen.getByAltText('receipt.png') as HTMLImageElement;
+    expect(previewImg.src).toContain('blob:receipt-preview');
     fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/ledgers/ledger-files/ai/chat-with-files', expect.any(FormData), expect.objectContaining({ errorNotice: 'handled' })));

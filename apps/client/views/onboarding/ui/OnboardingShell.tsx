@@ -30,7 +30,7 @@ const ONBOARDING_STEPS = [
     href: '/onboarding/members',
     label: '구성원',
     title: '가계부에 기록할 구성원을 설정해요',
-    description: '구성원 초대는 가계부를 시작한 후 설정에서 할 수 있어요.'
+    description: '본인 정보를 확인하고, 필요하면 미참여 구성원을 추가해 주세요.'
   },
   {
     key: 'living-account',

@@ -2,7 +2,7 @@
 
 import { ProfileAvatar, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn, useIsMobileView } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, Plus } from 'lucide-react';
+import { ChevronRight, CircleHelp, Plus, UserPlus } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import { MemberTaxBadges } from './MemberTaxFields';
@@ -24,6 +24,7 @@ type LedgerMembersSectionProps = {
   onManageOutsider: (person: LedgerOutsider) => void;
   sectionRef?: RefObject<HTMLElement | null>;
   showHeading?: boolean;
+  inviteHint?: string;
   emptyOutsiderText?: string;
   pendingLabel?: string;
 };
@@ -96,6 +97,7 @@ export const LedgerMembersSection = ({
   onManageOutsider,
   sectionRef,
   showHeading = true,
+  inviteHint,
   emptyOutsiderText = '등록된 미참여 구성원이 없어요.',
   pendingLabel = '초대중'
 }: LedgerMembersSectionProps) => {
@@ -247,6 +249,12 @@ export const LedgerMembersSection = ({
                 )
               })
             )}
+            {inviteHint ? (
+              <div className="flex items-center gap-2 bg-primary-tint/50 px-3 py-2.5 text-xs text-foreground">
+                <UserPlus aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                <span className="leading-relaxed break-keep">{inviteHint}</span>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

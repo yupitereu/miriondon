@@ -79,7 +79,7 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
         </button>
       ) : (
         <Card>
-          <CardContent className="flex items-center justify-between gap-3 py-3.5">
+          <CardContent className="flex-row items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
                 <Smartphone aria-hidden="true" className="size-4.5" />

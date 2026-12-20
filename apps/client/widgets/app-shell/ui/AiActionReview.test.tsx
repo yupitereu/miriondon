@@ -69,7 +69,7 @@ describe('꿀이 작업 검토', () => {
       { ...base, kind: 'monthlyBudget', label: '월별 예산 변경 · 식비', month: '2026-12', before: '100000 원', after: '90000', value: '90000', unit: '원' },
       { ...base, kind: 'invite', label: '구성원 초대', value: '하나', inviteEmail: 'hana@example.com' }
     ]);
-    for (const text of ['여행', '저축·투자 · 기본 예산', '120,000원', '식비', '2026-12', '변경 전 100,000원', '90,000원', '하나', 'hana@example.com']) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ['여행', '저축성 · 기본 예산', '120,000원', '식비', '2026-12', '변경 전 100,000원', '90,000원', '하나', 'hana@example.com']) expect(screen.getByText(text)).toBeTruthy();
   });
   it('연결 계좌는 식별자 대신 확인된 이름을 보여준다', () => {
     renderReview([{ ...action, kind: 'cardEdit', label: '카드 수정 · 생활카드 → 급여통장', field: 'paymentAssetId', value: 'secret-id', before: undefined, after: undefined }]);
