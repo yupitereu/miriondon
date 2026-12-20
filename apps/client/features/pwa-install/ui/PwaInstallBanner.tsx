@@ -60,7 +60,7 @@ export const PwaInstallBanner = () => {
           </Button>
           <button
             type="button"
-            aria-label="7일간 앱 설치 안내 닫기"
+            aria-label="오늘 하루 앱 설치 안내 닫기"
             onClick={dismiss}
             className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >

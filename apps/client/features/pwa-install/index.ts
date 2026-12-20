@@ -1,5 +1,5 @@
 export {
-  PWA_DISMISS_DURATION_MS,
+  getEndOfKstDayMs,
   PWA_INSTALL_DISMISSED_UNTIL_KEY,
   buildKakaoExternalBrowserUrl,
   detectInAppBrowser,

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  PWA_DISMISS_DURATION_MS,
+  getEndOfKstDayMs,
   PWA_INSTALL_DISMISSED_UNTIL_KEY,
   buildKakaoExternalBrowserUrl,
   detectPwaInstallEnvironment,
@@ -78,6 +78,23 @@ describe('pwa-install environment detection', () => {
 
     expect(
       detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+        isStandalone: false,
+        hasNativePrompt: false
+      })
+    ).toEqual({ mode: 'in-app-browser', platform: 'ios', inAppBrowser: 'other', isIosChrome: false });
+
+    expect(
+      detectPwaInstallEnvironment({
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+        referrer: 'android-app://com.google.android.gm/',
+        isStandalone: false,
+        hasNativePrompt: false
+      })
+    ).toEqual({ mode: 'in-app-browser', platform: 'android', inAppBrowser: 'mail', isIosChrome: false });
+
+    expect(
+      detectPwaInstallEnvironment({
         userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile Safari/537.36',
         isStandalone: false,
         hasNativePrompt: true
@@ -113,8 +130,9 @@ describe('pwa-install environment detection', () => {
     ).toBe('ios-guide');
   });
 
-  it('persists 7-day dismissal and validates external browser URL scheme', () => {
-    const now = 1_700_000_000_000;
+  it('persists dismissal until the end of the KST day and validates external browser URL scheme', () => {
+    const now = Date.parse('2026-12-20T17:26:55+09:00');
+    const endOfDay = Date.parse('2026-12-21T00:00:00+09:00');
     const store = new Map<string, string>();
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
@@ -122,11 +140,12 @@ describe('pwa-install environment detection', () => {
         store.set(key, value);
       }
     };
+    expect(getEndOfKstDayMs(now)).toBe(endOfDay);
     expect(isPwaBannerDismissed(storage, now)).toBe(false);
     dismissPwaBanner(storage, now);
-    expect(store.get(PWA_INSTALL_DISMISSED_UNTIL_KEY)).toBe(String(now + PWA_DISMISS_DURATION_MS));
-    expect(isPwaBannerDismissed(storage, now + 1000)).toBe(true);
-    expect(isPwaBannerDismissed(storage, now + PWA_DISMISS_DURATION_MS + 1)).toBe(false);
+    expect(store.get(PWA_INSTALL_DISMISSED_UNTIL_KEY)).toBe(String(endOfDay));
+    expect(isPwaBannerDismissed(storage, Date.parse('2026-12-20T23:59:59+09:00'))).toBe(true);
+    expect(isPwaBannerDismissed(storage, endOfDay)).toBe(false);
 
     expect(buildKakaoExternalBrowserUrl('https://miriondon.com/settlement/monthly')).toBe(
       'kakaotalk://web/openExternal?url=https%3A%2F%2Fmiriondon.com%2Fsettlement%2Fmonthly'
@@ -147,7 +166,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     cleanup();
   });
 
-  it('shows iOS guide banner, dismisses it for 7 days, and keeps settings entry visible', async () => {
+  it('shows iOS guide banner, dismisses it for today, and keeps settings entry visible', async () => {
     setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1');
     render(
       <>
@@ -162,7 +181,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     expect(screen.getByLabelText('홈 화면에 추가 아이콘')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '확인했어요' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '7일간 앱 설치 안내 닫기' }));
+    fireEvent.click(screen.getByRole('button', { name: '오늘 하루 앱 설치 안내 닫기' }));
     expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
     expect(localStorage.getItem(PWA_INSTALL_DISMISSED_UNTIL_KEY)).not.toBeNull();
     expect(screen.getByText('홈 화면에 앱 추가')).toBeTruthy();
