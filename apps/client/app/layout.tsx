@@ -29,6 +29,9 @@ export const metadata: Metadata = {
     statusBarStyle: 'default',
     startupImage: APPLE_STARTUP_IMAGES
   },
+  other: {
+    'apple-mobile-web-app-capable': 'yes'
+  },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
