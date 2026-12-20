@@ -392,29 +392,27 @@ export const IncomePreview = ({ initialPeriod = { year: 2026, month: 11 } }: { i
       }
       mobilePeriodInTitle
     >
-      {monthIncomes.length > 0 ? (
-        <SummaryHeroCard
-          variant="hero-income"
-          aria-label={activeFilters ? '검색 결과 수입 요약' : '월별 수입 요약'}
-          title="실수령액 합계"
-          action={
-            activeFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
-          }
-          value={visibleIncomes.length ? formatWon(completed + planned) : '—'}
-          mobileSummary={(summaryGroups[1] ?? []).map(({ label, amount }) => ({
+      <SummaryHeroCard
+        variant="hero-income"
+        aria-label={activeFilters ? '검색 결과 수입 요약' : '월별 수입 요약'}
+        title="실수령액 합계"
+        action={
+          activeFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
+        }
+        value={visibleIncomes.length ? formatWon(completed + planned) : '—'}
+        mobileSummary={(summaryGroups[1] ?? []).map(({ label, amount }) => ({
+          label,
+          value: visibleIncomes.length ? formatWon(amount) : '—'
+        }))}
+        groups={summaryGroups.map((group, index) => ({
+          key: group.map(({ label }) => label).join('-'),
+          hideOnMobileDetails: index === 1,
+          items: group.map(({ label, amount }) => ({
             label,
             value: visibleIncomes.length ? formatWon(amount) : '—'
-          }))}
-          groups={summaryGroups.map((group, index) => ({
-            key: group.map(({ label }) => label).join('-'),
-            hideOnMobileDetails: index === 1,
-            items: group.map(({ label, amount }) => ({
-              label,
-              value: visibleIncomes.length ? formatWon(amount) : '—'
-            }))
-          }))}
-        />
-      ) : null}
+          }))
+        }))}
+      />
 
       <SearchFilterToolbar
         ariaLabel="수입 검색 및 필터"
