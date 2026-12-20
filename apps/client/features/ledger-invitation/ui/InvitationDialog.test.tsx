@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { InvitationDialog } from './InvitationDialog';
 
+import { useLedgerSelection } from '@/entities/ledger';
+
 const { get, post, alert, toast, push, setSessionTransition } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
@@ -23,6 +25,7 @@ describe('invitation after login', () => {
   afterEach(() => {
     cleanup();
     sessionStorage.clear();
+    useLedgerSelection.setState({ selectedLedgerId: null });
     history.replaceState({}, '', '/');
     vi.clearAllMocks();
   });
@@ -38,8 +41,10 @@ describe('invitation after login', () => {
         ? { data: { ledgerName: '우리 가계부', inviterName: '소유자', invitedName: '초대자', email: 'invited@example.test', role: 'member', newAccount: false } }
         : { data: { ledgerId: 'ledger' } }
     );
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['profile'], { ledgers: [] });
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <InvitationDialog />
       </QueryClientProvider>
     );
@@ -49,6 +54,8 @@ describe('invitation after login', () => {
     fireEvent.click(screen.getByRole('button', { name: '이 계정으로 참여하기' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/invitations/accept', { token }, { errorNotice: 'handled' }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/settlement/monthly'));
+    expect(queryClient.getQueryData(['profile'])).toBeUndefined();
+    expect(useLedgerSelection.getState().selectedLedgerId).toBe('ledger');
     expect(sessionStorage.getItem('miriondon-invitation')).toBeNull();
   });
 

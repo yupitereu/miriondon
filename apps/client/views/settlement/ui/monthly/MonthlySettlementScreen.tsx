@@ -53,8 +53,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
   const [budgetConfirming, setBudgetConfirming] = useState(false);
 
   useEffect(() => {
-    if (profile.isSuccess && profile.data.ledgers.length === 0) router.replace('/onboarding');
-  }, [profile.data?.ledgers.length, profile.isSuccess, router]);
+    if (profile.isSuccess && !profile.isFetching && profile.data.ledgers.length === 0) router.replace('/onboarding');
+  }, [profile.data?.ledgers.length, profile.isFetching, profile.isSuccess, router]);
 
   const settlementQuery = useQuery({
     queryKey: monthlySettlementQueryKey(activeLedgerId, periodMonth.year, periodMonth.month),
@@ -146,7 +146,7 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
     { periodMonth, setPeriodMonth }
   );
 
-  if (profile.isPending || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))) {
+  if (profile.isPending || (!activeLedgerId && profile.isFetching) || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))) {
     return <SettlementLoadingShell title="월별 결산" mode="monthly" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} />;
   }
 
