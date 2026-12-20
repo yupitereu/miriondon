@@ -93,3 +93,21 @@ it('빈 스냅샷은 세 출처를 재조회하고 부분 성공 이후에는 �
   await service.receive(state.payload);
   expect(insertRows.mock.calls.filter(([value]: unknown[]) => Array.isArray(value))).toHaveLength(2);
 });
+
+it('KB 휴일에는 직전 영업일 고시만 미고시로 구분하고, 영업일 지연과 오래된 원문은 실패한다', async () => {
+  const page = (source: string, date: string) => new Response(source.replaceAll(day.replaceAll('-', '.'), date));
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(page(exchangeHtml, '2026.12.18'))
+    .mockResolvedValueOnce(page(html, '2026.12.18'))
+    .mockResolvedValueOnce(page(html, '2026.12.17'))
+    .mockResolvedValueOnce(page(html, '2026.12.18'))
+    .mockResolvedValueOnce(page(html, '2026.12.24'))
+    .mockResolvedValueOnce(page(html, '2026.12.20'));
+  await expect(quotes.exchange('2026-12-19')).rejects.toBeInstanceOf(quotes.BankHoliday);
+  await expect(quotes.gold('2026-12-20')).rejects.toBeInstanceOf(quotes.BankHoliday);
+  await expect(quotes.gold('2026-12-20')).rejects.toThrow('고시일 불일치');
+  await expect(quotes.gold('2026-12-21')).rejects.toThrow('고시일 불일치');
+  await expect(quotes.gold('2026-12-27')).rejects.toBeInstanceOf(quotes.BankHoliday);
+  await expect(quotes.gold('2026-12-20')).resolves.toHaveLength(1);
+});

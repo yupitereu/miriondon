@@ -7,7 +7,7 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../infra/database/database.service';
 import { marketPrices, priceSnapshots } from '../../infra/database/schema';
 
-import { exchange, gold, silver, quoteKind, QuoteError, snapshot, type ExchangeDiagnostics, type Snapshot } from './quotes';
+import { exchange, gold, silver, quoteKind, BankHoliday, QuoteError, snapshot, type ExchangeDiagnostics, type Snapshot } from './quotes';
 
 // 원/g의 소수 단가도 기존 20% 경계에서 부동소수점 오차로 차단되지 않게 한다.
 const exceedsPriceLimit = (current: string, previous: string) => {
@@ -84,10 +84,16 @@ export class PricesService {
       { kind: 'silver', label: '은', fetch: silver }
     ].filter((source) => !prior.some((row) => quoteKind(row) === source.kind));
     const results = await Promise.allSettled(missing.map((source) => source.fetch(day)));
+    const unpublished: string[] = [];
     const rows: Snapshot['rows'] = [];
     let failed = false;
     for (const [i, result] of results.entries()) {
       const label = missing[i]!.label;
+      if (result.status === 'rejected' && result.reason instanceof BankHoliday) {
+        unpublished.push(missing[i]!.kind);
+        this.logger.log(label + ' ' + result.reason.message);
+        continue;
+      }
       if (result.status === 'rejected' || !result.value.length) {
         failed = true;
         const reason: unknown = result.status === 'rejected' ? result.reason : null;
@@ -117,7 +123,7 @@ export class PricesService {
     if (missing.length) await this.save({ day, rows }, true);
     const delivery = await this.deliver();
     if (failed) throw new ServiceUnavailableException('일부 시세 수집 실패');
-    return delivery;
+    return unpublished.length ? { ...delivery, unpublished } : delivery;
   }
   private async deliver() {
     let failed = 0;

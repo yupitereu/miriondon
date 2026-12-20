@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import * as holidays from '@hyunbinseo/holidays-kr/all';
 import { CURRENCY_NAMES, getKstDateParts } from '@repo/domain';
 import { load } from 'cheerio';
 import { z } from 'zod';
@@ -45,6 +46,21 @@ export type Snapshot = z.infer<typeof snapshot>;
 const supported = (unit: string) => /^[A-Z]{3}(\(100\))?$/.test(unit) && unit.slice(0, 3) !== 'KRW' && Object.hasOwn(CURRENCY_NAMES, unit.slice(0, 3));
 const decimal = (s: string) => amount.parse(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) ? s.replaceAll(',', '') : s);
 export class QuoteError extends Error {}
+export class BankHoliday extends QuoteError {}
+
+const closedDates = new Set(Object.values(holidays).flatMap((year) => Object.keys(year)));
+
+// 휴일에도 새 고시가 있으면 사용한다. 직전 영업일보다 오래된 원문은 장애로 처리한다.
+function checkBankDate(day: string, published: string) {
+  if (published === day) return;
+  const cursor = new Date(day);
+  while ([0, 6].includes(cursor.getUTCDay()) || closedDates.has(cursor.toISOString().slice(0, 10)) || cursor.toISOString().slice(5, 10) === '05-01') {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  if (published === cursor.toISOString().slice(0, 10)) throw new BankHoliday('KB 휴일 미고시 ' + published);
+  throw new QuoteError('KB 고시일 불일치');
+}
+
 export type ExchangeDiagnostics = {
   publishedAt: string;
   currencyCodes: string[];
@@ -64,7 +80,7 @@ export async function exchange(day: string, onDiagnostics?: (diagnostics: Exchan
   const published = pageText.match(/환율등록일시\(회차\)조회일시(\d{4})\.(\d{2})\.(\d{2})(\d{2}):(\d{2}):(\d{2})\((\d+)회차\)/);
   if (!published) throw new QuoteError('KB 환율 고시 시각 확인 실패');
   const publishedAt = `${published[1]}-${published[2]}-${published[3]}T${published[4]}:${published[5]}:${published[6]}+09:00`;
-  if (getKstDateParts(new Date(publishedAt)).iso !== day) throw new QuoteError('KB 환율 고시일 불일치');
+  if (!z.iso.datetime({ offset: true }).safeParse(publishedAt).success) throw new QuoteError('KB 환율 고시 시각 오류');
   const table = $('table')
     .filter((_, element) => {
       const headers = $(element).find('thead tr').first().children('th');
@@ -100,6 +116,7 @@ export async function exchange(day: string, onDiagnostics?: (diagnostics: Exchan
     fetchedAt
   }));
   if (!rows.length) throw new QuoteError('KB 지원 통화 환율 없음');
+  checkBankDate(day, getKstDateParts(new Date(publishedAt)).iso);
   return rows;
 }
 
@@ -115,11 +132,13 @@ export async function gold(day: string): Promise<Snapshot['rows']> {
     .first();
   if (!table.length) throw new QuoteError('KB 기준가격 표 없음');
   const date = table.prev().text().replace(/\s/g, '');
-  if (date !== '고시기준일:' + day.replaceAll('-', '.')) throw new QuoteError('KB 고시일 불일치');
+  const published = date.match(/^고시기준일:(\d{4}\.\d{2}\.\d{2})$/)?.[1]?.replaceAll('.', '-');
+  if (!published || !z.iso.date().safeParse(published).success) throw new QuoteError('KB 고시일 오류');
   const cells = table.find('tbody tr').first().children('td');
   const time = z.iso.time({ precision: 0 }).safeParse(cells.eq(0).text().trim());
   if (!time.success) throw new QuoteError('KB 적용시간 오류');
   const price = decimal(cells.eq(1).text().trim());
+  checkBankDate(day, published);
   return [{ id: randomUUID(), source: kb, price, baseUnit: 'g', quotedAt: new Date(day + 'T' + time.data + '+09:00').toISOString(), fetchedAt: new Date().toISOString() }];
 }
 
