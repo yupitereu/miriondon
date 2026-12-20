@@ -2,21 +2,51 @@
 
 import { dialog } from '@repo/ui-composition';
 import axios from 'axios';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { preconnect } from 'react-dom';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
 import { setSessionTransition } from '@/shared/api';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
+const KAKAO_AUTH_ORIGIN = 'https://kauth.kakao.com';
+
+const resolveOrigin = (value: string) => {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+};
 
 export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: boolean }) => {
   const router = useRouter();
+  const [startingLogin, setStartingLogin] = useState(false);
   const { isSuccess, isFetching, error } = useSession({ enabled: shouldCheckSession });
   const profile = useLedgerProfile(isSuccess && !isFetching);
+
+  useEffect(() => {
+    const apiOrigin = resolveOrigin(apiUrl);
+    if (apiOrigin) preconnect(apiOrigin);
+    preconnect(KAKAO_AUTH_ORIGIN);
+  }, []);
+
+  useEffect(() => {
+    if (shouldCheckSession || typeof window.fetch !== 'function') return;
+    const controller = new AbortController();
+    void window.fetch(`${apiUrl}/`, { method: 'GET', mode: 'cors', credentials: 'omit', signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [shouldCheckSession]);
+
+  useEffect(() => {
+    const handlePageShow = () => setStartingLogin(false);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   useEffect(() => {
     if (axios.isAxiosError(error) && (error.response?.status ?? 0) >= 500) {
@@ -67,13 +97,28 @@ export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: b
             </p>
             <button
               type="button"
-              onClick={() => window.location.assign(`${apiUrl}/auth/kakao/start${new URLSearchParams(window.location.search).get('switch') === '1' ? '?prompt=login' : ''}`)}
-              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000]"
+              disabled={startingLogin}
+              aria-busy={startingLogin}
+              onClick={() => {
+                if (startingLogin) return;
+                setStartingLogin(true);
+                window.location.assign(`${apiUrl}/auth/kakao/start${new URLSearchParams(window.location.search).get('switch') === '1' ? '?prompt=login' : ''}`);
+              }}
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000] disabled:cursor-wait disabled:opacity-80"
             >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-[18px] shrink-0 text-black">
-                <path d="M12 3C6.477 3 2 6.463 2 10.736c0 2.742 1.823 5.15 4.568 6.517-.154.56-.991 3.606-1.023 3.84 0 0-.02.172.091.238.111.066.242.015.242.015.32-.045 3.708-2.423 4.294-2.838.59.084 1.2.128 1.828.128 5.523 0 10-3.463 10-7.736S17.523 3 12 3Z" />
-              </svg>
-              카카오 로그인
+              {startingLogin ? (
+                <>
+                  <Loader2 aria-hidden="true" className="size-[18px] shrink-0 animate-spin text-black" />
+                  카카오로 이동 중…
+                </>
+              ) : (
+                <>
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-[18px] shrink-0 text-black">
+                    <path d="M12 3C6.477 3 2 6.463 2 10.736c0 2.742 1.823 5.15 4.568 6.517-.154.56-.991 3.606-1.023 3.84 0 0-.02.172.091.238.111.066.242.015.242.015.32-.045 3.708-2.423 4.294-2.838.59.084 1.2.128 1.828.128 5.523 0 10-3.463 10-7.736S17.523 3 12 3Z" />
+                  </svg>
+                  카카오 로그인
+                </>
+              )}
             </button>
             {isSuccess && profile.isError && (
               <button type="button" className="w-full text-center text-sm text-primary underline" onClick={() => void profile.refetch()}>

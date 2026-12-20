@@ -32,8 +32,10 @@ export class AuthController {
   async start(@Req() req: Request, @Res() res: Response, @Query('prompt') prompt?: string) {
     try {
       const clientIp = resolveClientIp(req);
-      await this.auth.enforceStartRateLimit(clientIp);
-      const result = await this.auth.start(prompt === 'login');
+      const [rateLimitResult, startResult] = await Promise.allSettled([this.auth.enforceStartRateLimit(clientIp), this.auth.start(prompt === 'login')]);
+      if (rateLimitResult.status === 'rejected') throw rateLimitResult.reason;
+      if (startResult.status === 'rejected') throw startResult.reason;
+      const result = startResult.value;
       res.setHeader('Cache-Control', 'no-store');
       res.cookie('oauth_state', result.state, this.auth.cookieOptions(300000));
       return res.redirect(302, result.url);

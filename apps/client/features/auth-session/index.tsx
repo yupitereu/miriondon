@@ -302,8 +302,19 @@ export const useWithdrawAccount = (options?: { onSuccess?: () => void }) => {
 
 export const AuthGuard = ({ children, fallback, profileHint }: { children: ReactNode; fallback?: ReactNode; profileHint?: ProfileHint }) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const session = useSession({ staleTime: 60 * 1000, refetchOnMount: true });
   const unauthorized = axios.isAxiosError(session.error) && session.error.response?.status === 401;
+
+  useEffect(() => {
+    if (unauthorized || queryClient.getQueryData(PROFILE_QUERY_KEY)) return;
+    void queryClient.prefetchQuery({
+      queryKey: PROFILE_QUERY_KEY,
+      staleTime: 60 * 1000,
+      retry: false,
+      queryFn: fetchLedgerProfile
+    });
+  }, [queryClient, unauthorized]);
 
   useEffect(() => {
     if (unauthorized && !session.isFetching) router.replace('/auth');

@@ -88,33 +88,13 @@ export class ProfileService {
 
   async get(auth: Auth, secret?: string, cachedAvatarUrl?: string) {
     const userId = auth.user.id;
-    const settings = await this.readSettings(auth, secret, auth.user.profileSettingsCipher);
-    const rows = await this.db.orm
-      .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon })
-      .from(ledgerMembers)
-      .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
-      .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)));
-    const items = await Promise.all(
-      rows.map(async (row) => {
-        const version = this.crypto.keyVersion(row.nameCipher);
-        const [record] = await this.db.orm
-          .select()
-          .from(ledgerKeys)
-          .where(and(eq(ledgerKeys.ledgerId, row.id), eq(ledgerKeys.keyVersion, version)))
-          .limit(1);
-        if (!record) throw new Error('Ledger key is unavailable');
-        const scope = { kind: 'ledger' as const, id: row.id };
-        const key = secret
-          ? await this.keyCache.getKey({ scope, sessionKey: auth.key, userRef: auth.userRef, version, secret, kmsKeyRef: record.kmsKeyRef, wrappedKey: record.wrappedKey })
-          : await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, scope);
-        try {
-          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon };
-        } finally {
-          key.fill(0);
-        }
-      })
-    );
-    const [existingFreeOrTrialRows, passRows] = await Promise.all([
+    const [settings, rows, existingFreeOrTrialRows, passRows] = await Promise.all([
+      this.readSettings(auth, secret, auth.user.profileSettingsCipher),
+      this.db.orm
+        .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon })
+        .from(ledgerMembers)
+        .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
+        .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt))),
       this.db.orm
         .select({ id: ledgers.id })
         .from(ledgerMembers)
@@ -145,6 +125,27 @@ export class ProfileService {
         .where(and(eq(userPasses.userId, userId), isNull(userPasses.revokedAt)))
         .orderBy(asc(userPasses.issuedAt))
     ]);
+    const ledgerIds = rows.map((row) => row.id);
+    const keyRecords = ledgerIds.length
+      ? await this.db.orm.select().from(ledgerKeys).where(inArray(ledgerKeys.ledgerId, ledgerIds))
+      : [];
+    const keyMap = new Map(keyRecords.map((record) => [`${record.ledgerId}:${record.keyVersion}`, record]));
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const version = this.crypto.keyVersion(row.nameCipher);
+        const record = keyMap.get(`${row.id}:${version}`);
+        if (!record) throw new Error('Ledger key is unavailable');
+        const scope = { kind: 'ledger' as const, id: row.id };
+        const key = secret
+          ? await this.keyCache.getKey({ scope, sessionKey: auth.key, userRef: auth.userRef, version, secret, kmsKeyRef: record.kmsKeyRef, wrappedKey: record.wrappedKey })
+          : await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, scope);
+        try {
+          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon };
+        } finally {
+          key.fill(0);
+        }
+      })
+    );
     const [existingFreeOrTrial] = existingFreeOrTrialRows;
     const now = new Date();
     const passes = passRows.map((row) => ({
