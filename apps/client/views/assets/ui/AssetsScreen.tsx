@@ -60,7 +60,7 @@ export const AssetsScreen = () => {
 
   if (profile.isPending || (Boolean(activeLedgerId) && (assetsQuery.isPending || assetStates.isPending || memberProfiles.isPending))) {
     return (
-      <AppShell activeNav="assets" title="자산 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
+      <AppShell activeNav="assets" title="자산 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

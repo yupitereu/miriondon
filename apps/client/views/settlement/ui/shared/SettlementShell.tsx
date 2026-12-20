@@ -58,7 +58,7 @@ export const SettlementLoadingShell = ({
 }) => {
   const tabs = <SettlementModeTabs mode={mode} />;
   return (
-    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs}>
+    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs} disableConfirmationAutoOpen>
       <AppShellSpinner />
     </AppShell>
   );

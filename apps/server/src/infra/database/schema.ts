@@ -2570,7 +2570,7 @@ export const promotions = app.table(
     startsAt: timestamp('starts_at', { withTimezone: true }),
     /** 발급 대상 종료 시각 (미포함) */
     endsAt: timestamp('ends_at', { withTimezone: true }),
-    /** 미사용 이용권 사용 기한 */
+    /** 미사용 이용권 고정 만료 시각. 비어 있으면 가입 체험 이용권은 발급 후 1개월 적용 */
     expiresAt: timestamp('expires_at', { withTimezone: true })
   },
   (t) => [

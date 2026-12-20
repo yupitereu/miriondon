@@ -181,7 +181,7 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
     (Boolean(activeLedgerId) && (expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="expenses" title="지출 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="지출 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

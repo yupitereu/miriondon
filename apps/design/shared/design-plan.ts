@@ -75,7 +75,7 @@ const INITIAL_FREE_CREDITS_EXAMPLE = 300;
 
 let plans: Record<string, PlanState> = { home: PLUS, personal: FREE };
 export const getDesignPlan = (ledgerId: string) => plans[ledgerId] ?? FREE;
-export const designSignupPass = { months: 1, expiresAt: null as string | null };
+export const designSignupPass = { months: 1, expiresAt: '2027-01-20T10:00:00+09:00' as string | null };
 let trialUsed = false;
 const trialLedgers = new Set<string>();
 const listeners = new Set<() => void>();

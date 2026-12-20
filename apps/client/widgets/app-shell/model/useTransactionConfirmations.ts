@@ -1,12 +1,18 @@
 import { dialog, toast } from '@repo/ui-composition';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { invalidateExpenseRelatedQueries } from '@/features/ledger-expense';
 import { apiClient } from '@/shared/api';
 import type { ConfirmTransactionsRequest, FundConfirmationsDto } from '@/shared/types';
 
 const DISMISSED_STORAGE_KEY = 'miriondon:tx-confirm-dismiss';
+const sessionDismissedLedgers = new Set<string>();
+
+/** 테스트 간 탭 세션 보류 상태를 초기화한다. */
+export const resetTransactionConfirmationsSessionForTest = () => {
+  sessionDismissedLedgers.clear();
+};
 
 const getTodayDateKey = () => {
   const now = new Date();
@@ -45,10 +51,10 @@ const writeDismissedToday = (ledgerId: string) => {
 };
 
 /** 가계부별로 오늘 하루 알림 보류를 관리하고, 확인 화면에서는 열 때 본 내역과 잔액을 유지한다. */
-export function useTransactionConfirmations(ledgerId?: string) {
+export function useTransactionConfirmations(ledgerId?: string, options?: { autoOpen?: boolean }) {
+  const autoOpen = options?.autoOpen ?? true;
   const client = useQueryClient();
   const [snapshot, setSnapshot] = useState<{ ledgerId: string; data: FundConfirmationsDto; partial?: boolean; auto?: boolean }>();
-  const dismissedLedgersRef = useRef(new Set<string>());
   const path = `/ledgers/${ledgerId}/funds/confirmations`;
   const queryKey = ['ledgers', ledgerId, 'funds', 'confirmations'];
   const query = useQuery({ queryKey, enabled: !!ledgerId, queryFn: async () => (await apiClient.get<FundConfirmationsDto>(path)).data, staleTime: 30000 });
@@ -57,37 +63,37 @@ export function useTransactionConfirmations(ledgerId?: string) {
 
   const open = () => {
     if (!ledgerId || !query.data) return;
-    dismissedLedgersRef.current.add(ledgerId);
+    sessionDismissedLedgers.add(ledgerId);
     setSnapshot({ ledgerId, data: query.data });
   };
 
   const close = () => {
-    if (ledgerId) dismissedLedgersRef.current.add(ledgerId);
+    if (ledgerId) sessionDismissedLedgers.add(ledgerId);
     setSnapshot(undefined);
   };
 
   const dismissForToday = () => {
     if (ledgerId) {
-      dismissedLedgersRef.current.add(ledgerId);
+      sessionDismissedLedgers.add(ledgerId);
       writeDismissedToday(ledgerId);
     }
     setSnapshot(undefined);
   };
 
   useEffect(() => {
-    if (!ledgerId || !count || data || !query.data || query.isFetching) return;
-    if (dismissedLedgersRef.current.has(ledgerId) || isDismissedToday(ledgerId)) return;
+    if (!autoOpen || !ledgerId || !count || data || !query.data || query.isFetching) return;
+    if (sessionDismissedLedgers.has(ledgerId) || isDismissedToday(ledgerId)) return;
 
     const current = query.data;
     let active = true;
     let timer: number;
     const prompt = () => {
-      if (!active || dismissedLedgersRef.current.has(ledgerId) || isDismissedToday(ledgerId)) return;
+      if (!active || sessionDismissedLedgers.has(ledgerId) || isDismissedToday(ledgerId)) return;
       if (document.hidden || document.querySelector('[role="dialog"],[role="alertdialog"],input:focus,textarea:focus,select:focus,[contenteditable="true"]:focus')) {
         timer = window.setTimeout(prompt, 750);
         return;
       }
-      dismissedLedgersRef.current.add(ledgerId);
+      sessionDismissedLedgers.add(ledgerId);
       setSnapshot({ ledgerId, data: current, auto: true });
     };
     timer = window.setTimeout(prompt, 350);
@@ -95,7 +101,7 @@ export function useTransactionConfirmations(ledgerId?: string) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [ledgerId, count, data, query.data, query.isFetching]);
+  }, [autoOpen, ledgerId, count, data, query.data, query.isFetching]);
 
   const save = useMutation({
     mutationFn: async (request: ConfirmTransactionsRequest) => {

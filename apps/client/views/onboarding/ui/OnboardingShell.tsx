@@ -11,6 +11,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useOnboardingDraft, useOnboardingDraftStore } from '../model/useOnboardingDraftStore';
 
+import { findAvailableSignupPass, formatSignupPassExpiryDate } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, CreateOnboardingRequest, OnboardingResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
@@ -180,9 +181,13 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
       await apiClient.post<OnboardingResponseDto>('/onboarding', request, { errorNotice: 'handled' });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       resetDraft();
+      const availablePass = findAvailableSignupPass(ledgerProfile.data?.passes);
+      const finishDescription = availablePass
+        ? `플러스 ${availablePass.durationMonths}개월 무료 체험 이용권이 발급됐어요.${availablePass.expiresAt ? ` ${formatSignupPassExpiryDate(availablePass.expiresAt)}까지` : ''} 가계부 설정에서 사용할 수 있어요.`
+        : '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!';
       await dialog.alert({
         title: `'${trimmed}' 준비를 마쳤어요`,
-        description: '이제 미리온돈과 함께 자산을 체계적으로 관리해 보세요!'
+        description: finishDescription
       });
       router.push('/settlement/monthly');
     } catch (error) {

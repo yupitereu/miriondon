@@ -407,6 +407,13 @@
       "when": 1797585858871,
       "tag": "0057_server_errors",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797728675091,
+      "tag": "0058_signup_pass_one_month_expiry",
+      "breakpoints": true
     }
   ]
 }

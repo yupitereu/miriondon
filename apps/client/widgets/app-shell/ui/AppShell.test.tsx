@@ -4,11 +4,13 @@ import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CREATE_LEDGER_HREF, isRouteActive, resolveActiveNav } from '../model/navigation';
+import { resetTransactionConfirmationsSessionForTest } from '../model/useTransactionConfirmations';
 
 import { AppShell } from './AppShell';
 
 import type { LedgerSummary } from '@/entities/ledger';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
+import { resetSignupPassBannerStateForTest } from '@/features/ledger-plan';
 import { requestAssistantReview } from '@/shared/lib';
 
 const { mockPathname, mockPush, mockReplace, get, put, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
@@ -82,6 +84,9 @@ describe('AppShell navigation helpers', () => {
 describe('AppShell', () => {
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
+    resetSignupPassBannerStateForTest();
+    resetTransactionConfirmationsSessionForTest();
     mockPathname.mockReturnValue('/settlement');
     vi.unstubAllGlobals();
     vi.resetAllMocks();
@@ -346,5 +351,115 @@ describe('AppShell', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth'));
     expect(toast).toHaveBeenCalledWith({ title: '로그아웃했어요' });
+  });
+
+  it('prioritizes the signup pass banner over the PWA install banner and shows PWA banner after dismissal', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
+
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, {
+      id: 'user-1',
+      displayName: '신규회원',
+      email: 'new@example.com'
+    });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: false,
+      ledgers: [{ id: 'ledger-home', name: '우리집 가계부', icon: 'home' }],
+      passes: [
+        {
+          id: 'pass-beta-1',
+          name: '베타테스터 플러스 무료 체험',
+          benefitKind: 'signup_trial',
+          targetPlan: 'plus',
+          durationMonths: 6,
+          status: 'available',
+          expiresAt: '2099-01-20T01:00:00.000Z'
+        }
+      ]
+    });
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>결산 본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(screen.getByRole('region', { name: '이용권 안내' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '이용권 안내 닫기' }));
+
+    expect(screen.queryByRole('region', { name: '이용권 안내' })).toBeNull();
+    expect(screen.getByRole('region', { name: '앱 설치 안내' })).toBeTruthy();
+  });
+
+  it('suppresses confirmation auto-open on loading shell and does not reopen across AppShell remounts', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: false,
+      ledgers: [{ id: 'ledger-home', name: '우리집 가계부', icon: 'home' }]
+    });
+    queryClient.setQueryData(['ledgers', 'ledger-home', 'funds', 'confirmations'], {
+      accounts: [{ id: 'acc-1', name: '생활비 통장', balance: '100000' }],
+      items: [
+        {
+          token: 'tx-1',
+          kind: 'expense',
+          title: '관리비',
+          date: '2026-12-19',
+          amount: '50000',
+          accountId: 'acc-1',
+          preparationCount: 0,
+          pendingCount: 1
+        }
+      ]
+    });
+
+    const first = renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" disableConfirmationAutoOpen>
+        <div>로딩 중</div>
+      </AppShell>,
+      queryClient
+    );
+
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    expect(screen.queryByRole('dialog', { name: '확인할 거래' })).toBeNull();
+    first.unmount();
+
+    const second = renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(await screen.findByRole('dialog', { name: '확인할 거래' }, { timeout: 1500 })).toBeTruthy();
+    second.unmount();
+
+    renderWithQuery(
+      <AppShell title="지출 내역" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>다른 페이지</div>
+      </AppShell>,
+      queryClient
+    );
+
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    expect(screen.queryByRole('dialog', { name: '확인할 거래' })).toBeNull();
   });
 });

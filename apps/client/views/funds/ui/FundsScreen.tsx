@@ -190,7 +190,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       (fundsQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="expenses" title="납부 관리" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="납부 관리" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

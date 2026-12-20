@@ -103,7 +103,7 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
 
   if (profile.isPending || (Boolean(activeLedgerId) && (receivablesQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending))) {
     return (
-      <AppShell activeNav="expenses" title="1/N 정산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="1/N 정산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

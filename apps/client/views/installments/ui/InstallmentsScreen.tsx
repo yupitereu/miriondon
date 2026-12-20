@@ -166,7 +166,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
     (Boolean(activeLedgerId) && (installmentsQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="expenses" title="할부 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="할부 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

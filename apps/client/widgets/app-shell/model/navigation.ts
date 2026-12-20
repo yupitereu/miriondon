@@ -137,6 +137,7 @@ export type AppShellProps = {
   onOpenProfile?: () => void;
   confirmationCount?: number;
   onOpenConfirmations?: () => void;
+  disableConfirmationAutoOpen?: boolean;
   overlays?: ReactNode;
   mainClassName?: string;
   children: ReactNode;
