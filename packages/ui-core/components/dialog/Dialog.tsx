@@ -38,13 +38,21 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   preventOutsideDismiss?: boolean;
 }
 
-const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-size={size ?? 'md'}
         className={cn(dialogContentVariants({ size }), className)}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
         onPointerDownOutside={(event) => {
           onPointerDownOutside?.(event);
           if (preventOutsideDismiss) event.preventDefault();
