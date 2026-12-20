@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: '/',
     name: '미리온돈',
     short_name: '미리온돈',
     description: '나갈 돈 미리 뺀 온전한 내 돈',
