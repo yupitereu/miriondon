@@ -108,6 +108,13 @@ const getRuleMethodKey = (rule: Rule) => {
   return 'none';
 };
 
+const getRuleDisplayAmount = (kind: 'income' | 'expense', rule: Rule) => {
+  if (rule.amount === null) return { net: null, discount: 0 };
+  const amount = Number(rule.amount) || 0;
+  const discount = kind === 'expense' ? Math.max(0, Number(rule.discountAmount ?? '0') || 0) : 0;
+  return { net: Math.max(0, amount - discount), discount };
+};
+
 /** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
 export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, onAdd, onEdit }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
@@ -320,6 +327,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
             {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
               const isPaused = rule.status === 'paused';
               const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
+              const { net, discount } = getRuleDisplayAmount(kind, rule);
               return (
                 <div
                   key={rule.id}
@@ -351,9 +359,12 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                       {rule.title && rule.payer ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.payer}</p> : null}
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 leading-5">
-                      <strong className={cn('text-sm font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
-                        {rule.amount === null ? '금액 미입력' : formatWon(Number(rule.amount))}
-                      </strong>
+                      <div className="text-right">
+                        <strong className={cn('block text-sm font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
+                          {net === null ? '금액 미입력' : formatWon(net)}
+                        </strong>
+                        {discount > 0 ? <span className="block text-[11px] font-medium whitespace-nowrap text-muted-foreground tabular-nums">할인 -{formatWon(discount)}</span> : null}
+                      </div>
                       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                     </div>
                   </div>
@@ -393,6 +404,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
               <tbody className="divide-y divide-border">
                 {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
                   const isPaused = rule.status === 'paused';
+                  const { net, discount } = getRuleDisplayAmount(kind, rule);
                   return (
                     <tr key={rule.id} className={cn('hover:bg-muted/20', isPaused && 'opacity-70')}>
                       <td className="px-2 py-2.5 text-center text-xs">
@@ -414,8 +426,9 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
                         </div>
                       </td>
-                      <td className={cn('px-2 py-2.5 text-right font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
-                        {rule.amount === null ? '금액 미입력' : formatWon(Number(rule.amount))}
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap tabular-nums">
+                        <p className={cn('font-bold', config.amountTextClass)}>{net === null ? '금액 미입력' : formatWon(net)}</p>
+                        {discount > 0 ? <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">할인 -{formatWon(discount)}</p> : null}
                       </td>
                       <td className="px-1 py-2.5 text-center">
                         <Button

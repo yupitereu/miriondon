@@ -90,4 +90,22 @@ describe('FixedRuleSection filters', () => {
     expect(screen.getAllByText('넷플릭스').length).toBeGreaterThan(0);
     expect(screen.queryByText('관리비')).toBeNull();
   });
+
+  it('displays net amount after discount for fixed expenses', () => {
+    render(
+      <FixedRuleSection
+        ledgerId="l1"
+        kind="expense"
+        rules={[makeRule({ id: 'r-disc', title: '통신비', amount: '50000', discountAmount: '12000' })]}
+        resolveMember={(id) => ({ id, name: '영희' })}
+        resolveBadgeLabel={() => '통신'}
+        resolveMethodLabel={() => '현대카드'}
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText('38,000원').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('할인 -12,000원').length).toBeGreaterThan(0);
+  });
 });
