@@ -62,14 +62,23 @@ describe('꿀이 작업 검토', () => {
     expect(post).toHaveBeenCalledWith('/ledgers/ledger/ai/actions/review', expect.objectContaining({ assetDraft: item.assetDraft, unit: 'g' }), expect.anything());
     expect(patch).not.toHaveBeenCalled();
   });
-  it('분류 기본 예산과 월별 변경 전후 금액, 초대 대상과 이메일을 구분한다', () => {
+  it('분류 기본 예산과 월별 변경 전후 금액, 초대 대상과 이메일을 구분한다', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
     const base = { targetId: null, month: null, unit: null, mode: null };
     renderReview([
       { ...base, kind: 'categoryCreate', label: '분류 추가', value: '여행', categoryType: 'saving_investment', defaultBudget: '120000' },
       { ...base, kind: 'monthlyBudget', label: '월별 예산 변경 · 식비', month: '2026-12', before: '100000 원', after: '90000', value: '90000', unit: '원' },
       { ...base, kind: 'invite', label: '구성원 초대', value: '하나', inviteEmail: 'hana@example.com' }
     ]);
-    for (const text of ['여행', '저축성 · 기본 예산', '120,000원', '식비', '2026-12', '변경 전 100,000원', '90,000원', '하나', 'hana@example.com']) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByText('하나')).toBeTruthy();
+    expect(screen.getByText('hana@example.com')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '한 번에 검토하기 (2건)' }));
+    await screen.findByRole('dialog', { name: '변경 작업 일괄 검토' });
+    for (const text of ['여행', '저축성 · 기본 예산', '120,000원', '식비', '2026-12', '변경 전 100,000원', '90,000원']) expect(screen.getByText(text)).toBeTruthy();
   });
   it('연결 계좌는 식별자 대신 확인된 이름을 보여준다', () => {
     renderReview([{ ...action, kind: 'cardEdit', label: '카드 수정 · 생활카드 → 급여통장', field: 'paymentAssetId', value: 'secret-id', before: undefined, after: undefined }]);
@@ -115,9 +124,12 @@ describe('꿀이 작업 검토', () => {
     expect(screen.getByRole('button').textContent).toBe('검토하기');
   });
   it('개별 작업 카드에 건너뛰기 버튼을 노출하지 않는다', () => {
-    renderReview([action, { ...action, targetId: 'other' }]);
+    renderReview([
+      { ...action, kind: 'expenseEdit', targetId: 'exp-1' },
+      { ...action, kind: 'expenseEdit', targetId: 'exp-2' }
+    ]);
     expect(screen.queryByRole('button', { name: '건너뛰기' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: '검토하기' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '지출 내역에서 검토하기' })).toHaveLength(2);
   });
   it('재검사에서 삭제가 막히면 화면을 열지 않는다', async () => {
     const deletion = { ...action, kind: 'assetDelete' as const };

@@ -33,7 +33,17 @@ export const BATCH_APPLICABLE_ACTION_KINDS: ReadonlySet<AiActionDto['kind']> = n
   'ruleEdit',
   'ruleDelete',
   'expenseDelete',
-  'incomeDelete'
+  'incomeDelete',
+  'assetBalance',
+  'assetCreate',
+  'assetEdit',
+  'assetDelete',
+  'cardDelete',
+  'fundStatus',
+  'receive',
+  'outsiderCreate',
+  'outsiderEdit',
+  'outsiderDelete'
 ]);
 
 export const isBatchApplicableAction = (kind: AiActionDto['kind']) => BATCH_APPLICABLE_ACTION_KINDS.has(kind);
@@ -112,10 +122,13 @@ export const AiActionBatchModal = ({
       onApplied(updates);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }),
+        queryClient.invalidateQueries({ queryKey: ['ledger-member-profiles', ledgerId] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'expenses'] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'incomes'] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'funds'] }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'assets'] }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'receivables'] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'installments'] }),
         queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'months'] })
       ]);

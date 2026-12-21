@@ -40,16 +40,42 @@ export function completeBudgetTable(actions: ActionInput[], message: string, cat
       result.push({ kind, targetId, month, field: 'amount', mode: 'set', unit: '원', value: match[kind === 'monthlyBudget' ? 2 : 3]!.replaceAll(',', '') });
     }
   }
-  if (result.length > 30 || actions.some((a) => !result.some((r) => r.kind === a.kind && r.targetId === a.targetId))) return actions;
+  if (result.length > 100 || actions.some((a) => !result.some((r) => r.kind === a.kind && r.targetId === a.targetId))) return actions;
   return result;
 }
+
+const countGroupedReviewTasks = (items: readonly AiActionReviewDto[]) => {
+  const seenGroups = new Set<string>();
+  let count = 0;
+  for (const item of items) {
+    if (!item.reason && item.targetId && item.after != null && item.mode === 'set') {
+      if (item.kind === 'carryover') {
+        const key = `carryover:${item.month ?? ''}`;
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+      } else if (item.kind === 'monthlyBudget') {
+        const key = `monthlyBudget:${item.month ?? ''}`;
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+      } else if (item.kind === 'defaultBudget') {
+        const key = 'defaultBudget';
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+      }
+    }
+    count += 1;
+  }
+  return count;
+};
 
 // 검토 가능 여부만 확정된 단계다. 모델이 저장이나 삭제가 끝났다고 답해도 실행 결과로 전달하지 않는다.
 export const describeActionReply = (reviews: AiActionReviewDto[]) => {
   const ready = reviews.filter((item) => !item.reason);
   if (!ready[0]) return '진행할 수 없는 이유를 확인해 주세요.';
-  if (ready.length !== reviews.length) return `${reviews.length}건 중 ${ready.length}건을 검토할 수 있어요. 나머지는 진행할 수 없는 이유를 함께 표시했어요.`;
-  if (ready.length > 1) return `${ready.length}건을 검토할 수 있어요. 아직 변경된 내용은 없어요.`;
+  const totalTasks = countGroupedReviewTasks(reviews);
+  const readyTasks = countGroupedReviewTasks(ready);
+  if (ready.length !== reviews.length) return `${totalTasks}건 중 ${readyTasks}건을 검토할 수 있어요. 나머지는 진행할 수 없는 이유를 함께 표시했어요.`;
+  if (readyTasks > 1) return `${readyTasks}건을 검토할 수 있어요. 아직 변경된 내용은 없어요.`;
 
   const { kind, value, assetDraft } = ready[0];
   if (kind === 'assetCreate' || kind === 'categoryCreate' || kind === 'outsiderCreate') {

@@ -1,10 +1,19 @@
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import { METAL_UNIT_VALUES, type ExpensePaymentStatusCode } from '@repo/domain';
+import { and, eq, isNull } from 'drizzle-orm';
 
+import { DatabaseService } from '../../infra/database/database.service';
+import { expenseOccurrences, receivables } from '../../infra/database/schema';
+import { AssetsService } from '../assets/assets.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { ExpensesService } from '../expenses/expenses.service';
+import { FundsService } from '../funds/funds.service';
 import { IncomesService } from '../incomes/incomes.service';
+import { LedgerAssetSettingsService } from '../ledger-settings/assets/ledger-asset-settings.service';
 import { LedgerBudgetSettingsService } from '../ledger-settings/budget/ledger-budget-settings.service';
 import { LedgerSettingsQueryService } from '../ledger-settings/ledger-settings-query.service';
+import { LedgerMemberSettingsService } from '../ledger-settings/members/ledger-member-settings.service';
+import { ReceivablesService } from '../receivables/receivables.service';
 import { SettlementMonthlyService } from '../settlement/settlement-monthly.service';
 
 import {
@@ -24,12 +33,19 @@ const BATCH_KIND_SET: ReadonlySet<string> = new Set(BATCH_APPLICABLE_ACTION_KIND
 const executionPriority = (kind: ActionInput['kind']): number => {
   switch (kind) {
     case 'categoryDelete':
+    case 'assetDelete':
+    case 'cardDelete':
+    case 'outsiderDelete':
       return 0;
     case 'categoryEdit':
+    case 'assetEdit':
+    case 'outsiderEdit':
       return 1;
     case 'categoryRestore':
       return 2;
     case 'categoryCreate':
+    case 'assetCreate':
+    case 'outsiderCreate':
       return 3;
     default:
       return 4;
@@ -42,12 +58,18 @@ const isBatchKind = (kind: ActionInput['kind']): kind is BatchApplicableActionKi
 @Injectable()
 export class AiActionApplyService {
   constructor(
+    private readonly db: DatabaseService,
     private readonly actions: AiActionsService,
     private readonly settingsQuery: LedgerSettingsQueryService,
     private readonly budget: LedgerBudgetSettingsService,
     private readonly settlement: SettlementMonthlyService,
     private readonly expenses: ExpensesService,
-    private readonly incomes: IncomesService
+    private readonly incomes: IncomesService,
+    private readonly assets: AssetsService,
+    private readonly assetSettings: LedgerAssetSettingsService,
+    private readonly funds: FundsService,
+    private readonly receivablesService: ReceivablesService,
+    private readonly members: LedgerMemberSettingsService
   ) {}
 
   async applyBatch(auth: Auth, ledgerId: string, secret: string, requests: ActionInput[]): Promise<AiActionApplyResponseDto> {
@@ -248,6 +270,135 @@ export class AiActionApplyService {
       case 'incomeDelete': {
         if (!input.targetId) throw new BadRequestException('삭제할 수입 내역을 확인해 주세요.');
         await this.incomes.deleteIncome(auth, ledgerId, input.targetId, { reflectAccountBalance: false }, secret);
+        return;
+      }
+      case 'assetBalance': {
+        if (!input.targetId || review.after == null || !review.version) throw new BadRequestException('변경할 자산 잔액 정보를 확인해 주세요.');
+        const metalUnit = review.unit && METAL_UNIT_VALUES.some((u) => u === review.unit) ? (review.unit as (typeof METAL_UNIT_VALUES)[number]) : undefined;
+        await this.assets.updateAssetBalance(
+          auth,
+          ledgerId,
+          input.targetId,
+          {
+            version: review.version,
+            ...(review.quantity ? { quantity: review.after, ...(metalUnit ? { quantityUnit: metalUnit } : {}) } : { balance: review.after })
+          },
+          secret
+        );
+        return;
+      }
+      case 'assetCreate': {
+        const draft = review.assetDraft;
+        if (!draft || !draft.kind || !draft.subtype || !review.value) throw new BadRequestException('추가할 자산 정보를 확인해 주세요.');
+        const settings = await this.settingsQuery.get(auth, ledgerId, secret);
+        const currency = review.unit && /^[A-Z]{3}$/.test(review.unit) ? review.unit : 'KRW';
+        const quantityUnit = review.unit && METAL_UNIT_VALUES.some((u) => u === review.unit) ? (review.unit as (typeof METAL_UNIT_VALUES)[number]) : undefined;
+        await this.assetSettings.createAsset(
+          auth,
+          ledgerId,
+          {
+            name: review.value,
+            institution: draft.institution ?? '',
+            ownerMemberId: settings.ledger.memberId,
+            kind: draft.kind,
+            subtype: draft.subtype,
+            balance: draft.balance ?? '0',
+            memo: draft.memo ?? '',
+            currency,
+            ...(draft.quantity ? { quantity: draft.quantity } : {}),
+            ...(quantityUnit ? { quantityUnit } : {})
+          },
+          secret
+        );
+        return;
+      }
+      case 'assetEdit': {
+        if (!input.targetId) throw new BadRequestException('수정할 자산을 확인해 주세요.');
+        const settings = await this.settingsQuery.get(auth, ledgerId, secret);
+        const asset = settings.assets.find((a) => a.id === input.targetId);
+        if (!asset) throw new BadRequestException('수정할 자산을 찾을 수 없어요.');
+        await this.assetSettings.updateAsset(
+          auth,
+          ledgerId,
+          asset.id,
+          {
+            name: input.field === 'name' && input.value ? input.value : asset.name,
+            institution: input.field === 'institution' ? (input.value ?? '') : asset.institution,
+            ownerMemberId: asset.ownerMemberId,
+            kind: asset.kind as never,
+            subtype: asset.subtype,
+            inactive: input.field === 'status' && (input.value === 'active' || input.value === 'inactive') ? input.value === 'inactive' : asset.inactive,
+            memo: input.field === 'memo' ? (input.value ?? '') : asset.memo,
+            version: asset.version
+          },
+          secret
+        );
+        return;
+      }
+      case 'assetDelete': {
+        if (!input.targetId) throw new BadRequestException('삭제할 자산을 확인해 주세요.');
+        await this.assetSettings.deleteAsset(auth, ledgerId, input.targetId, secret);
+        return;
+      }
+      case 'cardDelete': {
+        if (!input.targetId) throw new BadRequestException('삭제할 카드를 확인해 주세요.');
+        await this.assetSettings.deleteCard(auth, ledgerId, input.targetId, secret);
+        return;
+      }
+      case 'fundStatus': {
+        if (!input.targetId || !input.value || !['paid', 'pending', 'needs_preparation'].includes(input.value)) {
+          throw new BadRequestException('변경할 납부 상태를 확인해 주세요.');
+        }
+        const [occ] = await this.db.orm
+          .select({ id: expenseOccurrences.id, version: expenseOccurrences.version })
+          .from(expenseOccurrences)
+          .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, input.targetId), isNull(expenseOccurrences.deletedAt)))
+          .limit(1);
+        if (!occ) throw new BadRequestException('납부 상태를 변경할 지출 내역을 찾을 수 없어요.');
+        await this.funds.transitionStatus(
+          auth,
+          ledgerId,
+          {
+            targetStatus: input.value as ExpensePaymentStatusCode,
+            items: [{ occurrenceId: occ.id, version: occ.version.toString() }]
+          },
+          secret
+        );
+        return;
+      }
+      case 'receive': {
+        if (!input.targetId) throw new BadRequestException('입금 처리할 1/N 정산 대상을 확인해 주세요.');
+        const [rec] = await this.db.orm
+          .select({ id: receivables.id, version: receivables.version, sourceAssetId: receivables.sourceAssetId })
+          .from(receivables)
+          .where(and(eq(receivables.ledgerId, ledgerId), eq(receivables.id, input.targetId), eq(receivables.state, 'active')))
+          .limit(1);
+        if (!rec) throw new BadRequestException('입금 처리할 1/N 정산 항목을 찾을 수 없어요.');
+        if (!rec.sourceAssetId) throw new BadRequestException('입금 계좌가 지정되지 않아 1/N 정산 화면에서 계좌를 선택해 주세요.');
+        await this.receivablesService.bulkReceive(
+          auth,
+          ledgerId,
+          {
+            items: [{ receivableId: rec.id, version: rec.version.toString(), depositAccountId: rec.sourceAssetId }],
+            applyToBalance: false
+          },
+          secret
+        );
+        return;
+      }
+      case 'outsiderCreate': {
+        if (!review.value) throw new BadRequestException('추가할 미참여 구성원 이름을 확인해 주세요.');
+        await this.members.addOutsider(auth, ledgerId, review.value, secret);
+        return;
+      }
+      case 'outsiderEdit': {
+        if (!input.targetId || !input.value) throw new BadRequestException('수정할 미참여 구성원 정보를 확인해 주세요.');
+        await this.members.updateOutsider(auth, ledgerId, input.targetId, input.value, undefined, secret);
+        return;
+      }
+      case 'outsiderDelete': {
+        if (!input.targetId) throw new BadRequestException('삭제할 미참여 구성원을 확인해 주세요.');
+        await this.members.removeOutsider(auth, ledgerId, input.targetId, secret);
         return;
       }
       default:

@@ -128,7 +128,7 @@ const responseSchema = (withAttachments: boolean) =>
           { type: 'null' },
           {
             type: 'array',
-            maxItems: 30,
+            maxItems: 100,
             items: {
               type: 'object',
               additionalProperties: false,

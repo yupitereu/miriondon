@@ -31,7 +31,7 @@ describe('AiActionApplyService', () => {
       saveDefaultBudgets: jest.fn(),
       updateRecurringRule: jest.fn()
     };
-    const service = new AiActionApplyService(actions as never, settingsQuery as never, budget as never, {} as never, {} as never, {} as never);
+    const service = new AiActionApplyService({} as never, actions as never, settingsQuery as never, budget as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 
     const response = await service.applyBatch(
       { user: { id: 'u1' } } as never,
@@ -64,7 +64,7 @@ describe('AiActionApplyService', () => {
       ])
     };
     const budget = { createCategory: jest.fn() };
-    const service = new AiActionApplyService(actions as never, {} as never, budget as never, {} as never, {} as never, {} as never);
+    const service = new AiActionApplyService({} as never, actions as never, {} as never, budget as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 
     const response = await service.applyBatch(
       { user: { id: 'u1' } } as never,

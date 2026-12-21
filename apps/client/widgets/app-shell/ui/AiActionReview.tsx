@@ -231,23 +231,20 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
               <Layers aria-hidden="true" className="size-4 shrink-0 text-primary" />
               <span className="text-xs font-semibold text-foreground break-keep">{batchCandidates.length}건을 한 번에 검토하고 적용할 수 있어요</span>
             </div>
-            <ul className="divide-y divide-border/70 rounded-lg border border-border/70 bg-card/90 text-xs">
-              {batchCandidates.map(({ index, item }) => {
-                const { operation, title, detail, amount } = actionSummary(item);
-                const removal = item.kind.endsWith('Delete');
-                return (
-                  <li key={index} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 [overflow-wrap:anywhere]">
-                    <Badge variant={removal ? 'destructive' : 'wine'} size="sm">
-                      {operation}
-                    </Badge>
-                    {item.month ? <span className="text-[11px] text-muted-foreground">{item.month}</span> : null}
-                    {title ? <span className="font-semibold text-foreground">{title}</span> : null}
-                    {detail ? <span className="text-[11px] text-muted-foreground">{detail}</span> : null}
-                    {amount ? <span className="ml-auto font-bold tabular-nums">{amount}</span> : null}
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {Array.from(
+                new Map(
+                  batchCandidates.map(({ item }) => {
+                    const { operation } = actionSummary(item);
+                    return [operation, { operation, removal: item.kind.endsWith('Delete') }];
+                  })
+                ).values()
+              ).map(({ operation, removal }) => (
+                <Badge key={operation} variant={removal ? 'destructive' : 'wine'} size="sm">
+                  {operation}
+                </Badge>
+              ))}
+            </div>
             <Button type="button" size="sm" disabled={busy} onClick={() => setBatchOpen(true)} className="h-8 w-full px-3 text-xs">
               한 번에 검토하기 ({batchCandidates.length}건)
             </Button>

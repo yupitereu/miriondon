@@ -11,6 +11,7 @@ import { IncomesModule } from '../incomes/incomes.module';
 import { InstallmentsModule } from '../installments/installments.module';
 import { LedgerMonthsModule } from '../ledger-months/ledger-months.module';
 import { LedgerAccessModule } from '../ledger-settings/access/ledger-access.module';
+import { LedgerAssetsModule } from '../ledger-settings/assets/ledger-assets.module';
 import { LedgerSettingsModule } from '../ledger-settings/ledger-settings.module';
 import { LedgerMembersModule } from '../ledger-settings/members/ledger-members.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
@@ -33,6 +34,7 @@ import { AiService } from './ai.service';
     AuthModule,
     LedgerMonthsModule,
     LedgerAccessModule,
+    LedgerAssetsModule,
     LedgerSettingsModule,
     SettlementModule,
     AssetsModule,
