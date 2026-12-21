@@ -167,10 +167,6 @@ export class SettlementMonthlyService {
         .filter((m) => m >= 1 && m <= 12);
       const targetMonthRow = yearMonthRows.find((row) => row.month === targetMonthDate);
       const { carry: carryOverByCategory, initialCarryovers } = await this.totals.readCarryOver(ledgerId, year, month, key, nameVersion);
-      const initialCarryover =
-        access.role !== 'member' && targetMonthRow && targetMonthRow.id === initialCarryovers.monthId
-          ? { monthId: targetMonthRow.id, categories: categoryRows.map(({ id, name }) => ({ id, name, amount: initialCarryovers.amounts.get(id) ?? null })) }
-          : null;
       const targetMonthSource = targetMonthRow ? [targetMonthRow] : [];
       await this.totals.ensureMonthlyTotals(ledgerId, targetMonthSource, key, nameVersion);
       const targetMonthTotals = await this.totals.readMonthlyTotals(ledgerId, targetMonthSource, key);
@@ -184,6 +180,8 @@ export class SettlementMonthlyService {
         : [];
 
       const isMonthCreated = budgetRows.length > 0;
+      // 과거 장부는 기존 범위를 유지하고, 당월부터는 예산 행이 누락된 활성 분류도 표시한다.
+      const includeActive = targetMonthDate >= seoulToday.monthDate || !isMonthCreated;
       const hasMonthBudgets = categoryRows.length > 0;
 
       // 2. Expenses & occurrences across year (up to targetMonth) + previous month (for cross-year Jan comparison)
@@ -282,8 +280,15 @@ export class SettlementMonthlyService {
       const prevDailySaving = new Array<number>(prevMonthDays).fill(0);
       const todayIso = `${seoulToday.year}-${String(seoulToday.month).padStart(2, '0')}-${String(seoulToday.day).padStart(2, '0')}`;
       const includedCategoryIds = new Set(
-        categoryRows.filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id))).map((c) => c.id)
+        categoryRows.filter((c) => includeActive || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id))).map((c) => c.id)
       );
+      const initialCarryover =
+        access.role !== 'member' && targetMonthRow && targetMonthRow.id === initialCarryovers.monthId
+          ? {
+              monthId: targetMonthRow.id,
+              categories: categoryRows.filter((c) => includedCategoryIds.has(c.id)).map(({ id, name }) => ({ id, name, amount: initialCarryovers.amounts.get(id) ?? null }))
+            }
+          : null;
       const consumptionCategoryIds = new Set(categoryRows.filter((c) => c.categoryType !== 'saving_investment').map((c) => c.id));
       let plannedSpent = 0;
       const expenseStructure = {
@@ -348,7 +353,7 @@ export class SettlementMonthlyService {
       }
 
       const categoryItems = categoryRows
-        .filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id)))
+        .filter((c) => includedCategoryIds.has(c.id))
         .map((c) => {
           const fallbackDefaultBudget = parseIntAmount(decrypt(c.defaultBudgetCipher, 'categories', c.id, 'default_budget'));
           return {
@@ -692,7 +697,12 @@ export class SettlementMonthlyService {
 
       return await this.db.orm.transaction(async (tx) => {
         await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('no key update');
-        const [firstMonth] = await tx.select({ id: ledgerMonths.id }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
+        const [firstMonth] = await tx
+          .select({ id: ledgerMonths.id, month: ledgerMonths.month })
+          .from(ledgerMonths)
+          .where(eq(ledgerMonths.ledgerId, ledgerId))
+          .orderBy(asc(ledgerMonths.month))
+          .limit(1);
         if (firstMonth?.id !== input.monthId) throw new ConflictException('장부 시작월이 바뀌었어요. 최신 시작월을 확인해 주세요.');
 
         const categoryIds = input.carryovers.map(({ categoryId }) => categoryId);
@@ -708,6 +718,19 @@ export class SettlementMonthlyService {
           .from(ledgerInitialCarryovers)
           .where(and(eq(ledgerInitialCarryovers.ledgerId, ledgerId), eq(ledgerInitialCarryovers.monthId, input.monthId), inArray(ledgerInitialCarryovers.categoryId, categoryIds)));
         const savedByCategory = new Map(savedRows.map((row) => [row.categoryId, row]));
+
+        if (firstMonth.month < getKstDateParts().monthDate) {
+          const firstMonthBudgets = await tx
+            .select({ categoryId: monthlyBudgets.categoryId })
+            .from(monthlyBudgets)
+            .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, firstMonth.id)));
+          if (firstMonthBudgets.length > 0) {
+            const allowedIds = new Set([...firstMonthBudgets.map((row) => row.categoryId), ...savedByCategory.keys()]);
+            if (categoryIds.some((id) => !allowedIds.has(id))) {
+              throw new ConflictException('첫 달 예산에 포함되지 않은 분류예요. 최신 분류를 확인해 주세요.');
+            }
+          }
+        }
         for (const { categoryId, amount, previousAmount } of input.carryovers) {
           const saved = savedByCategory.get(categoryId);
           const id = saved?.id ?? randomUUID();

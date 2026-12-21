@@ -52,7 +52,7 @@ export const BudgetSettingsView = () => {
   const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
 
   const invalidateSettings = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })]);
   };
 
   const handleMutationError = (error: unknown, fallbackTitle: string) => {
@@ -429,7 +429,15 @@ export const BudgetSettingsView = () => {
           ) : (
             <div className="flex shrink-0 items-center gap-1.5">
               {activeCategories.length > 1 ? (
-                <Button type="button" variant="outline" size="sm" aria-label="분류 순서 변경" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={() => handleStartReorder()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="분류 순서 변경"
+                  className="shrink-0 px-2.5 min-[380px]:px-3"
+                  disabled={!canConfigure}
+                  onClick={() => handleStartReorder()}
+                >
                   <ArrowUpDown className="size-3.5" />
                   <span className="hidden min-[380px]:inline">순서 변경</span>
                 </Button>
@@ -521,7 +529,11 @@ export const BudgetSettingsView = () => {
                 return (
                   <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-2.5 p-3">
                     <div className="flex items-center gap-2">
-                      <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
+                      <span
+                        aria-hidden="true"
+                        className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
+                        style={{ backgroundColor: colorValue }}
+                      >
                         <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
                       </span>
                       <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
@@ -659,7 +671,11 @@ export const BudgetSettingsView = () => {
                       <tr key={category.id} data-budget-id={category.id} className="hover:bg-muted/20">
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
+                            <span
+                              aria-hidden="true"
+                              className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
+                              style={{ backgroundColor: colorValue }}
+                            >
                               <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
                             </span>
                             <span className="truncate font-semibold text-foreground">{category.name}</span>

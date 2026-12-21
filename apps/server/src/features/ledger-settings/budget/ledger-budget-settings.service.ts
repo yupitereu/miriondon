@@ -70,6 +70,41 @@ export class LedgerBudgetSettingsService {
     private readonly settlementTotals: SettlementTotalsService
   ) {}
 
+  /** 이미 편성한 월별 금액은 보존하고 생성된 당월 이후 장부의 빈 분류만 채운다. */
+  private async fillMissingBudgets(
+    tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0],
+    ledgerId: string,
+    categoryId: string,
+    amount: string,
+    key: Buffer,
+    nameVersion: number,
+    now: Date
+  ) {
+    const months = await tx
+      .select({ id: ledgerMonths.id })
+      .from(ledgerMonths)
+      .where(and(eq(ledgerMonths.ledgerId, ledgerId), gte(ledgerMonths.month, getKstDateParts(now).monthDate)));
+    if (!months.length) return;
+    await tx
+      .insert(monthlyBudgets)
+      .values(
+        months.map(({ id: monthId }) => {
+          const id = randomUUID();
+          return {
+            id,
+            ledgerId,
+            monthId,
+            categoryId,
+            budgetCipher: this.crypto.encrypt(key, amount, `ledger:${ledgerId}:monthly_budgets:${id}:budget:${nameVersion}`, nameVersion),
+            version: BigInt(1),
+            createdAt: now,
+            updatedAt: now
+          };
+        })
+      )
+      .onConflictDoNothing({ target: [monthlyBudgets.ledgerId, monthlyBudgets.monthId, monthlyBudgets.categoryId] });
+  }
+
   /** 기존 카테고리 및 기본 예산을 수정하고 당월 기준 리비전을 누적한다. */
   async updateCategory(auth: AuthenticatedRequest['authenticated'], ledgerId: string, categoryId: string, input: EditableCategoryInput, secret: string) {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
@@ -120,6 +155,7 @@ export class LedgerBudgetSettingsService {
           createdAt: now,
           revision: (previous[0]?.revision ?? BigInt(0)) + BigInt(1)
         });
+        if (input.status === 'active') await this.fillMissingBudgets(tx, ledgerId, categoryId, input.defaultBudget, key, nameVersion, now);
       });
 
       return { ok: true };
@@ -168,6 +204,7 @@ export class LedgerBudgetSettingsService {
           createdAt: now,
           revision: BigInt(1)
         });
+        await this.fillMissingBudgets(tx, ledgerId, id, input.defaultBudget, key, nameVersion, now);
       });
 
       return { ok: true, id };
@@ -835,9 +872,7 @@ export class LedgerBudgetSettingsService {
           cardPointsCipher: input.kind === 'expense' && input.cardPoints ? enc('card_points', input.cardPoints) : null,
           performanceIncluded: input.kind === 'expense' && input.cardId ? (input.performanceIncluded ?? true) : null,
           discountPerformanceRule:
-            input.kind === 'expense' && input.cardId && (input.performanceIncluded ?? true) && Number(input.discountAmount ?? '0') > 0
-              ? (input.discountPerformanceRule ?? null)
-              : null,
+            input.kind === 'expense' && input.cardId && (input.performanceIncluded ?? true) && Number(input.discountAmount ?? '0') > 0 ? (input.discountPerformanceRule ?? null) : null,
           expenseDetailsCipher: input.kind === 'expense' && input.expenseDetails ? enc('expense_details', JSON.stringify(input.expenseDetails)) : null
         });
 

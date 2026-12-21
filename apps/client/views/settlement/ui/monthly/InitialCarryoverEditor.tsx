@@ -15,7 +15,7 @@ import {
 import { Button, NumberInput } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import { apiClient } from '@/shared/api';
 import { useAssistantReview, formatWon } from '@/shared/lib';
@@ -30,15 +30,22 @@ export const InitialCarryoverEditor = ({ ledgerId, period, initialCarryover }: {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DraftCategory[]>([]);
   const [error, setError] = useState('');
-  useAssistantReview(ledgerId, ['carryover'], ({ targetId, after }) => {
-    if (!initialCarryover.categories.some((row) => row.id === targetId)) return;
-    setDraft(
-      initialCarryover.categories.map((item) => ({
-        ...item,
-        previousAmount: item.amount,
-        amount: item.id === targetId && after ? Number(after) : item.amount
-      }))
-    );
+  const reportSaved = useRef<((amounts: Map<string, number>) => void) | undefined>(undefined);
+  useAssistantReview(ledgerId, ['carryover'], (action) => {
+    const proposals = action.carryovers ?? [action];
+    const amounts = new Map(proposals.map((row) => [row.targetId, Number(row.after)]));
+    if (proposals.some((row) => !initialCarryover.categories.some((c) => c.id === row.targetId) || row.after == null || !Number.isSafeInteger(Number(row.after)))) {
+      toast.destructive({ title: '분류가 변경됐어요. 시작 이월금을 다시 요청해 주세요.' });
+      return;
+    }
+    const next = initialCarryover.categories.map((item) => ({ ...item, previousAmount: item.amount, amount: amounts.get(item.id) ?? item.amount }));
+    if (action.onCarryoversSaved && next.every((row) => row.amount === row.previousAmount)) {
+      action.onCarryoversSaved(new Map(next.flatMap((row) => (row.amount === null ? [] : [[row.id, row.amount] as const]))));
+      toast({ title: '이미 저장된 시작 이월금과 같아요' });
+      return;
+    }
+    reportSaved.current = action.onCarryoversSaved;
+    setDraft(next);
     setError('');
     setOpen(true);
   });
@@ -52,6 +59,8 @@ export const InitialCarryoverEditor = ({ ledgerId, period, initialCarryover }: {
   const save = useMutation({
     mutationFn: (input: UpdateInitialCarryoversRequestDto) => apiClient.patch(`/ledgers/${ledgerId}/settlement/monthly/initial-carryovers`, input),
     onSuccess: async () => {
+      reportSaved.current?.(new Map(draft.flatMap((row) => (row.amount === null ? [] : [[row.id, row.amount] as const]))));
+      reportSaved.current = undefined;
       setOpen(false);
       toast({ title: '시작 이월금을 저장했어요' });
       await Promise.all([invalidateSettlement(), queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] })]);
@@ -91,6 +100,7 @@ export const InitialCarryoverEditor = ({ ledgerId, period, initialCarryover }: {
         variant="outline"
         size="sm"
         onClick={() => {
+          reportSaved.current = undefined;
           setDraft(initialCarryover.categories.map((item) => ({ ...item, previousAmount: item.amount })));
           setError('');
           setOpen(true);
