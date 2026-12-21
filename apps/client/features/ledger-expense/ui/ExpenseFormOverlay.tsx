@@ -51,6 +51,12 @@ export type ExpenseFormOverlayProps = {
   reviewContent?: ReactNode;
 };
 
+/** 고정 지출 설정에 해당하는 필드만 비교하기 위해 이번 달 납부·회수 실행 필드를 제외한다. */
+const serializeRecurringRelevantDraft = (draft: ExpenseFormDraft) => {
+  const { paymentStatus: _status, fundingAssetId: _funding, recoveries: _recoveries, ...rest } = draft;
+  return JSON.stringify(rest);
+};
+
 /** 단건 지출 추가/수정 및 고정 지출 불러오기를 담당하는 오버레이. */
 export const ExpenseFormOverlay = ({
   open,
@@ -81,11 +87,11 @@ export const ExpenseFormOverlay = ({
   const [selectedFixedIds, setSelectedFixedIds] = useState<Set<string>>(() => new Set());
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string } | null>(null);
+  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string; recurringJson: string } | null>(null);
 
   const sessionKey = open ? `${draft.mode}:${draft.id ?? 'new'}` : null;
   if (sessionKey && baselineSession?.key !== sessionKey) {
-    setBaselineSession({ key: sessionKey, json: JSON.stringify(draft) });
+    setBaselineSession({ key: sessionKey, json: JSON.stringify(draft), recurringJson: serializeRecurringRelevantDraft(draft) });
     setEntryMode('manual');
     setSelectedFixedIds(new Set());
     setShowFieldErrors(false);
@@ -94,6 +100,7 @@ export const ExpenseFormOverlay = ({
   }
 
   const isDirty = Boolean(baselineSession && JSON.stringify(draft) !== baselineSession.json);
+  const hasRecurringRelevantChanges = Boolean(!baselineSession || serializeRecurringRelevantDraft(draft) !== baselineSession.recurringJson);
   const disableUnchangedEdit = draft.mode === 'edit' && !reviewContent && submitLabel === '저장' && !isDirty;
   useUnsavedChanges(open && isDirty);
 
@@ -179,7 +186,7 @@ export const ExpenseFormOverlay = ({
     }
 
     setShowFieldErrors(false);
-    if (draft.mode === 'edit' && draft.isFixedExpenseGenerated) {
+    if (draft.mode === 'edit' && draft.isFixedExpenseGenerated && hasRecurringRelevantChanges) {
       const confirmed = await dialog.confirm({
         title: '이 달 내역만 수정할까요?',
         description: '변경 사항은 이 달 내역에만 반영되고 고정 지출 설정은 바뀌지 않아요.',
