@@ -414,6 +414,13 @@
       "when": 1797728675091,
       "tag": "0058_signup_pass_one_month_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797833933711,
+      "tag": "0059_insurance_asset_subtype",
+      "breakpoints": true
     }
   ]
 }

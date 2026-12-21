@@ -57,9 +57,12 @@ export const getInstitutionSuggestions = (subtype: string): readonly string[] =>
       return SECURITIES;
     case 'pension':
       return [...SECURITIES, ...BANKS, ...INSURERS];
+    case 'insurance':
+      return INSURERS;
     case 'digital_asset':
       return CRYPTO_EXCHANGES;
     case 'bank_account':
+      return [...BANKS, ...SECURITIES];
     case 'savings':
     case 'foreign_currency_account':
     case 'gold_account':

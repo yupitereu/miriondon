@@ -82,6 +82,20 @@ describe('ledger asset and basic settings HTTP', () => {
     expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'bank_account', balance: '0' }), 'secret');
   });
 
+  it('accepts an insurance asset under savings_investment and rejects it under other kinds', async () => {
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '종신보험', institution: '삼성생명', kind: 'savings_investment', subtype: 'insurance', balance: '3500000' })
+      .expect(201);
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'insurance', balance: '3500000' }), 'secret');
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '종신보험', kind: 'cash_account', subtype: 'insurance' })
+      .expect(400);
+  });
+
   it('rejects the removed flag and invalid category and subtype combinations', async () => {
     await request(app.getHttpServer())
       .post(`/ledgers/${ledgerId}/assets`)

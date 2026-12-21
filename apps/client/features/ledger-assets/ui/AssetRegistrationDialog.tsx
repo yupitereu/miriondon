@@ -90,17 +90,25 @@ export const AssetRegistrationDialog = ({
   });
   const hasUnits = isForeignAccount || isForeignCash || isMetal;
   const showInstitution = !needsCounterparty && !isCash && !isForeignCash && !['physical_gold', 'physical_silver', 'real_estate'].includes(form.subtype);
-  const balanceLabel = isDebt ? '초기 남은 원금' : form.kind === 'cash_account' || form.subtype === 'bank_account' ? '초기 잔액' : '초기 평가액';
+  const balanceLabel = isDebt
+    ? '초기 남은 원금'
+    : form.kind === 'cash_account' || form.subtype === 'bank_account'
+      ? '초기 잔액'
+      : form.subtype === 'insurance'
+        ? '초기 해약환급금(평가액)'
+        : '초기 평가액';
   const nameLabel = isDebt ? '부채명' : '자산명';
   const namePlaceholder = isDebt
     ? '예: 전세자금 대출, 학자금 대출'
     : needsCounterparty
       ? '예: 신혼집 전세 보증금'
-      : form.kind === 'savings_investment'
-        ? '예: S&P500 ETF, 우리 자유적금'
-        : isCash
-          ? '예: 지갑 현금'
-          : '예: 우리 생활비 통장';
+      : form.subtype === 'insurance'
+        ? '예: 종신보험, 저축성 보험'
+        : form.kind === 'savings_investment'
+          ? '예: S&P500 ETF, 우리 자유적금'
+          : isCash
+            ? '예: 지갑 현금'
+            : '예: 우리 생활비 통장';
   const memoPlaceholder = isDebt ? '예: 매월 1일 이자 출금, 만기 2028.05' : needsCounterparty ? '예: 만기 2027.10, 전세대출 연계' : '예: 카드 대금 결제용, 급여 입금, 비상금 통장';
   const amountValid = /^\d{1,15}(?:\.\d{1,6})?$/.test(quantity);
   let valuation: string | null = null;
@@ -218,7 +226,7 @@ export const AssetRegistrationDialog = ({
               ownerInvalid={invalid.includes('ownerMemberId')}
               nameInvalid={invalid.includes('name')}
               namePlaceholder={namePlaceholder}
-              institutionPlaceholder={isDebt ? '예: 국민은행, 홍길동' : needsCounterparty ? '예: 홍길동, 집주인' : '예: 우리은행'}
+              institutionPlaceholder={isDebt ? '예: 국민은행, 홍길동' : needsCounterparty ? '예: 홍길동, 집주인' : form.subtype === 'insurance' ? '예: 삼성생명, 현대해상' : '예: 우리은행'}
               memoPlaceholder={memoPlaceholder}
               nameInlineSlot={
                 hasUnits ? (

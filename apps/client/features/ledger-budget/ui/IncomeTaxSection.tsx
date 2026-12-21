@@ -9,12 +9,13 @@ import { EMPLOYMENT_OPTIONS, INCOME_DETAIL_FIELDS, type IncomeDetailKey, type In
 
 import type { MemberTaxProfile } from '@/entities/ledger';
 
-const INTEREST_ASSET_SUBTYPES = new Set(['bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'loan_receivable']);
+const INTEREST_ASSET_SUBTYPES = new Set(['bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'loan_receivable']);
 const DIVIDEND_ASSET_SUBTYPES = new Set(['digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'bank_account', 'savings']);
 const DISPOSAL_ASSET_SUBTYPES = new Set([
   'digital_asset',
   'stock_bond_fund',
   'pension',
+  'insurance',
   'foreign_currency_account',
   'gold_account',
   'physical_gold',

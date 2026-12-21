@@ -14,7 +14,7 @@ export type AssetGroupMeta = {
 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   { key: 'cash_account', label: '생활 자금', description: '생활비 입출금 계좌 · 현금' },
-  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 외화 · 금 · 은 · 부동산' },
+  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 보험 · 외화 · 금 · 은 · 부동산' },
   { key: 'receivable_deposit', label: '대여·임차보증금', description: '돌려받을 대여 원금 · 임차 보증금' },
   { key: 'liability', label: '부채', description: '대출 남은 원금 · 차입금 · 임대 보증금' }
 ] as const;
