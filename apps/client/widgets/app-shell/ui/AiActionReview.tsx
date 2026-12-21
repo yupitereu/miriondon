@@ -9,8 +9,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { actionSummary, describeChange, splitActionLabel } from '../model/ai-action-summary';
+import { buildExpenseEditDrafts, buildIncomeEditDrafts, type EditActionEntry } from '../model/ai-edit-drafts';
 
 import { AiActionBatchModal, isBatchApplicableAction } from './AiActionBatchModal';
+import { AiDraftReviewModal, type AiDraftReviewItem } from './AiDraftReviewModal';
 
 import { patchAssetBalance, updateAssetState } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
@@ -100,6 +102,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
+  const [editDrafts, setEditDrafts] = useState<AiDraftReviewItem[] | null>(null);
   const lock = useRef(false);
   // 재검사가 끝나기 전에 대화가 닫히거나 가계부가 바뀌면 이전 요청으로 화면을 열지 않는다.
   const active = useRef<string | null>(null);
@@ -222,6 +225,39 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
   const showBatchTrigger = batchCandidates.length >= 2;
   const hiddenByBatch = showBatchTrigger ? new Set(batchCandidates.map((c) => c.index)) : null;
 
+  const expenseEditEntries: EditActionEntry[] = items
+    .map((item, index) => ({ index, item }))
+    .filter(({ item }) => item.kind === 'expenseEdit' && !item.reason && !item.outcome && Boolean(item.targetId) && Boolean(item.month));
+  const groupedExpenseEdits = expenseEditEntries.length >= 2;
+  const hiddenByExpenseEdit = groupedExpenseEdits ? new Set(expenseEditEntries.map((e) => e.index)) : null;
+
+  const incomeEditEntries: EditActionEntry[] = items
+    .map((item, index) => ({ index, item }))
+    .filter(({ item }) => item.kind === 'incomeEdit' && !item.reason && !item.outcome && Boolean(item.targetId) && Boolean(item.month));
+  const groupedIncomeEdits = incomeEditEntries.length >= 2;
+  const hiddenByIncomeEdit = groupedIncomeEdits ? new Set(incomeEditEntries.map((e) => e.index)) : null;
+
+  const openGroupedEdits = async (kind: 'expense' | 'income', entries: readonly EditActionEntry[]) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const { drafts, missingIndices } = kind === 'expense' ? await buildExpenseEditDrafts(client, ledgerId, entries) : await buildIncomeEditDrafts(client, ledgerId, entries);
+      if (missingIndices.length > 0) {
+        const missingSet = new Set(missingIndices);
+        onChange(items.map((row, i) => (missingSet.has(i) ? { ...row, reason: '수정할 내역을 찾지 못했어요. 목록을 새로고침해 주세요.' } : row)));
+      }
+      if (drafts.length > 0) setEditDrafts(drafts);
+      else setError('수정할 내역을 불러오지 못했어요.');
+    } catch {
+      setError('수정할 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <ol className="w-full min-w-0 space-y-2" aria-label="변경 요청">
@@ -250,8 +286,30 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
             </Button>
           </li>
         ) : null}
+        {groupedExpenseEdits ? (
+          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
+            <div className="flex items-center gap-2">
+              <Badge variant="wine">지출 수정</Badge>
+              <span className="text-xs text-muted-foreground">{expenseEditEntries.length}건</span>
+            </div>
+            <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void openGroupedEdits('expense', expenseEditEntries)}>
+              지출 수정 한 번에 검토하기 ({expenseEditEntries.length}건)
+            </Button>
+          </li>
+        ) : null}
+        {groupedIncomeEdits ? (
+          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
+            <div className="flex items-center gap-2">
+              <Badge variant="wine">수입 수정</Badge>
+              <span className="text-xs text-muted-foreground">{incomeEditEntries.length}건</span>
+            </div>
+            <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void openGroupedEdits('income', incomeEditEntries)}>
+              수입 수정 한 번에 검토하기 ({incomeEditEntries.length}건)
+            </Button>
+          </li>
+        ) : null}
         {items.map((item, index) => {
-          if (hiddenByBatch?.has(index)) return null;
+          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index)) return null;
           if (groupedCarryovers && carryovers.includes(item)) {
             if (item !== carryovers[0]) return null;
             return (
@@ -347,6 +405,26 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
           onApplied={(updates) => {
             onChange(items.map((row, idx) => (updates.has(idx) ? { ...row, ...updates.get(idx) } : row)));
           }}
+        />
+      ) : null}
+      {editDrafts ? (
+        <AiDraftReviewModal
+          open={Boolean(editDrafts)}
+          ledgerId={ledgerId}
+          items={editDrafts}
+          onChangeItems={(nextDrafts) => {
+            setEditDrafts(nextDrafts);
+            const savedIndices = new Set(
+              nextDrafts
+                .filter((d) => d.saved && d.id.startsWith('action-edit:'))
+                .map((d) => Number(d.id.slice('action-edit:'.length)))
+                .filter(Number.isInteger)
+            );
+            if (savedIndices.size > 0) {
+              onChange(items.map((row, idx) => (savedIndices.has(idx) ? { ...row, outcome: 'saved' } : row)));
+            }
+          }}
+          onClose={() => setEditDrafts(null)}
         />
       ) : null}
     </>

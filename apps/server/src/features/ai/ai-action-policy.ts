@@ -48,17 +48,23 @@ const countGroupedReviewTasks = (items: readonly AiActionReviewDto[]) => {
   const seenGroups = new Set<string>();
   let count = 0;
   for (const item of items) {
-    if (!item.reason && item.targetId && item.after != null && item.mode === 'set') {
-      if (item.kind === 'carryover') {
-        const key = `carryover:${item.month ?? ''}`;
-        if (seenGroups.has(key)) continue;
-        seenGroups.add(key);
-      } else if (item.kind === 'monthlyBudget') {
-        const key = `monthlyBudget:${item.month ?? ''}`;
-        if (seenGroups.has(key)) continue;
-        seenGroups.add(key);
-      } else if (item.kind === 'defaultBudget') {
-        const key = 'defaultBudget';
+    if (!item.reason && item.targetId) {
+      if (item.after != null && item.mode === 'set') {
+        if (item.kind === 'carryover') {
+          const key = `carryover:${item.month ?? ''}`;
+          if (seenGroups.has(key)) continue;
+          seenGroups.add(key);
+        } else if (item.kind === 'monthlyBudget') {
+          const key = `monthlyBudget:${item.month ?? ''}`;
+          if (seenGroups.has(key)) continue;
+          seenGroups.add(key);
+        } else if (item.kind === 'defaultBudget') {
+          const key = 'defaultBudget';
+          if (seenGroups.has(key)) continue;
+          seenGroups.add(key);
+        }
+      } else if (item.month && (item.kind === 'expenseEdit' || item.kind === 'incomeEdit')) {
+        const key = item.kind;
         if (seenGroups.has(key)) continue;
         seenGroups.add(key);
       }
