@@ -16,6 +16,12 @@ export const getAssetBalance = (asset: AssetStateDto | undefined): number | null
   return Number.isSafeInteger(balance) ? balance : null;
 };
 
+export const getAssetPrincipal = (asset: AssetStateDto | undefined): number | null => {
+  if (asset?.principal == null) return null;
+  const principal = Number(asset.principal);
+  return Number.isSafeInteger(principal) ? principal : null;
+};
+
 /** 화면별 조회와 분리된 가계부 자산 상태를 같은 키로 구독한다. */
 export const useAssetStates = (ledgerId: string, enabled = true) =>
   useQuery({
@@ -53,6 +59,7 @@ export const updateAssetState = async (queryClient: QueryClient, ledgerId: strin
 
 export type UpdateAssetBalancePayload = {
   balance?: string;
+  principal?: string | null;
   quantity?: string;
   quantityUnit?: MetalUnit;
   version: string;

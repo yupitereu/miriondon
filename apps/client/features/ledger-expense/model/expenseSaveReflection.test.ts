@@ -51,9 +51,9 @@ const accounts: ExpenseAccountOptionDto[] = [
 ];
 
 const assetStates: AssetStates = {
-  'asset-fund': { id: 'asset-fund', balance: '500000', quantity: null, quantityUnit: null, version: '1' },
-  'asset-pay': { id: 'asset-pay', balance: '100000', quantity: null, quantityUnit: null, version: '2' },
-  'asset-living2': { id: 'asset-living2', balance: '300000', quantity: null, quantityUnit: null, version: '3' }
+  'asset-fund': { id: 'asset-fund', balance: '500000', principal: null, quantity: null, quantityUnit: null, version: '1' },
+  'asset-pay': { id: 'asset-pay', balance: '100000', principal: null, quantity: null, quantityUnit: null, version: '2' },
+  'asset-living2': { id: 'asset-living2', balance: '300000', principal: null, quantity: null, quantityUnit: null, version: '3' }
 };
 
 const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): ExpenseFormDraft => ({

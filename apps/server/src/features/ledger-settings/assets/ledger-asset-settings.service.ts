@@ -161,6 +161,7 @@ export class LedgerAssetSettingsService {
           institutionCipher: input.institution ? enc('institution', input.institution) : null,
           noteCipher: input.memo ? enc('note', input.memo) : null,
           balanceCipher: quantity === undefined ? enc('balance', initialBalance) : null,
+          principalCipher: input.principal != null ? enc('principal', input.principal) : null,
           quantityCipher: quantity === undefined ? null : enc('quantity', quantity),
           quantityUnit: quantity === undefined ? null : (input.quantityUnit ?? input.currency),
           valuationMode: quantity === undefined ? 'manual' : 'market',

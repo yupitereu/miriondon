@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { metalForSubtype, metalValue, getKstDateParts, ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
+import { metalForSubtype, metalValue, getKstDateParts, supportsAssetPrincipal, ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -441,6 +441,9 @@ export class AssetsService {
           currentValuation = rawBalance !== null ? toSafeInt(rawBalance) : 0;
         }
 
+        const rawPrincipal = decrypt(row.principalCipher, 'assets', row.id, 'principal');
+        const principal = rawPrincipal !== null ? toSafeInt(rawPrincipal) : null;
+
         return {
           id: row.id,
           name,
@@ -451,6 +454,7 @@ export class AssetsService {
           ownerMemberId: row.ownerMemberId,
           canEdit: true,
           currentValuation,
+          principal,
           memo,
           counterparty,
           counterpartyMemberId: row.counterpartyMemberId,
@@ -487,6 +491,7 @@ export class AssetsService {
         .select({
           id: assets.id,
           balanceCipher: assets.balanceCipher,
+          principalCipher: assets.principalCipher,
           quantityCipher: assets.quantityCipher,
           quantityUnit: assets.quantityUnit,
           valuationMode: assets.valuationMode,
@@ -500,6 +505,7 @@ export class AssetsService {
         return {
           id: asset.id,
           balance: asset.valuationMode === 'manual' ? (decrypt(asset.balanceCipher, 'balance') ?? '0') : null,
+          principal: decrypt(asset.principalCipher, 'principal'),
           quantity: decrypt(asset.quantityCipher, 'quantity'),
           quantityUnit: asset.quantityUnit,
           version: asset.version.toString()
@@ -528,9 +534,22 @@ export class AssetsService {
       const nextVersion = asset.version + BigInt(1);
       const versionFilter = and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), eq(assets.version, asset.version), ne(assets.status, 'deleted'));
 
+      if (input.principal !== undefined && input.principal !== null && !supportsAssetPrincipal(asset.kind, asset.subtype)) {
+        throw new BadRequestException('이 자산 유형에는 투자 원금을 입력할 수 없습니다.');
+      }
+
+      const existingPrincipal = asset.principalCipher ? this.crypto.decrypt(key, asset.principalCipher, `ledger:${ledgerId}:assets:${assetId}:principal:${nameVersion}`) : null;
+      const nextPrincipal = input.principal === undefined ? existingPrincipal : input.principal;
+      const nextPrincipalCipher =
+        input.principal === undefined
+          ? asset.principalCipher
+          : input.principal === null
+            ? null
+            : this.crypto.encrypt(key, input.principal, `ledger:${ledgerId}:assets:${assetId}:principal:${nameVersion}`, nameVersion);
+
       if (asset.valuationMode === 'market') {
-        if (input.quantity === undefined) {
-          throw new BadRequestException('보유 수량을 입력해 주세요.');
+        if (input.quantity === undefined && input.principal === undefined) {
+          throw new BadRequestException('보유 수량 또는 투자 원금을 입력해 주세요.');
         }
         const beforeQuantity = this.crypto.decrypt(key, asset.quantityCipher ?? Buffer.alloc(0), `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`) ?? '0';
         const nextUnit = metalForSubtype(asset.subtype) ? (input.quantityUnit ?? asset.quantityUnit ?? '돈') : asset.quantityUnit;
@@ -542,8 +561,13 @@ export class AssetsService {
           const [updated] = await tx
             .update(assets)
             .set({
-              quantityCipher: this.crypto.encrypt(key, input.quantity!, `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`, nameVersion),
-              quantityUnit: nextUnit,
+              ...(input.quantity !== undefined
+                ? {
+                    quantityCipher: this.crypto.encrypt(key, input.quantity, `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`, nameVersion),
+                    quantityUnit: nextUnit
+                  }
+                : {}),
+              ...(input.principal !== undefined ? { principalCipher: nextPrincipalCipher } : {}),
               version: nextVersion,
               updatedAt: now
             })
@@ -551,33 +575,44 @@ export class AssetsService {
             .returning({ id: assets.id });
           if (!updated) throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
 
-          const eventId = randomUUID();
-          await tx.insert(assetEvents).values({
-            id: eventId,
-            ledgerId,
-            assetId,
-            kind: 'manual_adjustment',
-            valueKind: 'quantity',
-            effectRole: 'single',
-            beforeCipher: this.crypto.encrypt(key, beforeQuantity, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
-            afterCipher: this.crypto.encrypt(key, input.quantity!, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
-            actorMemberId: access.memberId,
-            occurredAt: now
-          });
+          if (input.quantity !== undefined) {
+            const eventId = randomUUID();
+            await tx.insert(assetEvents).values({
+              id: eventId,
+              ledgerId,
+              assetId,
+              kind: 'manual_adjustment',
+              valueKind: 'quantity',
+              effectRole: 'single',
+              beforeCipher: this.crypto.encrypt(key, beforeQuantity, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
+              afterCipher: this.crypto.encrypt(key, input.quantity, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
+              actorMemberId: access.memberId,
+              occurredAt: now
+            });
+          }
         });
-        return { ok: true, id: assetId, balance: null, quantity: input.quantity, quantityUnit: nextUnit, version: nextVersion.toString(), updatedAt: now.toISOString() };
+        return {
+          ok: true,
+          id: assetId,
+          balance: null,
+          principal: nextPrincipal,
+          quantity: input.quantity ?? beforeQuantity,
+          quantityUnit: nextUnit,
+          version: nextVersion.toString(),
+          updatedAt: now.toISOString()
+        };
       } else {
-        if (input.balance === undefined) {
-          throw new BadRequestException('잔액을 입력해 주세요.');
+        if (input.balance === undefined && input.principal === undefined) {
+          throw new BadRequestException('잔액 또는 투자 원금을 입력해 주세요.');
         }
         const beforeBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`) : '0';
-        const delta = BigInt(input.balance) - BigInt(beforeBalance);
 
         await this.db.orm.transaction(async (tx) => {
           const [updated] = await tx
             .update(assets)
             .set({
-              balanceCipher: this.crypto.encrypt(key, input.balance!, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`, nameVersion),
+              ...(input.balance !== undefined ? { balanceCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`, nameVersion) } : {}),
+              ...(input.principal !== undefined ? { principalCipher: nextPrincipalCipher } : {}),
               version: nextVersion,
               updatedAt: now
             })
@@ -585,22 +620,34 @@ export class AssetsService {
             .returning({ id: assets.id });
           if (!updated) throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
 
-          const eventId = randomUUID();
-          await tx.insert(assetEvents).values({
-            id: eventId,
-            ledgerId,
-            assetId,
-            kind: 'manual_adjustment',
-            valueKind: 'balance',
-            effectRole: 'single',
-            beforeCipher: this.crypto.encrypt(key, beforeBalance, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
-            afterCipher: this.crypto.encrypt(key, input.balance!, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
-            deltaCipher: this.crypto.encrypt(key, delta.toString(), `ledger:${ledgerId}:asset_events:${eventId}:delta:${nameVersion}`, nameVersion),
-            actorMemberId: access.memberId,
-            occurredAt: now
-          });
+          if (input.balance !== undefined) {
+            const delta = BigInt(input.balance) - BigInt(beforeBalance);
+            const eventId = randomUUID();
+            await tx.insert(assetEvents).values({
+              id: eventId,
+              ledgerId,
+              assetId,
+              kind: 'manual_adjustment',
+              valueKind: 'balance',
+              effectRole: 'single',
+              beforeCipher: this.crypto.encrypt(key, beforeBalance, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
+              afterCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
+              deltaCipher: this.crypto.encrypt(key, delta.toString(), `ledger:${ledgerId}:asset_events:${eventId}:delta:${nameVersion}`, nameVersion),
+              actorMemberId: access.memberId,
+              occurredAt: now
+            });
+          }
         });
-        return { ok: true, id: assetId, balance: input.balance, quantity: null, quantityUnit: asset.quantityUnit, version: nextVersion.toString(), updatedAt: now.toISOString() };
+        return {
+          ok: true,
+          id: assetId,
+          balance: input.balance ?? beforeBalance,
+          principal: nextPrincipal,
+          quantity: null,
+          quantityUnit: asset.quantityUnit,
+          version: nextVersion.toString(),
+          updatedAt: now.toISOString()
+        };
       }
     } finally {
       key.fill(0);

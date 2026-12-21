@@ -2,7 +2,7 @@ import { metalValue, ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain
 import { Handshake, Landmark, PiggyBank, Wallet } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-import { getAssetBalance, type AssetStates } from '@/entities/asset';
+import { getAssetBalance, getAssetPrincipal, type AssetStates } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
 import type { AssetOverviewItemDto, AssetsOverviewResponseDto } from '@/shared/types';
 
@@ -64,7 +64,8 @@ export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, 
     if (!state) return [];
 
     const quote = asset.marketQuote;
-    if (!quote) return [{ ...asset, version: state.version, currentValuation: getAssetBalance(state) }];
+    const principal = getAssetPrincipal(state);
+    if (!quote) return [{ ...asset, version: state.version, principal, currentValuation: getAssetBalance(state) }];
 
     const quantity = Number(state.quantity ?? 0);
     const unitLabel = quote.assetKind !== 'fx' ? (state.quantityUnit ?? quote.unitLabel) : quote.unitLabel;
@@ -74,6 +75,7 @@ export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, 
       {
         ...asset,
         version: state.version,
+        principal,
         marketQuote: { ...quote, quantity, unitLabel, ratePerUnit },
         currentValuation:
           quote.assetKind !== 'fx' ? (reference ? Number(metalValue(reference.gramPrice, unitLabel, state.quantity ?? '0')) : null) : ratePerUnit === null ? null : Math.round(quantity * ratePerUnit)
@@ -87,6 +89,16 @@ export const getAssetSubtypeLabel = (kind: AssetKind, subtype: string): string =
 export const getCounterpartyRoleLabel = (kind: AssetKind): string => (kind === 'receivable_deposit' ? '채무자' : kind === 'liability' ? '채권자' : '상대');
 
 export const getAssetCurrentValuation = (asset: AssetOverviewItemDto): number | null => asset.currentValuation;
+
+/** 투자 원금과 현재 평가액이 모두 있을 때 평가손익과 수익률(소수 첫째 자리)을 계산한다. */
+export const computeAssetReturn = (currentValuation: number | null, principal: number | null): { profit: number; ratePct: number | null } | null => {
+  if (currentValuation === null || principal === null) return null;
+  const profit = currentValuation - principal;
+  const ratePct = principal > 0 ? Math.round((profit / principal) * 1000) / 10 : null;
+  return { profit, ratePct };
+};
+
+export const formatAssetReturnRate = (ratePct: number): string => `${ratePct > 0 ? '+' : ratePct < 0 ? '−' : ''}${Math.abs(ratePct).toFixed(1)}%`;
 
 export const getAssetExpectedTotals = (asset: AssetOverviewItemDto): { inflow: number; outflow: number } => {
   let inflow = 0;

@@ -84,6 +84,9 @@ export const ASSET_SUBTYPE_CODES_BY_KIND: Record<AssetKind, readonly AssetSubtyp
   liability: ASSET_SUBTYPES_BY_KIND.liability.map(({ value }) => value)
 };
 
+/** 저축·투자·외화 중 입출금 계좌를 제외한 자산에만 선택적으로 투자 원금을 입력할 수 있다. */
+export const supportsAssetPrincipal = (kind: string, subtype: string): boolean => kind === 'savings_investment' && subtype !== 'bank_account';
+
 export const CARD_TYPE_VALUES = ['credit', 'debit'] as const;
 
 export type CardType = (typeof CARD_TYPE_VALUES)[number];

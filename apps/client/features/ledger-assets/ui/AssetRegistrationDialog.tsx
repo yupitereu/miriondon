@@ -1,6 +1,6 @@
 'use client';
 
-import { metalForSubtype, metalValue, CURRENCY_NAMES, CURRENCY_OPTIONS, METAL_UNIT_OPTIONS } from '@repo/domain';
+import { metalForSubtype, metalValue, supportsAssetPrincipal, CURRENCY_NAMES, CURRENCY_OPTIONS, METAL_UNIT_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -61,10 +61,12 @@ export const AssetRegistrationDialog = ({
     ownerMemberId: memberId,
     name: initialAsset?.value ?? '',
     balance: Number(draft?.balance ?? 0) as number | null,
+    principal: null as number | null,
     institution: draft?.institution ?? '',
     memo: draft?.memo ?? '',
     unit: draft?.quantity != null ? (initialAsset?.unit ?? 'KRW') : 'KRW'
   });
+  const principalId = useId();
   const [quantity, setQuantity] = useState(draft?.quantity ?? '0');
   const [invalid, setInvalid] = useState<string[]>([]);
   const queryClient = useQueryClient();
@@ -83,6 +85,7 @@ export const AssetRegistrationDialog = ({
   const isMetal = metal !== null;
   const needsQuote = isMetal || isForeignAccount || isForeignCash;
   const supportsQuantity = isForeignCash || isForeignAccount || isMetal;
+  const supportsPrincipal = supportsAssetPrincipal(form.kind, form.subtype);
   const rate = useQuery({
     queryKey: isMetal ? ['asset-metal-price', ledgerId, metal] : ['asset-exchange-rate', ledgerId, form.unit],
     enabled: supportsQuantity,
@@ -132,6 +135,7 @@ export const AssetRegistrationDialog = ({
         ownerMemberId: form.ownerMemberId,
         name: form.name.trim(),
         balance: String(form.balance ?? 0),
+        ...(supportsPrincipal && form.principal !== null ? { principal: String(form.principal) } : {}),
         institution: showInstitution || needsCounterparty ? form.institution.trim() : '',
         memo: form.memo.trim(),
         currency: isMetal ? 'KRW' : form.unit,
@@ -179,6 +183,10 @@ export const AssetRegistrationDialog = ({
       fields.push('quantity');
       messages.push('보유량을 0 이상의 숫자로 입력해 주세요. 소수점은 6자리까지 입력할 수 있어요.');
     }
+    if (supportsPrincipal && form.principal !== null && (!Number.isSafeInteger(form.principal) || form.principal < 0 || form.principal > 999_999_999_999_999)) {
+      fields.push('principal');
+      messages.push('투자 원금을 0 이상의 정수로 입력해 주세요.');
+    }
     setInvalid(fields);
     if (messages.length) {
       void showValidationAlert(messages);
@@ -192,6 +200,7 @@ export const AssetRegistrationDialog = ({
       form.memo ||
       form.institution ||
       form.balance !== 0 ||
+      form.principal !== null ||
       quantity !== '0' ||
       form.subtype !== 'bank_account' ||
       form.kind !== 'cash_account' ||
@@ -239,66 +248,96 @@ export const AssetRegistrationDialog = ({
                 ) : undefined
               }
               valuationSlot={
-                needsQuote ? (
-                  <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+                <div className="flex flex-col gap-3">
+                  {needsQuote ? (
+                    <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+                      <div className={fieldClass}>
+                        <label htmlFor={quantityId} className={labelClass}>
+                          보유량 ({isMetal ? form.unit : `${form.unit} · ${quantityCurrency}`})
+                        </label>
+                        <Input
+                          id={quantityId}
+                          inputMode="decimal"
+                          suffix={form.unit}
+                          value={supportsQuantity ? quantity : ''}
+                          disabled={!supportsQuantity}
+                          invalid={invalid.includes('quantity')}
+                          placeholder="예: 1200"
+                          onChange={(event) => {
+                            setQuantity(event.target.value);
+                            setInvalid((previous) => previous.filter((field) => field !== 'quantity'));
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1 rounded-xl border border-border bg-muted/40 p-3 text-xs tabular-nums">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">원화 환산 평가액</span>
+                          <strong className="text-sm font-extrabold text-primary">{valuation !== null ? `${valuation}원` : '—'}</strong>
+                        </div>
+                        {supportsQuantity ? (
+                          rate.isPending ? (
+                            <p className="text-[11px] text-muted-foreground">참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오는 중이에요.</p>
+                          ) : rate.data ? (
+                            <p className="text-[11px] text-muted-foreground">
+                              {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {formatQuotePrice(rate.data.price)}원 ·{' '}
+                              {new Date(rate.data.quotedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 기준
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-muted-foreground">
+                              참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오지 못했어요. 보유량은 저장할 수 있어요.{' '}
+                              <button type="button" className="cursor-pointer underline" onClick={() => void rate.refetch()}>
+                                다시 조회
+                              </button>
+                            </p>
+                          )
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">참고 환율과 보유량 저장을 연결한 뒤 등록할 수 있어요.</p>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
                     <div className={fieldClass}>
-                      <label htmlFor={quantityId} className={labelClass}>
-                        보유량 ({isMetal ? form.unit : `${form.unit} · ${quantityCurrency}`})
+                      <label htmlFor={balanceId} className={labelClass}>
+                        {balanceLabel}
                       </label>
-                      <Input
-                        id={quantityId}
-                        inputMode="decimal"
-                        suffix={form.unit}
-                        value={supportsQuantity ? quantity : ''}
-                        disabled={!supportsQuantity}
-                        invalid={invalid.includes('quantity')}
-                        placeholder="예: 1200"
-                        onChange={(event) => {
-                          setQuantity(event.target.value);
-                          setInvalid((previous) => previous.filter((field) => field !== 'quantity'));
-                        }}
+                      <NumberInput id={balanceId} suffix="원" value={form.balance} invalid={invalid.includes('balance')} onValueChange={(next) => change('balance', next)} />
+                    </div>
+                  )}
+                  {supportsPrincipal ? (
+                    <div className={fieldClass}>
+                      <label htmlFor={principalId} className={labelClass}>
+                        투자 원금 (선택)
+                      </label>
+                      <NumberInput
+                        id={principalId}
+                        suffix="원"
+                        placeholder="비워두면 미입력"
+                        value={form.principal}
+                        invalid={invalid.includes('principal')}
+                        onValueChange={(next) => change('principal', next)}
                       />
                     </div>
-                    <div className="space-y-1 rounded-xl border border-border bg-muted/40 p-3 text-xs tabular-nums">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">원화 환산 평가액</span>
-                        <strong className="text-sm font-extrabold text-primary">{valuation !== null ? `${valuation}원` : '—'}</strong>
-                      </div>
-                      {supportsQuantity ? (
-                        rate.isPending ? (
-                          <p className="text-[11px] text-muted-foreground">참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오는 중이에요.</p>
-                        ) : rate.data ? (
-                          <p className="text-[11px] text-muted-foreground">
-                            {rate.data.provider} · {rate.data.priceType} · {rate.data.baseUnit} = {formatQuotePrice(rate.data.price)}원 ·{' '}
-                            {new Date(rate.data.quotedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 기준
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">
-                            참고 {metal === 'silver' ? '은 시세를' : isMetal ? '금 시세를' : '환율을'} 불러오지 못했어요. 보유량은 저장할 수 있어요.{' '}
-                            <button type="button" className="cursor-pointer underline" onClick={() => void rate.refetch()}>
-                              다시 조회
-                            </button>
-                          </p>
-                        )
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground">참고 환율과 보유량 저장을 연결한 뒤 등록할 수 있어요.</p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className={fieldClass}>
-                    <label htmlFor={balanceId} className={labelClass}>
-                      {balanceLabel}
-                    </label>
-                    <NumberInput id={balanceId} suffix="원" value={form.balance} invalid={invalid.includes('balance')} onValueChange={(next) => change('balance', next)} />
-                  </div>
-                )
+                  ) : null}
+                </div>
               }
-              onChangeKind={(kind) => setForm((previous) => ({ ...previous, kind, subtype: ASSET_SUBTYPES[kind]?.[0]?.value ?? '', institution: '', unit: 'KRW' }))}
+              onChangeKind={(kind) =>
+                setForm((previous) => {
+                  const nextSubtype = ASSET_SUBTYPES[kind]?.[0]?.value ?? '';
+                  return {
+                    ...previous,
+                    kind,
+                    subtype: nextSubtype,
+                    principal: supportsAssetPrincipal(kind, nextSubtype) ? previous.principal : null,
+                    institution: '',
+                    unit: 'KRW'
+                  };
+                })
+              }
               onChangeSubtype={(subtype) =>
                 setForm((previous) => ({
                   ...previous,
                   subtype,
+                  principal: supportsAssetPrincipal(previous.kind, subtype) ? previous.principal : null,
                   unit: ['foreign_currency_account', 'foreign_cash'].includes(subtype) ? 'USD' : metalForSubtype(subtype) ? (metal ? previous.unit : 'g') : 'KRW'
                 }))
               }

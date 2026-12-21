@@ -86,13 +86,23 @@ describe('ledger asset and basic settings HTTP', () => {
     await request(app.getHttpServer())
       .post(`/ledgers/${ledgerId}/assets`)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, name: '종신보험', institution: '삼성생명', kind: 'savings_investment', subtype: 'insurance', balance: '3500000' })
+      .send({ ...asset, name: '종신보험', institution: '삼성생명', kind: 'savings_investment', subtype: 'insurance', balance: '3500000', principal: '3000000' })
       .expect(201);
-    expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'insurance', balance: '3500000' }), 'secret');
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      ledgerId,
+      expect.objectContaining({ kind: 'savings_investment', subtype: 'insurance', balance: '3500000', principal: '3000000' }),
+      'secret'
+    );
     await request(app.getHttpServer())
       .post(`/ledgers/${ledgerId}/assets`)
       .set('Origin', 'https://client.example')
       .send({ ...asset, name: '종신보험', kind: 'cash_account', subtype: 'insurance' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '비상금', kind: 'savings_investment', subtype: 'bank_account', principal: '1000000' })
       .expect(400);
   });
 

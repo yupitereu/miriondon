@@ -31,6 +31,7 @@ export interface AssetOverviewItemDto {
   ownerMemberId: string;
   canEdit: boolean;
   currentValuation: number | null;
+  principal: number | null;
   memo: string | null;
   counterparty: string | null;
   counterpartyMemberId: string | null;
@@ -73,6 +74,7 @@ export interface AssetsOverviewResponseDto {
 export interface AssetStateDto {
   id: string;
   balance: string | null;
+  principal: string | null;
   quantity: string | null;
   quantityUnit: string | null;
   version: string;
@@ -81,6 +83,7 @@ export interface AssetStateDto {
 export interface UpdateAssetBalanceResponseDto {
   id: string;
   balance: string | null;
+  principal: string | null;
   quantity: string | null;
   quantityUnit: string | null;
   version: string;

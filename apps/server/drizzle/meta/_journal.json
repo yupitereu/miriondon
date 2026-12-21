@@ -421,6 +421,13 @@
       "when": 1797833933711,
       "tag": "0059_insurance_asset_subtype",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797835863797,
+      "tag": "0060_asset_principal",
+      "breakpoints": true
     }
   ]
 }

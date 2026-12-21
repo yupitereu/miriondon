@@ -24,6 +24,7 @@ export {
   METAL_UNIT_OPTIONS,
   METAL_UNIT_VALUES,
   getCardTypeLabel,
+  supportsAssetPrincipal,
   type AssetKind,
   type AssetKindOption,
   type AssetSubtype,

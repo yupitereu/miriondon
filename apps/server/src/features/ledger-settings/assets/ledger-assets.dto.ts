@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { metalForSubtype, ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
+import { metalForSubtype, supportsAssetPrincipal, ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const assetQuantitySchema = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/);
@@ -48,6 +48,11 @@ export const createAssetSchema = z
       .nullable()
       .default('0')
       .transform((value) => value ?? '0'),
+    principal: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .nullable()
+      .optional(),
     memo: z.string().trim().max(300),
     currency: z.string().regex(/^[A-Z]{3}$/),
     quantity: assetQuantitySchema.optional(),
@@ -62,7 +67,8 @@ export const createAssetSchema = z
       (value.kind !== 'cash_account' || value.subtype !== 'cash' || value.currency === 'KRW') &&
       (!isForeign || (value.currency !== 'KRW' && value.quantity !== undefined)) &&
       (isMetal ? value.currency === 'KRW' && value.quantity !== undefined && value.quantityUnit !== undefined : value.quantityUnit === undefined) &&
-      (isForeign || isMetal || value.quantity === undefined)
+      (isForeign || isMetal || value.quantity === undefined) &&
+      (value.principal == null || supportsAssetPrincipal(value.kind, value.subtype))
     );
   });
 

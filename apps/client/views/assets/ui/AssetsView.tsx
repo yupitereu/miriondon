@@ -26,7 +26,9 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ASSET_GROUP_ORDER,
   ASSET_GROUP_VISUALS,
+  computeAssetReturn,
   computeAssetsSummary,
+  formatAssetReturnRate,
   formatQuantityWithUnit,
   getAssetCurrentValuation,
   getAssetExpectedTotals,
@@ -649,6 +651,7 @@ export const AssetsView = ({
                     <div className="divide-y divide-border/80 md:hidden">
                       {items.map((item) => {
                         const currentVal = getAssetCurrentValuation(item);
+                        const assetReturn = computeAssetReturn(currentVal, item.principal);
                         const { inflow, outflow } = getAssetExpectedTotals(item);
                         const hasExpected = showExpectedFlow && (inflow > 0 || outflow > 0);
                         const projectedVal = getAssetProjectedBalance(item);
@@ -717,6 +720,15 @@ export const AssetsView = ({
                                     : '참고 시세 미등록'}
                                 </span>
                               ) : null}
+                              {assetReturn ? (
+                                <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                  손익{' '}
+                                  <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                    {formatSignedWon(assetReturn.profit)}
+                                    {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                  </span>
+                                </span>
+                              ) : null}
                             </div>
 
                             {hasExpected ? (
@@ -744,12 +756,13 @@ export const AssetsView = ({
                               <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">보유량</th>
                               <th className="w-24 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-28">입출금 예정</th>
-                              <th className="w-36 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-40">예상 잔액(평가액)</th>
+                              <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-44">예상 잔액(평가액)</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
                             {items.map((item) => {
                               const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = computeAssetReturn(currentVal, item.principal);
                               const { inflow, outflow } = getAssetExpectedTotals(item);
                               const hasExpected = inflow > 0 || outflow > 0;
                               const netExpected = inflow - outflow;
@@ -810,6 +823,15 @@ export const AssetsView = ({
                                       {item.marketQuote ? (
                                         <span className="text-[10px] font-normal text-muted-foreground">
                                           {item.marketQuote.ratePerUnit !== null ? `1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}` : '참고 시세 미등록'}
+                                        </span>
+                                      ) : null}
+                                      {assetReturn ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
                                         </span>
                                       ) : null}
                                     </span>

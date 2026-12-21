@@ -9,14 +9,7 @@ import type { ExpenseFormOverlayProps } from '../ui/ExpenseFormOverlay';
 import { useExpenseEditorController } from './useExpenseEditorController';
 
 import type { AssetStates } from '@/entities/asset';
-import type {
-  ExpenseAccountOptionDto,
-  ExpenseCardOptionDto,
-  ExpenseCategoryOptionDto,
-  ExpenseMemberOptionDto,
-  ExpenseOccurrenceRecordDto,
-  ExpensesMonthlyResponseDto
-} from '@/shared/types';
+import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto } from '@/shared/types';
 
 const mockUpdateExpense = vi.fn();
 const mockCreateExpense = vi.fn();
@@ -116,8 +109,8 @@ const expenseMeta: ExpensesMonthlyResponseDto = {
   expenses: []
 };
 const assetStates: AssetStates = {
-  'asset-fund': { id: 'asset-fund', balance: '500000', quantity: null, quantityUnit: null, version: '1' },
-  'asset-pay': { id: 'asset-pay', balance: '100000', quantity: null, quantityUnit: null, version: '2' }
+  'asset-fund': { id: 'asset-fund', balance: '500000', principal: null, quantity: null, quantityUnit: null, version: '1' },
+  'asset-pay': { id: 'asset-pay', balance: '100000', principal: null, quantity: null, quantityUnit: null, version: '2' }
 };
 
 const makeRecord = (overrides: Partial<ExpenseOccurrenceRecordDto> = {}): ExpenseOccurrenceRecordDto => ({
@@ -260,12 +253,7 @@ describe('useExpenseEditorController', () => {
   it('offsets existing adjustments when transitioning needs_preparation to pending (S29)', async () => {
     mockUpdateExpense.mockResolvedValue({ adjustedAccounts: [] });
 
-    renderWithQuery(
-      <TestHarness
-        record={makeRecord({ status: 'needs_preparation' })}
-        loadAdjustments={async () => [{ assetId: 'asset-pay', sourceAssetId: 'asset-fund', amount: '-20000' }]}
-      />
-    );
+    renderWithQuery(<TestHarness record={makeRecord({ status: 'needs_preparation' })} loadAdjustments={async () => [{ assetId: 'asset-pay', sourceAssetId: 'asset-fund', amount: '-20000' }]} />);
 
     fireEvent.click(screen.getByRole('button', { name: '수정 열기' }));
     fireEvent.click(screen.getByRole('button', { name: '납부 대기로 저장' }));
@@ -290,13 +278,7 @@ describe('useExpenseEditorController', () => {
     const conflictError = new AxiosError('Conflict', '409', undefined, undefined, { status: 409 } as never);
     mockUpdateExpense.mockRejectedValue(conflictError);
 
-    renderWithQuery(
-      <TestHarness
-        record={makeRecord({ status: 'pending' })}
-        invalidateAfterMutation={invalidateAfterMutation}
-        onResetEditingContext={onResetEditingContext}
-      />
-    );
+    renderWithQuery(<TestHarness record={makeRecord({ status: 'pending' })} invalidateAfterMutation={invalidateAfterMutation} onResetEditingContext={onResetEditingContext} />);
 
     fireEvent.click(screen.getByRole('button', { name: '수정 열기' }));
     fireEvent.click(screen.getByRole('button', { name: '원금 12만원 저장' }));

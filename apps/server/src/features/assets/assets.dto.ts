@@ -8,6 +8,11 @@ export const updateAssetBalanceSchema = z
       .string()
       .regex(/^-?\d{1,15}$/)
       .optional(),
+    principal: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .nullable()
+      .optional(),
     quantity: z
       .string()
       .regex(/^\d{1,15}(?:\.\d{1,6})?$/)
@@ -16,8 +21,8 @@ export const updateAssetBalanceSchema = z
     version: z.string().regex(/^\d+$/)
   })
   .strict()
-  .refine((data) => data.balance !== undefined || data.quantity !== undefined, {
-    message: '잔액 또는 보유량 중 하나를 입력해 주세요.'
+  .refine((data) => data.balance !== undefined || data.quantity !== undefined || data.principal !== undefined, {
+    message: '잔액, 보유량 또는 투자 원금 중 하나를 입력해 주세요.'
   });
 
 export type UpdateAssetBalanceInput = z.infer<typeof updateAssetBalanceSchema>;
@@ -50,6 +55,7 @@ export class AssetOverviewItemDto {
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty() canEdit!: boolean;
   @ApiProperty({ type: Number, nullable: true }) currentValuation!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) principal!: number | null;
   @ApiProperty({ type: String, nullable: true }) memo!: string | null;
   @ApiProperty({ type: String, nullable: true }) counterparty!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) counterpartyMemberId!: string | null;
@@ -92,6 +98,7 @@ export class AssetsOverviewResponseDto {
 export class AssetStateDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, nullable: true }) balance!: string | null;
+  @ApiProperty({ type: String, nullable: true }) principal!: string | null;
   @ApiProperty({ type: String, nullable: true }) quantity!: string | null;
   @ApiProperty({ type: String, nullable: true }) quantityUnit!: string | null;
   @ApiProperty() version!: string;

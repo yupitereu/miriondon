@@ -44,8 +44,8 @@ export const AssetsScreen = () => {
 
   const saveBalanceMutation = useMutation({
     mutationFn: ({ ledgerId, assetId, ...payload }: AssetBalanceEditSubmitPayload & { ledgerId: string }) => patchAssetBalance(ledgerId, assetId, payload),
-    onSuccess: async ({ id, version, balance, quantity, quantityUnit }, { ledgerId }) => {
-      await updateAssetState(queryClient, ledgerId, { id, version, balance, quantity, quantityUnit });
+    onSuccess: async ({ id, version, balance, principal, quantity, quantityUnit }, { ledgerId }) => {
+      await updateAssetState(queryClient, ledgerId, { id, version, balance, principal, quantity, quantityUnit });
     },
     onError: (error, { ledgerId }) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;

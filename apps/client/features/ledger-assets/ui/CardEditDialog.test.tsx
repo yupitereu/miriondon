@@ -212,7 +212,7 @@ describe('ledger-assets settings', () => {
       })
     );
     del.mockResolvedValueOnce({ data: { ok: true } });
-    renderWithQuery(<AssetEditDialog confirmDeleteOnOpen asset={asset} assetState={asset} settings={settings} onClose={vi.fn()} />);
+    renderWithQuery(<AssetEditDialog confirmDeleteOnOpen asset={asset} assetState={{ ...asset, principal: null }} settings={settings} onClose={vi.fn()} />);
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(del).not.toHaveBeenCalled();
     accept(true);
@@ -288,7 +288,7 @@ describe('ledger-assets settings', () => {
 
     const bank = settings.assets[0]!;
     const cash = settings.assets.find((asset) => asset.id === 'cash-1')!;
-    const { unmount } = renderWithQuery(<AssetEditDialog asset={bank} assetState={bank} settings={settings} onClose={onClose} />);
+    const { unmount } = renderWithQuery(<AssetEditDialog asset={bank} assetState={{ ...bank, principal: null }} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '사용 중지' }));
 
     expect(await screen.findByText('사용 중지할 수 없어요')).toBeTruthy();
@@ -298,7 +298,7 @@ describe('ledger-assets settings', () => {
 
     unmount();
 
-    renderWithQuery(<AssetEditDialog asset={cash} assetState={{ ...cash, version: '2' }} settings={settings} onClose={onClose} />);
+    renderWithQuery(<AssetEditDialog asset={cash} assetState={{ ...cash, principal: null, version: '2' }} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '사용 중지' }));
 
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
@@ -366,7 +366,7 @@ describe('ledger-assets settings', () => {
     unmountInactiveCard();
 
     const inactiveAsset = { ...settings.assets.find((asset) => asset.id === 'cash-1')!, inactive: true };
-    const { unmount: unmountInactiveAsset } = renderWithQuery(<AssetEditDialog asset={inactiveAsset} assetState={inactiveAsset} settings={settings} onClose={onClose} />);
+    const { unmount: unmountInactiveAsset } = renderWithQuery(<AssetEditDialog asset={inactiveAsset} assetState={{ ...inactiveAsset, principal: null }} settings={settings} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
 
     await waitFor(() => expect(del).toHaveBeenCalledWith('/ledgers/ledger-1/assets/cash-1'));
@@ -376,7 +376,7 @@ describe('ledger-assets settings', () => {
     del.mockClear();
 
     const activeZeroAsset = { ...settings.assets.find((asset) => asset.id === 'cash-1')!, inactive: false, balance: '0' };
-    renderWithQuery(<AssetEditDialog asset={activeZeroAsset} assetState={activeZeroAsset} settings={settings} onClose={onClose} />);
+    renderWithQuery(<AssetEditDialog asset={activeZeroAsset} assetState={{ ...activeZeroAsset, principal: null }} settings={settings} onClose={onClose} />);
     expect(screen.getByRole('button', { name: '사용 중지' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
 

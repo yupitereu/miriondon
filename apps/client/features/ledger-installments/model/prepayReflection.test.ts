@@ -11,8 +11,8 @@ const accounts: ExpenseAccountOptionDto[] = [
 ];
 
 const assetStates: AssetStates = {
-  'acc-fund': { id: 'acc-fund', balance: '3200000', quantity: null, quantityUnit: null, version: '5' },
-  'acc-pay': { id: 'acc-pay', balance: '500000', quantity: null, quantityUnit: null, version: '3' }
+  'acc-fund': { id: 'acc-fund', balance: '3200000', principal: null, quantity: null, quantityUnit: null, version: '5' },
+  'acc-pay': { id: 'acc-pay', balance: '500000', principal: null, quantity: null, quantityUnit: null, version: '3' }
 };
 
 const round: InstallmentRoundDto = {

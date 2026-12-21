@@ -1,6 +1,6 @@
 'use client';
 
-import { metalCentigrams, metalValue, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
+import { metalCentigrams, metalValue, supportsAssetPrincipal, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
 import { ProfileAvatar } from '@repo/ui-composition';
 import {
   Button,
@@ -24,7 +24,16 @@ import {
 import { ChevronRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-import { ASSET_GROUP_ORDER, formatQuoteRateTimestamp, getAssetCurrentValuation, getAssetExpectedTotals, getAssetSubtypeLabel, getCounterpartyRoleLabel } from '../model/assets-data';
+import {
+  ASSET_GROUP_ORDER,
+  computeAssetReturn,
+  formatAssetReturnRate,
+  formatQuoteRateTimestamp,
+  getAssetCurrentValuation,
+  getAssetExpectedTotals,
+  getAssetSubtypeLabel,
+  getCounterpartyRoleLabel
+} from '../model/assets-data';
 
 import { MemberAvatar, useLedgerMemberProfile } from '@/entities/ledger';
 import { formatSignedWon, formatWon } from '@/shared/lib';
@@ -35,6 +44,7 @@ export type AssetBalanceEditSubmitPayload = {
   assetId: string;
   version: string;
   balance?: string;
+  principal?: string | null;
   quantity?: string;
   quantityUnit?: MetalUnit;
 };
@@ -109,8 +119,10 @@ export const AssetDetailDialog = ({
   const [quantityText, setQuantityText] = useState<string>(() => (quote ? String(quote.quantity) : ''));
   const [unitLabel, setUnitLabel] = useState<MetalUnit>(() => (quote?.unitLabel === 'kg' ? 'kg' : quote?.unitLabel === 'g' ? 'g' : '돈'));
   const [manualAmount, setManualAmount] = useState<number | null>(() => getAssetCurrentValuation(asset));
+  const [principalInput, setPrincipalInput] = useState<number | null>(() => asset.principal);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const supportsPrincipal = supportsAssetPrincipal(asset.kind, asset.subtype);
   const effectiveRatePerUnit = quote && quote.assetKind !== 'fx' ? (metalReferenceRate ? Number(metalValue(metalReferenceRate.gramPrice, unitLabel)) : null) : (quote?.ratePerUnit ?? null);
 
   const parsedQuantity = quote ? parseQuantity(quantityText, effectiveRatePerUnit) : null;
@@ -119,31 +131,60 @@ export const AssetDetailDialog = ({
   const quantityChanged = Boolean(
     initialQuote && parsedQuantity?.isValid && (parsedQuantity.quantity !== initialQuote.quantity || (initialQuote.assetKind !== 'fx' && unitLabel !== initialQuote.unitLabel))
   );
-  const hasChanges = asset.canEdit ? (quote ? quantityChanged : manualAmount !== getAssetCurrentValuation(initialAsset)) : false;
+  const balanceChanged = !quote && manualAmount !== getAssetCurrentValuation(initialAsset);
+  const principalChanged = supportsPrincipal && principalInput !== initialAsset.principal;
+  const hasChanges = asset.canEdit ? (quote ? quantityChanged || principalChanged : balanceChanged || principalChanged) : false;
   useUnsavedChanges(open && hasChanges);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!asset.canEdit || isSaving || !hasChanges) return;
 
+    if (supportsPrincipal && principalInput !== null && (!Number.isSafeInteger(principalInput) || principalInput < 0 || principalInput > 999_999_999_999_999)) {
+      setErrorMessage('투자 원금을 0 이상의 정수로 입력해 주세요.');
+      return;
+    }
+
+    const principalField = principalChanged ? { principal: principalInput !== null ? String(principalInput) : null } : {};
+
     if (quote) {
-      const { isValid, normalized } = parseQuantity(quantityText, effectiveRatePerUnit);
-      if (!isValid) {
-        setErrorMessage(`0 이상의 보유량(${quote.assetKind !== 'fx' ? unitLabel : quote.unitLabel})을 입력해 주세요.`);
+      if (quantityChanged) {
+        const { isValid, normalized } = parseQuantity(quantityText, effectiveRatePerUnit);
+        if (!isValid) {
+          setErrorMessage(`0 이상의 보유량(${quote.assetKind !== 'fx' ? unitLabel : quote.unitLabel})을 입력해 주세요.`);
+          return;
+        }
+        setErrorMessage(null);
+        onSave({
+          assetId: asset.id,
+          version: initialAsset.version,
+          quantity: normalized,
+          ...(quote.assetKind !== 'fx' ? { quantityUnit: unitLabel } : {}),
+          ...principalField
+        });
         return;
       }
       setErrorMessage(null);
       onSave({
         assetId: asset.id,
         version: initialAsset.version,
-        quantity: normalized,
-        ...(quote.assetKind !== 'fx' ? { quantityUnit: unitLabel } : {})
+        ...principalField
       });
       return;
     }
 
-    if (manualAmount === null || !Number.isSafeInteger(manualAmount)) {
-      setErrorMessage(`${amountLabel}을 정수로 입력해 주세요.`);
+    if (balanceChanged) {
+      if (manualAmount === null || !Number.isSafeInteger(manualAmount)) {
+        setErrorMessage(`${amountLabel}을 정수로 입력해 주세요.`);
+        return;
+      }
+      setErrorMessage(null);
+      onSave({
+        assetId: asset.id,
+        version: initialAsset.version,
+        balance: String(manualAmount),
+        ...principalField
+      });
       return;
     }
 
@@ -151,7 +192,7 @@ export const AssetDetailDialog = ({
     onSave({
       assetId: asset.id,
       version: initialAsset.version,
-      balance: String(manualAmount)
+      ...principalField
     });
   };
 
@@ -164,6 +205,9 @@ export const AssetDetailDialog = ({
   const updatedAtLabel = formatAssetUpdatedAt(asset.updatedAt);
 
   const current = getAssetCurrentValuation(asset);
+  const previewValuation = asset.canEdit ? (quote ? computedKrw : manualAmount) : current;
+  const previewPrincipal = asset.canEdit ? principalInput : asset.principal;
+  const previewReturn = supportsPrincipal ? computeAssetReturn(previewValuation, previewPrincipal) : null;
   const { inflow, outflow } = getAssetExpectedTotals(asset);
   const projected = current !== null ? current + inflow - outflow : null;
   const hasExpectedFlows = asset.expectedFlows.length > 0;
@@ -388,8 +432,53 @@ export const AssetDetailDialog = ({
                     </span>
                   </div>
                 ) : null}
+                {supportsPrincipal && asset.principal !== null ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>투자 원금</span>
+                    <span className="font-medium text-foreground">{formatWon(asset.principal)}</span>
+                  </div>
+                ) : null}
+                {previewReturn ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>평가손익(수익률)</span>
+                    <strong className={cn('font-bold', previewReturn.profit > 0 ? 'text-income' : previewReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                      {formatSignedWon(previewReturn.profit)}
+                      {previewReturn.ratePct !== null ? ` (${formatAssetReturnRate(previewReturn.ratePct)})` : ''}
+                    </strong>
+                  </div>
+                ) : null}
               </div>
             )}
+
+            {asset.canEdit && supportsPrincipal ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="asset-principal-amount" className="text-xs font-semibold text-foreground">
+                    투자 원금 (선택)
+                  </label>
+                  <NumberInput
+                    id="asset-principal-amount"
+                    size="md"
+                    placeholder="비워두면 미입력"
+                    suffix="원"
+                    value={principalInput}
+                    onValueChange={(next) => {
+                      setPrincipalInput(next);
+                      setErrorMessage(null);
+                    }}
+                  />
+                </div>
+                {previewReturn ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-xs tabular-nums">
+                    <span className="text-muted-foreground">평가손익(수익률)</span>
+                    <strong className={cn('text-sm font-extrabold', previewReturn.profit > 0 ? 'text-income' : previewReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                      {formatSignedWon(previewReturn.profit)}
+                      {previewReturn.ratePct !== null ? ` (${formatAssetReturnRate(previewReturn.ratePct)})` : ''}
+                    </strong>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {errorMessage ? (
               <p role="alert" className="text-xs font-medium text-destructive">

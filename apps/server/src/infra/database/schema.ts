@@ -345,6 +345,8 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
+    /** 암호화된 투자 원금(원화 정수, 저축·투자·외화 중 입출금 계좌 제외 선택 입력) */
+    principalCipher: bytea('principal_cipher'),
     /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),
     /** 보유 수량 단위(g, 주, USD 등) */

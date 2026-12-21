@@ -812,6 +812,7 @@ export class AiToolsService {
         currency: asset.currency ?? 'KRW',
         ownerName: memberNames.get(asset.ownerMemberId) ?? null,
         currentValuation: asset.currentValuation,
+        ...(asset.principal !== null ? { principal: asset.principal } : {}),
         ...(asset.memo ? { memo: sanitize(asset.memo, 100) } : {}),
         ...(asset.counterparty ? { counterparty: sanitize(asset.counterparty, 40) } : {}),
         ...(asset.marketQuote
