@@ -4,7 +4,18 @@ import { ConflictException } from '@nestjs/common';
 
 import type { ConfirmTransactionsInput, FundConfirmationDto, TransitionFundStatusInput } from './funds.dto';
 
-type Entry = Omit<FundConfirmationDto, 'token' | 'preparationCount' | 'pendingCount'> & { status: string; id: string; version: string; cardId?: string };
+type Entry = Omit<FundConfirmationDto, 'token' | 'preparationCount' | 'pendingCount' | 'details' | 'ownerMemberId'> & {
+  status: string;
+  id: string;
+  version: string;
+  cardId?: string;
+  ownerMemberId?: string | null;
+  detailTitle?: string;
+  transactionDate?: string;
+  installmentNo?: number | null;
+  memo?: string | null;
+  userMemberId?: string | null;
+};
 export function groupConfirmations(entries: Entry[], today: string, key: Buffer) {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
@@ -17,12 +28,41 @@ export function groupConfirmations(entries: Entry[], today: string, key: Buffer)
   return [...groups.values()]
     .map((rows) => {
       rows.sort((a, b) => a.id.localeCompare(b.id));
-      const { kind, accountId, date, title } = rows[0]!;
+      const { kind, accountId, date, title, ownerMemberId } = rows[0]!;
       // 카드 청구 묶음의 구성이나 금액이 바뀌어도 이전 확인 요청은 거부한다.
       const token = createHmac('sha256', key).update(JSON.stringify(rows)).digest('hex');
       const amount = rows.reduce((total, row) => total + BigInt(row.amount), BigInt(0)).toString();
       const preparationCount = rows.filter((row) => row.status === 'needs_preparation').length;
-      return { item: { token, kind, accountId, date, title, amount, preparationCount, pendingCount: rows.length - preparationCount }, rows };
+      const details =
+        kind === 'expense'
+          ? rows
+              .map((row) => ({
+                id: row.id,
+                title: row.detailTitle ?? row.title,
+                date: row.transactionDate ?? row.date,
+                amount: row.amount,
+                status: row.status === 'needs_preparation' ? ('needs_preparation' as const) : ('pending' as const),
+                installmentNo: row.installmentNo ?? null,
+                memo: row.memo ?? null,
+                userMemberId: row.userMemberId ?? null
+              }))
+              .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
+          : undefined;
+      return {
+        item: {
+          token,
+          kind,
+          accountId,
+          date,
+          title,
+          amount,
+          preparationCount,
+          pendingCount: rows.length - preparationCount,
+          ...(ownerMemberId ? { ownerMemberId } : {}),
+          ...(details ? { details } : {})
+        },
+        rows
+      };
     })
     .sort((a, b) => b.item.date.localeCompare(a.item.date));
 }

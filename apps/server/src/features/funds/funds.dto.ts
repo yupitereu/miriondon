@@ -237,6 +237,17 @@ export const confirmTransactionsSchema = z
   .strict();
 export type ConfirmTransactionsInput = z.infer<typeof confirmTransactionsSchema>;
 
+export class FundConfirmationDetailDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() date!: string;
+  @ApiProperty() amount!: string;
+  @ApiProperty({ enum: ['needs_preparation', 'pending'] }) status!: 'needs_preparation' | 'pending';
+  @ApiPropertyOptional({ type: Number, nullable: true }) installmentNo?: number | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) memo?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) userMemberId?: string | null;
+}
+
 export class FundConfirmationDto {
   @ApiProperty() preparationCount!: number;
   @ApiProperty() pendingCount!: number;
@@ -246,6 +257,8 @@ export class FundConfirmationDto {
   @ApiProperty() title!: string;
   @ApiProperty() amount!: string;
   @ApiProperty() accountId!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) ownerMemberId?: string | null;
+  @ApiPropertyOptional({ type: [FundConfirmationDetailDto] }) details?: FundConfirmationDetailDto[];
 }
 export class FundConfirmationsDto {
   @ApiProperty({ type: [FundConfirmationDto] }) items!: FundConfirmationDto[];

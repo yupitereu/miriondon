@@ -1,25 +1,38 @@
 import {
+  ProfileAvatar,
   ResponsiveOverlay,
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle,
   ResponsiveOverlayContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayDescription,
-  ResponsiveOverlayFooter
+  ResponsiveOverlayFooter,
+  type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Button, Checkbox, cn } from '@repo/ui-core';
+import { Badge, Button, Checkbox, cn } from '@repo/ui-core';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 
-import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDto } from '@/shared/types';
+import { apiAssetUrl } from '@/shared/api';
+import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDetailDto, FundConfirmationDto, LedgerMemberProfileDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 
-type Props = { selectAll: boolean; data: FundConfirmationsDto; pending: boolean; onClose: () => void; onDismissForToday?: () => void; onSave: (request: ConfirmTransactionsRequest) => void };
+type Props = {
+  selectAll: boolean;
+  data: FundConfirmationsDto;
+  memberProfiles?: LedgerMemberProfileDto[];
+  pending: boolean;
+  onClose: () => void;
+  onDismissForToday?: () => void;
+  onSave: (request: ConfirmTransactionsRequest) => void;
+};
 const won = (amount: bigint) => amount.toLocaleString('ko-KR').replace('-', '−') + '원';
 const total = (items: FundConfirmationDto[]) => items.reduce((sum, item) => sum + BigInt(item.amount), BigInt(0));
-const statusChange = (row: FundConfirmationDto) => {
-  if (row.kind === 'income') return '입금 예정 → 입금 완료';
-  const from = [row.preparationCount ? '납부 준비 필요' : '', row.pendingCount ? '납부 대기' : ''].filter(Boolean);
-  return from.join(' · ') + ' → 납부 완료';
+const shortDate = (date: string) => date.slice(5).replace('-', '.');
+const detailPreview = (details: FundConfirmationDetailDto[]) => {
+  const first = details[0]!;
+  if (details.length === 1) return `${shortDate(first.date)} · ${first.title}`;
+  return `${first.title} 외 ${details.length - 1}건`;
 };
 const toggle = (values: Set<string>, id: string) => {
   const next = new Set(values);
@@ -27,15 +40,30 @@ const toggle = (values: Set<string>, id: string) => {
   return next;
 };
 
+const SpenderChip = ({ profile }: { profile: LedgerMemberProfileDto }) => (
+  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+    <ProfileAvatar
+      name={profile.name}
+      src={apiAssetUrl(profile.avatarSrc)}
+      color={(profile.avatarColor as ProfileAvatarColor | undefined) ?? undefined}
+      variant={profile.isNonMember ? 'non-member' : 'member'}
+      className="size-4 text-[9px]"
+    />
+    <span className="truncate">{profile.name}</span>
+  </span>
+);
+
 /** 월 구분 없이 미확인 거래를 선택하고 계좌별 순증감을 검토한다. */
-export function TransactionConfirmationModal({ data: { items, accounts }, selectAll, pending, onClose, onDismissForToday, onSave }: Props) {
+export function TransactionConfirmationModal({ data: { items, accounts }, memberProfiles, selectAll, pending, onClose, onDismissForToday, onSave }: Props) {
   const [selected, setSelected] = useState(() => new Set(selectAll ? items.map((item) => item.token) : []));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
   const names = new Map(accounts.map((account) => [account.id, account.name]));
+  const profilesById = new Map((memberProfiles ?? []).map((profile) => [profile.id, profile]));
   const sections = (
     [
-      { kind: 'income', label: '입금', tone: 'text-income' },
-      { kind: 'expense', label: '지출', tone: 'text-expense' }
+      { kind: 'income', label: '입금', statusNotice: '선택 시 입금 완료로 변경', tone: 'text-income' },
+      { kind: 'expense', label: '지출', statusNotice: '선택 시 납부 완료로 변경', tone: 'text-expense' }
     ] as const
   ).map((section) => {
     const rows = items.filter((item) => item.kind === section.kind);
@@ -66,28 +94,109 @@ export function TransactionConfirmationModal({ data: { items, accounts }, select
               <Checkbox label="전체 선택" checked={selected.size === items.length} onCheckedChange={(value) => setSelected(new Set(value === true ? items.map((item) => item.token) : []))} />
               <span className="text-xs font-medium text-muted-foreground tabular-nums">{selected.size}건 선택</span>
             </div>
-            {sections.map(({ kind, label, tone, rows }) =>
+            {sections.map(({ kind, label, statusNotice, tone, rows }) =>
               rows.length ? (
                 <section key={kind} className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
                   <div className="flex items-center justify-between gap-2 bg-muted/40 px-3.5 py-2 text-xs font-bold">
-                    <span className={tone}>
-                      {label} <span className="font-medium text-muted-foreground tabular-nums">{rows.length}건</span>
+                    <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                      <span className={tone}>
+                        {label} <span className="font-medium text-muted-foreground tabular-nums">{rows.length}건</span>
+                      </span>
+                      <span className="font-normal text-muted-foreground">· {statusNotice}</span>
                     </span>
-                    <span className={cn(tone, 'tabular-nums')}>{won(total(rows))}</span>
+                    <span className={cn(tone, 'shrink-0 tabular-nums')}>{won(total(rows))}</span>
                   </div>
                   <div className="divide-y divide-border border-t border-border/70">
-                    {rows.map((row) => (
-                      <div key={row.token} className="flex items-center gap-1.5 px-2 py-2.5 sm:px-3">
-                        <Checkbox aria-label={row.title + ' 선택'} checked={selected.has(row.token)} onCheckedChange={() => setSelected(toggle(selected, row.token))} />
-                        <div className="min-w-0 flex-1 py-0.5 wrap-anywhere">
-                          <div className="text-[11px] font-medium text-muted-foreground tabular-nums">{row.date.slice(5).replace('-', '.')}</div>
-                          <div className="mt-0.5 text-sm font-semibold break-keep">{row.title}</div>
-                          <div className="mt-0.5 text-xs text-muted-foreground">{names.get(row.accountId) ?? '잔액 반영 불가'}</div>
-                          <div className="mt-1 text-xs font-medium break-keep">{statusChange(row)}</div>
+                    {rows.map((row) => {
+                      const details = row.details ?? [];
+                      const isExpandable = details.length > 1 || (details.length === 1 && details[0]!.title !== row.title);
+                      const singleDetail = !isExpandable && details.length === 1 ? details[0]! : null;
+                      const rowProfile = row.ownerMemberId
+                        ? profilesById.get(row.ownerMemberId)
+                        : singleDetail?.userMemberId
+                          ? profilesById.get(singleDetail.userMemberId)
+                          : undefined;
+                      const singleMeta = singleDetail
+                        ? [
+                            singleDetail.date !== row.date ? `사용 ${shortDate(singleDetail.date)}` : null,
+                            singleDetail.installmentNo != null ? `${singleDetail.installmentNo}회차` : null,
+                            singleDetail.memo ?? null
+                          ].filter(Boolean)
+                        : [];
+                      const isOpen = expanded.has(row.token);
+
+                      return (
+                        <div key={row.token} className="px-2 py-2.5 sm:px-3">
+                          <div className="flex items-center gap-1.5">
+                            <Checkbox aria-label={row.title + ' 선택'} checked={selected.has(row.token)} onCheckedChange={() => setSelected(toggle(selected, row.token))} />
+                            <div className="min-w-0 flex-1 py-0.5 wrap-anywhere">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{shortDate(row.date)}</span>
+                                {row.kind === 'expense' && row.preparationCount > 0 ? (
+                                  <Badge variant="wine" size="sm" className="bg-primary text-primary-foreground">
+                                    {isExpandable && details.length > 1 ? `준비 필요 ${row.preparationCount}건` : '준비 필요'}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 text-sm font-semibold break-keep">{row.title}</div>
+                              {singleMeta.length > 0 ? <div className="mt-0.5 text-xs text-muted-foreground break-keep">{singleMeta.join(' · ')}</div> : null}
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                                {rowProfile ? (
+                                  <>
+                                    <SpenderChip profile={rowProfile} />
+                                    <span aria-hidden="true">·</span>
+                                  </>
+                                ) : null}
+                                <span>{names.get(row.accountId) ?? '잔액 반영 불가'}</span>
+                              </div>
+                              {isExpandable ? (
+                                <button
+                                  type="button"
+                                  aria-expanded={isOpen}
+                                  onClick={() => setExpanded(toggle(expanded, row.token))}
+                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                >
+                                  <span>{isOpen ? `상세 내역 접기 (${details.length}건)` : `${detailPreview(details)} · 상세 보기`}</span>
+                                  {isOpen ? <ChevronUp aria-hidden="true" className="size-3.5 shrink-0" /> : <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />}
+                                </button>
+                              ) : null}
+                            </div>
+                            <strong className={cn(tone, 'shrink-0 text-sm tabular-nums')}>{won(BigInt(row.amount))}</strong>
+                          </div>
+                          {isExpandable && isOpen ? (
+                            <ul className="mt-2 ml-7 space-y-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs" aria-label={`${row.title} 상세 내역`}>
+                              {details.map((detail) => {
+                                const profile = detail.userMemberId ? profilesById.get(detail.userMemberId) : undefined;
+                                return (
+                                  <li key={detail.id} className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1 wrap-anywhere">
+                                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                        <span className="text-[11px] text-muted-foreground tabular-nums">{shortDate(detail.date)}</span>
+                                        {detail.status === 'needs_preparation' ? (
+                                          <Badge variant="wine" size="sm" className="bg-primary text-primary-foreground">
+                                            준비 필요
+                                          </Badge>
+                                        ) : null}
+                                        <span className="font-medium text-foreground break-keep">{detail.title}</span>
+                                        {detail.installmentNo != null ? <span className="text-[11px] text-muted-foreground">{detail.installmentNo}회차</span> : null}
+                                      </div>
+                                      {profile || detail.memo ? (
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                                          {profile ? <SpenderChip profile={profile} /> : null}
+                                          {profile && detail.memo ? <span aria-hidden="true">·</span> : null}
+                                          {detail.memo ? <span className="break-keep">{detail.memo}</span> : null}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                    <span className="shrink-0 font-semibold tabular-nums text-foreground">{won(BigInt(detail.amount))}</span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : null}
                         </div>
-                        <strong className={cn(tone, 'shrink-0 text-sm tabular-nums')}>{won(BigInt(row.amount))}</strong>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               ) : null

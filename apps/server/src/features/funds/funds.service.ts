@@ -444,7 +444,10 @@ export class FundsService {
           budgetMonth: expenseOccurrences.budgetMonth,
           transactionDate: expenses.transactionDate,
           expenseId: expenses.id,
+          userMemberId: expenses.userMemberId,
           merchant: expenses.merchantCipher,
+          description: expenses.descriptionCipher,
+          memo: expenses.memoCipher,
           cardId: expenses.cardId
         })
         .from(expenseOccurrences)
@@ -483,7 +486,7 @@ export class FundsService {
     const [cardRows, cycles] = cardIds.length
       ? await Promise.all([
           db
-            .select({ id: cards.id, day: cards.paymentDay, name: cards.displayNameCipher, issuer: cards.issuerCipher })
+            .select({ id: cards.id, day: cards.paymentDay, name: cards.displayNameCipher, issuer: cards.issuerCipher, ownerMemberId: cards.ownerMemberId })
             .from(cards)
             .where(and(eq(cards.ledgerId, ledgerId), inArray(cards.id, cardIds), eq(cards.cardType, 'credit'))),
           db.select().from(cardIssuerBillingCycles)
@@ -491,13 +494,20 @@ export class FundsService {
       : [[], []];
     const byCycle = new Map(cycles.map((c) => [cycleKey(c.issuer, c.paymentDay), c]));
     const byCard = new Map(
-      cardRows.map((c) => [c.id, { name: decrypt(c.name, 'cards', c.id, 'display_name'), day: c.day, cycle: byCycle.get(cycleKey(decrypt(c.issuer, 'cards', c.id, 'issuer'), c.day ?? 0)) }])
+      cardRows.map((c) => [
+        c.id,
+        { name: decrypt(c.name, 'cards', c.id, 'display_name'), day: c.day, ownerMemberId: c.ownerMemberId, cycle: byCycle.get(cycleKey(decrypt(c.issuer, 'cards', c.id, 'issuer'), c.day ?? 0)) }
+      ])
     );
     for (const row of charges) {
       const card = row.cardId ? byCard.get(row.cardId) : undefined;
       const bill = card?.day ? resolveCardBilling(row, card.day, card.cycle) : undefined;
       const date = bill ? bill.withdrawalMonth.slice(0, 5) + bill.withdrawalDate.replace('.', '-') : (row.scheduledOn ?? row.transactionDate);
       if (date >= today) continue;
+      const merchant = decrypt(row.merchant, 'expenses', row.expenseId, 'merchant');
+      const description = row.description ? decrypt(row.description, 'expenses', row.expenseId, 'description').trim() : '';
+      const memoText = row.memo ? decrypt(row.memo, 'expenses', row.expenseId, 'memo').trim() : '';
+      const memo = [description, memoText].filter(Boolean).join(' · ');
       entries.push({
         id: row.id,
         version: String(row.version),
@@ -506,7 +516,13 @@ export class FundsService {
         accountId: row.accountId,
         date,
         cardId: card ? (row.cardId ?? undefined) : undefined,
-        title: card ? card.name + ' 결제대금' : decrypt(row.merchant, 'expenses', row.expenseId, 'merchant'),
+        ownerMemberId: card ? card.ownerMemberId : undefined,
+        title: card ? card.name + ' 결제대금' : merchant,
+        detailTitle: merchant,
+        transactionDate: row.transactionDate,
+        installmentNo: row.installmentNo,
+        memo: memo || null,
+        userMemberId: row.userMemberId,
         amount: decrypt(row.amount, 'expense_occurrences', row.id, 'payable')
       });
     }

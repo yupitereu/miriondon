@@ -24,6 +24,7 @@ import { FeedbackOverlay } from './FeedbackOverlay';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
+import { useLedgerMemberProfiles } from '@/entities/ledger';
 import { useCachedLedgerProfile, useCachedSession, useLogout, useProfileAvatarHints } from '@/features/auth-session';
 import { SignupPassBanner, useSignupPassNotice } from '@/features/ledger-plan';
 import { PersonalProfileOverlay, useDefaultLedgerSave } from '@/features/personal-profile';
@@ -158,6 +159,7 @@ export const AppShell = ({
   const confirmations = useTransactionConfirmations(useSessionProfile && suppliedCount === undefined ? currentLedger?.id : undefined, {
     autoOpen: !disableConfirmationAutoOpen
   });
+  const confirmationMemberProfiles = useLedgerMemberProfiles(confirmations.data ? currentLedger?.id : undefined);
   const confirmationCount = suppliedCount ?? confirmations.count;
   const defaultLedgerSave = useDefaultLedgerSave();
   useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions'], async ({ kind, value }) => {
@@ -376,6 +378,7 @@ export const AppShell = ({
         <TransactionConfirmationModal
           key={confirmations.data.items.map((item) => item.token).join()}
           data={confirmations.data}
+          memberProfiles={confirmationMemberProfiles.data?.profiles}
           selectAll={confirmations.selectAll}
           pending={confirmations.pending}
           onClose={confirmations.close}

@@ -3,6 +3,17 @@
  * Do not make direct changes to the file.
  */
 
+export interface FundConfirmationDetailDto {
+  id: string;
+  title: string;
+  date: string;
+  amount: string;
+  status: "needs_preparation" | "pending";
+  installmentNo?: number | null;
+  memo?: string | null;
+  userMemberId?: string | null;
+}
+
 export interface FundConfirmationDto {
   preparationCount: number;
   pendingCount: number;
@@ -12,6 +23,8 @@ export interface FundConfirmationDto {
   title: string;
   amount: string;
   accountId: string;
+  ownerMemberId?: string | null;
+  details?: FundConfirmationDetailDto[];
 }
 
 export interface FundSourceAccountDto {
