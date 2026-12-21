@@ -1,4 +1,3 @@
-import { resolvePaymentMethod } from './expense-payment';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import {
@@ -16,6 +15,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 
+import { resolvePaymentMethod } from './expense-payment';
 import { ExpensesService } from './expenses.service';
 
 const makeCryptoMock = () => ({
@@ -73,6 +73,23 @@ describe('ExpensesService', () => {
     await expect(service['assertValidExpenseInput']('ledger-1', input, method)).resolves.toBeUndefined();
     if (method.kind !== 'card') throw new Error('카드 결제수단이 아닙니다.');
     await expect(service['assertValidExpenseInput']('ledger-1', input, { ...method, hasPerformanceCondition: true })).rejects.toThrow('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    await expect(
+      service['assertValidExpenseInput'](
+        'ledger-1',
+        { ...input, sourceKind: 'recurring', sourceRuleId: 'rule-1' },
+        { ...method, hasPerformanceCondition: true }
+      )
+    ).resolves.toBeUndefined();
+    const zeroInput = {
+      ...input,
+      approvedAmount: '0',
+      cardDiscount: '0',
+      splits: [{ categoryId: 'cat-1', grossAmount: '0', discountAmount: '0', feeAmount: '0' }]
+    };
+    await expect(service['assertValidExpenseInput']('ledger-1', zeroInput, method)).rejects.toThrow('결제 금액을 0원보다 크게 입력해 주세요.');
+    await expect(
+      service['assertValidExpenseInput']('ledger-1', { ...zeroInput, sourceKind: 'recurring', sourceRuleId: 'rule-1' }, method)
+    ).resolves.toBeUndefined();
   });
   it('creates an installment expense with occurrences across months and marks dirty months', async () => {
     const insertedTables: Array<{ table: unknown; values: unknown }> = [];

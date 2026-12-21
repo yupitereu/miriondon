@@ -163,6 +163,11 @@ export const RecurringRuleDialog = ({
   const selectedAsset = form.paymentMethod.startsWith('asset:') ? settings.assets.find((asset) => asset.id === form.paymentMethod.slice('asset:'.length)) : undefined;
   const selectedCard = form.paymentMethod.startsWith('card:') ? settings.cards.find((card) => card.id === form.paymentMethod.slice('card:'.length)) : undefined;
   const isCardPayment = kind === 'expense' && Boolean(selectedCard);
+  const hasCardPerformanceCondition = Boolean(
+    selectedCard &&
+      (selectedCard.performanceRules.some((r) => r.periodType !== 'none') ||
+        (selectedCard.performanceRules.length === 0 && !(selectedCard.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(selectedCard.performanceDescription))))
+  );
   const discountVisible = discountExpanded || (form.discountAmount ?? 0) > 0;
   const pointsVisible = pointsExpanded || (form.cardPoints ?? 0) > 0;
   const expenseMethodKind: ExpenseMethodKind = selectedCard ? 'card' : selectedAsset ? (selectedAsset.subtype === 'cash' ? 'cash' : 'account') : 'none';
@@ -318,6 +323,9 @@ export const RecurringRuleDialog = ({
       ...(kind === 'expense' && form.amount !== null && (!Number.isInteger(form.amount) || form.amount < 0) ? [{ field: 'amount', message: '금액을 0 이상의 정수로 입력해 주세요.' }] : []),
       ...(kind === 'expense' && form.discountAmount !== null && (!Number.isInteger(form.discountAmount) || form.discountAmount < 0)
         ? [{ field: 'discountAmount', message: '할인 금액을 0 이상의 정수로 입력해 주세요.' }]
+        : []),
+      ...(kind === 'expense' && isCardPayment && hasCardPerformanceCondition && form.performanceIncluded && (form.discountAmount ?? 0) > 0 && !form.discountPerformanceRule
+        ? [{ field: 'discountPerformanceRule', message: '할인 거래의 카드 실적 반영 방식을 선택해 주세요.' }]
         : []),
       ...(kind === 'expense' && form.cardPoints !== null && (!Number.isInteger(form.cardPoints) || form.cardPoints < 0)
         ? [{ field: 'cardPoints', message: '포인트 적립을 0 이상의 정수로 입력해 주세요.' }]
@@ -475,13 +483,15 @@ export const RecurringRuleDialog = ({
                 allCards={settings.cards}
                 allAssets={settings.assets}
                 isCardPayment={isCardPayment}
+                hasCardPerformanceCondition={hasCardPerformanceCondition}
                 discountVisible={discountVisible}
                 pointsVisible={pointsVisible}
                 onExpandDiscount={() => setDiscountExpanded(true)}
                 onCollapseDiscount={() => {
                   setDiscountExpanded(false);
-                  setForm((prev) => ({ ...prev, discountAmount: 0 }));
+                  setForm((prev) => ({ ...prev, discountAmount: 0, discountPerformanceRule: null }));
                   clearInvalid('discountAmount');
+                  clearInvalid('discountPerformanceRule');
                 }}
                 onExpandPoints={() => setPointsExpanded(true)}
                 onCollapsePoints={() => {

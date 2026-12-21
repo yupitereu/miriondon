@@ -301,6 +301,7 @@ export const useExpenseEditorController = ({
           memo: rule.title && rule.payer && rule.title !== rule.payer ? rule.title : null,
           approvedAmount,
           cardDiscount,
+          discountPerformanceRule: rule.cardId && Number(cardDiscount) > 0 ? (rule.discountPerformanceRule ?? null) : null,
           cardPoints: rule.cardPoints ?? null,
           paymentPlan: 'lump_sum',
           status,

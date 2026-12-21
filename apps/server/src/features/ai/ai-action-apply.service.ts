@@ -226,6 +226,7 @@ export class AiActionApplyService {
             discountAmount: rule.discountAmount,
             cardPoints: rule.cardPoints,
             performanceIncluded: rule.performanceIncluded,
+            discountPerformanceRule: rule.discountPerformanceRule,
             expenseDetails: rule.expenseDetails as never,
             items: rule.items.map((item) => ({
               itemType: item.itemType,

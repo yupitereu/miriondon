@@ -1,3 +1,4 @@
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const categorySettingsSchema = z
@@ -159,6 +160,7 @@ export const recurringRuleSettingsSchema = z
       .nullable()
       .optional(),
     performanceIncluded: z.boolean().nullable().optional(),
+    discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
     expenseDetails: recurringExpenseDetailsSchema.nullable().optional(),
     items: z.array(recurringIncomeItemSchema).max(40).optional(),
     applyToExistingMonths: z.boolean().optional()
@@ -195,6 +197,7 @@ export const createRecurringRuleSchema = z
       .nullable()
       .optional(),
     performanceIncluded: z.boolean().nullable().optional(),
+    discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
     expenseDetails: recurringExpenseDetailsSchema.nullable().optional(),
     items: z.array(recurringIncomeItemSchema).max(40).optional(),
     applyToExistingMonths: z.boolean().optional(),

@@ -1,4 +1,4 @@
-import { INCOME_TYPE_LABELS, getKstDateParts, getKstYearMonth } from '@repo/domain';
+import { INCOME_TYPE_LABELS, getKstDateParts, getKstYearMonth, type CardDiscountPerformanceRule } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import type { ExpenseTaxInfo } from './expense-tax';
@@ -34,6 +34,7 @@ export type RecurringRuleFormState = {
   discountAmount: number | null;
   cardPoints: number | null;
   performanceIncluded: boolean;
+  discountPerformanceRule: CardDiscountPerformanceRule | null;
   expenseDetails: ExpenseTaxInfo | undefined;
   payments: IncomeLineDraft[];
   deductions: IncomeLineDraft[];
@@ -145,6 +146,7 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     discountAmount: rule?.discountAmount !== null && rule?.discountAmount !== undefined ? Number(rule.discountAmount) : 0,
     cardPoints: rule?.cardPoints !== null && rule?.cardPoints !== undefined ? Number(rule.cardPoints) : 0,
     performanceIncluded: resolveInitialMethod(rule).startsWith('card:') ? (rule?.performanceIncluded ?? true) : false,
+    discountPerformanceRule: resolveInitialMethod(rule).startsWith('card:') ? (rule?.discountPerformanceRule ?? null) : null,
     expenseDetails: toInitialExpenseDetails(rule?.expenseDetails),
     payments: initialLines.payments,
     deductions: initialLines.deductions
@@ -211,6 +213,7 @@ export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind:
           discountAmount: form.discountAmount !== null && form.discountAmount > 0 ? String(form.discountAmount) : null,
           cardPoints: form.cardPoints !== null && form.cardPoints > 0 ? String(form.cardPoints) : null,
           performanceIncluded: cardId ? form.performanceIncluded : null,
+          discountPerformanceRule: cardId && form.performanceIncluded && form.discountAmount !== null && form.discountAmount > 0 ? form.discountPerformanceRule : null,
           expenseDetails: taxEnabled ? sanitizeExpenseDetails(form.expenseDetails) : null
         }),
     ...(items ? { items } : {})

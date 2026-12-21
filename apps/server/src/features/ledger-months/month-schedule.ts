@@ -1,14 +1,15 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { ConflictException } from '@nestjs/common';
-import { INCOME_TYPE_CODES, INCOME_TYPE_LABELS } from '@repo/domain';
+import { INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type CardDiscountPerformanceRule } from '@repo/domain';
 import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
 
 import type { CryptoService } from '../../infra/crypto/crypto.service';
 import type { DatabaseService } from '../../infra/database/database.service';
 import { expenseOccurrences, expenses, expenseSplits, incomeDetails, incomeItems, incomes, recurringIncomeItems, recurringRules } from '../../infra/database/schema';
-import { shiftMonth } from './month-date';
 import { computeRoundPerformanceAmount, resolvePaymentMethod } from '../expenses/expense-payment';
+
+import { shiftMonth } from './month-date';
 
 type Tx = Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0];
 type Rule = typeof recurringRules.$inferSelect;
@@ -137,12 +138,13 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
     if (!Number.isSafeInteger(approved) || !Number.isSafeInteger(discount) || discount < 0 || payable < 0) throw new ConflictException('고정 지출의 금액과 할인을 확인해 주세요.');
     const points = method.kind === 'card' ? read('card_points', rule.cardPointsCipher) : null;
     const tax = read('expense_details', rule.expenseDetailsCipher);
+    const discountPerformanceRule = method.kind === 'card' && discount > 0 ? ((rule.discountPerformanceRule as CardDiscountPerformanceRule | null) ?? null) : null;
     const perf =
       method.kind === 'card'
         ? computeRoundPerformanceAmount({
             includeInCardPerformance: method.hasPerformanceCondition && (rule.performanceIncluded ?? true),
             performanceRuleConfirmed: method.performanceRuleConfirmed,
-            discountPerformanceRule: null,
+            discountPerformanceRule,
             installmentRule: method.installmentRule,
             isInstallment: false,
             installmentNo: 1,
@@ -165,6 +167,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       memoCipher: payer && title && payer !== title ? enc('memo', title) : null,
       approvedAmountCipher: enc('approved_amount', String(approved)),
       discountAmountCipher: enc('discount_amount', String(discount)),
+      discountPerformanceRule,
       sourceKind: 'recurring',
       conditionId: method.kind === 'card' ? method.conditionId : null,
       cardPointsCipher: points ? enc('card_points', points) : null

@@ -428,6 +428,13 @@
       "when": 1797835863797,
       "tag": "0060_asset_principal",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797849725403,
+      "tag": "0061_recurring_rule_discount_performance_rule",
+      "breakpoints": true
     }
   ]
 }

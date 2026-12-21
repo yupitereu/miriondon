@@ -1181,6 +1181,8 @@ export const recurringRules = app.table(
     cardPointsCipher: bytea('card_points_cipher'),
     /** 고정 지출 카드 결제 시 카드 이용 실적 반영 여부 */
     performanceIncluded: boolean('performance_included'),
+    /** 할인 고정 지출의 사용자 확인 카드 실적 기준: 승인액 전체, 할인 후 결제액, 실적 제외 */
+    discountPerformanceRule: text('discount_performance_rule'),
     /** 고정 지출의 연말정산·현금영수증·사업경비 등 세무 정보 암호문 */
     expenseDetailsCipher: bytea('expense_details_cipher')
   },
@@ -1212,7 +1214,8 @@ export const recurringRules = app.table(
     check('recurring_rules_rule_3_check', sql`day_of_month BETWEEN 1 AND 31`),
     check('recurring_rules_rule_4_check', sql`extract(day from start_month) = 1`),
     check('recurring_rules_rule_5_check', sql`version > 0`),
-    check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`)
+    check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`),
+    check('recurring_rules_discount_performance_rule_check', sql`${t.discountPerformanceRule} IS NULL OR ${t.discountPerformanceRule} IN ('approved_amount', 'actual_paid', 'excluded')`)
   ]
 );
 

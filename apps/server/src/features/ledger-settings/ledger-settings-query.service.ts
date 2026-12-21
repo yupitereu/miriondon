@@ -1,5 +1,5 @@
-import { getKstDateParts } from '@repo/domain';
 import { Injectable } from '@nestjs/common';
+import { getKstDateParts, type CardDiscountPerformanceRule } from '@repo/domain';
 import { asc, and, eq, gt, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -408,6 +408,7 @@ export class LedgerSettingsQueryService {
           discountAmount: decrypt(rule.discountAmountCipher, 'recurring_rules', rule.id, 'discount_amount'),
           cardPoints: decrypt(rule.cardPointsCipher, 'recurring_rules', rule.id, 'card_points'),
           performanceIncluded: rule.performanceIncluded ?? null,
+          discountPerformanceRule: (rule.discountPerformanceRule as CardDiscountPerformanceRule | null) ?? null,
           ownerMemberId: rule.ownerMemberId,
           personId: rule.userMemberId,
           cardId: rule.cardId,

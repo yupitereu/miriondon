@@ -141,6 +141,7 @@ export interface LedgerSettingsRecurringRuleDto {
   discountAmount?: string | null;
   cardPoints?: string | null;
   performanceIncluded?: boolean | null;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   expenseDetails?: Record<string, unknown> | null;
   status: string;
   sortOrder: number;
@@ -483,6 +484,7 @@ export interface CreateLedgerSettingsRecurringRuleRequest {
   discountAmount?: string | null;
   cardPoints?: string | null;
   performanceIncluded?: boolean | null;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   expenseDetails?: Record<string, unknown> | null;
   items?: Record<string, unknown>[];
   applyToExistingMonths?: boolean;

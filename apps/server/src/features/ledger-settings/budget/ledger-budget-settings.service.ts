@@ -664,6 +664,20 @@ export class LedgerBudgetSettingsService {
               rule.kind === 'expense' ? (input.discountAmount === undefined ? rule.discountAmountCipher : input.discountAmount ? enc(input.discountAmount, 'discount_amount') : null) : null,
             cardPointsCipher: rule.kind === 'expense' ? (input.cardPoints === undefined ? rule.cardPointsCipher : input.cardPoints ? enc(input.cardPoints, 'card_points') : null) : null,
             performanceIncluded: rule.kind === 'expense' ? (input.cardId ? (input.performanceIncluded ?? rule.performanceIncluded ?? true) : null) : null,
+            discountPerformanceRule:
+              rule.kind === 'expense'
+                ? (() => {
+                    const nextPerfIncluded = input.cardId ? (input.performanceIncluded ?? rule.performanceIncluded ?? true) : false;
+                    const nextDiscount =
+                      input.discountAmount === undefined
+                        ? rule.discountAmountCipher
+                          ? Number(this.crypto.decrypt(key, rule.discountAmountCipher, `ledger:${ledgerId}:recurring_rules:${ruleId}:discount_amount:${nameVersion}`)) || 0
+                          : 0
+                        : Number(input.discountAmount ?? '0') || 0;
+                    if (!input.cardId || !nextPerfIncluded || nextDiscount <= 0) return null;
+                    return input.discountPerformanceRule === undefined ? rule.discountPerformanceRule : input.discountPerformanceRule;
+                  })()
+                : null,
             expenseDetailsCipher:
               rule.kind === 'expense'
                 ? input.expenseDetails === undefined
@@ -820,6 +834,10 @@ export class LedgerBudgetSettingsService {
           discountAmountCipher: input.kind === 'expense' && input.discountAmount ? enc('discount_amount', input.discountAmount) : null,
           cardPointsCipher: input.kind === 'expense' && input.cardPoints ? enc('card_points', input.cardPoints) : null,
           performanceIncluded: input.kind === 'expense' && input.cardId ? (input.performanceIncluded ?? true) : null,
+          discountPerformanceRule:
+            input.kind === 'expense' && input.cardId && (input.performanceIncluded ?? true) && Number(input.discountAmount ?? '0') > 0
+              ? (input.discountPerformanceRule ?? null)
+              : null,
           expenseDetailsCipher: input.kind === 'expense' && input.expenseDetails ? enc('expense_details', JSON.stringify(input.expenseDetails)) : null
         });
 

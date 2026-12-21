@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_DISCOUNT_PERFORMANCE_RULES, CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, type CardDiscountPerformanceRule } from '@repo/domain';
 import { PeriodPicker } from '@repo/ui-composition';
 import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { Plus, X } from 'lucide-react';
@@ -34,6 +35,7 @@ export const RecurringExpenseFields = ({
   allCards,
   allAssets,
   isCardPayment,
+  hasCardPerformanceCondition,
   discountVisible,
   pointsVisible,
   onExpandDiscount,
@@ -60,6 +62,7 @@ export const RecurringExpenseFields = ({
   allCards: CardOption[];
   allAssets: AssetOption[];
   isCardPayment: boolean;
+  hasCardPerformanceCondition: boolean;
   discountVisible: boolean;
   pointsVisible: boolean;
   onExpandDiscount: () => void;
@@ -210,9 +213,11 @@ export const RecurringExpenseFields = ({
                 paymentMethod: value,
                 ownerMemberId: nextOwnerId ?? prev.ownerMemberId,
                 performanceIncluded: value.startsWith('card:'),
+                discountPerformanceRule: null,
                 expenseDetails: value.startsWith('card:') && prev.expenseDetails?.cashReceiptType ? { ...prev.expenseDetails, cashReceiptType: undefined } : prev.expenseDetails
               }));
               clearInvalid('paymentMethod');
+              clearInvalid('discountPerformanceRule');
             }}
           >
             <SelectTrigger id="recurring-payment-method" invalid={invalid.includes('paymentMethod')}>
@@ -331,8 +336,13 @@ export const RecurringExpenseFields = ({
                   allowNegative={false}
                   invalid={invalid.includes('discountAmount')}
                   onValueChange={(value) => {
-                    setForm((prev) => ({ ...prev, discountAmount: value }));
+                    setForm((prev) => ({
+                      ...prev,
+                      discountAmount: value,
+                      discountPerformanceRule: (value ?? 0) > 0 ? prev.discountPerformanceRule : null
+                    }));
                     clearInvalid('discountAmount');
+                    if ((value ?? 0) <= 0) clearInvalid('discountPerformanceRule');
                   }}
                 />
               </div>
@@ -371,12 +381,48 @@ export const RecurringExpenseFields = ({
         ) : null}
 
         {isCardPayment ? (
-          <Checkbox
-            wrapperClassName="min-h-7"
-            label="카드 이용 실적에 반영"
-            checked={form.performanceIncluded}
-            onCheckedChange={(checked) => setForm((prev) => ({ ...prev, performanceIncluded: checked === true }))}
-          />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Checkbox
+              wrapperClassName="min-h-8"
+              label="카드 이용 실적에 반영"
+              checked={form.performanceIncluded}
+              onCheckedChange={(checked) => {
+                const nextIncluded = checked === true;
+                setForm((prev) => ({
+                  ...prev,
+                  performanceIncluded: nextIncluded,
+                  discountPerformanceRule:
+                    nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
+                }));
+                if (!nextIncluded) clearInvalid('discountPerformanceRule');
+              }}
+            />
+            {hasCardPerformanceCondition && form.performanceIncluded && (form.discountAmount ?? 0) > 0 ? (
+              <div className="w-[170px] max-w-full">
+                <label htmlFor="recurring-discount-performance-rule" className="sr-only">
+                  할인 거래 실적 반영 기준
+                </label>
+                <Select
+                  value={form.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? '' : (form.discountPerformanceRule ?? '')}
+                  onValueChange={(value) => {
+                    setForm((prev) => ({ ...prev, discountPerformanceRule: value as CardDiscountPerformanceRule }));
+                    clearInvalid('discountPerformanceRule');
+                  }}
+                >
+                  <SelectTrigger id="recurring-discount-performance-rule" aria-label="할인 거래 실적 반영 기준" invalid={invalid.includes('discountPerformanceRule')}>
+                    <SelectValue placeholder="실적 반영 기준" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.filter((option) => option.value !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </section>

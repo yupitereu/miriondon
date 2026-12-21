@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, type CardDiscountPerformanceRule } from '@repo/domain';
 import { z } from 'zod';
 
 export const basicSettingsSchema = z
@@ -149,6 +150,8 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty({ type: String, nullable: true, required: false }) discountAmount?: string | null;
   @ApiProperty({ type: String, nullable: true, required: false }) cardPoints?: string | null;
   @ApiProperty({ type: Boolean, nullable: true, required: false }) performanceIncluded?: boolean | null;
+  @ApiProperty({ type: String, enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true, required: false })
+  discountPerformanceRule?: CardDiscountPerformanceRule | null;
   @ApiProperty({ type: Object, nullable: true, required: false }) expenseDetails?: Record<string, unknown> | null;
   @ApiProperty() status!: string;
   @ApiProperty() sortOrder!: number;

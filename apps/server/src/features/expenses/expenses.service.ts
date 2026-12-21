@@ -476,7 +476,6 @@ export class ExpensesService {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const method = await resolvePaymentMethod(this.db.orm, ledgerId, input.cardId ?? null, input.assetId ?? null);
-      await this.assertValidExpenseInput(ledgerId, input, method);
 
       if (input.sourceRuleId) {
         const [rule] = await this.db.orm
@@ -488,6 +487,8 @@ export class ExpensesService {
           throw new ConflictException('고정 지출 설정이 변경되었어요. 목록을 새로고침해 주세요.');
         }
       }
+
+      await this.assertValidExpenseInput(ledgerId, input, method);
 
       const data = this.prepareExpense(ledgerId, access.memberId, key, nameVersion, input, method);
       const { primaryOccurrenceId, expenseId, now, affectedMonthDates } = data;
@@ -1267,11 +1268,12 @@ export class ExpensesService {
       if (input.transactionDate > todayIso) throw new BadRequestException('미래 거래일은 납부 완료로 등록할 수 없습니다.');
     }
 
+    const isRecurringRuleApply = !existingOccurrenceId && input.sourceKind === 'recurring' && Boolean(input.sourceRuleId);
     const approved = parseIntAmount(input.approvedAmount);
     const discount = method.kind === 'card' ? parseIntAmount(input.cardDiscount) : 0;
-    if (approved <= 0) throw new BadRequestException('결제 금액을 0원보다 크게 입력해 주세요.');
+    if (isRecurringRuleApply ? approved < 0 : approved <= 0) throw new BadRequestException('결제 금액을 0원보다 크게 입력해 주세요.');
     if (discount < 0 || discount > approved) throw new BadRequestException('할인 금액이 결제 금액을 초과할 수 없습니다.');
-    if (method.kind === 'card' && method.hasPerformanceCondition && discount > 0 && input.includeInCardPerformance && !input.discountPerformanceRule) {
+    if (!isRecurringRuleApply && method.kind === 'card' && method.hasPerformanceCondition && discount > 0 && input.includeInCardPerformance && !input.discountPerformanceRule) {
       throw new BadRequestException('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
     }
 
