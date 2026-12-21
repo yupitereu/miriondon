@@ -137,6 +137,7 @@ export const recurringMissingFields = (item: AiDraftItemDto, settings?: LedgerSe
     if (item.cardId) {
       if (settings && !settings.cards.some((c) => c.id === item.cardId && c.status === 'active')) missing.push('paymentMethod');
       else if (item.hasPerformanceCondition !== false && item.includeInCardPerformance == null) missing.push('performance');
+      else if (item.hasPerformanceCondition !== false && item.includeInCardPerformance === true && (item.cardDiscount ?? 0) > 0) missing.push('discount');
     } else if (!item.assetId || (settings && (!asset || !['bank_account', 'cash'].includes(asset.subtype)))) missing.push('paymentMethod');
   } else {
     if (!item.assetId || (settings && (!asset || asset.ownerMemberId !== item.memberId || !['bank_account', 'foreign_currency_account'].includes(asset.subtype)))) missing.push('asset');

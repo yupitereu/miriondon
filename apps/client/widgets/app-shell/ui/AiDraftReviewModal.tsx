@@ -129,6 +129,9 @@ export const getDraftMissingFields = (item: AiDraftReviewItem): string[] => {
     if (!d.userMemberId) missing.push('member');
     if (!d.paymentMethodKey) missing.push('paymentMethod');
     if (d.splits.length === 0 || d.splits.some((s) => !s.categoryId)) missing.push('category');
+    if (d.paymentMethodKey.startsWith('card:') && (d.cardDiscount ?? 0) > 0 && d.includeInCardPerformance && !d.discountPerformanceRule && item.hasPerformanceCondition !== false) {
+      missing.push('discount');
+    }
     if (hasUnresolvedDuplicate) missing.push('duplicate');
     return missing;
   }

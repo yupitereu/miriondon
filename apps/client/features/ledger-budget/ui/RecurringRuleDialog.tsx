@@ -121,7 +121,16 @@ export const RecurringRuleDialog = ({
     if (!form.payer.trim()) fields.push('payer');
     if (form.paymentMethod === 'none') fields.push(kind === 'expense' ? 'paymentMethod' : 'account');
     if (kind === 'expense' && form.categoryId === 'none') fields.push('categoryId');
-    if (kind === 'expense' && !form.amount) fields.push('amount');
+    if (kind === 'expense' && form.amount === null) fields.push('amount');
+    if (kind === 'expense' && form.paymentMethod.startsWith('card:') && form.performanceIncluded && (form.discountAmount ?? 0) > 0 && !form.discountPerformanceRule) {
+      const card = settings.cards.find((item) => item.id === form.paymentMethod.slice('card:'.length));
+      const hasPerf = Boolean(
+        card &&
+          (card.performanceRules.some((r) => r.periodType !== 'none') ||
+            (card.performanceRules.length === 0 && !(card.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(card.performanceDescription))))
+      );
+      if (hasPerf) fields.push('discountPerformanceRule');
+    }
     return fields;
   });
   // 제안은 저장 버튼에서 사용자가 확인한 경우에만 기존 규칙의 상태에 반영한다.
