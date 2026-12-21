@@ -6,7 +6,8 @@
   "git": {
     "deploymentEnabled": false
   },
-  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/dev\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/prd\" ]; then exit 0; fi; npx turbo-ignore miriondon-server",
+  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/dev\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"deploy/prd\" ]; then exit 0; fi; if [ -z \"$VERCEL_GIT_PREVIOUS_SHA\" ] || ! git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA^{commit}\" 2>/dev/null; then exit 1; fi; git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- :/apps/server :/packages/domain :/packages/project-config :/pnpm-lock.yaml :/package.json :/pnpm-workspace.yaml",
+  "installCommand": "pnpm install --frozen-lockfile --filter miriondon-server...",
   "buildCommand": "pnpm run vercel-build",
   "functions": {
     "api/index.js": {
