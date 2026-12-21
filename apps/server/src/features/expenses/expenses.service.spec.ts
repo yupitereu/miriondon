@@ -79,7 +79,7 @@ describe('ExpensesService', () => {
     const tx = {
       insert: jest.fn((table: unknown) => ({
         values: jest.fn((values: unknown) => {
-          insertedTables.push({ table, values });
+          for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
           return Promise.resolve(undefined);
         })
       })),
@@ -371,7 +371,7 @@ describe('ExpensesService', () => {
       const tx = {
         insert: jest.fn((table: unknown) => ({
           values: jest.fn((values: Record<string, unknown>) => {
-            insertedTables.push({ table, values });
+            for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
             return Promise.resolve(undefined);
           })
         })),
@@ -452,7 +452,7 @@ describe('ExpensesService', () => {
       const tx = {
         insert: jest.fn((table: unknown) => ({
           values: jest.fn((values: Record<string, unknown>) => {
-            insertedTables.push({ table, values });
+            for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
             return Promise.resolve(undefined);
           })
         })),
@@ -631,38 +631,34 @@ describe('ExpensesService', () => {
             if (table === expenseOccurrences) {
               return {
                 where: jest.fn().mockReturnValue({
-                  limit: jest
-                    .fn()
-                    .mockResolvedValue([
-                      {
-                        id: currentOcc.id,
-                        principalCipher: Buffer.from(currentOcc.principal),
-                        expenseId: 'exp-1',
-                        installmentNo: currentNo,
-                        status: currentOcc.status,
-                        budgetMonth: currentOcc.budgetMonth,
-                        scheduledOn: '2026-12-13',
-                        version: 1n
-                      }
-                    ])
+                  limit: jest.fn().mockResolvedValue([
+                    {
+                      id: currentOcc.id,
+                      principalCipher: Buffer.from(currentOcc.principal),
+                      expenseId: 'exp-1',
+                      installmentNo: currentNo,
+                      status: currentOcc.status,
+                      budgetMonth: currentOcc.budgetMonth,
+                      scheduledOn: '2026-12-13',
+                      version: 1n
+                    }
+                  ])
                 })
               };
             }
             if (table === expenses)
               return {
                 where: jest.fn().mockReturnValue({
-                  limit: jest
-                    .fn()
-                    .mockResolvedValue([
-                      {
-                        id: 'exp-1',
-                        transactionDate: '2026-12-13',
-                        version: 1n,
-                        cardId: 'card-1',
-                        approvedAmountCipher: Buffer.from(String(totalCount * 100000)),
-                        discountAmountCipher: Buffer.from('0')
-                      }
-                    ])
+                  limit: jest.fn().mockResolvedValue([
+                    {
+                      id: 'exp-1',
+                      transactionDate: '2026-12-13',
+                      version: 1n,
+                      cardId: 'card-1',
+                      approvedAmountCipher: Buffer.from(String(totalCount * 100000)),
+                      discountAmountCipher: Buffer.from('0')
+                    }
+                  ])
                 })
               };
             if (table === cards) {

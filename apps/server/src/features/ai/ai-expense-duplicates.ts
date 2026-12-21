@@ -27,24 +27,28 @@ export const matchExpenseDuplicates = (
         .replace(/\s*\d{1,2}월.*$/, '')
         .replace(/유한회사|주식회사|\(주\)/g, '')
     );
+  // 동일한 원본 행의 정규화와 날짜 변환을 파일 행마다 반복하지 않는다.
+  const indexed = existing.map((row) => ({ row, time: Date.parse(row.date), merchant: normalize(row.title), foreign: foreignName(row.title), billingMerchant: billingName(row.title) }));
   const matches = drafts.map(({ raw, cardId, assetId, date, uniqueCard }) => {
     const title = normalize(raw.title);
     const billingTitle = billingName(raw.title);
     const candidates = [];
-    for (const row of existing) {
-      const days = Math.abs(Date.parse(row.date) - Date.parse(date)) / 86_400_000;
+    const timestamp = Date.parse(date);
+    const foreignTitle = foreignName(raw.title);
+    for (const { row, time, merchant, foreign, billingMerchant } of indexed) {
+      const days = Math.abs(time - timestamp) / 86_400_000;
+      const suggested = raw.suspectedDuplicateIds?.includes(row.id);
+      if (days > 2 && !suggested) continue;
       const sameCard = Boolean(cardId && cardId === row.cardId);
       const sameMethod = sameCard || Boolean(assetId && assetId === row.assetId);
-      const merchant = normalize(row.title);
+
       const sameMerchant = Boolean(title && title === merchant);
       const similar = title && merchant && (title.includes(merchant) || merchant.includes(title));
       const sameAmount = raw.amount === row.approvedAmount || raw.amount === row.payableAmount;
-      const suggested = raw.suspectedDuplicateIds?.includes(row.id);
       const samePurchase = sameCard && sameMerchant && days === 0;
       const similarPayment = sameAmount && days <= 2 && (similar || (days <= 1 && sameMethod));
-      const foreignPayment =
-        days <= 2 && row.cardId && (!cardId || sameCard) && foreignName(raw.title) === foreignName(row.title) && (foreignName(raw.title) !== title || foreignName(row.title) !== merchant);
-      const billingMerchant = billingName(row.title);
+      const foreignPayment = days <= 2 && row.cardId && (!cardId || sameCard) && foreignTitle === foreign && (foreignTitle !== title || foreign !== merchant);
+
       const billingVariant =
         days <= 1 &&
         row.cardId &&

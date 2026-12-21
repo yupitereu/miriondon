@@ -33,6 +33,9 @@ type ChatMessageItem = {
   content: string;
   attachments?: string[];
   attachmentIds?: string[];
+  attachmentRequest?: string;
+  needsInput?: boolean;
+  importJob?: AiChatResponseDto['importJob'];
   navigation?: AiNavigationActionDto | null;
   drafts?: AiDraftReviewItem[] | null;
   actions?: ReviewItem[];
@@ -320,6 +323,11 @@ export const AiChatPanel = ({
     () => EMPTY_MESSAGES
   );
 
+  const lastReply = messages.at(-1);
+  const lastUser = messages.findLast((message) => message.role === 'user');
+  const activeImport = lastUser?.importJob;
+  const pendingRequest = !lastReply?.drafts?.some((d) => d.saved) && lastReply?.role === 'assistant' && (lastReply.needsInput || lastReply.error) ? lastUser?.attachmentRequest : undefined;
+
   const { steps, index, current } = reviewSteps(messages.find((message) => message.id === activeDraftMessageId)?.drafts ?? []);
   const planQuery = useQuery({
     queryKey: ledgerPlanQueryKey(ledgerId ?? ''),
@@ -358,8 +366,12 @@ export const AiChatPanel = ({
 
   const chatMutation = useMutation({
     mutationKey,
-    mutationFn: async (payload: { messageId: string; targetLedgerId: string; body: ChatWithAiAssistantRequest; files?: File[] }) => {
-      if (payload.files && payload.files.length > 0) {
+    mutationFn: async (payload: { messageId: string; targetLedgerId: string; body: ChatWithAiAssistantRequest; files?: File[]; jobId?: string; retry?: boolean; answer?: string }) => {
+      const base = `/ledgers/${payload.targetLedgerId}/ai`;
+      let result: AiChatResponseDto;
+      if (payload.jobId) {
+        result = (await apiClient.post<AiChatResponseDto>(base + '/imports/' + payload.jobId, { retry: payload.retry, answer: payload.answer }, { errorNotice: 'handled' })).data;
+      } else if (payload.files && payload.files.length > 0) {
         const formData = new FormData();
         formData.append('payload', JSON.stringify(payload.body));
         for (const file of payload.files) {
@@ -369,28 +381,46 @@ export const AiChatPanel = ({
           headers: { 'Content-Type': 'multipart/form-data' },
           errorNotice: 'handled'
         });
-        return data;
+        result = data;
+      } else {
+        return (await apiClient.post<AiChatResponseDto>(base + '/chat', payload.body, { errorNotice: 'handled' })).data;
       }
-      const { data } = await apiClient.post<AiChatResponseDto>(`/ledgers/${payload.targetLedgerId}/ai/chat`, payload.body, { errorNotice: 'handled' });
-      return data;
+      // 진행 상태는 가계부별 대화에 보관해 패널을 닫거나 새로고침해도 이어받는다.
+      while (result.importJob) {
+        const job = result.importJob;
+        const current = readStoredMessages(payload.targetLedgerId);
+        if (!current.some((m) => m.id === payload.messageId)) break;
+        writeStoredMessages(
+          payload.targetLedgerId,
+          current.map((m) => (m.id === payload.messageId ? { ...m, importJob: job } : m))
+        );
+        if (job.status === 'review' || job.status === 'failed') break;
+        if (job.status === 'running') await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        result = (await apiClient.post<AiChatResponseDto>(base + '/imports/' + job.id, {}, { errorNotice: 'handled' })).data;
+      }
+      return result;
     },
     onSuccess: (data, variables) => {
       const current = readStoredMessages(variables.targetLedgerId);
       if (!current.some((m) => m.id === variables.messageId)) return;
       const reviewDrafts = data.drafts && data.drafts.length > 0 ? data.drafts.map((item) => ({ ...item, selected: !item.autoExcluded })) : null;
       writeStoredMessages(variables.targetLedgerId, [
-        ...current,
+        ...current.map((m) => (data.importJob && m.role === 'assistant' && m.importJob?.id === data.importJob.id ? { ...m, drafts: undefined, importJob: undefined } : m)),
         {
           id: crypto.randomUUID(),
           role: 'assistant',
           unread: true,
+          importJob: data.importJob,
+          error: data.importJob?.status === 'failed',
           content: data.reply,
+          needsInput: data.needsInput,
           actions: data.actions,
           navigation: data.navigation,
           createMonth: data.createMonth,
           ...(reviewDrafts ? { drafts: reviewDrafts } : {})
         }
       ]);
+      if (data.importJob?.status === 'failed') return;
       if (typeof data.remainingCredits === 'number') {
         queryClient.setQueryData<Awaited<ReturnType<typeof fetchLedgerPlan>>>(ledgerPlanQueryKey(variables.targetLedgerId), (prev) =>
           prev ? { ...prev, credits: { ...prev.credits, totalAvailable: data.remainingCredits } } : prev
@@ -404,6 +434,11 @@ export const AiChatPanel = ({
         void queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(variables.targetLedgerId) });
       }
       const serverMessage = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+      let failure = '꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.';
+      if (axios.isAxiosError(error)) {
+        if (error.response?.status === 504 || error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') failure = '응답 대기 시간이 초과됐어요. 다시 시도해 주세요.';
+        else if (!error.response) failure = '서버에 연결하지 못했어요. 네트워크 연결을 확인해 주세요.';
+      }
       const current = readStoredMessages(variables.targetLedgerId);
       if (!current.some((m) => m.id === variables.messageId)) return;
       writeStoredMessages(variables.targetLedgerId, [
@@ -412,12 +447,19 @@ export const AiChatPanel = ({
           id: crypto.randomUUID(),
           role: 'assistant',
           unread: true,
-          content: serverMessage ?? '꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.',
+          importJob: current.find((m) => m.id === variables.messageId)?.importJob,
+          content: serverMessage ?? failure,
           error: true
         }
       ]);
     }
   });
+
+  const { mutate: sendChat } = chatMutation;
+  useEffect(() => {
+    if (!ledgerId || lastReply?.role !== 'user' || !lastReply.importJob || queryClient.isMutating({ mutationKey: chatMutationKey(ledgerId), exact: true })) return;
+    sendChat({ targetLedgerId: ledgerId, messageId: lastReply.id, jobId: lastReply.importJob.id, body: { messages: [] } });
+  }, [ledgerId, lastReply, sendChat, queryClient]);
 
   useLayoutEffect(() => {
     if (open || !panelRef.current) return;
@@ -486,18 +528,23 @@ export const AiChatPanel = ({
           : entrySource === 'fixed-expense'
             ? '첨부한 파일에서 고정 지출 등록 초안을 만들어 주세요.'
             : DEFAULT_ATTACHMENT_PROMPT;
-      const content = trimmed || (filesToSend.length > 0 ? attachmentPrompt : '');
+      const sameFiles = reuseIds.length
+        ? reuseIds.every((id) => lastUser?.attachmentIds?.includes(id))
+        : pendingFiles.length > 0 && pendingFiles.length === lastUser?.attachments?.length && pendingFiles.every((file, index) => file.name === lastUser?.attachments?.[index]);
+      const continuing = sameFiles ? pendingRequest : undefined;
+      const content = trimmed || (filesToSend.length > 0 ? (continuing ?? attachmentPrompt) : '');
       if (!content || !ledgerId || hasNoCredits || queryClient.isMutating({ mutationKey, exact: true })) return;
 
       const messageId = crypto.randomUUID();
       const attachmentIds = filesToSend.length ? await rememberChatFiles(ledgerId, messageId, filesToSend) : [];
       if (filesToSend.length && readStoredMessages(ledgerId) !== messages) return;
       // 말풍선 외에 사용자가 본 카드도 대화 문맥에 포함한다. ID·버전은 재사용하지 않고 서버에서 다시 조회한다.
+      const followUp = continuing && continuing !== content ? `원래 요청: ${continuing}\n추가 답변: ${content}` : content;
       const historyForRequest = [
         ...messages
           .filter((item) => !item.error)
           .map((item) => {
-            if (item.role !== 'assistant' || !item.actions?.length) return { role: item.role, content: item.content };
+            if (item.role !== 'assistant' || !item.actions?.length) return { role: item.role, content: item.content.slice(0, 2000) };
             const context = item.actions.map((action) => {
               const { operation, title, detail, amount, changes } = actionSummary(action);
               return [
@@ -515,8 +562,13 @@ export const AiChatPanel = ({
             });
             return { role: item.role, content: [item.content, ...context].join('\n').slice(0, 2000) };
           }),
-        { role: 'user' as const, content }
+        { role: 'user' as const, content: followUp.length <= 2000 ? followUp : content }
       ].slice(-20);
+
+      // 추가 질문이 길어져 최초 요청이 대화 한도를 벗어나도 작업 목적을 보존한다.
+      if (continuing && followUp.length > 2000 && !historyForRequest.some((item) => item.role === 'user' && item.content === continuing)) {
+        historyForRequest.splice(0, 1, { role: 'user', content: continuing });
+      }
 
       writeStoredMessages(ledgerId, [
         ...messages,
@@ -524,7 +576,7 @@ export const AiChatPanel = ({
           id: messageId,
           role: 'user',
           content,
-          ...(filesToSend.length > 0 ? { attachmentIds, attachments: filesToSend.map((f) => f.name) } : {})
+          ...(filesToSend.length > 0 ? { attachmentIds, attachmentRequest: continuing ?? content, attachments: filesToSend.map((f) => f.name) } : {})
         }
       ]);
       setPreviousFiles([]);
@@ -535,6 +587,7 @@ export const AiChatPanel = ({
       chatMutation.mutate({
         messageId,
         targetLedgerId: ledgerId,
+        ...(continuing && activeImport && reuseIds.length ? { jobId: activeImport.id, answer: trimmed, retry: activeImport.status === 'failed' } : {}),
         body: {
           messages: historyForRequest,
           ...(entrySource ? { entrySource } : {}),
@@ -599,7 +652,7 @@ export const AiChatPanel = ({
         <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-primary-tint/90 p-6 text-center text-primary">
           <Upload aria-hidden="true" className="size-8" />
           <p className="text-sm font-bold">여기에 파일을 놓아 첨부하세요</p>
-          <p className="text-xs">영수증·결제 캡처 이미지, PDF, CSV, HTML/XLS 표 파일 (최대 5개)</p>
+          <p className="text-xs">영수증·결제 캡처 이미지, PDF, CSV, HTML/XLS/XLSX 표 파일 (최대 5개)</p>
         </div>
       ) : null}
       <header {...dragHandlers} className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 md:cursor-grab md:touch-none md:select-none md:active:cursor-grabbing">
@@ -692,6 +745,17 @@ export const AiChatPanel = ({
                     >
                       {message.error ? message.content : <AssistantMessageBody content={message.content} />}
                     </div>
+                    {message === lastReply && message.error && message.importJob && lastUser && ledgerId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isChatPending}
+                        onClick={() => sendChat({ targetLedgerId: ledgerId, messageId: lastUser.id, jobId: message.importJob?.id, retry: true, body: { messages: [] } })}
+                      >
+                        분석 이어서 진행
+                      </Button>
+                    )}
                     {open && ledgerId && message.createMonth && message === messages.at(-1) ? (
                       <AiMonthPreview
                         ledgerId={ledgerId}
@@ -739,7 +803,13 @@ export const AiChatPanel = ({
             {isChatPending ? (
               <div className="mr-auto inline-flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground" role="status" aria-label="AI 응답 생성 중">
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                <span>답변을 정리하고 있어요…</span>
+                <span>
+                  {activeImport && activeImport.status !== 'review'
+                    ? activeImport.completed === activeImport.total
+                      ? '원본 및 기존 지출과 대조하고 있어요…'
+                      : `거래 분석 중 · ${activeImport.completed} / ${activeImport.total}건 (${Math.floor((activeImport.completed / activeImport.total) * 100)}%)`
+                    : '답변을 정리하고 있어요…'}
+                </span>
               </div>
             ) : null}
             <div ref={scrollEndRef} />
@@ -819,12 +889,7 @@ export const AiChatPanel = ({
             <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
               {pendingFiles.map((file, idx) =>
                 file.type.startsWith('image/') ? (
-                  <PendingImageThumb
-                    key={`${file.name}-${file.size}-${idx}`}
-                    file={file}
-                    onRemove={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
-                    onPreview={setImagePreview}
-                  />
+                  <PendingImageThumb key={`${file.name}-${file.size}-${idx}`} file={file} onRemove={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))} onPreview={setImagePreview} />
                 ) : (
                   <Badge key={`${file.name}-${file.size}-${idx}`} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
                     <button
@@ -873,7 +938,7 @@ export const AiChatPanel = ({
               if (!text.trim()) {
                 setSkipPrevious(false);
                 setPreviousFiles([]);
-              } else if (ledgerId && !skipPrevious) setPreviousFiles(previousAttachments(ledgerId, text, messages.findLast((message) => message.role === 'user')?.attachmentIds));
+              } else if (ledgerId && !skipPrevious) setPreviousFiles(previousAttachments(ledgerId, text, lastUser?.attachmentIds, Boolean(pendingRequest)));
             }}
             onPaste={(event) => {
               if (!canSend) return;
@@ -904,7 +969,7 @@ export const AiChatPanel = ({
                   <Paperclip aria-hidden="true" className="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent align="start">영수증·캡처 이미지, PDF, CSV, HTML/XLS 파일 첨부 (드래그앤드롭·붙여넣기 지원)</TooltipContent>
+              <TooltipContent align="start">영수증·캡처 이미지, PDF, CSV, HTML/XLS/XLSX 파일 첨부 (드래그앤드롭·붙여넣기 지원)</TooltipContent>
             </Tooltip>
             <div className="flex items-center gap-2">
               {remainingCredits !== null ? (
@@ -930,6 +995,7 @@ export const AiChatPanel = ({
           open
           ledgerId={ledgerId}
           items={current.items}
+          importMode={Boolean(messages.find((m) => m.id === activeDraftMessageId)?.importJob)}
           progress={steps.length > 1 ? <AiDraftProgress steps={steps} index={index} /> : undefined}
           onChangeItems={(nextDrafts) => {
             // 검토 모달은 현재 유형만 돌려준다. 다른 유형의 진행 상태와 원래 순서를 유지하도록 초안 ID로 병합한다.

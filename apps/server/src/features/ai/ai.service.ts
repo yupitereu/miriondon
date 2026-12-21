@@ -12,16 +12,18 @@ import { describeActionReply, mergeIncomeChanges } from './ai-action-policy';
 import { ACTION_FIELDS, ACTION_KINDS, assetDraftSchema } from './ai-actions.dto';
 import { AiActionsService, collectActionTargets } from './ai-actions.service';
 import { normalizeAssetCreation } from './ai-asset-draft';
-import { applyStatementAmounts, type ParsedAiAttachment } from './ai-attachments';
+import { applyStatementAmounts, spreadsheetBatches, type ParsedAiAttachment } from './ai-attachments';
 import { AiCreditsService } from './ai-credits.service';
 import { reconcilePayslips } from './ai-payslip';
 import { ATTACHMENT_DEVELOPER_PROMPT, PREFERENCES_DEVELOPER_PROMPT, STATIC_SYSTEM_PROMPT } from './ai-prompts';
 import { casualNotice, prefersCasual } from './ai-reply';
-import { extractResponseUsage, writeLocalAiTokenLog, type AiTokenUsage } from './ai-token-log';
+import { addUsage, extractResponseUsage, writeLocalAiTokenLog, type AiTokenUsage } from './ai-token-log';
 import { AI_READ_TOOLS, AiToolsService, type ExpenseSource, type IncomeSource } from './ai-tools.service';
 import { ALLOWED_AI_ROUTES, aiModelOutputSchema, type AiChatRequestInput, type AiChatResponseDto } from './ai.dto';
 
-const AI_CHAT_TIMEOUT_MS = 25_000;
+const AI_CHAT_TIMEOUT_MS = 90_000;
+const AI_ATTACHMENT_TIMEOUT_MS = 180_000;
+const AI_CHAT_TOTAL_TIMEOUT_MS = 240_000;
 const AI_CHAT_MINUTE_LIMIT = 15;
 const MAX_TOOL_ROUNDS = 4;
 
@@ -53,15 +55,7 @@ type ChatResponseAssemblyInput = {
 };
 
 /** 검토 중 판단하는 중복 후보·실적·명세서 경고와 실제 필수 입력 누락을 구별해 추가 질문을 모은다. */
-const collectFollowUpQuestions = ({
-  reply,
-  needsInput,
-  deniedMonth,
-  unknownSource,
-  reviews,
-  resolvedDrafts,
-  notice
-}: Omit<ChatResponseAssemblyInput, 'navigation' | 'createMonth'>): string[] => {
+const collectFollowUpQuestions = ({ reply, needsInput, deniedMonth, unknownSource, reviews, resolvedDrafts, notice }: Omit<ChatResponseAssemblyInput, 'navigation' | 'createMonth'>): string[] => {
   // 한 요청을 나눠 먼저 저장하면 후속 답변에서 같은 작업이 다시 제안될 수 있어 함께 보류한다.
   const questions = reviews
     .filter((r) => r.needsInput)
@@ -100,7 +94,7 @@ const assembleChatResponse = (input: ChatResponseAssemblyInput): Omit<AiChatResp
   const questions = collectFollowUpQuestions(input);
 
   if (questions.length) {
-    return { reply: questions.join('\n\n'), navigation: null };
+    return { reply: questions.join('\n\n'), needsInput: true, navigation: null };
   }
 
   const actionsPart = reviews.length ? { actions: reviews } : {};
@@ -374,14 +368,6 @@ function parseResponseOutput(payload: unknown): {
   return { status: parsed.data.status, functionCalls, outputText };
 }
 
-const addUsage = (acc: AiTokenUsage, next: AiTokenUsage): AiTokenUsage => ({
-  inputTokens: (acc.inputTokens ?? 0) + (next.inputTokens ?? 0),
-  cachedInputTokens: (acc.cachedInputTokens ?? 0) + (next.cachedInputTokens ?? 0),
-  outputTokens: (acc.outputTokens ?? 0) + (next.outputTokens ?? 0),
-  reasoningTokens: (acc.reasoningTokens ?? 0) + (next.reasoningTokens ?? 0),
-  totalTokens: (acc.totalTokens ?? 0) + (next.totalTokens ?? 0)
-});
-
 const COMPLEX_QUERY_PATTERN =
   /(%|퍼센트|대비|비교|가장|제일|최대|최소|합계|총액|얼마|몇|왜|추이|분석|예산|할부|미수금|정산|평균|남은|카드|실적|혜택|청구|올해|연간|구성원|멤버|설정|플랜|요금제|크레딧|고정|규칙)/;
 const SIMPLE_NAV_OR_GUIDE_PATTERN = /^(?:.*?(?:열어줘|열어|이동해|이동|가줘|어디|사용법|도움말|알려줘).*)$/;
@@ -412,7 +398,7 @@ export class AiService {
     private readonly actions: AiActionsService
   ) {}
 
-  private async enforceRateLimit(userId: string, ledgerId: string) {
+  async enforceRateLimit(userId: string, ledgerId: string) {
     let perMinute: { allowed: boolean };
     try {
       perMinute = await this.redis.consumeRateLimit(`ratelimit:ai-chat:min:${userId}:${ledgerId}`, AI_CHAT_MINUTE_LIMIT, 60);
@@ -461,31 +447,16 @@ export class AiService {
       })}\n</ledger_context>`;
       contextBytes = Buffer.byteLength(contextMessage, 'utf8');
 
-      const messageItems: Array<Record<string, unknown>> = input.messages.map((message, index) => {
-        const isLastUser = index === input.messages.length - 1 && message.role === 'user' && attachments.length > 0;
-        if (!isLastUser) return { role: message.role, content: message.content };
-
-        const contentParts: Array<Record<string, unknown>> = [{ type: 'input_text', text: message.content }];
-        for (const attachment of attachments) {
-          if (attachment.kind === 'image') {
-            contentParts.push({ type: 'input_image', image_url: attachment.dataUrl, detail: 'auto' });
-          } else {
-            contentParts.push({
-              type: 'input_text',
-              text: `<attached_file name="${attachment.name}" kind="${attachment.kind}">\n${attachment.text}\n</attached_file>`
-            });
-          }
-        }
-        return { role: 'user', content: contentParts };
-      });
-
-      const conversationInput: Array<Record<string, unknown>> = [{ role: 'system', content: STATIC_SYSTEM_PROMPT }, { role: 'user', content: contextMessage }, ...messageItems.slice(0, -1)];
+      const lastMessage = input.messages.at(-1)?.content ?? '';
+      const batches = spreadsheetBatches(attachments, lastMessage);
+      const history = input.messages.slice(0, -1).map(({ role, content }) => ({ role, content }));
+      const prefix: Array<Record<string, unknown>> = [{ role: 'system', content: STATIC_SYSTEM_PROMPT }, { role: 'user', content: contextMessage }, ...history];
       // 저장된 규칙 원문은 진단 로그에 남기지 않고 사용자 데이터로만 전달한다.
       const casual = prefersCasual(preferences);
       const notice = casual ? casualNotice : (text: string) => text;
       if (preferences?.shared || preferences?.personal) {
         const content = JSON.stringify({ assistant_preferences: preferences });
-        conversationInput.push(
+        prefix.push(
           { role: 'user', content },
           {
             role: 'developer',
@@ -495,9 +466,9 @@ export class AiService {
         contextBytes += Buffer.byteLength(content, 'utf8');
       }
       if (attachments.length) {
-        conversationInput.push({ role: 'developer', content: ATTACHMENT_DEVELOPER_PROMPT });
+        prefix.push({ role: 'developer', content: ATTACHMENT_DEVELOPER_PROMPT });
       }
-      conversationInput.push(...messageItems.slice(-1));
+
       logInput = {
         entrySource: input.entrySource ?? null,
         currentPath: safeCurrentPath,
@@ -509,226 +480,222 @@ export class AiService {
         ]
       };
 
-      for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-        let response: Response;
-        try {
-          response = await fetch('https://api.openai.com/v1/responses', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model,
-              reasoning: { effort: reasoningEffort },
-              input: conversationInput,
-              tools: AI_READ_TOOLS,
-              text: {
-                format: {
-                  type: 'json_schema',
-                  name: 'ai_chat_response',
-                  strict: true,
-                  schema: responseSchema(attachments.length > 0)
-                }
-              }
-            }),
-            signal: AbortSignal.timeout(AI_CHAT_TIMEOUT_MS)
-          });
-        } catch {
+      const runBatch = async (files: ParsedAiAttachment[], batchIndex: number) => {
+        const logFailure = async (reason: string, round: number, response?: Response) => {
+          const durationMs = Date.now() - startedAt;
+          this.logger.warn(
+            `AI chat ${reason} durationMs=${durationMs} batch=${batchIndex + 1}/${batches.length} round=${round + 1} status=${response?.status ?? '-'} requestId=${response?.headers?.get('x-request-id') ?? '-'}`
+          );
           await writeLocalAiTokenLog({
             feature: 'ai_chat',
             model,
             status: 'failed',
-            durationMs: Date.now() - startedAt,
+            durationMs,
             turnCount: input.messages.length,
             contextBytes,
             toolCalls: calledTools,
             input: logInput,
-            output: { reason: 'upstream_network_error', rawResponses },
+            output: { reason, batch: batchIndex + 1, round: round + 1, rawResponses },
             usage: totalUsage
           });
-          this.logger.warn(`AI chat upstream request failed for ledger ${ledgerId}`);
-          throw new ServiceUnavailableException('꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        if (!response.ok) {
-          await writeLocalAiTokenLog({
-            feature: 'ai_chat',
-            model,
-            status: 'failed',
-            durationMs: Date.now() - startedAt,
-            turnCount: input.messages.length,
-            contextBytes,
-            toolCalls: calledTools,
-            input: logInput,
-            output: { reason: `http_${response.status}`, rawResponses },
-            usage: totalUsage
-          });
-          this.logger.warn(`AI chat upstream returned HTTP ${response.status} for ledger ${ledgerId}`);
-          throw new ServiceUnavailableException('꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch {
-          await writeLocalAiTokenLog({
-            feature: 'ai_chat',
-            model,
-            status: 'failed',
-            durationMs: Date.now() - startedAt,
-            turnCount: input.messages.length,
-            contextBytes,
-            toolCalls: calledTools,
-            input: logInput,
-            output: { reason: 'invalid_response_json', rawResponses },
-            usage: totalUsage
-          });
-          throw new ServiceUnavailableException('꿀이의 답변을 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        rawResponses.push(payload);
-        totalUsage = addUsage(totalUsage, extractResponseUsage(payload));
-
-        const parsed = parseResponseOutput(payload);
-        if (!parsed || parsed.status !== 'completed') {
-          await writeLocalAiTokenLog({
-            feature: 'ai_chat',
-            model,
-            status: 'failed',
-            durationMs: Date.now() - startedAt,
-            turnCount: input.messages.length,
-            contextBytes,
-            toolCalls: calledTools,
-            input: logInput,
-            output: { reason: 'incomplete_or_invalid_output', rawResponses },
-            usage: totalUsage
-          });
-          throw new ServiceUnavailableException('꿀이의 답변을 정리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        if (parsed.functionCalls.length > 0 && round < MAX_TOOL_ROUNDS) {
-          for (const call of parsed.functionCalls) {
-            calledTools.push(call.name);
-            const toolResult = await this.tools.executeTool(auth, ledgerId, key, secret, call.name, call.arguments, expenseSources, incomeSources);
-            collectActionTargets(targets, call.name, toolResult);
-            conversationInput.push(call);
-            conversationInput.push({
-              type: 'function_call_output',
-              call_id: call.call_id,
-              output: JSON.stringify(toolResult)
-            });
-          }
-          continue;
-        }
-
-        let jsonOutput: unknown;
-        try {
-          jsonOutput = JSON.parse(parsed.outputText);
-        } catch {
-          await writeLocalAiTokenLog({
-            feature: 'ai_chat',
-            model,
-            status: 'failed',
-            durationMs: Date.now() - startedAt,
-            turnCount: input.messages.length,
-            contextBytes,
-            toolCalls: calledTools,
-            input: logInput,
-            output: { reason: 'invalid_output_text_json', rawResponses },
-            usage: totalUsage
-          });
-          throw new ServiceUnavailableException('꿀이의 답변을 정리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        const validated = aiModelOutputSchema.safeParse(jsonOutput);
-        if (!validated.success) {
-          await writeLocalAiTokenLog({
-            feature: 'ai_chat',
-            model,
-            status: 'failed',
-            durationMs: Date.now() - startedAt,
-            turnCount: input.messages.length,
-            contextBytes,
-            toolCalls: calledTools,
-            input: logInput,
-            output: { reason: 'schema_validation_failed', rawResponses },
-            usage: totalUsage
-          });
-          throw new ServiceUnavailableException('AI 비서 응답 형식을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
-        }
-
-        const deniedMonth = Boolean(validated.data.createMonth && row.role === 'member');
-        const createMonth = deniedMonth ? null : validated.data.createMonth;
-        const unknownSource = Boolean(
-          validated.data.drafts?.some(
-            (d) =>
-              (d.sourceExpenseId && (d.kind !== 'expense' || !d.recurring || !expenseSources.has(d.sourceExpenseId))) ||
-              (d.sourceIncomeId && (d.kind !== 'income' || !d.recurring || !incomeSources.has(d.sourceIncomeId)))
-          )
-        );
-        const resolvedDrafts =
-          !createMonth && !unknownSource && validated.data.drafts && validated.data.drafts.length > 0
-            ? await this.tools.resolveDrafts(
-                ledgerId,
-                key,
-                row.memberId,
-                reconcilePayslips(applyStatementAmounts(validated.data.drafts, attachments), attachments),
-                attachments.length > 0,
-                baseContext.cards,
-                expenseSources,
-                incomeSources
-              )
-            : null;
-
-        const lastMessage = input.messages.at(-1)?.content ?? '';
-        const requests = mergeIncomeChanges(normalizeAssetCreation(validated.data.actions ?? [], lastMessage), lastMessage, baseContext.today);
-        const reviews = requests.length ? await this.actions.review(auth, ledgerId, secret, requests, targets, { key, nameVersion }) : [];
-        for (const review of reviews) if (review.reason) review.reason = notice(review.reason);
-
-        const creditResult = await this.credits.consumeCredits({
-          ledgerId,
-          actorMemberId: row.memberId,
-          requestDigest: JSON.stringify({
-            ledgerId,
-            userId: auth.user.id,
-            lastMessage,
-            startedAt
-          }),
-          usage: totalUsage
-        });
-
-        const result: AiChatResponseDto = {
-          ...assembleChatResponse({
-            reply: validated.data.reply,
-            navigation: validated.data.navigation,
-            needsInput: Boolean(validated.data.needsInput),
-            deniedMonth,
-            createMonth,
-            unknownSource,
-            reviews,
-            resolvedDrafts,
-            notice
-          }),
-          creditsUsed: creditResult.creditsUsed,
-          remainingCredits: creditResult.remainingCredits
         };
 
-        await writeLocalAiTokenLog({
-          feature: 'ai_chat',
-          model,
-          reasoningEffort,
-          status: 'completed',
-          durationMs: Date.now() - startedAt,
-          turnCount: input.messages.length,
-          contextBytes,
-          toolCalls: calledTools,
-          input: logInput,
-          output: { result, rawResponses },
-          usage: totalUsage
-        });
+        const conversationInput = [...prefix];
+        if (batches.length > 1) {
+          conversationInput.push({
+            role: 'developer',
+            content: `거래 표 중 ${batchIndex + 1}/${batches.length}번째 부분입니다. 현재 부분의 초안만 작성하세요. 다른 부분은 서버가 합칩니다. 추가 확인이 필요하면 needsInput=true로 질문하세요.`
+          });
+        }
+        const contentParts: Array<Record<string, unknown>> = [{ type: 'input_text', text: lastMessage }];
+        for (const attachment of files) {
+          if (attachment.kind === 'image') {
+            contentParts.push({ type: 'input_image', image_url: attachment.dataUrl, detail: 'auto' });
+          } else {
+            contentParts.push({
+              type: 'input_text',
+              text: `<attached_file name="${attachment.name}" kind="${attachment.kind}">\n${attachment.text}\n</attached_file>`
+            });
+          }
+        }
+        conversationInput.push({ role: 'user', content: files.length ? contentParts : lastMessage });
 
-        return result;
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+          const remaining = Math.max(0, AI_CHAT_TOTAL_TIMEOUT_MS - (Date.now() - startedAt));
+          const signal = AbortSignal.timeout(Math.min(remaining, files.length ? AI_ATTACHMENT_TIMEOUT_MS : AI_CHAT_TIMEOUT_MS));
+          let payload: unknown;
+          let response: Response | undefined;
+          try {
+            response = await fetch('https://api.openai.com/v1/responses', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model,
+                reasoning: { effort: reasoningEffort },
+                input: conversationInput,
+                tools: AI_READ_TOOLS,
+                text: {
+                  format: {
+                    type: 'json_schema',
+                    name: 'ai_chat_response',
+                    strict: true,
+                    schema: responseSchema(attachments.length > 0)
+                  }
+                }
+              }),
+              signal
+            });
+            if (!response.ok) throw new Error('upstream HTTP error');
+            payload = await response.json();
+          } catch (error) {
+            const timeout = signal.aborted || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'TimeoutError') || response?.status === 504 || response?.status === 408;
+            const reason = timeout ? 'upstream_timeout' : response && !response.ok ? `http_${response.status}` : error instanceof SyntaxError ? 'invalid_response_json' : 'upstream_network_error';
+            await logFailure(reason, round, response);
+            if (timeout) throw new HttpException('꿀이의 응답 대기 시간이 초과됐어요. 다시 시도해 주세요.', HttpStatus.GATEWAY_TIMEOUT);
+            if (reason === 'upstream_network_error') throw new ServiceUnavailableException('AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
+            if (reason === 'invalid_response_json') throw new ServiceUnavailableException('꿀이의 답변을 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
+            throw new ServiceUnavailableException(
+              response?.status === 429 ? 'AI 서비스에 요청이 몰렸어요. 잠시 후 다시 시도해 주세요.' : 'AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'
+            );
+          }
+
+          rawResponses.push(payload);
+          totalUsage = addUsage(totalUsage, extractResponseUsage(payload));
+
+          const parsed = parseResponseOutput(payload);
+          if (!parsed || parsed.status !== 'completed') {
+            await logFailure('incomplete_or_invalid_output', round, response);
+            throw new ServiceUnavailableException('꿀이의 답변을 정리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          }
+
+          if (parsed.functionCalls.length > 0 && round < MAX_TOOL_ROUNDS) {
+            for (const call of parsed.functionCalls) {
+              calledTools.push(call.name);
+              const toolResult = await this.tools.executeTool(auth, ledgerId, key, secret, call.name, call.arguments, expenseSources, incomeSources);
+              collectActionTargets(targets, call.name, toolResult);
+              conversationInput.push(call);
+              conversationInput.push({
+                type: 'function_call_output',
+                call_id: call.call_id,
+                output: JSON.stringify(toolResult)
+              });
+            }
+            continue;
+          }
+
+          let jsonOutput: unknown;
+          try {
+            jsonOutput = JSON.parse(parsed.outputText);
+          } catch {
+            await logFailure('invalid_output_text_json', round, response);
+            throw new ServiceUnavailableException('꿀이의 답변을 정리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          }
+
+          const validated = aiModelOutputSchema.safeParse(jsonOutput);
+          if (!validated.success) {
+            await logFailure('schema_validation_failed', round, response);
+            throw new ServiceUnavailableException('AI 비서 응답 형식을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          }
+
+          return validated.data;
+        }
+
+        throw new ServiceUnavailableException('AI 비서 도구 호출 한도를 초과했어요. 질문을 조금 더 구체적으로 입력해 주세요.');
+      };
+
+      // 모든 읽기 작업이 끝난 후에만 키를 지우고, 검증과 크레딧 차감은 합친 결과에 한 번만 적용한다.
+      const results: PromiseSettledResult<Awaited<ReturnType<typeof runBatch>>>[] = [];
+      for (let index = 0; index < batches.length; index += 3) {
+        const wave = await Promise.allSettled(batches.slice(index, index + 3).map((batch, i) => runBatch(batch, index + i)));
+        results.push(...wave);
+        if (wave.some((result) => result.status === 'rejected')) break;
+      }
+      const outputs = results.map((result) => {
+        if (result.status === 'rejected') throw result.reason;
+        return result.value;
+      });
+      const output = outputs[0];
+      if (!output) throw new ServiceUnavailableException('꿀이의 답변을 읽지 못했어요.');
+      if (outputs.length > 1) {
+        const questions = outputs.filter((item) => item.needsInput || !item.drafts?.length || item.actions?.length || item.createMonth);
+        output.needsInput = questions.length > 0;
+        output.drafts = questions.length ? null : outputs.flatMap((item) => item.drafts ?? []);
+        output.reply = questions.length ? [...new Set(questions.map((item) => item.reply))].join('\n\n') : notice(`전체 표에서 초안 ${output.drafts?.length}건을 만들었어요. 항목을 확인해 주세요.`);
+        output.actions = null;
+        output.createMonth = null;
+        output.navigation = null;
       }
 
-      throw new ServiceUnavailableException('AI 비서 도구 호출 한도를 초과했어요. 질문을 조금 더 구체적으로 입력해 주세요.');
+      const deniedMonth = Boolean(output.createMonth && row.role === 'member');
+      const createMonth = deniedMonth ? null : output.createMonth;
+      const unknownSource = Boolean(
+        output.drafts?.some(
+          (d) =>
+            (d.sourceExpenseId && (d.kind !== 'expense' || !d.recurring || !expenseSources.has(d.sourceExpenseId))) ||
+            (d.sourceIncomeId && (d.kind !== 'income' || !d.recurring || !incomeSources.has(d.sourceIncomeId)))
+        )
+      );
+      const resolvedDrafts =
+        !createMonth && !unknownSource && output.drafts && output.drafts.length > 0
+          ? await this.tools.resolveDrafts(
+              ledgerId,
+              key,
+              row.memberId,
+              reconcilePayslips(applyStatementAmounts(output.drafts, attachments), attachments),
+              attachments.length > 0,
+              baseContext.cards,
+              expenseSources,
+              incomeSources
+            )
+          : null;
+
+      const requests = mergeIncomeChanges(normalizeAssetCreation(output.actions ?? [], lastMessage), lastMessage, baseContext.today);
+      const reviews = requests.length ? await this.actions.review(auth, ledgerId, secret, requests, targets, { key, nameVersion }) : [];
+      for (const review of reviews) if (review.reason) review.reason = notice(review.reason);
+
+      const creditResult = await this.credits.consumeCredits({
+        ledgerId,
+        actorMemberId: row.memberId,
+        requestDigest: JSON.stringify({
+          ledgerId,
+          userId: auth.user.id,
+          lastMessage,
+          startedAt
+        }),
+        usage: totalUsage
+      });
+
+      const result: AiChatResponseDto = {
+        ...assembleChatResponse({
+          reply: output.reply,
+          navigation: output.navigation,
+          needsInput: Boolean(output.needsInput),
+          deniedMonth,
+          createMonth,
+          unknownSource,
+          reviews,
+          resolvedDrafts,
+          notice
+        }),
+        creditsUsed: creditResult.creditsUsed,
+        remainingCredits: creditResult.remainingCredits
+      };
+
+      await writeLocalAiTokenLog({
+        feature: 'ai_chat',
+        model,
+        reasoningEffort,
+        status: 'completed',
+        durationMs: Date.now() - startedAt,
+        turnCount: input.messages.length,
+        contextBytes,
+        toolCalls: calledTools,
+        input: logInput,
+        output: { result, rawResponses },
+        usage: totalUsage
+      });
+
+      return result;
     } finally {
       key.fill(0);
     }

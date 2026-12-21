@@ -2,10 +2,12 @@ import { basename, extname } from 'node:path';
 
 import { BadRequestException } from '@nestjs/common';
 import * as cheerio from 'cheerio';
+import { parse } from 'csv-parse/sync';
 import { PDFParse } from 'pdf-parse';
 import { CanvasFactory } from 'pdf-parse/worker';
 
-import { isKbStatementBuffer, parseGenericSpreadsheet, parseKbStatement, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-card-statements';
+import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS, parseTransactionTable, parseSpreadsheet, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-transaction-table';
+import { parseKbStatement } from './ai-card-statements';
 import type { AiModelDraftItem } from './ai.dto';
 
 export const MAX_AI_ATTACHMENTS = 5;
@@ -34,6 +36,8 @@ export type ParsedAiAttachment =
       bytes: number;
       text: string;
       statementRows?: StatementRow[];
+      cancelled?: number;
+      completeTable?: boolean;
     };
 
 const sanitizeFileName = (raw: string): string => {
@@ -71,6 +75,7 @@ const extractHtmlTableOrText = (html: string, name: string) => {
   const rows: string[] = [];
   const statementRows: StatementRow[] = [];
   let activity = false;
+  let billingRows = 0;
   let cancelled = 0;
   const headers = new Map<unknown, string[]>();
   $('tr').each((_, tr) => {
@@ -89,14 +94,19 @@ const extractHtmlTableOrText = (html: string, name: string) => {
     if (names.includes('이용금액') && names.includes('결제원금')) headers.set(table, names);
     const header = headers.get(table);
     let line = cells.join(' | ');
+    if (header?.includes('승인일') && header.length !== cells.length && !/합계|소계/.test(line)) throw new BadRequestException('카드 이용내역의 열 개수가 일치하지 않아요.');
     if (header && header.length === cells.length) {
       const read = (name: string) => cells[header.indexOf(name)] ?? '';
       const cardName = read('카드명') || read('이용카드명') || read('카드상품명');
       const issuer = read('카드사') || (/^hyundaicard/i.test(name) ? '현대카드' : undefined);
       if (header.includes('승인일')) {
-        const date = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/.exec(read('승인일'));
-        if (!date) return;
-        if (read('승인구분').includes('취소') || !['', '-'].includes(read('취소일'))) {
+        const date = /^(\d{4})[년.\/-]\s*(\d{1,2})[월.\/-]\s*(\d{1,2})일?$/.exec(read('승인일'));
+        if (!date) {
+          if (/^(합계|소계|총계)$/.test(read('가맹점명'))) return;
+          if (read('가맹점명') || read('승인일')) throw new BadRequestException('승인일 형식을 확인해 주세요.');
+          return;
+        }
+        if (/취소|거절/.test(read('승인구분')) || !['', '-'].includes(read('취소일'))) {
           cancelled++;
           return;
         }
@@ -110,8 +120,8 @@ const extractHtmlTableOrText = (html: string, name: string) => {
           time: read('승인시각'),
           title,
           amount,
-          cardDiscount: null,
-          cardPoints: null,
+          cardDiscount: statementNumber(read('할인금액')),
+          cardPoints: statementNumber(read('적립포인트') || read('포인트적립')),
           ...(cardName ? { cardName } : {}),
           issuer,
           ...(cardLastFour ? { cardLastFour } : {}),
@@ -120,7 +130,8 @@ const extractHtmlTableOrText = (html: string, name: string) => {
         });
         return;
       }
-      const date = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/.exec(read('이용일'));
+      const date = /^(\d{4})[년.\/-]\s*(\d{1,2})[월.\/-]\s*(\d{1,2})일?$/.exec(read('이용일'));
+      if (date) billingRows++;
       const amount = statementNumber(read('이용금액'));
       const principal = statementNumber(read('결제원금'));
       // 회차 원금, 잔액, 이자는 할인으로 계산하지 않는다.
@@ -138,7 +149,7 @@ const extractHtmlTableOrText = (html: string, name: string) => {
     }
     rows.push(line);
   });
-  if (activity) return { text: statementText(statementRows, cancelled), statementRows };
+  if (activity) return { text: statementText(statementRows, cancelled), statementRows, cancelled };
   const text = rows.length
     ? rows.join('\n')
     : $('body')
@@ -146,7 +157,7 @@ const extractHtmlTableOrText = (html: string, name: string) => {
         .replace(/[ \t]+/g, ' ')
         .replace(/\n\s*\n+/g, '\n')
         .trim();
-  return { text, statementRows };
+  return { text, statementRows, cancelled: billingRows > 0 && billingRows === statementRows.length ? 0 : undefined };
 };
 
 // 모델이 실결제액을 승인액으로 반환하거나 혜택을 누락해도 원본과 일대일로 대응하는 행의 수치를 사용한다.
@@ -156,7 +167,7 @@ export const applyStatementAmounts = (drafts: AiModelDraftItem[], attachments: P
   const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, '');
   const matches = drafts.map((draft) => {
     if (draft.kind !== 'expense' || draft.recurring) return null;
-    const sameDate = rows.filter((row) => row.date === draft.date && (row.amount === draft.amount || row.amount - (row.cardDiscount ?? 0) === draft.amount || draft.amount === null));
+    const sameDate = rows.filter((row) => !row.income && row.date === draft.date && (row.amount === draft.amount || row.amount - (row.cardDiscount ?? 0) === draft.amount || draft.amount === null));
     const sameTitle = sameDate.filter((row) => normalize(row.title) === normalize(draft.title));
     if (sameTitle.length > 1 && draft.approvalTime) {
       const timed = sameTitle.filter((row) => row.time === draft.approvalTime);
@@ -204,7 +215,7 @@ const isBinaryOleOrZip = (buf: Buffer): boolean => {
   return isZip || isOle;
 };
 
-export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): Promise<ParsedAiAttachment[]> => {
+export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, structuredImport = false): Promise<ParsedAiAttachment[]> => {
   if (!files || files.length === 0) return [];
   if (files.length > MAX_AI_ATTACHMENTS) {
     throw new BadRequestException(`첨부 파일은 한 번에 최대 ${MAX_AI_ATTACHMENTS}개까지 보낼 수 있어요.`);
@@ -247,10 +258,25 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
         const text = (result.text ?? '')
           .replace(/[\t\r ]+/g, ' ')
           .replace(/\n\s*\n+/g, '\n')
-          .trim()
-          .slice(0, MAX_EXTRACTED_TEXT_CHARS);
+          .trim();
         if (!text) {
           throw new BadRequestException(`PDF 파일(${name})에서 텍스트를 추출하지 못했어요. 스캔된 PDF라면 이미지로 캡처해 첨부해 주세요.`);
+        }
+        if (text.length > MAX_EXTRACTED_TEXT_CHARS || text.split('\n').length > IMPORT_BATCH_SIZE) {
+          const tables = (await pdf.getTable()).mergedTables;
+          const results = tables.map(parseTransactionTable);
+          if (results.length && results.every((t) => !!t)) {
+            parsed.push({
+              kind: 'pdf',
+              name,
+              bytes: file.buffer.length,
+              text,
+              statementRows: results.flatMap((t) => t.statementRows),
+              cancelled: results.reduce((n, t) => n + t.cancelled, 0),
+              completeTable: true
+            });
+            continue;
+          }
         }
         parsed.push({ kind: 'pdf', name, bytes: file.buffer.length, text });
         continue;
@@ -265,16 +291,24 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
     const isOleHeader = file.buffer.length >= 8 && file.buffer.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
     const isZipHeader = file.buffer.length >= 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && (file.buffer[2] === 0x03 || file.buffer[2] === 0x05);
 
-    if (ext === '.xls' && isOleHeader) {
-      const statement = isKbStatementBuffer(file.buffer) ? parseKbStatement(file.buffer) : parseGenericSpreadsheet(file.buffer, name);
-      if (statement.text.length > MAX_EXTRACTED_TEXT_CHARS) throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
-      parsed.push({ kind: 'xls', name, bytes: file.buffer.length, ...statement });
-      continue;
-    }
-    if (ext === '.xlsx' && isZipHeader) {
-      const sheet = parseGenericSpreadsheet(file.buffer, name);
-      if (sheet.text.length > MAX_EXTRACTED_TEXT_CHARS) throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
-      parsed.push({ kind: 'xls', name, bytes: file.buffer.length, text: sheet.text });
+    if ((ext === '.xls' && isOleHeader) || (ext === '.xlsx' && isZipHeader)) {
+      const workbook = parseSpreadsheet(file.buffer, name);
+      if (workbook.kbCells) {
+        parsed.push({ kind: 'xls', name, bytes: file.buffer.length, ...parseKbStatement(workbook.kbCells), completeTable: true });
+      } else {
+        const { text, tables } = workbook;
+        const results = structuredImport || tables.reduce((n, t) => n + t.length, 0) > IMPORT_BATCH_SIZE || files.length > 1 ? tables.map(parseTransactionTable) : [];
+        const complete = results.length && results.every((t) => !!t);
+        if (!complete && tables.reduce((count, table) => count + table.length, 0) > 101 && tables.length > 1)
+          throw new BadRequestException('모든 시트에 날짜·사용처 또는 지급처·금액 열이 있는지 확인해 주세요.');
+        parsed.push({
+          kind: 'xls',
+          name,
+          bytes: file.buffer.length,
+          text,
+          ...(complete ? { statementRows: results.flatMap((t) => t.statementRows), cancelled: results.reduce((n, t) => n + t.cancelled, 0), completeTable: true } : {})
+        });
+      }
       continue;
     }
     if (isBinaryOleOrZip(file.buffer)) {
@@ -290,17 +324,20 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
       }
 
       if (ext === '.html' || ext === '.htm' || (ext === '.xls' && looksLikeHtml(decoded))) {
-        const { text: tableText, statementRows } = extractHtmlTableOrText(decoded, name);
-        if (statementRows.length > 100 || tableText.length > MAX_EXTRACTED_TEXT_CHARS) throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
+        const { text: tableText, statementRows, cancelled } = extractHtmlTableOrText(decoded, name);
+
         if (!tableText) throw new BadRequestException(`파일(${name})에서 표 내용을 찾지 못했어요.`);
-        parsed.push({ kind: 'html_table', name, bytes: file.buffer.length, text: tableText, ...(statementRows.length ? { statementRows } : {}) });
+        parsed.push({
+          kind: 'html_table',
+          name,
+          bytes: file.buffer.length,
+          text: tableText,
+          ...(statementRows.length || cancelled ? { statementRows, cancelled, completeTable: cancelled !== undefined } : {})
+        });
         continue;
       }
 
-      const cleaned = decoded
-        .replace(/\r\n?/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .slice(0, MAX_EXTRACTED_TEXT_CHARS);
+      const cleaned = decoded.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
       parsed.push({ kind: ext === '.csv' ? 'csv' : 'text', name, bytes: file.buffer.length, text: cleaned });
       continue;
     }
@@ -308,5 +345,45 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
     throw new BadRequestException(`지원하지 않는 파일 형식(${name})이에요. 이미지(JPG/PNG/WEBP), PDF, CSV, HTML/XLS/XLSX 표 파일만 첨부할 수 있어요.`);
   }
 
+  for (const file of parsed) {
+    if (file.kind === 'image') continue;
+    if (!file.statementRows && file.kind !== 'text' && file.kind !== 'xls') {
+      let table: string[][];
+      if (file.kind === 'csv') {
+        try {
+          table = parse(file.text, { bom: true, skip_empty_lines: true, relax_column_count: true, delimiter: file.text.split('\n')[0]?.includes('\t') ? '\t' : ',' });
+        } catch {
+          throw new BadRequestException('CSV 열과 따옴표 형식을 확인해 주세요.');
+        }
+      } else {
+        table = file.text.split('\n').map((line) => line.split(file.kind === 'pdf' ? /\s*\|\s*|\t+/ : ' | '));
+      }
+      if (structuredImport || table.length > IMPORT_BATCH_SIZE || file.text.length > MAX_EXTRACTED_TEXT_CHARS || parsed.length > 1) {
+        const result = parseTransactionTable(table);
+        if (result) Object.assign(file, result, { completeTable: true });
+      }
+    }
+    if ((file.statementRows?.length ?? 0) + (file.cancelled ?? 0) > MAX_IMPORT_ROWS) throw new BadRequestException('거래는 취소 포함 1,000건까지 처리할 수 있어요.');
+    if (!file.completeTable && (file.text.length > MAX_EXTRACTED_TEXT_CHARS || (file.kind !== 'text' && file.text.split('\n').length > 101)))
+      throw new BadRequestException('거래 표를 구분할 수 없어요. 날짜·사용처 또는 지급처·금액 열이 있는 엑셀 또는 CSV로 첨부해 주세요.');
+  }
   return parsed;
 };
+
+/** 거래 표만 행 단위로 분할한다. 통계·비교 질의, 다중 시트와 카드 명세는 전체 문맥을 유지한다. */
+export function spreadsheetBatches(files: ParsedAiAttachment[], request: string): ParsedAiAttachment[][] {
+  const file = files[0];
+  if (files.length !== 1 || file?.kind !== 'xls' || file.statementRows || !/등록|추출|초안|추가해/.test(request) || /비교|합계|통계|요약|분석/.test(request)) return [files];
+
+  const [header, ...rows] = file.text.split('\n');
+  if (!header || !/금액|거래액|승인액/.test(header) || !/거래처|사용처|가맹점|지급처|내역/.test(header) || rows.some((row) => !row.includes(' | '))) return [files];
+
+  const batchSize = IMPORT_BATCH_SIZE;
+  if (rows.length > MAX_IMPORT_ROWS) throw new BadRequestException('거래는 1,000건까지 처리할 수 있어요.');
+  if (rows.length <= batchSize) return [files];
+  const batches: ParsedAiAttachment[][] = [];
+  for (let start = 0; start < rows.length; start += batchSize) {
+    batches.push([{ ...file, text: [header, ...rows.slice(start, start + batchSize)].join('\n') }]);
+  }
+  return batches;
+}

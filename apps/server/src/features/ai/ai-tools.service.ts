@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { z } from 'zod';
@@ -1778,7 +1778,8 @@ export class AiToolsService {
             isNull(expenses.deletedAt)
           )
         )
-        .limit(501);
+        .limit(10001);
+      if (existingRows.length > 10000) throw new BadRequestException('기존 거래가 10,000건을 넘어요. 기간을 좁혀 다시 시도해 주세요.');
 
       const occIds = existingRows.map((r) => r.occurrenceId);
       const splitRows = occIds.length
@@ -1830,7 +1831,7 @@ export class AiToolsService {
       const uniqueCard = Boolean(card);
       return [{ raw, card, asset, recommendations, cardId: card?.id ?? null, assetId: asset?.id ?? null, date: resolvedDates[idx]!, uniqueCard }];
     });
-    const expenseMatches = matchExpenseDuplicates(expenseInputs, existingExpenses, fromFile && existingExpenses.length <= 500);
+    const expenseMatches = matchExpenseDuplicates(expenseInputs, existingExpenses, fromFile);
     let expenseIndex = 0;
 
     type ExistingIncomeCandidate = AiDuplicateCandidateDto & { assetId: string; grossAmount: number; normalizedTitle: string };
@@ -1842,7 +1843,8 @@ export class AiToolsService {
         .select()
         .from(incomes)
         .where(and(eq(incomes.ledgerId, ledgerId), gte(incomes.paymentDate, minDate), lte(incomes.paymentDate, maxDate), isNull(incomes.deletedAt)))
-        .limit(200);
+        .limit(10001);
+      if (incomeRows.length > 10000) throw new BadRequestException('기존 수입이 10,000건을 넘어요. 기간을 좁혀 다시 시도해 주세요.');
       const incomeIds = incomeRows.map((r) => r.id);
       const itemRows = incomeIds.length
         ? await this.db.orm
@@ -2004,6 +2006,7 @@ export class AiToolsService {
           id: randomUUID(),
           kind: 'expense',
           autoExcluded: autoExcluded && !reviewNote,
+          ...(raw.approvalTime ? { approvalTime: raw.approvalTime } : {}),
           reviewNote,
           splits,
           cardDiscount: raw.cardDiscount ?? null,
@@ -2041,6 +2044,7 @@ export class AiToolsService {
       const depositAssets = activeAssets.filter((a) => a.kind !== 'liability');
       const matchedAsset = matchByName(depositAssets, raw.paymentMethodName);
       if (!matchedAsset) missingFields.push('asset');
+      if (fromFile && !raw.incomeType) missingFields.push('incomeType');
       if (!raw.payer?.trim()) missingFields.push('payer');
       const status = date > todayIso || raw.status === 'pending' ? 'pending' : 'received';
 

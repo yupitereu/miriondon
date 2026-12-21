@@ -5,6 +5,12 @@ import { AssistantMessageBody } from './AssistantMessageBody';
 
 afterEach(cleanup);
 describe('꿀이 답변 표시', () => {
+  it('괄호 뒤에 조사가 붙어도 강조하고 코드 안의 별표는 유지한다', () => {
+    const { container } = render(<AssistantMessageBody content={'**원금(0원)**과 **이자(79,023원)**의 계좌 `**원금(0원)**과`'} />);
+    expect(Array.from(container.querySelectorAll('strong'), (node) => node.textContent)).toEqual(['원금(0원)', '이자(79,023원)']);
+    expect(container.querySelector('code')?.textContent).toBe('**원금(0원)**과');
+  });
+
   it('월별 비교에서 문단과 소제목을 구분하고 동일한 금액을 차트와 표로 전환한다', () => {
     const { container } = render(
       <AssistantMessageBody

@@ -92,7 +92,13 @@ export class AiCreditsService {
     return totalAvailable;
   }
 
-  async consumeCredits(params: { ledgerId: string; actorMemberId: string; requestDigest: string; usage: AiCreditUsageInput }): Promise<{ creditsUsed: number; remainingCredits: number }> {
+  async consumeCredits(params: {
+    ledgerId: string;
+    actorMemberId: string;
+    requestDigest: string;
+    idempotencyKey?: string;
+    usage: AiCreditUsageInput;
+  }): Promise<{ creditsUsed: number; remainingCredits: number }> {
     const requestedCost = calculateAiCreditCost(params.usage);
     const now = new Date();
 
@@ -102,13 +108,21 @@ export class AiCreditsService {
 
       const eligible = selectEligibleGrants(grants, subscription, now);
       const totalAvailableBefore = eligible.reduce((sum, item) => sum + item.usable, 0);
+      if (params.idempotencyKey) {
+        const [prior] = await tx
+          .select({ cost: aiUsageOperations.cost })
+          .from(aiUsageOperations)
+          .where(and(eq(aiUsageOperations.ledgerId, params.ledgerId), eq(aiUsageOperations.idempotencyKey, params.idempotencyKey)))
+          .limit(1);
+        if (prior) return { creditsUsed: Number(prior.cost), remainingCredits: totalAvailableBefore };
+      }
       const actualDeducted = Math.min(totalAvailableBefore, requestedCost);
 
       const operationId = randomUUID();
       await tx.insert(aiUsageOperations).values({
         id: operationId,
         ledgerId: params.ledgerId,
-        idempotencyKey: randomUUID(),
+        idempotencyKey: params.idempotencyKey ?? randomUUID(),
         status: 'completed',
         cost: BigInt(actualDeducted),
         actorMemberId: params.actorMemberId,

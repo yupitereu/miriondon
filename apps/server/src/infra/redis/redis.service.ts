@@ -130,6 +130,18 @@ return 1`,
     return result === 1 ? 'ok' : result === 2 ? 'busy' : 'limit';
   }
 
+  async claimImport(key: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    return (await client.set(key, token, { nx: true, ex: 285 })) === 'OK';
+  }
+
+  async releaseImport(key: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    await client.eval<[string], number>(`if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`, [key], [token]);
+  }
+
   async releaseCardSearch(queryHash: string, token: string) {
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');

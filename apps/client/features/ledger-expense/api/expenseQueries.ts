@@ -42,6 +42,10 @@ export const createExpenseRequest = async (ledgerId: string, payload: CreateExpe
   return data;
 };
 
+export const importExpensesRequest = async (ledgerId: string, items: { id: string; input: CreateExpenseRequest }[]) => {
+  await apiClient.post(`/ledgers/${ledgerId}/expenses/import`, { items }, { errorNotice: 'handled' });
+};
+
 export const updateExpenseRequest = async (ledgerId: string, occurrenceId: string, payload: UpdateExpenseRequest): Promise<ExpenseMutationResponseDto> => {
   const { data } = await apiClient.patch<ExpenseMutationResponseDto>(`/ledgers/${ledgerId}/expenses/${occurrenceId}`, payload);
   return data;

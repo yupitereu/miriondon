@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CREDIT_PACKS, PLAN_MONTHLY_CREDITS, PLAN_PRICES } from '../ledger-settings/plan/ledger-plan.service';
 
 import { MAX_AI_ATTACHMENT_BYTES, MAX_AI_ATTACHMENTS } from './ai-attachments';
+import { MAX_IMPORT_ROWS } from './ai-transaction-table';
 import type { AllowedAiRoute } from './ai.dto';
 
 /** 사용자에게 공개할 수 있는 화면별 사용법과 정책만 제공한다. 가계부별 상태는 별도 조회한다. */
@@ -248,8 +249,8 @@ const guide = [
     topic: 'AI 파일 첨부·영수증·카드 명세서·중복 검토',
     path: null,
     steps:
-      '같은 탭과 가계부의 대화에서 이전 첨부를 다시 참조하거나 파일명을 눌러 재첨부할 수 있다. 대화를 지우거나 가계부를 전환하거나 로그아웃하면 첨부가 삭제된다. 스캔 PDF는 화면 캡처로, 읽히지 않는 엑셀은 CSV로 변환한다. 검토 화면에서 날짜·카드·사용처·금액·할부·중복 후보와 선택 여부를 확인하고 저장한다.',
-    policy: `한 번에 최대 ${MAX_AI_ATTACHMENTS}개, 합산 ${MAX_AI_ATTACHMENT_BYTES / 1024 / 1024}MB까지다. JPG·PNG·WebP, 텍스트 PDF, CSV, HTML 및 지원되는 XLS 표를 사용한다. XLSX는 직접 읽지 못한다. 긴 표는 기간별로 나눈다. 이용일과 결제예정일, 원거래와 취소·중복을 구분한다. 불필요한 개인정보는 첨부 전에 가린다.`
+      '같은 탭과 가계부의 대화에서 이전 첨부를 다시 참조하거나 파일명을 눌러 재첨부할 수 있다. 대화를 지우거나 가계부를 전환하거나 로그아웃하면 브라우저의 첨부가 삭제된다. 대량 분석 데이터는 재시도를 위해 서버에 암호화해 마지막 처리 후 한 시간 동안 보관한다. 스캔 PDF는 화면 캡처로, 읽히지 않는 엑셀은 CSV로 변환한다. 검토 화면에서 날짜·카드·사용처·금액·할부·중복 후보와 선택 여부를 확인하고 저장한다.',
+    policy: `한 번에 최대 ${MAX_AI_ATTACHMENTS}개, 합산 ${MAX_AI_ATTACHMENT_BYTES / 1024 / 1024}MB까지다. JPG·PNG·WebP, 텍스트 PDF, CSV, HTML, XLS 및 XLSX를 사용한다. 거래일(고정 거래는 매월 실행일)·사용처 또는 지급처·금액 열이 분명한 지출·수입 표는 한 요청에 취소 포함 ${MAX_IMPORT_ROWS}건까지 처리한다. 진행 중 패널을 닫아도 되며 실패한 묶음은 이어서 처리할 수 있다. 이용일과 결제예정일, 원거래와 취소·중복을 구분한다. 불필요한 개인정보는 첨부 전에 가린다.`
   }
 ] satisfies Array<{ topic: string; path: AllowedAiRoute | null; steps: string; policy: string }>;
 

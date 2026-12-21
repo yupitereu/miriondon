@@ -96,11 +96,16 @@ export const writeLocalAiTokenLog = async (entry: {
     const question = extractLastUserText(entry.input);
     const summaryLine = `[${timestamp}] ${entry.status} | ${entry.model} (effort=${effortText}) | ${entry.durationMs}ms | ${usageText} | tools=${toolsText} | Q="${question}"`;
 
-    await Promise.all([
-      appendFile(filePath, `${JSON.stringify(record)}\n`, { encoding: 'utf8', mode: 0o600 }),
-      appendFile(summaryPath, `${summaryLine}\n`, { encoding: 'utf8', mode: 0o600 })
-    ]);
+    await Promise.all([appendFile(filePath, `${JSON.stringify(record)}\n`, { encoding: 'utf8', mode: 0o600 }), appendFile(summaryPath, `${summaryLine}\n`, { encoding: 'utf8', mode: 0o600 })]);
   } catch {
     logger.warn('로컬 AI 토큰 사용량 로그 기록 실패');
   }
 };
+
+export const addUsage = (acc: AiTokenUsage, next: AiTokenUsage): AiTokenUsage => ({
+  inputTokens: (acc.inputTokens ?? 0) + (next.inputTokens ?? 0),
+  cachedInputTokens: (acc.cachedInputTokens ?? 0) + (next.cachedInputTokens ?? 0),
+  outputTokens: (acc.outputTokens ?? 0) + (next.outputTokens ?? 0),
+  reasoningTokens: (acc.reasoningTokens ?? 0) + (next.reasoningTokens ?? 0),
+  totalTokens: (acc.totalTokens ?? 0) + (next.totalTokens ?? 0)
+});

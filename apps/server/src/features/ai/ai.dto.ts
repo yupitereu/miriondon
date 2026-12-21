@@ -214,6 +214,8 @@ export class AiIncomeLineDto {
 }
 
 export class AiDraftItemDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) approvalTime?: string | null;
+
   @ApiPropertyOptional({ type: Object }) incomeDetails?: Record<string, unknown>;
   @ApiPropertyOptional({ type: AiRecurringDraftDto }) recurring?: AiRecurringDraftDto;
   @ApiPropertyOptional({ type: [AiIncomeLineDto] }) incomeItems?: AiIncomeLineDto[];
@@ -312,7 +314,18 @@ export class AiDraftItemDto {
   duplicateCandidates?: AiDuplicateCandidateDto[];
 }
 
+export class AiImportProgressDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() completed!: number;
+  @ApiProperty() total!: number;
+  @ApiProperty({ enum: ['running', 'paused', 'failed', 'review'] }) status!: 'running' | 'paused' | 'failed' | 'review';
+}
+
 export class AiChatResponseDto {
+  @ApiPropertyOptional({ type: AiImportProgressDto }) importJob?: AiImportProgressDto;
+
+  @ApiPropertyOptional({ description: '이전 요청을 이어서 처리하려면 추가 답변이 필요한지 여부' }) needsInput?: boolean;
+
   @ApiPropertyOptional({ type: [AiActionReviewDto] }) actions?: AiActionReviewDto[];
 
   @ApiProperty()

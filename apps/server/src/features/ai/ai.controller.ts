@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Req, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -10,16 +12,11 @@ import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema, LedgerOkDto } from '../ledger-settings/access/ledger-access.service';
 
 import { AiActionApplyService } from './ai-action-apply.service';
-import {
-  actionSchema,
-  AiActionApplyRequestDto,
-  AiActionApplyResponseDto,
-  AiActionDto,
-  AiActionReviewDto,
-  applyAiActionsSchema
-} from './ai-actions.dto';
+import { actionSchema, AiActionApplyRequestDto, AiActionApplyResponseDto, AiActionDto, AiActionReviewDto, applyAiActionsSchema } from './ai-actions.dto';
 import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
+import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS } from './ai-transaction-table';
+import { AiImportService } from './ai-import.service';
 import { casualNotice, prefersCasual } from './ai-reply';
 import { AiRulesService } from './ai-rules.service';
 import { AI_ENTRY_SOURCES, AI_RULE_MAX_LENGTH, AiChatResponseDto, AiRulesDto, aiChatRequestSchema, updateAiRulesSchema } from './ai.dto';
@@ -31,6 +28,7 @@ import { AiService } from './ai.service';
 export class AiController {
   constructor(
     private readonly ai: AiService,
+    private readonly imports: AiImportService,
     private readonly actions: AiActionsService,
     private readonly actionApply: AiActionApplyService,
     private readonly rules: AiRulesService,
@@ -167,7 +165,42 @@ export class AiController {
     const parsed = z.tuple([ledgerIdSchema, aiChatRequestSchema]).safeParse([ledgerId, payloadJson]);
     if (!parsed.success) throw new BadRequestException('메시지 형식을 확인해 주세요.');
 
-    const attachments = await parseAiAttachments(files);
-    return this.ai.chat(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res), attachments);
+    const [target, input] = parsed.data;
+    const secret = ensureRequestKeySecret(this.auth, req, res);
+    const request = input.messages.at(-1)?.content ?? '';
+    const wantsFixed = /고정\s*(지출|수입)|매월/.test(request) || input.entrySource === 'fixed-expense' || input.entrySource === 'fixed-income';
+    const importing = /추출|등록|추가|초안|가져|입력|검토/.test(request);
+    const structuredImport = importing && !/비교|합계|통계|요약|제외|만\s*(?:등록|추가)|부터|\d+월/.test(request);
+    const attachments = await parseAiAttachments(files, structuredImport);
+    const tables = attachments.filter((file) => file.kind !== 'image' && file.completeTable);
+    const rows = tables.flatMap((file) => (file.kind === 'image' ? [] : (file.statementRows ?? [])));
+    const cancelled = tables.reduce((sum, file) => sum + (file.kind === 'image' ? 0 : (file.cancelled ?? 0)), 0);
+    if (rows.length + cancelled > MAX_IMPORT_ROWS) throw new BadRequestException('한 번에 취소 포함 1,000건까지 처리할 수 있어요.');
+    const fixed = rows.some((r) => r.recurringDay);
+    const income = !!rows[0]?.income;
+    const uniform = rows.every((r) => !!r.income === income && !!r.recurringDay === fixed);
+    const expectedKind = /수입/.test(request) === /지출/.test(request) ? input.entrySource?.split('-').at(-1) : /수입/.test(request) ? 'income' : 'expense';
+    const matches = uniform && fixed === wantsFixed && (!expectedKind || expectedKind === (income ? 'income' : 'expense'));
+    if (rows.length + cancelled > IMPORT_BATCH_SIZE || (structuredImport && (fixed || income) && matches && tables.length === attachments.length)) {
+      if (tables.length !== attachments.length) throw new BadRequestException('거래 표와 다른 자료를 따로 첨부해 주세요.');
+      if (!matches) throw new BadRequestException('지출·수입과 고정 거래를 구분해 요청해 주세요. 고정 거래에는 매월 실행일이 필요해요.');
+      if (!structuredImport) throw new BadRequestException('대량 거래는 기간이나 조건을 적용한 표를 첨부하고 전체 내역 추출을 요청해 주세요.');
+      if (!rows.length) return { reply: `취소·거절 ${cancelled}건을 제외하면 등록할 거래가 없어요.`, navigation: null };
+      return this.imports.run(req.authenticated, target, secret, randomUUID(), { rows, cancelled, request });
+    }
+    return this.ai.chat(req.authenticated, target, input, secret, attachments);
+  }
+
+  /** 분석 진행 상태를 읽고 중단된 묶음만 이어서 처리한다. */
+  @Post('imports/:id')
+  @ApiOperation({ operationId: 'resumeAiImport', summary: '거래 분석 진행 상태 조회 및 재시도' })
+  @ApiBody({ schema: { type: 'object', properties: { retry: { type: 'boolean' }, answer: { type: 'string' } } } })
+  @ApiOkResponse({ type: AiChatResponseDto })
+  importStatus(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z
+      .tuple([ledgerIdSchema, z.string().uuid(), z.object({ retry: z.boolean().optional(), answer: z.string().trim().min(1).max(2000).optional() }).strict()])
+      .safeParse([ledgerId, id, body]);
+    if (!parsed.success) throw new BadRequestException('거래 분석 요청을 확인해 주세요.');
+    return this.imports.run(req.authenticated, ledgerId, ensureRequestKeySecret(this.auth, req, res), id, undefined, parsed.data[2].retry, parsed.data[2].answer);
   }
 }

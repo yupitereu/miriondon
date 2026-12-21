@@ -37,6 +37,82 @@ describe('AiService.chat (Tool Calling)', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['timeout', 'network', 'http'])('구분 가능한 AI 실패 사유를 반환하고 크레딧을 차감하지 않는다 (%s)', async (reason) => {
+    const fetch = jest.spyOn(globalThis, 'fetch');
+    if (reason === 'http') fetch.mockResolvedValue(new Response(null, { status: 500 }));
+    else fetch.mockRejectedValue(reason === 'timeout' ? new DOMException('timeout', 'TimeoutError') : new TypeError('offline'));
+    const credits = makeCreditsMock();
+    const access = { resolve: async () => ({ row: { nameCipher: Buffer.alloc(0) }, key: Buffer.alloc(32), nameVersion: 1 }) };
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test' }),
+      { decrypt: () => '우리집' } as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      credits as never,
+      {} as never
+    );
+    await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret')).rejects.toThrow(
+      reason === 'timeout' ? /시간이 초과/ : reason === 'network' ? /연결하지/ : /서비스에서 오류/
+    );
+    expect(credits.consumeCredits).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [36, false],
+    [51, false],
+    [101, false],
+    [51, true]
+  ] as const)('엑셀 %i행 병합 시 추가 질문 여부(%s)에 따라 전체 검토를 보류하거나 한 번만 실행한다', async (count, missing) => {
+    const credits = makeCreditsMock();
+    const access = { resolve: async () => ({ row: { nameCipher: Buffer.alloc(0) }, key: Buffer.alloc(32), nameVersion: 1 }) };
+    const tools = { ...makeToolsMock(), resolveDrafts: jest.fn().mockResolvedValue([]) };
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test' }),
+      { decrypt: () => '우리집' } as never,
+      access as never,
+      makeRedisMock() as never,
+      tools as never,
+      credits as never,
+      {} as never
+    );
+    const rows = Array.from({ length: count }, (_, i) => `거래${i} | 9000`);
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => {
+      const file = JSON.parse(String(options?.body)).input.at(-1).content[1].text;
+      const lines: string[] = file.split('\n').slice(1, -1);
+      expect(lines.shift()).toBe('거래처 | 금액');
+      const drafts = lines.map((line) => ({
+        kind: 'expense',
+        title: line.split(' | ')[0],
+        amount: 9000,
+        date: null,
+        categoryName: null,
+        paymentMethodName: null,
+        memberName: null,
+        memo: null,
+        status: null,
+        incomeType: null,
+        payer: null,
+        suspectedDuplicateIds: []
+      }));
+      const text = JSON.stringify(missing && lines.includes('거래50 | 9000') ? { reply: '계좌를 알려 주세요.', needsInput: true, navigation: null } : { reply: '검토', navigation: null, drafts });
+      return new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }));
+    });
+    const result = await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '고정지출 등록' }] }, 'secret', [
+      { kind: 'xls', name: '거래.xlsx', bytes: 3000, text: ['거래처 | 금액', ...rows].join('\n') }
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(Math.ceil(count / 50));
+    if (missing) {
+      expect(result.needsInput).toBe(true);
+      expect(result.drafts).toBeUndefined();
+      expect(tools.resolveDrafts).not.toHaveBeenCalled();
+      return;
+    }
+    expect(tools.resolveDrafts).toHaveBeenCalledTimes(1);
+    expect(tools.resolveDrafts.mock.calls[0][3].map((draft: { title: string }) => draft.title)).toEqual(rows.map((line) => line.split(' | ')[0]));
+    expect(credits.consumeCredits).toHaveBeenCalledTimes(1);
+  });
+
   it('throws ServiceUnavailableException when OPENAI_API_KEY is missing', async () => {
     const service = new AiService(new ConfigService({}), {} as never, {} as never, makeRedisMock() as never, makeToolsMock() as never, makeCreditsMock() as never, { review: jest.fn() } as never);
     await expect(service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '안녕' }] }, 'secret')).rejects.toThrow(ServiceUnavailableException);
@@ -260,6 +336,7 @@ describe('AiService.chat (Tool Calling)', () => {
     });
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })));
     const result = await service.chat(authMock, 'ledger-1', { messages: [{ role: 'user', content: '추가해줘' }] }, 'secret');
+    expect(result.needsInput).toBe(true);
     expect(result.reply).toContain(mixed ? '어느 계좌' : kind === 'action' ? '분류 이름' : '결제수단, 지출 분류');
     expect(result.navigation).toBeNull();
     expect(result.actions).toBeUndefined();

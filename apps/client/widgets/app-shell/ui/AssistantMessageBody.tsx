@@ -2,6 +2,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, 
 import { ChartBar, Table2 } from 'lucide-react';
 import { memo, useState, type ComponentProps } from 'react';
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
+import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 
 const isSafeExternalHref = (href?: string) => {
@@ -168,7 +169,7 @@ const components: Components = {
 export const AssistantMessageBody = memo(function AssistantMessageBody({ content }: { content: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm leading-relaxed break-keep [overflow-wrap:anywhere] [&_:is(h1,h2,h3,h4,h5,h6)]:-mb-1.5 [&_:is(h1,h2,h3,h4,h5,h6)]:font-bold [&_:is(h1,h2,h3,h4,h5,h6)]:text-primary">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} components={components}>
         {content}
       </ReactMarkdown>
     </div>

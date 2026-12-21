@@ -1,5 +1,6 @@
 export {
   createExpenseRequest,
+  importExpensesRequest,
   deleteExpenseRequest,
   fetchMonthlyExpenses,
   invalidateExpenseRelatedQueries,

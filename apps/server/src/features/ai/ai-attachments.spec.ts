@@ -12,6 +12,24 @@ const makeFile = (originalname: string, buffer: Buffer, mimetype = 'application/
 });
 
 describe('parseAiAttachments', () => {
+  it.each(['2026-12-25', '25일'])('수입 엑셀은 지급처와 입금 계좌, 금액을 1,000행 모두 보존한다 (%s)', async (day) => {
+    const book = utils.book_new();
+    const rows = Array.from({ length: 1000 }, (_, i) => [day, '회사' + i, '급여', '근로소득', '통장', i + 1]);
+    utils.book_append_sheet(book, utils.aoa_to_sheet([['지급일', '지급처', '수입명', '소득 유형', '입금 계좌', '금액(원)'], ...rows]), '수입');
+    const [file] = await parseAiAttachments([makeFile('income.xlsx', write(book, { type: 'buffer', bookType: 'xlsx' }))], true);
+    if (file?.kind !== 'xls') throw Error();
+    expect(file.statementRows).toHaveLength(1000);
+    expect(file.statementRows?.[999]).toMatchObject({
+      title: '급여',
+      amount: 1000,
+      income: { payer: '회사999', account: '통장', type: '근로소득' },
+      ...(day === '25일' ? { recurringDay: 25 } : { date: day })
+    });
+  });
+  it('지급과 공제가 있는 급여명세서는 단순 입금으로 변환하지 않는다', async () => {
+    const [file] = await parseAiAttachments([makeFile('pay.csv', Buffer.from('지급일,지급처,지급액,공제액,실수령액\n2026-12-25,회사,100,10,90'))], true);
+    expect(file).not.toHaveProperty('completeTable');
+  });
   it('detects PNG images by magic bytes and returns data URL', async () => {
     const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
     const result = await parseAiAttachments([makeFile('receipt.png', pngBuf, 'image/png')]);
@@ -178,4 +196,28 @@ describe('parseAiAttachments', () => {
     await expect(parseAiAttachments([makeFile('doc.docx', zipBuf)])).rejects.toThrow(BadRequestException);
     await expect(parseAiAttachments([makeFile('evil.exe', Buffer.from('MZ000000000000'))])).rejects.toThrow(BadRequestException);
   });
+});
+
+it.each(['csv', 'xlsx', 'xls', 'html'])('긴 %s 거래 표의 1,000번째 행까지 보존하고 1,001번째 행은 거부한다', async (ext) => {
+  const rows = [
+    ['거래일', '가맹점명', '승인금액', '카드명', '할인금액', '적립포인트'],
+    ...Array.from({ length: 1001 }, (_, i) => ['2026-12-01', '가맹점 ' + i, String(1000 + i), '테스트카드', '100', '20'])
+  ];
+  const parse = (count: number) => {
+    const data = rows.slice(0, count + 1);
+    const book = utils.book_new();
+    utils.book_append_sheet(book, utils.aoa_to_sheet(data), '거래');
+    const buffer =
+      ext === 'html'
+        ? Buffer.from('<table>' + data.map((row) => '<tr><td>' + row.join('</td><td>') + '</td></tr>').join('') + '</table>')
+        : ext === 'csv'
+          ? Buffer.from(data.map((r) => r.join(',')).join('\n'))
+          : write(book, { type: 'buffer', bookType: ext === 'xls' ? 'biff8' : 'xlsx' });
+    return parseAiAttachments([makeFile('거래.' + ext, buffer)]);
+  };
+  const [file] = await parse(1000);
+  if (!file || file.kind === 'image') throw Error('표 인식 실패');
+  expect(file.statementRows).toHaveLength(1000);
+  expect(file.statementRows?.at(-1)).toMatchObject({ title: '가맹점 999', amount: 1999, cardDiscount: 100, cardPoints: 20 });
+  await expect(parse(1001)).rejects.toThrow('1,000건');
 });

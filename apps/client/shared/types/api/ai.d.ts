@@ -87,6 +87,13 @@ export interface LedgerOkDto {
   adjustedAccount?: LedgerAdjustedAccountDto;
 }
 
+export interface AiImportProgressDto {
+  id: string;
+  completed: number;
+  total: number;
+  status: "running" | "paused" | "failed" | "review";
+}
+
 export interface AiNavigationActionDto {
   path: "/settlement/monthly" | "/settlement/annual" | "/expenses" | "/income" | "/funds" | "/installments" | "/receivables" | "/assets" | "/settings/ledger" | "/settings/assets" | "/settings/budget" | "/settings/fixed";
   label: string;
@@ -125,6 +132,7 @@ export interface AiDuplicateCandidateDto {
 }
 
 export interface AiDraftItemDto {
+  approvalTime?: string | null;
   incomeDetails?: Record<string, unknown>;
   recurring?: AiRecurringDraftDto;
   incomeItems?: AiIncomeLineDto[];
@@ -162,6 +170,8 @@ export interface AiDraftItemDto {
 }
 
 export interface AiChatResponseDto {
+  importJob?: AiImportProgressDto;
+  needsInput?: boolean;
   actions?: AiActionReviewDto[];
   reply: string;
   navigation: AiNavigationActionDto | null;
@@ -216,4 +226,16 @@ export interface ChatWithAiAssistantRequest {
 /** POST /ledgers/{ledgerId}/ai/chat-with-files — path params */
 export interface ChatWithAiAssistantFilesParams {
   ledgerId: string;
+}
+
+/** POST /ledgers/{ledgerId}/ai/imports/{id} — path params */
+export interface ResumeAiImportParams {
+  ledgerId: string;
+  id: string;
+}
+
+/** POST /ledgers/{ledgerId}/ai/imports/{id} — request body */
+export interface ResumeAiImportRequest {
+  retry?: boolean;
+  answer?: string;
 }

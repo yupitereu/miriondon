@@ -577,6 +577,45 @@ describe('AiChatPanel', () => {
     expect(screen.queryByText('메시지 1')).toBeNull();
   });
 
+  it('계좌 답변과 파일 재시도에는 최초 등록 목적을 유지하고 완료 후 첨부를 해제한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    get.mockResolvedValue({ data: { credits: { totalAvailable: 90 } } });
+    post
+      .mockResolvedValueOnce({ data: { reply: '어느 계좌인가요?', needsInput: true } })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ data: { reply: '검토 완료' } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AiChatPanel open ledgerId="ledger-followup" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const file = new File(['sheet'], '고정지출.xlsx');
+    const attach = () => fireEvent.change(screen.getByLabelText('첨부 파일 선택'), { target: { files: [file] } });
+    const type = (value: string) => fireEvent.change(screen.getByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value } });
+    const send = () => fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    const intent = '이거 고정지출로 등록할거야. 검토해줘';
+    attach();
+    await screen.findByText(file.name);
+    type(intent);
+    send();
+    await screen.findByText('어느 계좌인가요?');
+    type('M-able통장은 KB CMA 지출과 같아.');
+    expect(screen.getByText('이전 첨부 사용')).toBeTruthy();
+    send();
+    await screen.findByText(/꿀이의 답변을 받지 못했어요/);
+    const body = post.mock.calls[1]?.[1] as FormData;
+    expect(body.getAll('files')).toHaveLength(1);
+    expect(JSON.parse(String(body.get('payload'))).messages.at(-1).content).toContain('KB CMA 지출');
+    attach();
+    await waitFor(() => expect(screen.getByRole('button', { name: '메시지 보내기' }).hasAttribute('disabled')).toBe(false));
+    send();
+    await screen.findByText('검토 완료');
+    expect(JSON.parse(String(post.mock.calls[2]?.[1].get('payload'))).messages.at(-1).content).toBe(intent);
+    type('이번 달 예산은?');
+    expect(screen.queryByText('이전 첨부 사용')).toBeNull();
+  });
+
   it('attaches files via input/drop and posts multipart FormData to /ai/chat-with-files', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     get.mockResolvedValue({ data: { credits: { totalAvailable: 90 } } });
@@ -774,7 +813,7 @@ describe('AiChatPanel', () => {
     expect(patch).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledTimes(1);
   });
-  const reviewBatch = async (ledgerId: string, drafts: object[], rules: object[] = []) => {
+  const reviewBatch = async (ledgerId: string, drafts: object[], rules: object[] = [], importMode = false) => {
     Element.prototype.scrollIntoView = vi.fn();
     stubMatchMedia();
     const account = { id: 'bank', name: '급여계좌', subtype: 'bank_account', ownerMemberId: 'me', status: 'active', inactive: false };
@@ -824,6 +863,7 @@ describe('AiChatPanel', () => {
           id: 'reply',
           role: 'assistant',
           content: '초안',
+          ...(importMode ? { importJob: { id: 'job', status: 'review', completed: drafts.length, total: drafts.length } } : {}),
           drafts: drafts.map((d, i) => ({ id: String(i), selected: true, memberId: 'me', assetId: 'bank', date: '2026-11-30', amount: 3000, status: 'pending', ...d }))
         }
       ])
@@ -1091,6 +1131,18 @@ describe('AiChatPanel', () => {
     await screen.findByText('저장 완료 1건');
     expect(patch).toHaveBeenCalledWith('/ledgers/single-dup/incomes/original', expect.objectContaining({ title: '수정급여', version: 'v1' }));
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('거래 1,000건을 50건씩 검토하고 전체를 일괄 저장한다', async () => {
+    const drafts = Array.from({ length: 1000 }, (_, i) => ({ ...expense, title: '거래' + i, recurring: undefined, status: 'needs_preparation' }));
+    await reviewBatch('bulk', drafts, [], true);
+    expect(await screen.findByRole('button', { name: '저장 가능 1000건' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '다음 50건 보기' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(20));
+    expect(post.mock.calls.every(([url, body]) => url === '/ledgers/bulk/expenses/import' && body.items.length === 50)).toBe(true);
+    expect(new Set(post.mock.calls.flatMap(([, body]) => body.items.map((item: { id: string }) => item.id))).size).toBe(1000);
+    expect(await screen.findByText('저장 완료 1000건')).toBeTruthy();
   });
 
   it('떨어진 지출은 함께 저장하고 단건 수입에서 닫아도 완료한 지출은 다시 열지 않는다', async () => {

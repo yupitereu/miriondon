@@ -33,6 +33,7 @@ import {
   createEmptyExpenseDraft,
   getExpenseApprovedAmount,
   createExpenseRequest,
+  importExpensesRequest,
   updateExpenseRequest,
   formatIsoDate,
   invalidateExpenseRelatedQueries,
@@ -276,6 +277,7 @@ export const AiDraftReviewModal = ({
   ledgerId,
   items,
   progress,
+  importMode = false,
   onChangeItems,
   onClose
 }: {
@@ -283,10 +285,13 @@ export const AiDraftReviewModal = ({
   ledgerId: string;
   items: AiDraftReviewItem[];
   progress?: ReactNode;
+  importMode?: boolean;
   onChangeItems: (next: AiDraftReviewItem[]) => void;
   onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
+  const [visibleRows, setVisibleRows] = useState(50);
+  const [savedCount, setSavedCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   // 일부 저장 후 한 건만 남아도 목록에서 실패 항목을 재시도할 수 있도록 최초 단계의 건수를 기준으로 한다.
@@ -418,6 +423,7 @@ export const AiDraftReviewModal = ({
   const saveTargets = async (targets: AiDraftReviewItem[], selectedIds: string[] = [], states: AssetStates = {}) => {
     if (saving) return;
     setSaving(true);
+    setSavedCount(0);
     setBannerError(null);
 
     let nextItems = single ? [...targets] : [...items];
@@ -427,6 +433,7 @@ export const AiDraftReviewModal = ({
     const versions = new Map<string, string>();
     let failedCount = 0;
 
+    const bulk: { id: string; input: CreateExpenseRequest }[] = [];
     for (const target of targets) {
       try {
         const reflect = selectedIds.includes(target.id);
@@ -487,6 +494,10 @@ export const AiDraftReviewModal = ({
                 recoveries: []
               };
             }
+            if (importMode && !single && !payload.recoveries.length && !payload.balanceReflections?.length && !('adjustmentReflections' in payload) && !payload.sourceRuleId) {
+              bulk.push({ id: target.id, input: payload });
+              continue;
+            }
             await createExpenseRequest(ledgerId, payload);
           }
           savedAnyExpense = true;
@@ -535,6 +546,32 @@ export const AiDraftReviewModal = ({
       }
     }
 
+    // 각 묶음은 한 트랜잭션이다. 응답이 유실돼도 같은 초안 ID로 재요청한다.
+    while (bulk.length) {
+      const group: typeof bulk = [];
+      let rounds = 0;
+      let bytes = 0;
+      while (bulk.length && group.length < 50) {
+        const item = bulk[0]!;
+        rounds += item.input.installmentMonths ?? 1;
+        bytes += new TextEncoder().encode(JSON.stringify(item)).length;
+        if (group.length && (rounds > 1000 || bytes > 90000)) break;
+        group.push(item);
+        bulk.shift();
+      }
+      const ids = new Set(group.map((r) => r.id));
+      try {
+        await importExpensesRequest(ledgerId, group);
+        nextItems = nextItems.map((item) => (ids.has(item.id) ? { ...item, saved: true, selected: false, saveError: null } : item));
+        savedAnyExpense = true;
+        setSavedCount((count) => count + group.length);
+        if (bulk.length) onChangeItems(nextItems);
+      } catch (error) {
+        const reason = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+        failedCount += group.length;
+        nextItems = nextItems.map((item) => (ids.has(item.id) ? { ...item, saveError: reason ?? '저장되지 않은 묶음이에요. 다시 시도해 주세요.' } : item));
+      }
+    }
     if (savedRule || savedAnyExpense || savedAnyIncome) {
       nextItems = nextItems.map((item) => (!item.selected && !item.saved ? { ...item, skippedAtSave: true } : item));
     }
@@ -567,7 +604,7 @@ export const AiDraftReviewModal = ({
 
   const renderGroupCards = (rows: AiDraftReviewItem[]) => (
     <ul className="space-y-2.5">
-      {rows.map((row) => {
+      {rows.slice(0, visibleRows).map((row) => {
         const missing = !row.selected ? [] : getDraftMissingFields(row);
         const isExpense = row.kind === 'expense';
         const discount = isExpense ? (row.cardDiscount ?? 0) : 0;
@@ -620,7 +657,9 @@ export const AiDraftReviewModal = ({
                 missing.includes('day') ? (
                   <Badge variant="destructive">예정일 확인</Badge>
                 ) : (
-                  <span className="text-xs font-medium text-muted-foreground tabular-nums">{row.recurring ? dayLabel(row.recurring.day) : formatMonthDay(row.date)}</span>
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {row.recurring ? dayLabel(row.recurring.day) : [formatMonthDay(row.date), row.approvalTime].filter(Boolean).join(' ')}
+                  </span>
                 )
               }
               category={
@@ -711,6 +750,13 @@ export const AiDraftReviewModal = ({
           </li>
         );
       })}
+      {rows.length > visibleRows && (
+        <li>
+          <Button type="button" variant="outline" size="sm" onClick={() => setVisibleRows((n) => n + 50)}>
+            다음 {Math.min(50, rows.length - visibleRows)}건 보기
+          </Button>
+        </li>
+      )}
     </ul>
   );
 
@@ -883,7 +929,7 @@ export const AiDraftReviewModal = ({
                 onClick={() => void handleSave()}
               >
                 {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-                저장
+                {saving && savedCount ? `${savedCount}건 저장 완료` : '저장'}
               </Button>
             </ResponsiveOverlayFooter>
           </ResponsiveOverlayContent>

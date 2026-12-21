@@ -19,6 +19,7 @@ import { SettlementModule } from '../settlement/settlement.module';
 import { AiActionApplyService } from './ai-action-apply.service';
 import { AiActionsService } from './ai-actions.service';
 import { AiCreditsService } from './ai-credits.service';
+import { AiImportService } from './ai-import.service';
 import { AiRulesService } from './ai-rules.service';
 import { AiToolsService } from './ai-tools.service';
 import { AiController } from './ai.controller';
@@ -43,6 +44,6 @@ import { AiService } from './ai.service';
     LedgerMembersModule
   ],
   controllers: [AiController],
-  providers: [AiActionsService, AiActionApplyService, AiService, AiRulesService, AiToolsService, AiCreditsService]
+  providers: [AiImportService, AiActionsService, AiActionApplyService, AiService, AiRulesService, AiToolsService, AiCreditsService]
 })
 export class AiModule {}
