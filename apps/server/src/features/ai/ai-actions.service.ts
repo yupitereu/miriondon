@@ -116,6 +116,7 @@ export class AiActionsService {
       ? await this.assets.getAssetStates(auth, ledgerId, secret)
       : [];
     const results: CheckedAction[] = [];
+    const monthlyData = new Map<string, Awaited<ReturnType<SettlementMonthlyService['getMonthly']>>>();
     let createdMonths: string[] | undefined;
     // 채팅은 이미 복호화한 키를 빌린다. 독립적인 재검사에서 발급받은 키만 이 요청이 폐기한다.
     let context = chatKey;
@@ -186,7 +187,7 @@ export class AiActionsService {
                 item.reason = '고정 거래는 새로 만드는 장부부터 바뀌어요. 특정 월부터 변경하도록 예약할 수 없어요.';
             }
             if (!item.reason && (kind === 'monthlyBudget' || kind === 'carryover' || kind === 'fundAdjustment')) {
-              item.reason = await this.checkPeriod(auth, ledgerId, secret, item);
+              item.reason = await this.checkPeriod(auth, ledgerId, secret, item, monthlyData);
             }
           }
         } catch (error) {
@@ -228,10 +229,7 @@ export class AiActionsService {
         }
         claimedCategoryNames.add(normalized);
       }
-      if (
-        item.targetId &&
-        ['categoryDelete', 'categoryDisable', 'expenseDelete', 'incomeDelete', 'ruleDelete'].includes(item.kind)
-      ) {
+      if (item.targetId && ['categoryDelete', 'categoryDisable', 'expenseDelete', 'incomeDelete', 'ruleDelete'].includes(item.kind)) {
         const key = `${item.kind}:${item.targetId}`;
         if (seenDestructiveTargets.has(key)) {
           item.reason = '같은 대상에 대한 작업이 중복되어 있어요.';
@@ -242,7 +240,7 @@ export class AiActionsService {
     }
   }
 
-  private async checkPeriod(auth: Auth, ledgerId: string, secret: string, item: AiActionReviewDto) {
+  private async checkPeriod(auth: Auth, ledgerId: string, secret: string, item: AiActionReviewDto, monthlyData: Map<string, Awaited<ReturnType<SettlementMonthlyService['getMonthly']>>>) {
     if (!item.month) return ask(item, '대상 장부의 연월을 알려 주세요.');
     const period = { year: Number(item.month.slice(0, 4)), month: Number(item.month.slice(5)) };
     if (item.kind === 'fundAdjustment') {
@@ -264,7 +262,8 @@ export class AiActionsService {
       }
       return;
     }
-    const data = await this.monthly.getMonthly(auth, ledgerId, period, secret);
+    const data = monthlyData.get(item.month) ?? (await this.monthly.getMonthly(auth, ledgerId, period, secret));
+    monthlyData.set(item.month, data);
     // 결산은 미생성 월에도 기본 예산을 반환하므로 실제 장부 존재 여부를 별도로 확인한다.
     if (!data.createdMonths.includes(period.month)) return '해당 월의 장부를 먼저 생성해 주세요.';
     const initial = item.kind === 'carryover';

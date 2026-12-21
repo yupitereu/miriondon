@@ -110,6 +110,9 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
     };
   }, [ledgerId]);
   const update = (index: number, next: ReviewItem) => onChange(items.map((row, i) => (i === index ? next : row)));
+  const carryovers = items.filter((item) => item.kind === 'carryover' && !item.reason && !item.outcome && item.targetId && item.after != null);
+  const groupedCarryovers =
+    carryovers.length > 1 && carryovers.every((item) => item.month === carryovers[0]?.month && item.mode === 'set') && new Set(carryovers.map((item) => item.targetId)).size === carryovers.length;
   const open = async (index: number, item: ReviewItem) => {
     if (lock.current || item.reason || item.outcome) return;
     lock.current = true;
@@ -168,6 +171,10 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
         await updateAssetState(client, ledgerId, result);
         return;
       }
+      if (kind === 'carryover' && item.mode === 'set' && data.before === data.after + ' 원' && data.after === item.after && !groupedCarryovers) {
+        update(index, { ...data, outcome: 'saved' });
+        return;
+      }
       if (
         data.before !== item.before ||
         data.after !== item.after ||
@@ -184,7 +191,23 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       const path = routes[kind];
       if (path?.startsWith('/settings/')) await client.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
       if (active.current !== ledgerId) return;
-      requestAssistantReview(ledgerId, data);
+      if (kind === 'carryover') {
+        const group = groupedCarryovers ? carryovers : [item];
+        await client.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement', 'monthly'] });
+        if (active.current !== ledgerId) return;
+        requestAssistantReview(ledgerId, {
+          ...data,
+          carryovers: group,
+          onCarryoversSaved: (amounts) => {
+            onChange(
+              items.map((row) => {
+                const amount = row.targetId ? amounts.get(row.targetId) : undefined;
+                return group.includes(row) && amount !== undefined ? { ...row, after: String(amount), outcome: 'saved' } : row;
+              })
+            );
+          }
+        });
+      } else requestAssistantReview(ledgerId, data);
       onClose();
       if (path) router.push(path + (data.month && ['/expenses', '/income', '/funds', '/settlement/monthly'].includes(path) ? '?month=' + encodeURIComponent(data.month) : ''));
     } catch (e) {
@@ -195,9 +218,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       setBusy(false);
     }
   };
-  const batchCandidates = items
-    .map((item, index) => ({ index, item }))
-    .filter(({ item }) => !item.reason && !item.outcome && isBatchApplicableAction(item.kind));
+  const batchCandidates = items.map((item, index) => ({ index, item })).filter(({ item }) => !item.reason && !item.outcome && isBatchApplicableAction(item.kind));
   const showBatchTrigger = batchCandidates.length >= 2;
   const hiddenByBatch = showBatchTrigger ? new Set(batchCandidates.map((c) => c.index)) : null;
 
@@ -234,89 +255,103 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
         ) : null}
         {items.map((item, index) => {
           if (hiddenByBatch?.has(index)) return null;
-        const { operation, title, detail, amount, changes } = actionSummary(item);
-        const removal = item.kind.endsWith('Delete');
-        const path = routes[item.kind];
-        const destination = path && path !== pathname ? destinationNames[path] : null;
-        return (
-          <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm [overflow-wrap:anywhere]">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={removal ? 'destructive' : 'wine'}>{operation}</Badge>
-              {item.month && <span className="text-xs text-muted-foreground">{item.month}</span>}
-              {item.reason ? (
-                <span className="ml-auto text-xs font-semibold text-destructive">진행 불가</span>
-              ) : item.outcome ? (
-                <span className="ml-auto text-xs font-semibold">{item.outcome === 'saved' ? '저장 완료' : '건너뜀'}</span>
-              ) : null}
-            </div>
-            {(title || amount || detail) && (
-              <div className="space-y-0.5">
-                {(title || amount) && (
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 font-bold">
-                    {title && <span className="min-w-0 flex-1 basis-28">{title}</span>}
-                    {amount && <span className="ml-auto max-w-full text-right tabular-nums">{amount}</span>}
-                  </div>
-                )}
-                {detail && <p className="text-xs leading-relaxed text-muted-foreground">{detail}</p>}
-              </div>
-            )}
-            {changes?.length ? (
-              <table className="w-full text-left text-xs tabular-nums">
-                <thead className="text-muted-foreground">
-                  <tr>
-                    <th scope="col">항목</th>
-                    <th scope="col">변경 전</th>
-                    <th scope="col">변경 후</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {changes.map((change) => (
-                    <tr key={change.field} className="border-t border-border">
-                      <th scope="row" className="py-1 font-medium">
-                        {change.field}
-                      </th>
-                      <td>{change.from}</td>
-                      <td className="font-bold text-primary">{change.to}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : null}
-            {item.kind === 'ruleEdit' && !item.reason && <p className="text-xs text-muted-foreground">새로 생성하는 장부부터 적용</p>}
-            {item.reason ? (
-              <p className="text-sm text-muted-foreground">{item.reason}</p>
-            ) : (
-              !item.outcome && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button type="button" variant="soft" size="sm" className="h-auto min-h-8 flex-auto whitespace-normal break-keep" disabled={busy} onClick={() => void open(index, item)}>
-                    {destination ? destination + '에서 ' : ''}
-                    {removal ? '삭제 검토하기' : '검토하기'}
-                    {destination && <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />}
-                  </Button>
+          if (groupedCarryovers && carryovers.includes(item)) {
+            if (item !== carryovers[0]) return null;
+            return (
+              <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <Badge variant="wine">시작 이월금 변경</Badge>
+                  <span className="text-xs text-muted-foreground">{item.month}</span>
                 </div>
-              )
-            )}
+                <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void open(index, item)}>
+                  시작 이월금 한 번에 검토하기 ({carryovers.length}건)
+                </Button>
+              </li>
+            );
+          }
+          const { operation, title, detail, amount, changes } = actionSummary(item);
+          const removal = item.kind.endsWith('Delete');
+          const path = routes[item.kind];
+          const destination = path && path !== pathname ? destinationNames[path] : null;
+          return (
+            <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={removal ? 'destructive' : 'wine'}>{operation}</Badge>
+                {item.month && <span className="text-xs text-muted-foreground">{item.month}</span>}
+                {item.reason ? (
+                  <span className="ml-auto text-xs font-semibold text-destructive">진행 불가</span>
+                ) : item.outcome ? (
+                  <span className="ml-auto text-xs font-semibold">{item.outcome === 'saved' ? '저장 완료' : '건너뜀'}</span>
+                ) : null}
+              </div>
+              {(title || amount || detail) && (
+                <div className="space-y-0.5">
+                  {(title || amount) && (
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 font-bold">
+                      {title && <span className="min-w-0 flex-1 basis-28">{title}</span>}
+                      {amount && <span className="ml-auto max-w-full text-right tabular-nums">{amount}</span>}
+                    </div>
+                  )}
+                  {detail && <p className="text-xs leading-relaxed text-muted-foreground">{detail}</p>}
+                </div>
+              )}
+              {changes?.length ? (
+                <table className="w-full text-left text-xs tabular-nums">
+                  <thead className="text-muted-foreground">
+                    <tr>
+                      <th scope="col">항목</th>
+                      <th scope="col">변경 전</th>
+                      <th scope="col">변경 후</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {changes.map((change) => (
+                      <tr key={change.field} className="border-t border-border">
+                        <th scope="row" className="py-1 font-medium">
+                          {change.field}
+                        </th>
+                        <td>{change.from}</td>
+                        <td className="font-bold text-primary">{change.to}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+              {item.kind === 'ruleEdit' && !item.reason && <p className="text-xs text-muted-foreground">새로 생성하는 장부부터 적용</p>}
+              {item.reason ? (
+                <p className="text-sm text-muted-foreground">{item.reason}</p>
+              ) : (
+                !item.outcome && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button type="button" variant="soft" size="sm" className="h-auto min-h-8 flex-auto whitespace-normal break-keep" disabled={busy} onClick={() => void open(index, item)}>
+                      {destination ? destination + '에서 ' : ''}
+                      {removal ? '삭제 검토하기' : '검토하기'}
+                      {destination && <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />}
+                    </Button>
+                  </div>
+                )
+              )}
+            </li>
+          );
+        })}
+        {error && (
+          <li role="alert" className="p-3 text-sm text-destructive">
+            {error}
           </li>
-        );
-      })}
-      {error && (
-        <li role="alert" className="p-3 text-sm text-destructive">
-          {error}
-        </li>
-      )}
-    </ol>
-    {batchOpen && batchCandidates.length > 0 ? (
-      <AiActionBatchModal
-        key={batchCandidates.map((c) => c.index).join(',')}
-        open={batchOpen}
-        ledgerId={ledgerId}
-        candidates={batchCandidates}
-        onClose={() => setBatchOpen(false)}
-        onApplied={(updates) => {
-          onChange(items.map((row, idx) => (updates.has(idx) ? { ...row, ...updates.get(idx) } : row)));
-        }}
-      />
-    ) : null}
+        )}
+      </ol>
+      {batchOpen && batchCandidates.length > 0 ? (
+        <AiActionBatchModal
+          key={batchCandidates.map((c) => c.index).join(',')}
+          open={batchOpen}
+          ledgerId={ledgerId}
+          candidates={batchCandidates}
+          onClose={() => setBatchOpen(false)}
+          onApplied={(updates) => {
+            onChange(items.map((row, idx) => (updates.has(idx) ? { ...row, ...updates.get(idx) } : row)));
+          }}
+        />
+      ) : null}
     </>
   );
 };

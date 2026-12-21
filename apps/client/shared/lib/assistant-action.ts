@@ -6,7 +6,8 @@ import { trackEvent } from './analytics';
 
 import type { AiActionReviewDto } from '@/shared/types';
 
-type Request = { ledgerId: string; action: AiActionReviewDto; expires: number };
+type ReviewAction = AiActionReviewDto & { carryovers?: AiActionReviewDto[]; onCarryoversSaved?: (amounts: Map<string, number>) => void };
+type Request = { ledgerId: string; action: ReviewAction; expires: number };
 let pending: Request | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (notify: () => void) => {
@@ -17,7 +18,7 @@ const subscribe = (notify: () => void) => {
 };
 
 /** 변경 요청은 현재 탭의 메모리에서만 전달한다. 거래 ID와 입력값이 URL·방문 기록에 남지 않는다. */
-export const requestAssistantReview = (ledgerId: string, action: AiActionReviewDto) => {
+export const requestAssistantReview = (ledgerId: string, action: ReviewAction) => {
   trackEvent('ai_action_review_open', { action_kind: action.kind });
   pending = { ledgerId, action, expires: Date.now() + 30000 };
   listeners.forEach((notify) => notify());
@@ -27,7 +28,7 @@ export const requestAssistantReview = (ledgerId: string, action: AiActionReviewD
 export const useAssistantReview = (
   ledgerId: string | undefined,
   kinds: readonly AiActionReviewDto['kind'][],
-  open: (action: AiActionReviewDto) => void,
+  open: (action: ReviewAction) => void,
   month?: { periodMonth: { year: number; month: number }; setPeriodMonth: (next: { year: number; month: number }) => void }
 ) => {
   const request = useSyncExternalStore(

@@ -5,6 +5,45 @@ import type { LedgerSettingsQueryService } from '../ledger-settings/ledger-setti
 
 import type { ActionInput, ActionKind, AiActionReviewDto } from './ai-actions.dto';
 
+// 명시된 월과 두 금액 열이 있는 입력은 모델이 일부 행만 제안해도 원문 전체를 검토한다.
+export function completeBudgetTable(actions: ActionInput[], message: string, categories: Map<string, string | undefined> | undefined): ActionInput[] {
+  if (
+    !categories ||
+    !actions.some((a) => a.kind === 'monthlyBudget') ||
+    !actions.some((a) => a.kind === 'carryover') ||
+    actions.some((a) => !['monthlyBudget', 'carryover'].includes(a.kind) || a.mode !== 'set') ||
+    /제외|빼고|말고|만\s*(반영|적용|변경|저장|수정)|기본\s*예산/.test(message)
+  )
+    return actions;
+  const dates = [...message.matchAll(/(20\d{2})년\s*(1[0-2]|0?[1-9])월/g)];
+  const date = dates[0];
+  if (!date || dates.length !== 1) return actions;
+  const month = date[1] + '-' + date[2]!.padStart(2, '0');
+  if (actions.some((a) => a.month !== month && !(a.kind === 'carryover' && !a.month))) return actions;
+  const lines = message
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!/^(항목|분류)\s+예산\s+(시작\s*)?이월금$/.test(lines[0] ?? '')) return actions;
+  const result: ActionInput[] = [];
+  for (const line of lines.slice(1)) {
+    const match = /^(.+?)\s+(\d{1,3}(?:,\d{3})+|\d+)원?\s+(-?(?:\d{1,3}(?:,\d{3})+|\d+))원?$/.exec(line);
+    if (!match) {
+      if (/\d\s*$/.test(line)) return actions;
+      continue;
+    }
+    const ids = [...categories].filter(([, name]) => name === match[1]);
+    const targetId = ids[0]?.[0];
+    if (!targetId || ids.length !== 1 || result.some((a) => a.targetId === targetId)) return actions;
+    for (const kind of ['monthlyBudget', 'carryover'] as const) {
+      result.push({ kind, targetId, month, field: 'amount', mode: 'set', unit: '원', value: match[kind === 'monthlyBudget' ? 2 : 3]!.replaceAll(',', '') });
+    }
+  }
+  if (result.length > 30 || actions.some((a) => !result.some((r) => r.kind === a.kind && r.targetId === a.targetId))) return actions;
+  return result;
+}
+
 // 검토 가능 여부만 확정된 단계다. 모델이 저장이나 삭제가 끝났다고 답해도 실행 결과로 전달하지 않는다.
 export const describeActionReply = (reviews: AiActionReviewDto[]) => {
   const ready = reviews.filter((item) => !item.reason);

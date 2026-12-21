@@ -8,7 +8,7 @@ import { RedisService } from '../../infra/redis/redis.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
-import { describeActionReply, mergeIncomeChanges } from './ai-action-policy';
+import { completeBudgetTable, describeActionReply, mergeIncomeChanges } from './ai-action-policy';
 import { ACTION_FIELDS, ACTION_KINDS, assetDraftSchema } from './ai-actions.dto';
 import { AiActionsService, collectActionTargets } from './ai-actions.service';
 import { normalizeAssetCreation } from './ai-asset-draft';
@@ -128,7 +128,7 @@ const responseSchema = (withAttachments: boolean) =>
           { type: 'null' },
           {
             type: 'array',
-            maxItems: 12,
+            maxItems: 30,
             items: {
               type: 'object',
               additionalProperties: false,
@@ -649,7 +649,7 @@ export class AiService {
             )
           : null;
 
-      const requests = mergeIncomeChanges(normalizeAssetCreation(output.actions ?? [], lastMessage), lastMessage, baseContext.today);
+      const requests = mergeIncomeChanges(normalizeAssetCreation(completeBudgetTable(output.actions ?? [], lastMessage, targets.get('categories')), lastMessage), lastMessage, baseContext.today);
       const reviews = requests.length ? await this.actions.review(auth, ledgerId, secret, requests, targets, { key, nameVersion }) : [];
       for (const review of reviews) if (review.reason) review.reason = notice(review.reason);
 
