@@ -12,7 +12,7 @@ vi.mock('@/features/ledger-invitation', () => ({ InvitationDialog: () => null })
 const originalAdapter = apiClient.defaults.adapter;
 const storageKey = 'miriondon-onboarding-draft';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/' }));
 
 describe('logout draft cleanup', () => {
   afterEach(() => {

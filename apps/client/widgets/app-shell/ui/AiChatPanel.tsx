@@ -23,7 +23,7 @@ import { AssistantMessageBody } from './AssistantMessageBody';
 
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
 import { apiClient } from '@/shared/api';
-import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, restoreChatFile } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, restoreChatFile, trackEvent } from '@/shared/lib';
 import type { AiChatResponseDto, AiNavigationActionDto, ChatWithAiAssistantRequest } from '@/shared/types';
 import type { AiChatEntrySource } from '@/shared/ui';
 
@@ -317,6 +317,17 @@ export const AiChatPanel = ({
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
+  const prevOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !prevOpenRef.current) {
+      trackEvent('ai_assistant_open', {
+        entry_source: entrySource ?? 'default',
+        current_path: pathname
+      });
+    }
+    prevOpenRef.current = open;
+  }, [entrySource, open, pathname]);
   const messages = useSyncExternalStore(
     subscribeChatStore,
     () => (ledgerId ? readStoredMessages(ledgerId) : EMPTY_MESSAGES),
@@ -404,6 +415,13 @@ export const AiChatPanel = ({
       const current = readStoredMessages(variables.targetLedgerId);
       if (!current.some((m) => m.id === variables.messageId)) return;
       const reviewDrafts = data.drafts && data.drafts.length > 0 ? data.drafts.map((item) => ({ ...item, selected: !item.autoExcluded })) : null;
+      trackEvent('ai_assistant_response', {
+        status: data.importJob?.status === 'failed' ? 'failed' : 'success',
+        has_drafts: Boolean(reviewDrafts?.length),
+        draft_count: reviewDrafts?.length ?? 0,
+        action_count: data.actions?.length ?? 0,
+        needs_input: Boolean(data.needsInput)
+      });
       writeStoredMessages(variables.targetLedgerId, [
         ...current.map((m) => (data.importJob && m.role === 'assistant' && m.importJob?.id === data.importJob.id ? { ...m, drafts: undefined, importJob: undefined } : m)),
         {
@@ -430,6 +448,20 @@ export const AiChatPanel = ({
     },
     onError: (error: unknown, variables) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      const errorStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const errorReason = axios.isAxiosError(error)
+        ? errorStatus === 402
+          ? 'credits_exhausted'
+          : errorStatus === 504 || error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+            ? 'timeout'
+            : !error.response
+              ? 'network'
+              : 'server_error'
+        : 'unknown';
+      trackEvent('ai_assistant_error', {
+        ...(errorStatus !== undefined ? { status_code: errorStatus } : {}),
+        reason: errorReason
+      });
       if (axios.isAxiosError(error) && error.response?.status === 402) {
         void queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(variables.targetLedgerId) });
       }
@@ -584,6 +616,13 @@ export const AiChatPanel = ({
       setDraft('');
       setPendingFiles([]);
       setFileError(null);
+      trackEvent('ai_assistant_send', {
+        has_files: filesToSend.length > 0,
+        file_count: filesToSend.length,
+        is_retry: Boolean(continuing && activeImport && reuseIds.length && activeImport.status === 'failed'),
+        entry_source: entrySource ?? 'default',
+        current_path: pathname
+      });
       chatMutation.mutate({
         messageId,
         targetLedgerId: ledgerId,
@@ -781,7 +820,15 @@ export const AiChatPanel = ({
                         }
                       />
                     ) : null}
-                    {message.drafts?.length ? <DraftSummary drafts={message.drafts} onReview={() => setActiveDraftMessageId(message.id)} /> : null}
+                    {message.drafts?.length ? (
+                      <DraftSummary
+                        drafts={message.drafts}
+                        onReview={() => {
+                          trackEvent('ai_draft_review_open', { draft_count: message.drafts?.length ?? 0 });
+                          setActiveDraftMessageId(message.id);
+                        }}
+                      />
+                    ) : null}
                     {message.navigation && !message.drafts?.some((item) => item.saved) ? (
                       <Button
                         type="button"

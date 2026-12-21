@@ -1,9 +1,23 @@
+const mixpanelApiHost = process.env.MIXPANEL_API_HOST ?? 'https://api-js.mixpanel.com';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
   reactStrictMode: false,
   sassOptions: { silenceDeprecations: ['legacy-js-api'] },
+  async rewrites() {
+    return [
+      {
+        source: '/mp/lib/:path*',
+        destination: 'https://cdn.mxpnl.com/libs/:path*'
+      },
+      {
+        source: '/mp/:path*',
+        destination: `${mixpanelApiHost}/:path*`
+      }
+    ];
+  },
   async headers() {
     return [
       {

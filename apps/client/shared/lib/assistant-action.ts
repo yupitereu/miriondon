@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { trackEvent } from './analytics';
+
 import type { AiActionReviewDto } from '@/shared/types';
 
 type Request = { ledgerId: string; action: AiActionReviewDto; expires: number };
@@ -16,6 +18,7 @@ const subscribe = (notify: () => void) => {
 
 /** 변경 요청은 현재 탭의 메모리에서만 전달한다. 거래 ID와 입력값이 URL·방문 기록에 남지 않는다. */
 export const requestAssistantReview = (ledgerId: string, action: AiActionReviewDto) => {
+  trackEvent('ai_action_review_open', { action_kind: action.kind });
   pending = { ledgerId, action, expires: Date.now() + 30000 };
   listeners.forEach((notify) => notify());
 };

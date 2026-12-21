@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
 import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient, setSessionTransition } from '@/shared/api';
-import { clearChatFiles, parseProfileHint, type ProfileHint } from '@/shared/lib';
+import { clearChatFiles, identifyAnalyticsUser, parseProfileHint, resetAnalyticsUser, type ProfileHint } from '@/shared/lib';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
@@ -120,6 +120,7 @@ const fetchSession = async () => {
     const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
     markSessionPresent();
     setProfileIdentityHint(data.displayName, data.email);
+    identifyAnalyticsUser(data.id);
     return data;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -213,6 +214,7 @@ const resetClientSessionState = (queryClient: ReturnType<typeof useQueryClient>)
   clearChatFiles();
   clearSessionHint();
   clearProfileHint();
+  resetAnalyticsUser();
   if (typeof window !== 'undefined') {
     for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
       const key = window.sessionStorage.key(i);

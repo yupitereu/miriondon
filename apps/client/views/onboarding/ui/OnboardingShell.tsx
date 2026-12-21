@@ -14,6 +14,7 @@ import { useOnboardingDraft, useOnboardingDraftStore } from '../model/useOnboard
 import { findAvailableSignupPass, formatSignupPassExpiryDate } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
+import { trackEvent } from '@/shared/lib';
 import type { AuthMeResponseDto, CreateOnboardingRequest, OnboardingResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
@@ -179,6 +180,12 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
     setSaving(true);
     try {
       await apiClient.post<OnboardingResponseDto>('/onboarding', request, { errorNotice: 'handled' });
+      trackEvent('onboarding_step_complete', { step: currentStep.key, step_index: stepIndex + 1 });
+      trackEvent('onboarding_complete', {
+        tax_enabled: draft.taxEnabled,
+        asset_count: draft.livingAssets.length,
+        outsider_count: draft.outsiders.length
+      });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       resetDraft();
       const availablePass = findAvailableSignupPass(ledgerProfile.data?.passes);
@@ -210,6 +217,7 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
     }
     const nextStep = ONBOARDING_STEPS[stepIndex + 1];
     if (nextStep) {
+      trackEvent('onboarding_step_complete', { step: currentStep.key, step_index: stepIndex + 1 });
       router.push(nextStep.href);
     }
   };

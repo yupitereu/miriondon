@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import { assetsOverviewQueryKey, assetStatesQueryKey } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
+import { trackEvent } from '@/shared/lib';
 import type { CreateExpenseRequest, ExpenseDeleteResponseDto, ExpenseMutationResponseDto, ExpensesMonthlyResponseDto, UpdateExpenseRequest } from '@/shared/types';
 
 export const ledgerExpensesQueryKey = (ledgerId: string) => ['ledgers', ledgerId, 'expenses'] as const;
@@ -39,11 +40,13 @@ export const monthlyExpensesQueryOptions = (ledgerId: string, year: number, mont
 
 export const createExpenseRequest = async (ledgerId: string, payload: CreateExpenseRequest): Promise<ExpenseMutationResponseDto> => {
   const { data } = await apiClient.post<ExpenseMutationResponseDto>(`/ledgers/${ledgerId}/expenses`, payload);
+  trackEvent('record_saved', { record_type: 'expense', source: 'manual' });
   return data;
 };
 
 export const importExpensesRequest = async (ledgerId: string, items: { id: string; input: CreateExpenseRequest }[]) => {
   await apiClient.post(`/ledgers/${ledgerId}/expenses/import`, { items }, { errorNotice: 'handled' });
+  trackEvent('record_saved', { record_type: 'expense', source: 'import', count: items.length });
 };
 
 export const updateExpenseRequest = async (ledgerId: string, occurrenceId: string, payload: UpdateExpenseRequest): Promise<ExpenseMutationResponseDto> => {

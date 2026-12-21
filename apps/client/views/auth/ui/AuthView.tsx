@@ -5,11 +5,12 @@ import axios from 'axios';
 import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { preconnect } from 'react-dom';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
 import { setSessionTransition } from '@/shared/api';
+import { trackEvent } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
@@ -26,6 +27,7 @@ const resolveOrigin = (value: string) => {
 export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: boolean }) => {
   const router = useRouter();
   const [startingLogin, setStartingLogin] = useState(false);
+  const authTrackedRef = useRef(false);
   const { isSuccess, isFetching, error } = useSession({ enabled: shouldCheckSession });
   const profile = useLedgerProfile(isSuccess && !isFetching);
 
@@ -69,7 +71,13 @@ export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: b
   }, [isFetching, isSuccess]);
 
   useEffect(() => {
-    if (isSuccess && !isFetching && profile.isSuccess && !profile.isFetching) router.replace(profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding');
+    if (isSuccess && !isFetching && profile.isSuccess && !profile.isFetching) {
+      if (!authTrackedRef.current) {
+        authTrackedRef.current = true;
+        trackEvent('auth_complete', { provider: 'kakao', is_new_user: profile.data.ledgers.length === 0 });
+      }
+      router.replace(profile.data.ledgers.length ? '/settlement/monthly' : '/onboarding');
+    }
   }, [isSuccess, isFetching, profile.data, profile.isFetching, profile.isSuccess, router]);
 
   return (
@@ -102,6 +110,7 @@ export const AuthView = ({ shouldCheckSession = true }: { shouldCheckSession?: b
               onClick={() => {
                 if (startingLogin) return;
                 setStartingLogin(true);
+                trackEvent('auth_start', { provider: 'kakao' });
                 window.location.assign(`${apiUrl}/auth/kakao/start${new URLSearchParams(window.location.search).get('switch') === '1' ? '?prompt=login' : ''}`);
               }}
               className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 transition-colors hover:bg-[#F5DC00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#EAD000] disabled:cursor-wait disabled:opacity-80"

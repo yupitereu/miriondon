@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useLedgerProfile, useLogout, useSession } from '@/features/auth-session';
 import { PersonalProfileOverlay } from '@/features/personal-profile';
 import { apiAssetUrl } from '@/shared/api';
-import type { ProfileHint } from '@/shared/lib';
+import { trackEvent, type ProfileHint } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const NAV_ITEMS = [
@@ -90,7 +90,9 @@ export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessi
             <span aria-hidden="true" className="size-11" />
           ) : (
             <Button asChild variant="ghost" size="sm">
-              <Link href="/auth">로그인</Link>
+              <Link href="/auth" onClick={() => trackEvent('cta_click', { location: 'header_login', destination: '/auth' })}>
+                로그인
+              </Link>
             </Button>
           )}
         </div>

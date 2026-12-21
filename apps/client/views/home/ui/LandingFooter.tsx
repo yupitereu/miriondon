@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
+import { trackEvent } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: boolean }) => {
@@ -47,7 +48,7 @@ export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: bool
             <p className="mt-0.5 hidden text-xs text-muted-foreground md:block">계좌 1개만 등록하면 1분 만에 바로 시작할 수 있어요.</p>
           </div>
           <Button asChild size="lg" className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.6)] md:w-auto md:px-8">
-            <Link href={destination}>
+            <Link href={destination} onClick={() => trackEvent('cta_click', { location: 'sticky_footer', destination })}>
               무료로 시작하기
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
