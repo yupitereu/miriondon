@@ -4,6 +4,7 @@
   "scripts": {
     "build": "turbo build",
     "dev": "WAIT_FOR_SERVER=1 turbo dev",
+    "admin": "pnpm --filter miriondon-admin start:dev",
     "lint": "turbo lint",
     "deploy:dev": "bash scripts/deploy.sh dev",
     "deploy:prd": "bash scripts/deploy.sh prd",
