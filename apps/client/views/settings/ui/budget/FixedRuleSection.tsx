@@ -1,8 +1,24 @@
 'use client';
 
-import { EmptyState } from '@repo/ui-composition';
-import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
-import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Pencil, Plus } from 'lucide-react';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar } from '@repo/ui-composition';
+import {
+  Badge,
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchInput,
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  cn
+} from '@repo/ui-core';
+import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { MemberAvatar } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
@@ -20,7 +36,12 @@ type FixedRuleSectionConfig = {
   addAriaLabel: string;
   emptyTitle: string;
   emptyDescription: string;
+  filteredEmptyTitle: string;
+  searchPlaceholder: string;
+  searchAriaLabel: string;
   badgeColumnLabel: string;
+  memberFilterLabel: string;
+  methodFilterLabel: string;
   partyColumnLabel: string;
   amountColumnLabel: string;
   amountTextClass: string;
@@ -37,7 +58,12 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     addAriaLabel: '고정 수입 추가',
     emptyTitle: '등록된 고정 수입이 없어요',
     emptyDescription: '매월 들어오는 급여나 정기 수입을 등록하면 월 예산과 바로 대조할 수 있어요.',
+    filteredEmptyTitle: '조건에 맞는 고정 수입이 없어요',
+    searchPlaceholder: '고정 수입 검색',
+    searchAriaLabel: '고정 수입 검색',
     badgeColumnLabel: '분류',
+    memberFilterLabel: '구성원',
+    methodFilterLabel: '입금 계좌',
     partyColumnLabel: '입금 계좌 · 구성원',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-income',
@@ -52,7 +78,12 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     addAriaLabel: '고정 지출 추가',
     emptyTitle: '등록된 고정 지출이 없어요',
     emptyDescription: '매월 고정으로 나가는 지출을 등록하면 신규 생성 월 장부에 예정 지출로 자동 반영해요.',
+    filteredEmptyTitle: '조건에 맞는 고정 지출이 없어요',
+    searchPlaceholder: '고정 지출 검색',
+    searchAriaLabel: '고정 지출 검색',
     badgeColumnLabel: '분류',
+    memberFilterLabel: '실사용자',
+    methodFilterLabel: '결제 수단',
     partyColumnLabel: '결제 수단 · 실사용자',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-expense',
@@ -71,11 +102,124 @@ type FixedRuleSectionProps = {
   onEdit: (rule: Rule) => void;
 };
 
-/** 고정 수입 또는 고정 지출 목록(모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
+const getRuleMethodKey = (rule: Rule) => {
+  if (rule.cardId) return `card:${rule.cardId}`;
+  if (rule.assetId) return `asset:${rule.assetId}`;
+  return 'none';
+};
+
+/** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
 export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, onAdd, onEdit }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
   const Icon = kind === 'income' ? ArrowDownCircle : ArrowUpCircle;
-  const sortedRules = [...rules].sort((a, b) => a.day - b.day || (a.title || a.payer || '').localeCompare(b.title || b.payer || '', 'ko'));
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(() => new Set());
+  const [selectedMembers, setSelectedMembers] = useState<Set<string>>(() => new Set());
+  const [selectedMethods, setSelectedMethods] = useState<Set<string>>(() => new Set());
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+
+  const enrichedRules = useMemo(() => {
+    const sorted = [...rules].sort((a, b) => a.day - b.day || (a.title || a.payer || '').localeCompare(b.title || b.payer || '', 'ko'));
+    return sorted.map((rule) => {
+      const member = resolveMember(kind === 'expense' && rule.personId ? rule.personId : rule.ownerMemberId);
+      const badgeLabel = resolveBadgeLabel(rule);
+      const categoryKey = kind === 'expense' ? (rule.categoryId ?? 'uncategorized') : badgeLabel;
+      const methodKey = getRuleMethodKey(rule);
+      const methodLabel = resolveMethodLabel(rule);
+      return { rule, member, badgeLabel, categoryKey, methodKey, methodLabel };
+    });
+  }, [kind, resolveBadgeLabel, resolveMember, resolveMethodLabel, rules]);
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of enrichedRules) {
+      if (!map.has(item.categoryKey)) map.set(item.categoryKey, item.badgeLabel);
+    }
+    return map;
+  }, [enrichedRules]);
+
+  const categoryOptions = useMemo(
+    () => Array.from(categoryMap.entries()).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([value]) => value),
+    [categoryMap]
+  );
+
+  const memberOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of enrichedRules) {
+      if (!map.has(item.member.id)) map.set(item.member.id, item.member.name);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([value]) => value);
+  }, [enrichedRules]);
+
+  const methodMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of enrichedRules) {
+      if (!map.has(item.methodKey)) map.set(item.methodKey, item.methodLabel);
+    }
+    return map;
+  }, [enrichedRules]);
+
+  const methodOptions = useMemo(
+    () => Array.from(methodMap.entries()).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([value]) => value),
+    [methodMap]
+  );
+
+  const filteredRules = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    return enrichedRules.filter(({ rule, member, badgeLabel, categoryKey, methodKey, methodLabel }) => {
+      if (selectedCategories.size > 0 && !selectedCategories.has(categoryKey)) return false;
+      if (selectedMembers.size > 0 && !selectedMembers.has(member.id)) return false;
+      if (selectedMethods.size > 0 && !selectedMethods.has(methodKey)) return false;
+      if (normalizedQuery) {
+        const haystack = [rule.title, rule.payer, badgeLabel, methodLabel, member.name].filter(Boolean).join(' ').toLowerCase();
+        if (!haystack.includes(normalizedQuery)) return false;
+      }
+      return true;
+    });
+  }, [enrichedRules, searchQuery, selectedCategories, selectedMembers, selectedMethods]);
+
+  const selectedFilterCount = selectedCategories.size + selectedMembers.size + selectedMethods.size;
+  const hasActiveFilters = Boolean(searchQuery.trim()) || selectedFilterCount > 0;
+
+  const handleResetDetailFilters = () => {
+    setSelectedCategories(new Set());
+    setSelectedMembers(new Set());
+    setSelectedMethods(new Set());
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    handleResetDetailFilters();
+  };
+
+  const filterGroups = [
+    {
+      key: 'category',
+      label: config.badgeColumnLabel,
+      options: categoryOptions,
+      selected: selectedCategories,
+      onChange: setSelectedCategories,
+      renderOption: (option: string) => categoryMap.get(option) ?? option
+    },
+    {
+      key: 'member',
+      label: config.memberFilterLabel,
+      options: memberOptions,
+      selected: selectedMembers,
+      onChange: setSelectedMembers,
+      renderOption: (option: string) => <MemberAvatar ledgerId={ledgerId} memberId={option} size="xs" variant="compact" />
+    },
+    {
+      key: 'method',
+      label: config.methodFilterLabel,
+      options: methodOptions,
+      selected: selectedMethods,
+      onChange: setSelectedMethods,
+      renderOption: (option: string) => methodMap.get(option) ?? option
+    }
+  ] as const;
 
   return (
     <section id={config.id} className="scroll-mt-20 rounded-xl border border-border bg-card p-4 sm:p-5" aria-label={config.ariaLabel}>
@@ -84,7 +228,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
           <Icon aria-hidden="true" className={cn('size-4', config.amountTextClass)} />
           <h2 className="text-base font-bold">{config.title}</h2>
           <Badge variant="count" className="tabular-nums">
-            {rules.length}
+            {filteredRules.length}
           </Badge>
           <Popover>
             <PopoverTrigger asChild>
@@ -106,13 +250,74 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
         </Button>
       </div>
 
-      {sortedRules.length === 0 ? (
+      {rules.length > 0 ? (
+        <div className="mb-3">
+          <SearchFilterToolbar
+            ariaLabel={`${config.title} 검색 및 상세 검색`}
+            search={
+              <SearchInput
+                size="md"
+                value={searchQuery}
+                onValueChange={setSearchQuery}
+                placeholder={config.searchPlaceholder}
+                aria-label={config.searchAriaLabel}
+                wrapperClassName="min-w-0 flex-1"
+              />
+            }
+            mobileAction={
+              <button
+                type="button"
+                aria-label={selectedFilterCount > 0 ? `${config.title} 상세 검색 ${selectedFilterCount}개 선택됨` : `${config.title} 상세 검색`}
+                onClick={() => setMobileFilterOpen(true)}
+                className={cn(
+                  'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+                  selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+                )}
+              >
+                <SlidersHorizontal className="size-4 shrink-0" />
+                <span className="hidden min-[360px]:inline">상세 검색</span>
+                {selectedFilterCount > 0 ? (
+                  <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">
+                    {selectedFilterCount}
+                  </span>
+                ) : null}
+              </button>
+            }
+            filters={
+              <>
+                {filterGroups.map((group) => (
+                  <FilterMultiSelect
+                    key={group.key}
+                    label={group.label}
+                    options={group.options}
+                    selected={group.selected}
+                    onChange={group.onChange}
+                    renderOption={'renderOption' in group ? group.renderOption : undefined}
+                  />
+                ))}
+                {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
+              </>
+            }
+          />
+        </div>
+      ) : null}
+
+      {rules.length === 0 ? (
         <EmptyState title={config.emptyTitle} description={config.emptyDescription} />
+      ) : filteredRules.length === 0 ? (
+        <EmptyState
+          title={config.filteredEmptyTitle}
+          description="검색어나 필터 조건을 조정해 보세요."
+          actions={
+            <Button type="button" variant="outline" size="md" onClick={handleResetFilters}>
+              필터 초기화
+            </Button>
+          }
+        />
       ) : (
         <>
           <div className="divide-y divide-border border-t border-border md:hidden">
-            {sortedRules.map((rule) => {
-              const member = resolveMember(kind === 'expense' && rule.personId ? rule.personId : rule.ownerMemberId);
+            {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
               const isPaused = rule.status === 'paused';
               const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
               return (
@@ -133,7 +338,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                   }}
                 >
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="font-medium text-muted-foreground">{resolveBadgeLabel(rule)}</span>
+                    <span className="font-medium text-muted-foreground">{badgeLabel}</span>
                     <span aria-hidden="true" className="text-muted-foreground">
                       ·
                     </span>
@@ -154,7 +359,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                   </div>
                   <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="sm" variant="compact" />
-                    <span className="min-w-0 flex-1 truncate">{resolveMethodLabel(rule)}</span>
+                    <span className="min-w-0 flex-1 truncate">{methodLabel}</span>
                   </div>
                 </div>
               );
@@ -186,8 +391,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {sortedRules.map((rule) => {
-                  const member = resolveMember(kind === 'expense' && rule.personId ? rule.personId : rule.ownerMemberId);
+                {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
                   const isPaused = rule.status === 'paused';
                   return (
                     <tr key={rule.id} className={cn('hover:bg-muted/20', isPaused && 'opacity-70')}>
@@ -195,7 +399,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         <p className="font-semibold text-foreground tabular-nums">매월 {rule.day}일</p>
                         {isPaused ? <p className="mt-0.5 text-[11px] font-medium text-warning">일시중지</p> : null}
                       </td>
-                      <td className="px-2 py-2.5 text-center text-xs font-medium text-foreground whitespace-nowrap">{resolveBadgeLabel(rule)}</td>
+                      <td className="px-2 py-2.5 text-center text-xs font-medium text-foreground whitespace-nowrap">{badgeLabel}</td>
                       <td className="px-3 py-2.5">
                         <p className="truncate font-semibold text-foreground">{rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출')}</p>
                         <p className="truncate text-xs text-muted-foreground">
@@ -205,7 +409,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         </p>
                       </td>
                       <td className="px-2 py-2.5">
-                        <p className="truncate text-xs font-medium text-foreground">{resolveMethodLabel(rule)}</p>
+                        <p className="truncate text-xs font-medium text-foreground">{methodLabel}</p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
                         </div>
@@ -233,6 +437,37 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
           </div>
         </>
       )}
+
+      <Sheet open={mobileFilterOpen} onOpenChange={setMobileFilterOpen}>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>{config.title} 상세 검색</SheetTitle>
+            <SheetDescription>
+              {config.badgeColumnLabel}·{config.memberFilterLabel}·{config.methodFilterLabel}을 선택해 좁혀 볼 수 있어요.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
+            {filterGroups.map((group) => (
+              <FilterChipGroup
+                key={group.key}
+                label={group.label}
+                options={group.options}
+                selected={group.selected}
+                onChange={group.onChange}
+                renderOption={'renderOption' in group ? group.renderOption : undefined}
+              />
+            ))}
+          </SheetBody>
+          <SheetFooter className="grid grid-cols-3 gap-2">
+            <Button type="button" variant="outline" size="md" disabled={selectedFilterCount === 0} onClick={handleResetDetailFilters}>
+              초기화
+            </Button>
+            <Button type="button" variant="primary" size="md" className="col-span-2 tabular-nums" onClick={() => setMobileFilterOpen(false)}>
+              {filteredRules.length}건 보기
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 };
