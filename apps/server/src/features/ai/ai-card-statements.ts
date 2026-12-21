@@ -28,6 +28,63 @@ export const statementNumber = (text: string) => {
 export const statementText = (rows: StatementRow[], cancelled: number) =>
   ['원본 거래 목록. 취소 상태 ' + cancelled + '건은 신규 등록 대상에서 제외됨. 같은 날짜·금액도 행별로 유지.', ...rows.map((row) => JSON.stringify(row))].join('\n');
 
+export function isKbStatementBuffer(buffer: Buffer): boolean {
+  try {
+    const book = read(buffer, { type: 'buffer', cellFormula: false, cellHTML: false, cellStyles: false, sheetRows: 30 });
+    const sheet = book.Sheets[book.SheetNames[0]!];
+    if (!sheet || book.SheetNames.length !== 1 || !sheet['!ref']) return false;
+    const cells = utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: '' }).map((row) => row.map((value) => String(value).trim()));
+    return cells.some((row) => row.includes('이용일') && row.includes('이용하신곳'));
+  } catch {
+    return false;
+  }
+}
+
+const MAX_GENERIC_SHEET_ROWS = 200;
+const MAX_GENERIC_SHEET_COLS = 64;
+const MAX_GENERIC_SHEETS = 5;
+
+export function parseGenericSpreadsheet(buffer: Buffer, fileName: string): { text: string } {
+  let book: ReturnType<typeof read>;
+  try {
+    book = read(buffer, { type: 'buffer', cellFormula: false, cellHTML: false, cellStyles: false, sheetRows: MAX_GENERIC_SHEET_ROWS });
+  } catch {
+    throw new BadRequestException(`엑셀 파일(${fileName})을 읽지 못했어요. 비밀번호가 걸려 있거나 손상된 파일인지 확인해 주세요.`);
+  }
+
+  const sheetNames = book.SheetNames.slice(0, MAX_GENERIC_SHEETS);
+  const sections: string[] = [];
+
+  for (const sheetName of sheetNames) {
+    const sheet = book.Sheets[sheetName];
+    if (!sheet || !sheet['!ref']) continue;
+    const range = utils.decode_range(sheet['!fullref'] || sheet['!ref']);
+    if (range.e.r >= MAX_GENERIC_SHEET_ROWS || range.e.c >= MAX_GENERIC_SHEET_COLS) {
+      throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
+    }
+
+    const rawRows = utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: '' });
+    const lines: string[] = [];
+    for (const rawRow of rawRows) {
+      const cells = rawRow.map((value) => String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim());
+      while (cells.length > 0 && cells[cells.length - 1] === '') {
+        cells.pop();
+      }
+      if (!cells.some(Boolean)) continue;
+      lines.push(cells.join(' | '));
+    }
+
+    if (lines.length === 0) continue;
+    sections.push(sheetNames.length > 1 ? `[시트: ${sheetName}]\n${lines.join('\n')}` : lines.join('\n'));
+  }
+
+  const text = sections.join('\n\n').trim();
+  if (!text) {
+    throw new BadRequestException(`엑셀 파일(${fileName})에서 읽을 수 있는 표 내용을 찾지 못했어요.`);
+  }
+  return { text };
+}
+
 export function parseKbStatement(buffer: Buffer) {
   const invalid = () => new BadRequestException('국민카드 결제예정내역 또는 카드이용내역 원본 XLS를 확인해 주세요. 다른 양식이나 암호 파일은 CSV로 변환해 주세요.');
   let cells: string[][];

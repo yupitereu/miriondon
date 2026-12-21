@@ -1890,8 +1890,9 @@ export class AiToolsService {
       const incomeItems = incomeSource?.items ?? (raw.kind === 'income' && raw.incomeItems?.length ? raw.incomeItems : undefined);
       const net = incomeItems?.reduce((sum, line) => sum + (line.itemType === 'payment' ? line.amount : -line.amount), 0);
       const amount = source?.amount ?? net ?? raw.amount;
+      const allowZeroAmount = Boolean(raw.recurring && raw.kind === 'expense');
       const inconsistentIncome = !incomeSource && net !== undefined && (net <= 0 || (raw.amount != null && net !== raw.amount));
-      if (!amount) missingFields.push('amount');
+      if (amount == null || (allowZeroAmount ? amount < 0 : amount <= 0)) missingFields.push('amount');
 
       const matchedMember = incomeSource
         ? activeMembers.find((m) => m.id === incomeSource.ownerMemberId)
@@ -1912,7 +1913,7 @@ export class AiToolsService {
         const recurring = {
           ...raw.recurring,
           day: raw.recurring.day ?? original?.day ?? null,
-          startMonth: raw.recurring.startMonth ?? original?.startMonth ?? null,
+          startMonth: raw.recurring.startMonth ?? original?.startMonth ?? todayIso.slice(0, 7),
           monthOffset: incomeSource ? (incomeSource.monthOffset === 1 ? 1 : 0) : raw.recurring.monthOffset
         };
         const match = isExpense && !source ? matchDraftCard(activeCards, raw) : null;

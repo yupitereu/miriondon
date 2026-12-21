@@ -314,7 +314,7 @@ export const RecurringRuleDialog = ({
     const day = form.day;
     const errors: Array<{ field: string; message: string }> = [
       ...(!form.payer.trim() ? [{ field: 'payer', message: kind === 'income' ? '지급처를 입력해 주세요.' : '사용처를 입력해 주세요.' }] : []),
-      ...(review && kind === 'expense' && !form.amount ? [{ field: 'amount', message: '지출 금액을 입력해 주세요.' }] : []),
+      ...(review && kind === 'expense' && form.amount === null ? [{ field: 'amount', message: '지출 금액을 입력해 주세요.' }] : []),
       ...(kind === 'expense' && form.amount !== null && (!Number.isInteger(form.amount) || form.amount < 0) ? [{ field: 'amount', message: '금액을 0 이상의 정수로 입력해 주세요.' }] : []),
       ...(kind === 'expense' && form.discountAmount !== null && (!Number.isInteger(form.discountAmount) || form.discountAmount < 0)
         ? [{ field: 'discountAmount', message: '할인 금액을 0 이상의 정수로 입력해 주세요.' }]

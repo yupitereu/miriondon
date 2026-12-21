@@ -243,7 +243,7 @@ const responseSchema = (withAttachments: boolean) =>
                       required: ['day', 'startMonth', 'monthOffset'],
                       properties: {
                         day: { type: ['integer', 'null'], minimum: 1, maximum: 31, description: '매월 예정일, 말일은 31, 미확인은 null' },
-                        startMonth: { type: ['string', 'null'], description: '적용 시작 장부 YYYY-MM, 미지정은 null' },
+                        startMonth: { type: ['string', 'null'], description: '적용 시작 장부 YYYY-MM, 미지정은 금월 또는 null(금월로 자동 설정)' },
                         monthOffset: { type: 'integer', enum: [0, 1], description: '수입을 입금 다음 달 예산에 반영하면 1, 나머지 0' }
                       }
                     }
@@ -271,7 +271,7 @@ const responseSchema = (withAttachments: boolean) =>
                 },
                 date: { anyOf: [{ type: 'string', description: 'YYYY-MM-DD (<ledger_context>.today 기준)' }, { type: 'null' }] },
                 title: { type: 'string', description: '지출 사용처 또는 수입 제목' },
-                amount: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }] },
+                amount: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }], description: '금액(원). 고정 지출의 변동 금액 0원 포함, 미확인은 null' },
                 prepaidAmount: { type: ['integer', 'null'], minimum: 0, description: '승인 전 선불금·포인트 사용액(원)' },
                 prepaidReceiptType: { type: ['string', 'null'], enum: [...EXPENSE_CASH_RECEIPT_OPTIONS, null] },
                 prepaidReceiptAmount: { type: ['integer', 'null'], minimum: 0 },

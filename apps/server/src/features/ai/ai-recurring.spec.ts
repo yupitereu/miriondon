@@ -67,8 +67,46 @@ it('고정 규칙은 일반 거래 조회 없이 해석하고 지급·공제 합
   );
   expect(rows).toHaveBeenCalledTimes(3);
   expect(drafts[0]).toMatchObject({ assetId: 'bank', memberId: 'me', amount: 2900, reviewNote: expect.stringContaining('실수령액'), recurring: raw.recurring });
-  expect(drafts[1]).toMatchObject({ categoryId: 'cat', missingFields: ['day', 'startMonth'] });
+  expect(drafts[1]).toMatchObject({ categoryId: 'cat', missingFields: ['day'], recurring: { day: null, startMonth: expect.stringMatching(/^\d{4}-\d{2}$/), monthOffset: 0 } });
   expect(drafts[1]?.duplicateCandidates).toBeUndefined();
+});
+
+it('고정 지출은 시작월 미지정 시 금월을 기본값으로 채우고 0원 변동 금액도 허용한다', async () => {
+  const rows = jest
+    .fn()
+    .mockResolvedValueOnce([{ id: 'cat', name: '주거/통신' }])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: 'bank', nameCipher: '생활비통장', kind: 'asset' }]);
+  const query = { from: jest.fn().mockReturnThis(), leftJoin: jest.fn().mockReturnThis(), where: rows };
+  const unused = {} as never;
+  const service = new AiToolsService({ orm: { select: () => query } } as never, unused, unused, unused, unused, unused, unused, unused, unused, unused);
+  Object.assign(service, { loadMemberNamesMap: async () => ({ memberRows: [{ id: 'me', status: 'joined' }], memberNames: new Map([['me', '나']]) }), decryptText: () => '생활비통장' });
+  const drafts = await service.resolveDrafts(
+    'ledger',
+    Buffer.alloc(32),
+    'me',
+    [
+      aiModelDraftItemSchema.parse({
+        ...raw,
+        kind: 'expense',
+        payer: '아파트관리비',
+        title: '관리비',
+        amount: 0,
+        categoryName: '주거/통신',
+        paymentMethodName: '생활비통장',
+        incomeItems: null,
+        recurring: { day: 24, startMonth: null, monthOffset: 0 }
+      })
+    ],
+    true
+  );
+  expect(drafts[0]).toMatchObject({
+    amount: 0,
+    categoryId: 'cat',
+    assetId: 'bank',
+    recurring: { day: 24, startMonth: expect.stringMatching(/^\d{4}-\d{2}$/), monthOffset: 0 },
+    missingFields: []
+  });
 });
 
 it('조회한 외화 지출을 고정 지출로 만들면 원본 승인액과 카드·분류·사용자·예정일을 유지한다', async () => {

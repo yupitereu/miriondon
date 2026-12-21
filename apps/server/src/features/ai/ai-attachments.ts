@@ -5,7 +5,7 @@ import * as cheerio from 'cheerio';
 import { PDFParse } from 'pdf-parse';
 import { CanvasFactory } from 'pdf-parse/worker';
 
-import { parseKbStatement, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-card-statements';
+import { isKbStatementBuffer, parseGenericSpreadsheet, parseKbStatement, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-card-statements';
 import type { AiModelDraftItem } from './ai.dto';
 
 export const MAX_AI_ATTACHMENTS = 5;
@@ -262,14 +262,23 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
       }
     }
 
-    if (ext === '.xls' && file.buffer.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'))) {
-      const statement = parseKbStatement(file.buffer);
+    const isOleHeader = file.buffer.length >= 8 && file.buffer.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+    const isZipHeader = file.buffer.length >= 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && (file.buffer[2] === 0x03 || file.buffer[2] === 0x05);
+
+    if (ext === '.xls' && isOleHeader) {
+      const statement = isKbStatementBuffer(file.buffer) ? parseKbStatement(file.buffer) : parseGenericSpreadsheet(file.buffer, name);
       if (statement.text.length > MAX_EXTRACTED_TEXT_CHARS) throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
       parsed.push({ kind: 'xls', name, bytes: file.buffer.length, ...statement });
       continue;
     }
+    if (ext === '.xlsx' && isZipHeader) {
+      const sheet = parseGenericSpreadsheet(file.buffer, name);
+      if (sheet.text.length > MAX_EXTRACTED_TEXT_CHARS) throw new BadRequestException('표가 너무 길어요. 기간을 나누어 다시 첨부해 주세요.');
+      parsed.push({ kind: 'xls', name, bytes: file.buffer.length, text: sheet.text });
+      continue;
+    }
     if (isBinaryOleOrZip(file.buffer)) {
-      throw new BadRequestException(`바이너리 엑셀 파일(${name})은 바로 읽을 수 없어요. CSV 또는 HTML/PDF로 저장하거나 화면 캡처 이미지로 첨부해 주세요.`);
+      throw new BadRequestException(`바이너리 파일(${name})은 바로 읽을 수 없어요. CSV, XLSX, HTML/PDF로 저장하거나 화면 캡처 이미지로 첨부해 주세요.`);
     }
 
     if (ext === '.csv' || ext === '.txt' || ext === '.html' || ext === '.htm' || ext === '.xls') {
@@ -296,7 +305,7 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined): P
       continue;
     }
 
-    throw new BadRequestException(`지원하지 않는 파일 형식(${name})이에요. 이미지(JPG/PNG/WEBP), PDF, CSV, HTML/XLS 표 파일만 첨부할 수 있어요.`);
+    throw new BadRequestException(`지원하지 않는 파일 형식(${name})이에요. 이미지(JPG/PNG/WEBP), PDF, CSV, HTML/XLS/XLSX 표 파일만 첨부할 수 있어요.`);
   }
 
   return parsed;

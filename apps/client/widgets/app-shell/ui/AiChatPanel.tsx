@@ -55,7 +55,7 @@ const RESIZE_HANDLES: ReadonlyArray<{ direction: ResizeDirection; className: str
 ];
 const LONG_CHAT_TIP_THRESHOLD = 10;
 const MAX_ATTACHMENTS = 5;
-const ACCEPTED_FILE_ATTR = 'image/*,.pdf,.csv,.xls,.html,.htm';
+const ACCEPTED_FILE_ATTR = 'image/*,.pdf,.csv,.xls,.xlsx,.html,.htm';
 const DEFAULT_ATTACHMENT_PROMPT = '첨부한 파일에서 지출·수입 내역을 추출해 주세요.';
 const EMPTY_MESSAGES: ChatMessageItem[] = [];
 const messagesByLedger = new Map<string, ChatMessageItem[]>();

@@ -129,7 +129,7 @@ export const recurringMissingFields = (item: AiDraftItemDto, settings?: LedgerSe
   if (!item.recurring?.startMonth || (months && !months.includes(item.recurring.startMonth))) missing.push('startMonth');
   if (!item.memberId) missing.push('member');
   if (!item.payer?.trim()) missing.push('payer');
-  if (!item.amount || item.amount < 0) missing.push('amount');
+  if (item.kind === 'expense' ? item.amount == null || item.amount < 0 : !item.amount || item.amount <= 0) missing.push('amount');
   if (item.reviewNote) missing.push('statement');
   const asset = settings?.assets.find((a) => a.id === item.assetId && !a.inactive);
   if (item.kind === 'expense') {

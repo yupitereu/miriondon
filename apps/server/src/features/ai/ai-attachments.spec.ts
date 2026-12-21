@@ -138,9 +138,44 @@ describe('parseAiAttachments', () => {
     expect(result[0]).toMatchObject({ kind: 'csv', name: 'kb.csv', text: '거래일,사용처,금액\n2026-12-15,김밥천국,8000' });
   });
 
-  it('rejects binary xlsx/ole files and unsupported extensions', async () => {
+  it('parses general binary .xlsx and non-KB .xls spreadsheets into table text', async () => {
+    const book = utils.book_new();
+    utils.book_append_sheet(
+      book,
+      utils.aoa_to_sheet([
+        ['구분', '거래일', '사용자', '거래처', '상세내역', '결제수단', '결제금액'],
+        ['보험/대출', 5, '민구', '메리츠화재', '올인원라이프보장보험', 'Easy Shopping카드', 11830],
+        ['주거/통신', 11, '민구', 'KT', '휴대폰 통신비', '현대카드MM', 38740]
+      ]),
+      'Sheet1'
+    );
+    const xlsxBuf = write(book, { bookType: 'xlsx', type: 'buffer' }) as Buffer;
+    const xlsBuf = write(book, { bookType: 'biff8', type: 'buffer' }) as Buffer;
+
+    const [xlsxResult] = await parseAiAttachments([makeFile('fixed-expenses.xlsx', xlsxBuf)]);
+    expect(xlsxResult).toMatchObject({
+      kind: 'xls',
+      name: 'fixed-expenses.xlsx'
+    });
+    if (xlsxResult?.kind === 'xls') {
+      expect(xlsxResult.text).toContain('구분 | 거래일 | 사용자 | 거래처 | 상세내역 | 결제수단 | 결제금액');
+      expect(xlsxResult.text).toContain('보험/대출 | 5 | 민구 | 메리츠화재 | 올인원라이프보장보험 | Easy Shopping카드 | 11830');
+    }
+
+    const [xlsResult] = await parseAiAttachments([makeFile('fixed-expenses.xls', xlsBuf)]);
+    expect(xlsResult).toMatchObject({
+      kind: 'xls',
+      name: 'fixed-expenses.xls'
+    });
+    if (xlsResult?.kind === 'xls') {
+      expect(xlsResult.text).toContain('주거/통신 | 11 | 민구 | KT | 휴대폰 통신비 | 현대카드MM | 38740');
+    }
+  });
+
+  it('rejects corrupted xlsx/zip files and unsupported extensions', async () => {
     const zipBuf = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
     await expect(parseAiAttachments([makeFile('sheet.xlsx', zipBuf)])).rejects.toThrow(BadRequestException);
+    await expect(parseAiAttachments([makeFile('doc.docx', zipBuf)])).rejects.toThrow(BadRequestException);
     await expect(parseAiAttachments([makeFile('evil.exe', Buffer.from('MZ000000000000'))])).rejects.toThrow(BadRequestException);
   });
 });

@@ -665,7 +665,9 @@ export const AiDraftReviewModal = ({
               }
               amount={
                 <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-                  {row.amount !== null && row.amount > 0 ? <strong className={isExpense ? 'text-sm text-expense' : 'text-sm text-income'}>{formatWon(row.amount - discount)}</strong> : null}
+                  {row.amount !== null && (row.amount > 0 || (Boolean(row.recurring) && isExpense && row.amount === 0)) ? (
+                    <strong className={isExpense ? 'text-sm text-expense' : 'text-sm text-income'}>{formatWon(row.amount - discount)}</strong>
+                  ) : null}
                   {missing.includes('amount') ? <Badge variant="destructive">{row.recurring ? (isExpense ? '지출 금액 확인' : '수입 금액 확인') : '금액 확인'}</Badge> : null}
                   {discount > 0 && row.amount !== null && row.amount > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">승인 {formatWon(row.amount)}</span> : null}
                 </span>

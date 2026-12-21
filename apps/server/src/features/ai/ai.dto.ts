@@ -89,7 +89,7 @@ const rawDraftSchema = z.object({
     .nullish(),
   date: z.string().trim().max(20).nullable(),
   title: z.string().trim().min(1).max(80),
-  amount: z.number().int().positive().max(999_999_999_999).nullable(),
+  amount: z.number().int().nonnegative().max(999_999_999_999).nullable(),
   prepaidAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
   prepaidReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).nullable().optional(),
   prepaidReceiptAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
