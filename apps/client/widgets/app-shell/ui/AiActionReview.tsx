@@ -4,7 +4,7 @@ import { dialog } from '@repo/ui-composition';
 import { Button, Badge } from '@repo/ui-core';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowRight, Layers } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Layers } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -92,6 +92,8 @@ const destinationNames = {
   '/settlement/monthly': '월별 결산'
 } satisfies Record<NonNullable<(typeof routes)[keyof typeof routes]>, string>;
 
+const COMPLETED_PREVIEW_LIMIT = 5;
+
 export type ReviewItem = AiActionReviewDto & { outcome?: 'saved' | 'skipped' };
 
 /** 이전 답변을 다시 열 때도 권한과 잔액을 재조회한다. 전용 화면으로 이동한 것만으로 완료 처리하지 않는다. */
@@ -103,6 +105,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
   const [error, setError] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
   const [editDrafts, setEditDrafts] = useState<AiDraftReviewItem[] | null>(null);
+  const [completedExpanded, setCompletedExpanded] = useState(false);
   const lock = useRef(false);
   // 재검사가 끝나기 전에 대화가 닫히거나 가계부가 바뀌면 이전 요청으로 화면을 열지 않는다.
   const active = useRef<string | null>(null);
@@ -237,6 +240,22 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
   const groupedIncomeEdits = incomeEditEntries.length >= 2;
   const hiddenByIncomeEdit = groupedIncomeEdits ? new Set(incomeEditEntries.map((e) => e.index)) : null;
 
+  const completedEntries = items.map((item, index) => ({ index, item })).filter(({ item }) => !item.reason && Boolean(item.outcome));
+  const groupedCompleted = completedEntries.length >= 2;
+  const hiddenByCompleted = groupedCompleted ? new Set(completedEntries.map((e) => e.index)) : null;
+  const completedSavedCount = completedEntries.filter(({ item }) => item.outcome === 'saved').length;
+  const completedSkippedCount = completedEntries.length - completedSavedCount;
+  const completedOperationMap = groupedCompleted
+    ? new Map(
+        completedEntries.map(({ item }) => {
+          const { operation } = actionSummary(item);
+          return [operation, { operation, removal: item.kind.endsWith('Delete') }];
+        })
+      )
+    : null;
+  const singleCompletedOperation = completedOperationMap && completedOperationMap.size === 1 ? Array.from(completedOperationMap.values())[0]! : null;
+  const visibleCompletedEntries = completedExpanded ? completedEntries : completedEntries.slice(0, COMPLETED_PREVIEW_LIMIT);
+
   const openGroupedEdits = async (kind: 'expense' | 'income', entries: readonly EditActionEntry[]) => {
     if (lock.current) return;
     lock.current = true;
@@ -307,8 +326,58 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
             </Button>
           </li>
         ))}
+        {groupedCompleted ? (
+          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {completedSavedCount > 0 ? (
+                  <span role="status" className="inline-flex items-center gap-1 font-semibold text-primary">
+                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                    저장 완료 {completedSavedCount}건
+                  </span>
+                ) : (
+                  <span role="status" className="font-semibold text-muted-foreground">
+                    건너뜀 {completedSkippedCount}건
+                  </span>
+                )}
+                {singleCompletedOperation ? (
+                  <Badge variant={singleCompletedOperation.removal ? 'destructive' : 'wine'} size="sm">
+                    {singleCompletedOperation.operation}
+                  </Badge>
+                ) : null}
+              </div>
+              {completedSavedCount > 0 && completedSkippedCount > 0 ? <span className="text-muted-foreground">건너뜀 {completedSkippedCount}건</span> : null}
+            </div>
+            <ul className="space-y-1 text-muted-foreground">
+              {visibleCompletedEntries.map(({ index, item }) => {
+                const { operation, title, amount, changes } = actionSummary(item);
+                const resultValue = amount ?? changes?.[0]?.to ?? null;
+                return (
+                  <li key={index} className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 break-words text-foreground">
+                      {!singleCompletedOperation ? <span className="font-medium text-muted-foreground">[{operation}] </span> : null}
+                      <span className="font-semibold">{title || operation}</span>
+                      {item.month ? <span className="text-muted-foreground"> · {item.month}</span> : null}
+                      {item.outcome === 'skipped' ? <span className="text-muted-foreground"> · 건너뜀</span> : null}
+                    </span>
+                    {resultValue ? <span className="shrink-0 text-right font-semibold tabular-nums text-foreground">{resultValue}</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+            {completedEntries.length > COMPLETED_PREVIEW_LIMIT ? (
+              <button
+                type="button"
+                onClick={() => setCompletedExpanded((prev) => !prev)}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {completedExpanded ? '접기' : `외 ${completedEntries.length - COMPLETED_PREVIEW_LIMIT}건 더 보기`}
+              </button>
+            ) : null}
+          </li>
+        ) : null}
         {items.map((item, index) => {
-          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || (groupedCarryovers && carryovers.includes(item))) return null;
+          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || hiddenByCompleted?.has(index) || (groupedCarryovers && carryovers.includes(item))) return null;
           const { operation, title, detail, amount, changes } = actionSummary(item);
           const removal = item.kind.endsWith('Delete');
           const path = routes[item.kind];

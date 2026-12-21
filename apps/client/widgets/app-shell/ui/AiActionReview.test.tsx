@@ -235,4 +235,28 @@ describe('꿀이 작업 검토', () => {
       ])
     );
   });
+
+  it('완료된 작업이 2건 이상이면 개별 카드 대신 단일 요약 카드로 정리하고 5건 초과 시 펼치기를 제공한다', () => {
+    const base = { kind: 'defaultBudget' as const, targetId: 'cat', month: null, unit: '원', mode: 'set' as const, outcome: 'saved' as const };
+    const completed: ReviewItem[] = [
+      { ...base, label: '기본 예산 변경 · 투자/저축', before: '0 원', after: '609390', value: '609390' },
+      { ...base, label: '기본 예산 변경 · 보험/대출', before: '0 원', after: '1100000', value: '1100000' },
+      { ...base, label: '기본 예산 변경 · 세금/헌금', before: '0 원', after: '800000', value: '800000' },
+      { ...base, label: '기본 예산 변경 · 주거/통신', before: '0 원', after: '600000', value: '600000' },
+      { ...base, label: '기본 예산 변경 · 교통/차량', before: '0 원', after: '50000', value: '50000' },
+      { ...base, label: '기본 예산 변경 · 식비', before: '0 원', after: '400000', value: '400000' }
+    ];
+    renderReview(completed);
+
+    expect(screen.getByText('저장 완료 6건')).toBeTruthy();
+    expect(screen.getAllByText('기본 예산 변경')).toHaveLength(1);
+    expect(screen.getByText('투자/저축')).toBeTruthy();
+    expect(screen.getByText('609,390원')).toBeTruthy();
+    expect(screen.queryByText('식비')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '외 1건 더 보기' }));
+    expect(screen.getByText('식비')).toBeTruthy();
+    expect(screen.getByText('400,000원')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '접기' })).toBeTruthy();
+  });
 });
