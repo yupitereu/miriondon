@@ -21,7 +21,7 @@ import {
   type LedgerSummary
 } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { toExpenseFormDraft, formatMonthKey, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
+import { applyExpenseAssistantPatch, toExpenseFormDraft, formatMonthKey, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import {
   START_MONTH_CHANGED_NOTICE,
@@ -159,18 +159,7 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
       if (!record) return void toast({ title: '요청한 지출 내역을 찾지 못했어요.' });
       const original = toExpenseFormDraft(record, periodMonth);
       if (kind === 'expenseDelete') return void editor.confirmDelete(original);
-      const draft =
-        kind === 'expenseEdit' && value
-          ? {
-              ...(field === 'name' ? { merchant: value } : {}),
-              ...(field === 'memo' ? { memo: value } : {}),
-              ...(field === 'cardId' || field === 'assetId' ? { paymentMethodKey: (field === 'cardId' ? 'card:' : 'asset:') + value } : {}),
-              ...(field === 'categoryId' && original.splits.length === 1 ? { splits: original.splits.map((split) => ({ ...split, categoryId: value })) } : {}),
-              ...(field === 'amount' && mode === 'set' && original.paymentPlan !== 'installment' && original.splits.length === 1 && /^\d{1,15}$/.test(value)
-                ? { paymentAmount: Number(value), splits: original.splits.map((split) => ({ ...split, amount: Number(value) })) }
-                : {})
-            }
-          : undefined;
+      const draft = kind === 'expenseEdit' ? applyExpenseAssistantPatch(original, { field, value, mode }) : undefined;
       editor.openEdit(record, periodMonth, draft);
     },
     { periodMonth, setPeriodMonth }

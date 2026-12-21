@@ -1,5 +1,6 @@
 'use client';
 
+import { BATCH_APPLICABLE_ACTION_KINDS as DOMAIN_BATCH_ACTION_KINDS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -23,28 +24,7 @@ import type { ReviewItem } from './AiActionReview';
 import { apiClient } from '@/shared/api';
 import type { AiActionApplyResponseDto, AiActionDto } from '@/shared/types';
 
-export const BATCH_APPLICABLE_ACTION_KINDS: ReadonlySet<AiActionDto['kind']> = new Set([
-  'categoryCreate',
-  'categoryEdit',
-  'categoryDelete',
-  'categoryRestore',
-  'defaultBudget',
-  'monthlyBudget',
-  'ruleEdit',
-  'ruleDelete',
-  'expenseDelete',
-  'incomeDelete',
-  'assetBalance',
-  'assetCreate',
-  'assetEdit',
-  'assetDelete',
-  'cardDelete',
-  'fundStatus',
-  'receive',
-  'outsiderCreate',
-  'outsiderEdit',
-  'outsiderDelete'
-]);
+export const BATCH_APPLICABLE_ACTION_KINDS: ReadonlySet<AiActionDto['kind']> = new Set(DOMAIN_BATCH_ACTION_KINDS);
 
 export const isBatchApplicableAction = (kind: AiActionDto['kind']) => BATCH_APPLICABLE_ACTION_KINDS.has(kind);
 

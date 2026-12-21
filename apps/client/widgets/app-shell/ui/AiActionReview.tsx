@@ -286,44 +286,29 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
             </Button>
           </li>
         ) : null}
-        {groupedExpenseEdits ? (
-          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
+        {[
+          ...(groupedExpenseEdits
+            ? [{ key: 'grouped-expense-edit', badge: '지출 수정', meta: `${expenseEditEntries.length}건`, buttonLabel: `지출 수정 한 번에 검토하기 (${expenseEditEntries.length}건)`, onClick: () => void openGroupedEdits('expense', expenseEditEntries) }]
+            : []),
+          ...(groupedIncomeEdits
+            ? [{ key: 'grouped-income-edit', badge: '수입 수정', meta: `${incomeEditEntries.length}건`, buttonLabel: `수입 수정 한 번에 검토하기 (${incomeEditEntries.length}건)`, onClick: () => void openGroupedEdits('income', incomeEditEntries) }]
+            : []),
+          ...(groupedCarryovers && carryovers[0]
+            ? [{ key: 'grouped-carryover', badge: '시작 이월금 변경', meta: carryovers[0].month ?? `${carryovers.length}건`, buttonLabel: `시작 이월금 한 번에 검토하기 (${carryovers.length}건)`, onClick: () => void open(items.indexOf(carryovers[0]!), carryovers[0]!) }]
+            : [])
+        ].map((card) => (
+          <li key={card.key} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
             <div className="flex items-center gap-2">
-              <Badge variant="wine">지출 수정</Badge>
-              <span className="text-xs text-muted-foreground">{expenseEditEntries.length}건</span>
+              <Badge variant="wine">{card.badge}</Badge>
+              <span className="text-xs text-muted-foreground">{card.meta}</span>
             </div>
-            <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void openGroupedEdits('expense', expenseEditEntries)}>
-              지출 수정 한 번에 검토하기 ({expenseEditEntries.length}건)
+            <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={card.onClick}>
+              {card.buttonLabel}
             </Button>
           </li>
-        ) : null}
-        {groupedIncomeEdits ? (
-          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
-            <div className="flex items-center gap-2">
-              <Badge variant="wine">수입 수정</Badge>
-              <span className="text-xs text-muted-foreground">{incomeEditEntries.length}건</span>
-            </div>
-            <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void openGroupedEdits('income', incomeEditEntries)}>
-              수입 수정 한 번에 검토하기 ({incomeEditEntries.length}건)
-            </Button>
-          </li>
-        ) : null}
+        ))}
         {items.map((item, index) => {
-          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index)) return null;
-          if (groupedCarryovers && carryovers.includes(item)) {
-            if (item !== carryovers[0]) return null;
-            return (
-              <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
-                <div className="flex items-center gap-2">
-                  <Badge variant="wine">시작 이월금 변경</Badge>
-                  <span className="text-xs text-muted-foreground">{item.month}</span>
-                </div>
-                <Button type="button" variant="soft" size="sm" className="w-full" disabled={busy} onClick={() => void open(index, item)}>
-                  시작 이월금 한 번에 검토하기 ({carryovers.length}건)
-                </Button>
-              </li>
-            );
-          }
+          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || (groupedCarryovers && carryovers.includes(item))) return null;
           const { operation, title, detail, amount, changes } = actionSummary(item);
           const removal = item.kind.endsWith('Delete');
           const path = routes[item.kind];

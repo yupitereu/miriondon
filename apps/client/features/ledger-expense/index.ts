@@ -10,6 +10,7 @@ export {
   updateExpenseRequest
 } from './api/expenseQueries';
 export {
+  applyExpenseAssistantPatch,
   buildPaymentMethodOptions,
   computeExpenseBodyBalanceDeltas,
   computeExpensePreview,

@@ -58,6 +58,7 @@ export {
 } from './expense';
 
 export { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, normalizeIncomeItemTaxClasses, type IncomeKind, type IncomeTypeCode } from './income';
+export { BATCH_APPLICABLE_ACTION_KINDS, type BatchApplicableActionKind } from './ai';
 
 export { PREPAY_METHODS, defaultPrepayMethod, prepayFunding, prepayPrincipals, type PrepayMethod } from './installment-prepayment';
 export { getKstDateParts, getKstYearMonth } from './kst';

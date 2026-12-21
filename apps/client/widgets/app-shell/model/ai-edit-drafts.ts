@@ -5,16 +5,23 @@ import type { ReviewItem } from '../ui/AiActionReview';
 
 import { ledgerMemberProfilesQueryOptions } from '@/entities/ledger';
 import {
+  applyExpenseAssistantPatch,
   buildPaymentMethodOptions,
   formatIsoDate,
   getExpenseApprovedAmount,
   monthlyExpensesQueryOptions,
   toExpenseFormDraft,
-  toExpenseMutationPayload,
-  type ExpenseFormDraft
+  toExpenseMutationPayload
 } from '@/features/ledger-expense';
-import { INCOME_CODE_BY_KIND, monthlyIncomesQueryOptions, netIncomeRecord, toIncomeEditorDraft, toIncomeItemInputs, type IncomeEditorDraft } from '@/features/ledger-income';
-import type { CreateIncomeRequest, ExpensesMonthlyResponseDto, IncomeRecordDto, IncomesMonthlyResponseDto, UpdateExpenseRequest } from '@/shared/types';
+import {
+  INCOME_CODE_BY_KIND,
+  applyIncomeAssistantPatch,
+  monthlyIncomesQueryOptions,
+  netIncomeRecord,
+  toIncomeEditorDraft,
+  toIncomeItemInputs
+} from '@/features/ledger-income';
+import type { CreateIncomeRequest, ExpensesMonthlyResponseDto, IncomesMonthlyResponseDto, UpdateExpenseRequest } from '@/shared/types';
 
 export type EditActionEntry = {
   index: number;
@@ -26,49 +33,26 @@ const parseYearMonth = (monthKey: string) => {
   return { year: y!, month: m! };
 };
 
-const patchExpenseDraft = (original: ExpenseFormDraft, item: ReviewItem): ExpenseFormDraft => {
-  const { field, value, mode } = item;
-  if (!value) return original;
+const loadMonthlyEditContext = async <T,>(
+  queryClient: QueryClient,
+  ledgerId: string,
+  entries: readonly EditActionEntry[],
+  fetchMonth: (year: number, month: number) => Promise<T>
+) => {
+  const uniqueMonths = Array.from(new Set(entries.map(({ item }) => item.month).filter((m): m is string => Boolean(m))));
+  const monthResponses = new Map<string, T>();
+  const [profilesData] = await Promise.all([
+    queryClient.fetchQuery(ledgerMemberProfilesQueryOptions(ledgerId)).catch(() => null),
+    ...uniqueMonths.map(async (monthKey) => {
+      const { year, month } = parseYearMonth(monthKey);
+      monthResponses.set(monthKey, await fetchMonth(year, month));
+    })
+  ]);
   return {
-    ...original,
-    ...(field === 'name' ? { merchant: value } : {}),
-    ...(field === 'memo' ? { memo: value } : {}),
-    ...(field === 'cardId' || field === 'assetId' ? { paymentMethodKey: (field === 'cardId' ? 'card:' : 'asset:') + value } : {}),
-    ...(field === 'categoryId' && original.splits.length === 1 ? { splits: original.splits.map((split) => ({ ...split, categoryId: value })) } : {}),
-    ...(field === 'amount' && mode === 'set' && original.paymentPlan !== 'installment' && original.splits.length === 1 && /^\d{1,15}$/.test(value)
-      ? { paymentAmount: Number(value), splits: original.splits.map((split) => ({ ...split, amount: Number(value) })) }
-      : {})
+    monthResponses,
+    memberNamesById: new Map((profilesData?.profiles ?? []).map((p) => [p.id, p.name]))
   };
 };
-
-const patchIncomeDraft = (original: IncomeEditorDraft, item: ReviewItem): IncomeEditorDraft => {
-  const { field, value, mode, paymentDate } = item;
-  if (!value && !paymentDate) return original;
-  return {
-    ...original,
-    ...(field === 'title' && value ? { title: value } : {}),
-    ...(field === 'payer' && value ? { payer: value } : {}),
-    ...(field === 'assetId' && value ? { accountId: value } : {}),
-    ...(paymentDate ? { date: paymentDate } : {}),
-    ...(field === 'status' && (value === 'pending' || value === 'received') ? { status: value } : {}),
-    ...(field === 'amount' && mode === 'set' && original.payments.length === 1 && value && /^\d{1,15}$/.test(value)
-      ? { payments: original.payments.map((row) => ({ ...row, amount: Number(value) })) }
-      : {})
-  };
-};
-
-const toIncomePayload = (draft: IncomeEditorDraft, record: IncomeRecordDto): CreateIncomeRequest => ({
-  ownerMemberId: draft.ownerMemberId,
-  assetId: draft.accountId,
-  incomeType: INCOME_CODE_BY_KIND[draft.kind],
-  title: draft.title.trim(),
-  payer: draft.payer.trim() || null,
-  paymentDate: draft.date,
-  budgetMonth: draft.month || record.budgetMonth,
-  attributionMonth: draft.attributionMonth || record.attributionMonth,
-  status: draft.status,
-  items: toIncomeItemInputs(draft.payments, draft.deductions)
-});
 
 /** 다건 지출 수정 액션을 원본 거래에 병합해 AiDraftReviewModal용 수정 초안 목록으로 변환한다. */
 export const buildExpenseEditDrafts = async (
@@ -76,43 +60,27 @@ export const buildExpenseEditDrafts = async (
   ledgerId: string,
   entries: readonly EditActionEntry[]
 ): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
-  const uniqueMonths = Array.from(new Set(entries.map(({ item }) => item.month).filter((m): m is string => Boolean(m))));
-  const monthResponses = new Map<string, ExpensesMonthlyResponseDto>();
-  const [profilesData] = await Promise.all([
-    queryClient.fetchQuery(ledgerMemberProfilesQueryOptions(ledgerId)).catch(() => null),
-    ...uniqueMonths.map(async (monthKey) => {
-      const { year, month } = parseYearMonth(monthKey);
-      const data = await queryClient.fetchQuery(monthlyExpensesQueryOptions(ledgerId, year, month));
-      monthResponses.set(monthKey, data);
-    })
-  ]);
-  const memberNamesById = new Map((profilesData?.profiles ?? []).map((p) => [p.id, p.name]));
+  const { monthResponses, memberNamesById } = await loadMonthlyEditContext<ExpensesMonthlyResponseDto>(queryClient, ledgerId, entries, (year, month) =>
+    queryClient.fetchQuery(monthlyExpensesQueryOptions(ledgerId, year, month))
+  );
 
   const drafts: AiDraftReviewItem[] = [];
   const missingIndices: number[] = [];
 
   for (const { index, item } of entries) {
-    if (!item.month || !item.targetId) {
-      missingIndices.push(index);
-      continue;
-    }
-    const monthData = monthResponses.get(item.month);
-    const record = monthData?.expenses.find((row) => row.id === item.targetId);
-    if (!monthData || !record) {
+    const monthData = item.month ? monthResponses.get(item.month) : undefined;
+    const record = item.targetId ? monthData?.expenses.find((row) => row.id === item.targetId) : undefined;
+    if (!item.month || !monthData || !record) {
       missingIndices.push(index);
       continue;
     }
 
-    const period = parseYearMonth(item.month);
-    const original = toExpenseFormDraft(record, period);
-    const patched = patchExpenseDraft(original, item);
+    const original = toExpenseFormDraft(record, parseYearMonth(item.month));
+    const patched = { ...original, ...applyExpenseAssistantPatch(original, item) };
     const methods = buildPaymentMethodOptions(monthData.cards, monthData.accounts, memberNamesById);
     const expenseUpdate = toExpenseMutationPayload(patched, methods, [], []) as UpdateExpenseRequest;
     const categoryId = patched.splits[0]?.categoryId ?? null;
-    const categoryName = monthData.categories.find((c) => c.id === categoryId)?.name ?? null;
     const methodMeta = methods.find((m) => m.key === patched.paymentMethodKey);
-    const cardId = patched.paymentMethodKey.startsWith('card:') ? patched.paymentMethodKey.slice('card:'.length) : null;
-    const assetId = patched.paymentMethodKey.startsWith('asset:') ? patched.paymentMethodKey.slice('asset:'.length) : null;
 
     drafts.push({
       id: `action-edit:${index}`,
@@ -123,9 +91,9 @@ export const buildExpenseEditDrafts = async (
       memberId: patched.userMemberId || null,
       memberName: memberNamesById.get(patched.userMemberId) ?? null,
       categoryId,
-      categoryName,
-      cardId,
-      assetId,
+      categoryName: monthData.categories.find((c) => c.id === categoryId)?.name ?? null,
+      cardId: patched.paymentMethodKey.startsWith('card:') ? patched.paymentMethodKey.slice('card:'.length) : null,
+      assetId: patched.paymentMethodKey.startsWith('asset:') ? patched.paymentMethodKey.slice('asset:'.length) : null,
       paymentMethodName: methodMeta?.label ?? null,
       memo: patched.memo || null,
       payer: null,
@@ -153,39 +121,37 @@ export const buildIncomeEditDrafts = async (
   ledgerId: string,
   entries: readonly EditActionEntry[]
 ): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
-  const uniqueMonths = Array.from(new Set(entries.map(({ item }) => item.month).filter((m): m is string => Boolean(m))));
-  const monthResponses = new Map<string, IncomesMonthlyResponseDto>();
-  const [profilesData] = await Promise.all([
-    queryClient.fetchQuery(ledgerMemberProfilesQueryOptions(ledgerId)).catch(() => null),
-    ...uniqueMonths.map(async (monthKey) => {
-      const { year, month } = parseYearMonth(monthKey);
-      const data = await queryClient.fetchQuery(monthlyIncomesQueryOptions(ledgerId, year, month));
-      monthResponses.set(monthKey, data);
-    })
-  ]);
-  const memberNamesById = new Map((profilesData?.profiles ?? []).map((p) => [p.id, p.name]));
+  const { monthResponses, memberNamesById } = await loadMonthlyEditContext<IncomesMonthlyResponseDto>(queryClient, ledgerId, entries, (year, month) =>
+    queryClient.fetchQuery(monthlyIncomesQueryOptions(ledgerId, year, month))
+  );
 
   const drafts: AiDraftReviewItem[] = [];
   const missingIndices: number[] = [];
 
   for (const { index, item } of entries) {
-    if (!item.month || !item.targetId) {
-      missingIndices.push(index);
-      continue;
-    }
-    const monthData = monthResponses.get(item.month);
-    const record = monthData?.incomes.find((row) => row.id === item.targetId);
+    const monthData = item.month ? monthResponses.get(item.month) : undefined;
+    const record = item.targetId ? monthData?.incomes.find((row) => row.id === item.targetId) : undefined;
     if (!monthData || !record) {
       missingIndices.push(index);
       continue;
     }
 
     const original = toIncomeEditorDraft(record);
-    const patched = patchIncomeDraft(original, item);
-    const incomePayload = toIncomePayload(patched, record);
+    const patched = applyIncomeAssistantPatch(original, item) ?? original;
+    const incomeType = INCOME_CODE_BY_KIND[patched.kind];
+    const incomePayload: CreateIncomeRequest = {
+      ownerMemberId: patched.ownerMemberId,
+      assetId: patched.accountId,
+      incomeType,
+      title: patched.title.trim(),
+      payer: patched.payer.trim() || null,
+      paymentDate: patched.date,
+      budgetMonth: patched.month || record.budgetMonth,
+      attributionMonth: patched.attributionMonth || record.attributionMonth,
+      status: patched.status,
+      items: toIncomeItemInputs(patched.payments, patched.deductions)
+    };
     const netAmount = patched.payments.reduce((sum, r) => sum + (r.amount ?? 0), 0) - patched.deductions.reduce((sum, r) => sum + (r.amount ?? 0), 0);
-    const accountName = monthData.depositAccounts.find((a) => a.id === patched.accountId)?.name ?? null;
-    const memberName = memberNamesById.get(patched.ownerMemberId) ?? null;
 
     drafts.push({
       id: `action-edit:${index}`,
@@ -198,11 +164,11 @@ export const buildIncomeEditDrafts = async (
       categoryName: null,
       cardId: null,
       assetId: patched.accountId || null,
-      paymentMethodName: accountName,
+      paymentMethodName: monthData.depositAccounts.find((a) => a.id === patched.accountId)?.name ?? null,
       memberId: patched.ownerMemberId || null,
-      memberName,
+      memberName: memberNamesById.get(patched.ownerMemberId) ?? null,
       memo: null,
-      incomeType: INCOME_CODE_BY_KIND[patched.kind],
+      incomeType,
       installmentMonths: null,
       missingFields: [],
       status: patched.status,

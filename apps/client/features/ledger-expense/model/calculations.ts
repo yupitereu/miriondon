@@ -962,4 +962,22 @@ export const toExpenseMutationPayload = (
   return base;
 };
 
+/** AI 지출 수정 제안(단일 필드 델타)을 기존 지출 초안에 안전하게 병합할 부분 패치를 생성한다. */
+export const applyExpenseAssistantPatch = (
+  original: ExpenseFormDraft,
+  patch: { field?: string | null; value?: string | null; mode?: string | null }
+): Partial<ExpenseFormDraft> | undefined => {
+  const { field, value, mode } = patch;
+  if (!value) return undefined;
+  return {
+    ...(field === 'name' ? { merchant: value } : {}),
+    ...(field === 'memo' ? { memo: value } : {}),
+    ...(field === 'cardId' || field === 'assetId' ? { paymentMethodKey: (field === 'cardId' ? 'card:' : 'asset:') + value } : {}),
+    ...(field === 'categoryId' && original.splits.length === 1 ? { splits: original.splits.map((split) => ({ ...split, categoryId: value })) } : {}),
+    ...(field === 'amount' && mode === 'set' && original.paymentPlan !== 'installment' && original.splits.length === 1 && /^\d{1,15}$/.test(value)
+      ? { paymentAmount: Number(value), splits: original.splits.map((split) => ({ ...split, amount: Number(value) })) }
+      : {})
+  };
+};
+
 export { toPaymentStatusLabel };

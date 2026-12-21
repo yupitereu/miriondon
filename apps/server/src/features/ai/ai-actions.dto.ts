@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, type AssetKind, type AssetSubtype } from '@repo/domain';
+import { ASSET_KIND_VALUES, ASSET_SUBTYPE_VALUES, BATCH_APPLICABLE_ACTION_KINDS, type AssetKind, type AssetSubtype, type BatchApplicableActionKind } from '@repo/domain';
 import { z } from 'zod';
 
 // 모델은 작업 종류와 입력 후보만 제안한다. 경로, 요청 메서드, 권한 판단은 모델 출력으로 받지 않는다.
@@ -146,30 +146,7 @@ export class AiActionReviewDto extends AiActionDto {
   @ApiPropertyOptional() quantity?: boolean;
 }
 
-export const BATCH_APPLICABLE_ACTION_KINDS = [
-  'categoryCreate',
-  'categoryEdit',
-  'categoryDelete',
-  'categoryRestore',
-  'defaultBudget',
-  'monthlyBudget',
-  'ruleEdit',
-  'ruleDelete',
-  'expenseDelete',
-  'incomeDelete',
-  'assetBalance',
-  'assetCreate',
-  'assetEdit',
-  'assetDelete',
-  'cardDelete',
-  'fundStatus',
-  'receive',
-  'outsiderCreate',
-  'outsiderEdit',
-  'outsiderDelete'
-] as const;
-
-export type BatchApplicableActionKind = (typeof BATCH_APPLICABLE_ACTION_KINDS)[number];
+export { BATCH_APPLICABLE_ACTION_KINDS, type BatchApplicableActionKind };
 
 export const applyAiActionsSchema = z
   .object({

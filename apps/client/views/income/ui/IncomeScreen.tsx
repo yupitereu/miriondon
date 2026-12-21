@@ -19,6 +19,7 @@ import {
   INCOME_CODE_BY_KIND,
   isPastTransactionDate,
   createEmptyIncomeDraft,
+  applyIncomeAssistantPatch,
   createIncomeRequest,
   deleteIncomeRequest,
   ledgerIncomesQueryKey,
@@ -355,21 +356,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
       const original = toIncomeEditorDraft(record);
       setDeleteOnOpen(kind === 'incomeDelete');
       setEditingDraft(original);
-      setProposedIncome(
-        kind === 'incomeEdit' && value
-          ? {
-              ...original,
-              ...(field === 'title' || field === 'payer' ? { [field]: value } : {}),
-              ...(field === 'assetId' ? { accountId: value } : {}),
-              // 실제 수령일만 바뀌어도 기존 장부 월과 소득 귀속월은 그대로 유지한다.
-              ...(paymentDate ? { date: paymentDate } : {}),
-              ...(field === 'status' && (value === 'pending' || value === 'received') ? { status: value } : {}),
-              ...(field === 'amount' && mode === 'set' && original.payments.length === 1 && /^\d{1,15}$/.test(value)
-                ? { payments: original.payments.map((row) => ({ ...row, amount: Number(value) })) }
-                : {})
-            }
-          : undefined
-      );
+      setProposedIncome(kind === 'incomeEdit' ? applyIncomeAssistantPatch(original, { field, value, mode, paymentDate }) : undefined);
     },
     { periodMonth, setPeriodMonth }
   );

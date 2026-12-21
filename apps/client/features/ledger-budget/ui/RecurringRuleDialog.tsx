@@ -50,6 +50,13 @@ const getCreateNoticeText = (kind: '수입' | '지출', applyNow: boolean, start
     ? `적용 시작월(${formatDisplayMonth(formatYearMonth(startMonth))}) 이후 생성된 ${kind} 내역에 바로 추가되고, 신규 생성 월 장부에 자동 반영돼요.`
     : `추가된 고정 ${kind}은 신규 생성 월 장부에 자동 반영돼요.`;
 
+const cardHasPerformanceCondition = (card?: LedgerSettingsResponseDto['cards'][number]) =>
+  Boolean(
+    card &&
+      (card.performanceRules.some((r) => r.periodType !== 'none') ||
+        (card.performanceRules.length === 0 && !(card.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(card.performanceDescription))))
+  );
+
 /** 고정 수입·고정 지출 규칙 추가/수정 모달. */
 export const RecurringRuleDialog = ({
   settings,
@@ -124,12 +131,7 @@ export const RecurringRuleDialog = ({
     if (kind === 'expense' && form.amount === null) fields.push('amount');
     if (kind === 'expense' && form.paymentMethod.startsWith('card:') && form.performanceIncluded && (form.discountAmount ?? 0) > 0 && !form.discountPerformanceRule) {
       const card = settings.cards.find((item) => item.id === form.paymentMethod.slice('card:'.length));
-      const hasPerf = Boolean(
-        card &&
-          (card.performanceRules.some((r) => r.periodType !== 'none') ||
-            (card.performanceRules.length === 0 && !(card.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(card.performanceDescription))))
-      );
-      if (hasPerf) fields.push('discountPerformanceRule');
+      if (cardHasPerformanceCondition(card)) fields.push('discountPerformanceRule');
     }
     return fields;
   });
@@ -172,11 +174,7 @@ export const RecurringRuleDialog = ({
   const selectedAsset = form.paymentMethod.startsWith('asset:') ? settings.assets.find((asset) => asset.id === form.paymentMethod.slice('asset:'.length)) : undefined;
   const selectedCard = form.paymentMethod.startsWith('card:') ? settings.cards.find((card) => card.id === form.paymentMethod.slice('card:'.length)) : undefined;
   const isCardPayment = kind === 'expense' && Boolean(selectedCard);
-  const hasCardPerformanceCondition = Boolean(
-    selectedCard &&
-      (selectedCard.performanceRules.some((r) => r.periodType !== 'none') ||
-        (selectedCard.performanceRules.length === 0 && !(selectedCard.performanceDescription && /(?:실적|이용\s*금액)\s*조건\s*없음/.test(selectedCard.performanceDescription))))
-  );
+  const hasCardPerformanceCondition = cardHasPerformanceCondition(selectedCard);
   const discountVisible = discountExpanded || (form.discountAmount ?? 0) > 0;
   const pointsVisible = pointsExpanded || (form.cardPoints ?? 0) > 0;
   const expenseMethodKind: ExpenseMethodKind = selectedCard ? 'card' : selectedAsset ? (selectedAsset.subtype === 'cash' ? 'cash' : 'account') : 'none';

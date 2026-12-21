@@ -1,5 +1,6 @@
 export { createIncomeRequest, deleteIncomeRequest, fetchMonthlyIncomes, ledgerIncomesQueryKey, monthlyIncomesQueryOptions, monthlyIncomesQueryKey, updateIncomeRequest } from './api/incomeQueries';
 export {
+  applyIncomeAssistantPatch,
   INCOME_CODE_BY_KIND,
   INCOME_STATUS_LABELS,
   INCOME_STATUS_OPTIONS,

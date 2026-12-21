@@ -135,3 +135,24 @@ export const toIncomeItemInputs = (payments: readonly IncomeLineDraft[], deducti
   });
   return [...payments, ...deductions].filter((row) => row.templateCode || (row.label.trim() && row.amount !== null && (row.itemType === 'payment' ? row.amount !== 0 : row.amount > 0))).map(mapRow);
 };
+
+/** AI 수입 수정 제안(단일 필드 델타)을 기존 수입 초안에 병합한다. */
+export const applyIncomeAssistantPatch = (
+  original: IncomeEditorDraft,
+  patch: { field?: string | null; value?: string | null; mode?: string | null; paymentDate?: string | null }
+): IncomeEditorDraft | undefined => {
+  const { field, value, mode, paymentDate } = patch;
+  if (!value && !paymentDate) return undefined;
+  return {
+    ...original,
+    ...(field === 'title' && value ? { title: value } : {}),
+    ...(field === 'payer' && value ? { payer: value } : {}),
+    ...(field === 'assetId' && value ? { accountId: value } : {}),
+    // 실제 수령일만 바뀌어도 기존 장부 월과 소득 귀속월은 그대로 유지한다.
+    ...(paymentDate ? { date: paymentDate } : {}),
+    ...(field === 'status' && (value === 'pending' || value === 'received') ? { status: value } : {}),
+    ...(field === 'amount' && mode === 'set' && original.payments.length === 1 && value && /^\d{1,15}$/.test(value)
+      ? { payments: original.payments.map((row) => ({ ...row, amount: Number(value) })) }
+      : {})
+  };
+};
