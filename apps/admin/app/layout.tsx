@@ -1,14 +1,7 @@
 import { CommonDialogHost, CommonToastHost } from '@repo/ui-composition';
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_KR } from 'next/font/google';
 
 import '@repo/ui-core/globals.css';
-
-const notoSansKr = Noto_Sans_KR({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-noto-sans-kr'
-});
 
 export const metadata: Metadata = {
   title: '미리온돈 Admin · 카드 상품 관리',
@@ -30,7 +23,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light' }}>
+    <html lang="ko" style={{ colorScheme: 'light' }}>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         {children}
         <CommonDialogHost />

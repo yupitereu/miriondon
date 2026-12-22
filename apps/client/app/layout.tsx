@@ -1,6 +1,5 @@
 import { CommonDialogHost, CommonToastHost } from '@repo/ui-composition';
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_KR } from 'next/font/google';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
@@ -9,12 +8,6 @@ import '@repo/ui-core/globals.css';
 import { Providers } from './providers';
 import { APPLE_STARTUP_IMAGES } from './pwa-startup-images';
 import { siteUrl } from './route-metadata';
-
-const notoSansKr = Noto_Sans_KR({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-noto-sans-kr'
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -59,7 +52,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#fbfaf9'
+  themeColor: '#f8f8f9'
 };
 
 export default async function RootLayout({
@@ -69,8 +62,8 @@ export default async function RootLayout({
 }>) {
   await connection();
   return (
-    <html lang="ko" className={notoSansKr.variable} style={{ colorScheme: 'light', backgroundColor: '#fbfaf9' }}>
-      <body className="font-sans bg-background text-foreground antialiased" style={{ backgroundColor: '#fbfaf9' }}>
+    <html lang="ko" style={{ colorScheme: 'light', backgroundColor: '#f8f8f9' }}>
+      <body className="font-sans bg-background text-foreground antialiased" style={{ backgroundColor: '#f8f8f9' }}>
         <Providers>{children}</Providers>
         <CommonDialogHost />
         <CommonToastHost />
