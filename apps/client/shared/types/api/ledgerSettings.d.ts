@@ -38,6 +38,7 @@ export interface LedgerSettingsAssetDto {
   subtype: string;
   ownerMemberId: string;
   inactive: boolean;
+  isPrivate?: boolean;
   sortOrder: number;
   balance: string | null;
   quantity: string | null;
@@ -353,6 +354,7 @@ export interface UpdateLedgerSettingsAssetRequest {
   kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability";
   subtype: string;
   inactive: boolean;
+  isPrivate?: boolean;
   memo: string;
   version: string;
 }
@@ -377,6 +379,7 @@ export interface CreateLedgerSettingsAssetRequest {
   subtype: string;
   balance?: string | null;
   memo: string;
+  isPrivate?: boolean;
   currency: string;
   quantity?: string;
   quantityUnit?: "g" | "돈" | "kg";

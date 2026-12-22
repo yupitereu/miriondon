@@ -30,6 +30,7 @@ export const assetSettingsSchema = z
     kind: z.enum(ASSET_KIND_VALUES),
     subtype: z.string(),
     inactive: z.boolean(),
+    isPrivate: z.boolean().optional(),
     memo: z.string().trim().max(300),
     version: z.string().regex(/^\d+$/)
   })
@@ -54,6 +55,7 @@ export const createAssetSchema = z
       .nullable()
       .optional(),
     memo: z.string().trim().max(300),
+    isPrivate: z.boolean().optional(),
     currency: z.string().regex(/^[A-Z]{3}$/),
     quantity: assetQuantitySchema.optional(),
     quantityUnit: z.enum(METAL_UNIT_VALUES).optional()

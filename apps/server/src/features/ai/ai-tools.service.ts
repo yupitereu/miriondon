@@ -493,7 +493,7 @@ export class AiToolsService {
       this.db.orm
         .select({ id: assets.id, ownerMemberId: assets.ownerMemberId, nameCipher: assets.nameCipher, kind: assets.kind, currency: assets.currency, balanceCipher: assets.balanceCipher })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.isPrivate, false)))
         .limit(50),
       this.db.orm
         .select({
@@ -1161,7 +1161,7 @@ export class AiToolsService {
         .limit(scanLimit),
       this.db.orm.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.ledgerId, ledgerId)),
       this.db.orm.select({ id: cards.id, displayNameCipher: cards.displayNameCipher }).from(cards).where(eq(cards.ledgerId, ledgerId)),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(eq(assets.ledgerId, ledgerId))
+      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const occIds = rows.map((row) => row.occurrence.id);
@@ -1318,7 +1318,7 @@ export class AiToolsService {
         .where(and(eq(incomes.ledgerId, ledgerId), monthCondition, statusCondition, isNull(incomes.deletedAt)))
         .orderBy(desc(incomes.paymentDate), desc(incomes.createdAt))
         .limit(hasFilters ? (isYearly ? 500 : 100) : limit),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(eq(assets.ledgerId, ledgerId))
+      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const assetMap = new Map(assetRows.map((a) => [a.id, sanitize(this.decryptText(key, ledgerId, 'assets', a.id, 'name', a.nameCipher) ?? '계좌', 40)]));
@@ -1594,7 +1594,7 @@ export class AiToolsService {
         .where(and(eq(receivables.ledgerId, ledgerId), stateCondition, yearCondition, isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt)))
         .orderBy(desc(expenses.transactionDate))
         .limit(queryFilter || yearFilter ? 300 : 80),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(eq(assets.ledgerId, ledgerId))
+      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const assetMap = new Map(assetRows.map((a) => [a.id, sanitize(this.decryptText(key, ledgerId, 'assets', a.id, 'name', a.nameCipher) ?? '계좌', 40)]));
@@ -1696,7 +1696,7 @@ export class AiToolsService {
       this.db.orm
         .select({ id: assets.id, ownerMemberId: assets.ownerMemberId, nameCipher: assets.nameCipher, kind: assets.kind })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.isPrivate, false)))
     ]);
 
     const activeMembers = memberRows.filter((m) => m.status === 'joined' || m.status === 'pending' || m.status === 'unjoined').map((m) => ({ id: m.id, name: memberNames.get(m.id) ?? '구성원' }));

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getKstDateParts, type CardDiscountPerformanceRule } from '@repo/domain';
-import { asc, and, eq, gt, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
+import { asc, and, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -54,7 +54,7 @@ export class LedgerSettingsQueryService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, row.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -132,6 +132,7 @@ export class LedgerSettingsQueryService {
         subtype: asset.subtype,
         ownerMemberId: asset.ownerMemberId,
         inactive: asset.status === 'inactive',
+        isPrivate: asset.isPrivate,
         sortOrder: asset.sortOrder,
         balance: decrypt(asset.balanceCipher, 'assets', asset.id, 'balance'),
         quantity: decrypt(asset.quantityCipher, 'assets', asset.id, 'quantity'),

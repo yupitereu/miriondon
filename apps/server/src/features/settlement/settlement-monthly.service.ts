@@ -152,7 +152,7 @@ export class SettlementMonthlyService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()

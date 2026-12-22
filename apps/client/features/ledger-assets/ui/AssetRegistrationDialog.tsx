@@ -12,7 +12,7 @@ import {
   dialog,
   toast
 } from '@repo/ui-composition';
-import { Button, Input, NumberInput } from '@repo/ui-core';
+import { Button, Checkbox, Input, NumberInput } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useId, useState, type SubmitEvent } from 'react';
@@ -64,6 +64,7 @@ export const AssetRegistrationDialog = ({
     principal: null as number | null,
     institution: draft?.institution ?? '',
     memo: draft?.memo ?? '',
+    isPrivate: false,
     unit: draft?.quantity != null ? (initialAsset?.unit ?? 'KRW') : 'KRW'
   });
   const principalId = useId();
@@ -138,6 +139,7 @@ export const AssetRegistrationDialog = ({
         ...(supportsPrincipal && form.principal !== null ? { principal: String(form.principal) } : {}),
         institution: showInstitution || needsCounterparty ? form.institution.trim() : '',
         memo: form.memo.trim(),
+        isPrivate: form.ownerMemberId === memberId ? form.isPrivate : false,
         currency: isMetal ? 'KRW' : form.unit,
         ...(supportsQuantity ? { quantity } : {}),
         ...(isMetal ? { quantityUnit: form.unit } : {})
@@ -205,6 +207,7 @@ export const AssetRegistrationDialog = ({
       form.subtype !== 'bank_account' ||
       form.kind !== 'cash_account' ||
       form.ownerMemberId !== memberId ||
+      form.isPrivate ||
       form.unit !== 'KRW'
     );
   useUnsavedChanges(isAssetDirty());
@@ -346,6 +349,17 @@ export const AssetRegistrationDialog = ({
               onChangeInstitution={(institution) => change('institution', institution)}
               onChangeMemo={(memo) => change('memo', memo)}
             />
+            {form.ownerMemberId === memberId ? (
+              <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+                <Checkbox
+                  label="비공개 자산"
+                  description="나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래·결산·AI에서 제외돼요."
+                  checked={form.isPrivate}
+                  disabled={save.isPending}
+                  onCheckedChange={(checked) => change('isPrivate', checked === true)}
+                />
+              </div>
+            ) : null}
           </ResponsiveOverlayBody>
           <ResponsiveOverlayFooter sheetClassName="flex-wrap gap-2">
             <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>

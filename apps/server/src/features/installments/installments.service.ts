@@ -135,7 +135,7 @@ export class InstallmentsService {
         this.db.orm
           .select({ id: assets.id, nameCipher: assets.nameCipher })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'))),
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false))),
         this.db.orm.select().from(installmentClosures).where(eq(installmentClosures.ledgerId, ledgerId))
       ]);
 
@@ -810,7 +810,7 @@ export class InstallmentsService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {

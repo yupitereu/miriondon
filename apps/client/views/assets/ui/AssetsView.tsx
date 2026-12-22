@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -216,7 +216,9 @@ export const AssetsView = ({
     });
   }, [data.assets, searchQuery, selectedOwnerIds, selectedKinds, groupLabelByKey, memberById, getCounterpartyName]);
 
-  const summaryAssets = filteredAssets;
+  const summaryAssets = useMemo(() => filteredAssets.filter((item) => !item.isPrivate), [filteredAssets]);
+  const privateAssets = useMemo(() => filteredAssets.filter((item) => Boolean(item.isPrivate)), [filteredAssets]);
+  const privateSummary = useMemo(() => computeAssetsSummary(privateAssets), [privateAssets]);
 
   const overallSummary = useMemo(() => computeAssetsSummary(summaryAssets), [summaryAssets]);
   const overallExpectedNet = useMemo(
@@ -230,7 +232,7 @@ export const AssetsView = ({
   );
   const overallProjectedNetWorth = overallSummary.netWorth + overallExpectedNet;
 
-  const livingAssets = useMemo(() => data.assets.filter((item) => item.kind === 'cash_account'), [data.assets]);
+  const livingAssets = useMemo(() => data.assets.filter((item) => !item.isPrivate && item.kind === 'cash_account'), [data.assets]);
   const livingProjectedTotal = useMemo(() => livingAssets.reduce((sum, item) => sum + (getAssetProjectedBalance(item) ?? 0), 0), [livingAssets]);
   const livingBudgetDiff = livingProjectedTotal - data.livingBudgetBaseline;
   const currentMonthLabel = useMemo(() => getCurrentKstMonthLabel(), []);
@@ -263,8 +265,8 @@ export const AssetsView = ({
   }, [summaryAssets]);
 
   const groupedAssets = useMemo(
-    () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: filteredAssets.filter((item) => item.kind === meta.key) })).filter(({ items }) => items.length > 0),
-    [filteredAssets]
+    () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: summaryAssets.filter((item) => item.kind === meta.key) })).filter(({ items }) => items.length > 0),
+    [summaryAssets]
   );
 
   const filterCount = selectedOwners.size + selectedKinds.size;
@@ -918,6 +920,62 @@ export const AssetsView = ({
           })}
         </div>
       )}
+
+      {/* Private Assets Section (Owner Only, Excluded from Default Totals) */}
+      {privateAssets.length > 0 ? (
+        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border-strong bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-list-x py-list-y md:px-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Lock aria-hidden="true" className="size-3.5" />
+              </span>
+              <h2 className="text-sm font-bold text-foreground">비공개 자산</h2>
+              <Badge size="sm" variant="count" className="shrink-0">
+                {privateAssets.length}건
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums">
+              <span className="text-muted-foreground">
+                자산 <strong className="font-bold text-foreground">{formatWon(privateSummary.totalAssets)}</strong>
+              </span>
+              {privateSummary.totalDebt > 0 ? (
+                <span className="text-muted-foreground">
+                  부채 <strong className="font-bold text-destructive">{formatWon(privateSummary.totalDebt)}</strong>
+                </span>
+              ) : null}
+              <span className="text-muted-foreground">
+                순자산 <strong className={cn('font-extrabold', privateSummary.netWorth < 0 ? 'text-destructive' : 'text-primary')}>{formatWon(privateSummary.netWorth)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className="divide-y divide-border">
+            {privateAssets.map((item) => {
+              const currentVal = getAssetCurrentValuation(item);
+              const isDebt = item.kind === 'liability';
+              const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleOpenAssetDetail(item)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors hover:bg-muted/25 md:px-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-foreground">{item.name}</span>
+                    <span className="mt-0.5 block truncate text-[11px] font-medium text-muted-foreground">
+                      {typeLabel}
+                      {item.institution ? ` · ${item.institution}` : ''}
+                    </span>
+                  </div>
+                  <span className={cn('shrink-0 text-sm font-bold tabular-nums', isDebt || (currentVal !== null && currentVal < 0) ? 'text-destructive' : 'text-foreground')}>
+                    {currentVal !== null ? formatWon(currentVal) : '—'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {/* Dialogs */}
       {detailAsset ? (

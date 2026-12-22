@@ -449,6 +449,13 @@
       "when": 1797920828000,
       "tag": "0063_user_terms_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797942621890,
+      "tag": "0064_asset_is_private",
+      "breakpoints": true
     }
   ]
 }

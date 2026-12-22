@@ -96,7 +96,7 @@ export class IncomesService {
         this.db.orm
           .select({ id: assets.id, nameCipher: assets.nameCipher, ownerMemberId: assets.ownerMemberId, kind: assets.kind, subtype: assets.subtype, status: assets.status })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -651,13 +651,13 @@ export class IncomesService {
       this.db.orm
         .select({ id: assets.id, subtype: assets.subtype, status: assets.status })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1),
       relatedAssetId
         ? this.db.orm
             .select({ id: assets.id })
             .from(assets)
-            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, relatedAssetId), ne(assets.status, 'deleted')))
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, relatedAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
             .limit(1)
         : Promise.resolve([])
     ]);

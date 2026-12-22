@@ -143,7 +143,7 @@ export class FundsService {
             version: assets.version
           })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm.select().from(fundAdjustments).where(eq(fundAdjustments.ledgerId, ledgerId)),
         this.db.orm.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId))
@@ -341,7 +341,7 @@ export class FundsService {
         const [asset] = await tx
           .select({ id: assets.id })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.assetId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.assetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .limit(1);
 
         if (!asset) {
@@ -352,7 +352,7 @@ export class FundsService {
           const [sourceAsset] = await tx
             .select({ id: assets.id })
             .from(assets)
-            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.sourceAssetId), ne(assets.status, 'deleted')))
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.sourceAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
             .limit(1);
           if (!sourceAsset) throw new NotFoundException('송금 계좌를 찾을 수 없습니다.');
         }
@@ -544,6 +544,7 @@ export class FundsService {
                 eq(assets.ledgerId, ledgerId),
                 inArray(assets.id, ids),
                 ne(assets.status, 'deleted'),
+                eq(assets.isPrivate, false),
                 eq(assets.valuationMode, 'manual'),
                 inArray(assets.subtype, [...SOURCE_ACCOUNT_SUBTYPES]),
                 or(isNull(assets.currency), eq(assets.currency, 'KRW'))
@@ -702,7 +703,7 @@ export class FundsService {
           const [asset] = await tx
             .select({ id: assets.id })
             .from(assets)
-            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.assetId), ne(assets.status, 'deleted')))
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.assetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
             .limit(1);
           if (!asset) throw new NotFoundException('조정 금액을 반영할 계좌를 찾을 수 없습니다.');
 
@@ -710,7 +711,7 @@ export class FundsService {
             const [sourceAsset] = await tx
               .select({ id: assets.id })
               .from(assets)
-              .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.sourceAssetId), ne(assets.status, 'deleted')))
+              .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, adjRef.sourceAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
               .limit(1);
             if (!sourceAsset) throw new NotFoundException('반환 계좌를 찾을 수 없습니다.');
             if (sourceAsset.id === asset.id) throw new BadRequestException('반환 계좌와 결제 계좌는 달라야 합니다.');
@@ -829,7 +830,7 @@ export class FundsService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual' || (asset.currency && asset.currency !== 'KRW')) {

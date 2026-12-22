@@ -4,7 +4,7 @@ import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, ChevronRight, Landmark, Plus, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, Landmark, Lock, Plus, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { AssetConnections, OwnerName, type AssetCardOwner } from './AssetCardListParts';
@@ -195,7 +195,15 @@ export const AssetListSection = ({
                       )}
                     >
                       <div className="min-w-0 flex-1">
-                        <strong className={cn('block truncate text-[13px] font-bold min-[360px]:text-sm', asset.inactive && 'text-muted-foreground line-through')}>{asset.name}</strong>
+                        <strong className={cn('flex min-w-0 items-center gap-1 truncate text-[13px] font-bold min-[360px]:text-sm', asset.inactive && 'text-muted-foreground line-through')}>
+                          <span className="truncate">{asset.name}</span>
+                          {asset.isPrivate ? (
+                            <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
+                              <Lock aria-hidden="true" className="size-2.5" />
+                              비공개
+                            </Badge>
+                          ) : null}
+                        </strong>
                         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
                           <span className="truncate">
@@ -247,6 +255,12 @@ export const AssetListSection = ({
                             <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
                               {asset.name}
                             </span>
+                            {asset.isPrivate ? (
+                              <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
+                                <Lock aria-hidden="true" className="size-2.5" />
+                                비공개
+                              </Badge>
+                            ) : null}
                             {asset.inactive ? (
                               <Badge variant="neutral" className="shrink-0">
                                 사용 중지

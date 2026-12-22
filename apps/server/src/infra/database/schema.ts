@@ -341,6 +341,8 @@ export const assets = app.table(
     currency: char('currency', { length: 3 }),
     /** 자산 상태 (active: 사용 중, inactive: 비활성, deleted: 삭제) */
     status: text('status').notNull().default('active'),
+    /** 비공개 자산 여부 (true이면 ownerMemberId 본인만 자산 관리·현황에서 열람 가능, 통계·거래·결산·AI 제외) */
+    isPrivate: boolean('is_private').notNull().default(false),
     /** 같은 유형 내 표시 순서 */
     sortOrder: integer('sort_order').notNull().default(0),
     /** 대여금·차입금·보증금 거래 상대 구성원 ID */

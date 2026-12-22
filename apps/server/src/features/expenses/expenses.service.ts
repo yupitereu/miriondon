@@ -165,7 +165,7 @@ export class ExpensesService {
             status: assets.status
           })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select({ occurrence: expenseOccurrences, expense: expenses })
@@ -1347,7 +1347,7 @@ export class ExpensesService {
       const [fundingAsset] = await db
         .select({ id: assets.id })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
       if (!fundingAsset) throw new BadRequestException('송금 계좌를 확인할 수 없습니다.');
     }
@@ -1586,7 +1586,7 @@ export class ExpensesService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
 
       if (!asset || !PAYMENT_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {

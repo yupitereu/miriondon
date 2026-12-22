@@ -69,8 +69,24 @@ export class LedgerAssetSettingsService {
         .from(assets)
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
         .limit(1);
-      if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
+      if (!asset || (asset.isPrivate && asset.ownerMemberId !== access.memberId)) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (access.role === 'member' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 자산만 관리할 수 있습니다.');
+      const nextIsPrivate = input.isPrivate ?? asset.isPrivate;
+      if (nextIsPrivate && !asset.isPrivate) {
+        if (asset.ownerMemberId !== access.memberId) throw new BadRequestException('비공개 자산은 본인 명의로만 설정할 수 있어요.');
+        const [linkedCard] = await this.db.orm
+          .select({ id: cards.id })
+          .from(cards)
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'), or(eq(cards.paymentAssetId, assetId), eq(cards.fundingAssetId, assetId))))
+          .limit(1);
+        if (linkedCard) throw new ConflictException('연결된 카드가 있어 비공개로 전환할 수 없어요.');
+        const [linkedRule] = await this.db.orm
+          .select({ id: recurringRules.id })
+          .from(recurringRules)
+          .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), or(eq(recurringRules.assetId, assetId), eq(recurringRules.fundingAssetId, assetId))))
+          .limit(1);
+        if (linkedRule) throw new ConflictException('연결된 고정 거래가 있어 비공개로 전환할 수 없어요.');
+      }
       if (input.ownerMemberId !== asset.ownerMemberId) throw new BadRequestException('자산 소유자는 변경할 수 없습니다.');
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
@@ -104,6 +120,7 @@ export class LedgerAssetSettingsService {
             noteCipher,
             kind: input.kind,
             status: input.inactive ? 'inactive' : 'active',
+            isPrivate: nextIsPrivate,
             updatedAt: now,
             version: nextVersion
           })
@@ -133,6 +150,7 @@ export class LedgerAssetSettingsService {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       if (access.role === 'member' && input.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 명의 자산만 추가할 수 있습니다.');
+      if (input.isPrivate && input.ownerMemberId !== access.memberId) throw new BadRequestException('비공개 자산은 본인 명의로만 등록할 수 있어요.');
       const [owner] = await this.db.orm
         .select({ id: ledgerMembers.id })
         .from(ledgerMembers)
@@ -147,7 +165,7 @@ export class LedgerAssetSettingsService {
         const existingOrders = await tx
           .select({ sortOrder: assets.sortOrder })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')));
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))));
         const nextSortOrder = existingOrders.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
         const quantity = input.quantity;
         await tx.insert(assets).values({
@@ -167,6 +185,7 @@ export class LedgerAssetSettingsService {
           valuationMode: quantity === undefined ? 'manual' : 'market',
           currency: input.currency,
           status: 'active',
+          isPrivate: Boolean(input.isPrivate),
           sortOrder: nextSortOrder,
           version: BigInt(1),
           createdAt: now,
@@ -210,12 +229,12 @@ export class LedgerAssetSettingsService {
       const [paymentAsset] = await this.db.orm
         .select({ id: assets.id })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.paymentAssetId), assetStatusFilter))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.paymentAssetId), assetStatusFilter, eq(assets.isPrivate, false)))
         .limit(1);
       const [fundingAsset] = await this.db.orm
         .select({ id: assets.id })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), assetStatusFilter))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), assetStatusFilter, eq(assets.isPrivate, false)))
         .limit(1);
       if (!paymentAsset || !fundingAsset) throw new NotFoundException('연결할 자산을 찾을 수 없습니다.');
       if (nextStatus === 'inactive' && card.status !== 'inactive') {
@@ -283,7 +302,7 @@ export class LedgerAssetSettingsService {
         .from(assets)
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
         .limit(1);
-      if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
+      if (!asset || (asset.isPrivate && asset.ownerMemberId !== access.memberId)) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (access.role === 'member' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 자산만 관리할 수 있습니다.');
       if (asset.valuationMode === 'market') {
         const rawQuantity = asset.quantityCipher ? this.crypto.decrypt(key, asset.quantityCipher, `ledger:${ledgerId}:assets:${assetId}:quantity:${nameVersion}`) : '0';
@@ -428,7 +447,7 @@ export class LedgerAssetSettingsService {
         const allAssets = await tx
           .select({ id: assets.id })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt));
         const existingIds = new Set(allAssets.map((item) => item.id));
         const orderedIds = input.assetIds.filter((id) => existingIds.has(id));

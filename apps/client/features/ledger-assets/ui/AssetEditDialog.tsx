@@ -1,7 +1,7 @@
 'use client';
 
 import { dialog, toast } from '@repo/ui-composition';
-import { Badge, Button } from '@repo/ui-core';
+import { Badge, Button, Checkbox } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useState } from 'react';
@@ -45,11 +45,19 @@ export const AssetEditDialog = ({
   const [name, setName] = useState(proposal?.field === 'name' ? proposal.value : asset.name);
   const [institution, setInstitution] = useState(proposal?.field === 'institution' ? proposal.value : asset.institution);
   const [memo, setMemo] = useState(proposal?.field === 'memo' ? proposal.value : asset.memo);
+  const [isPrivate, setIsPrivate] = useState(Boolean(asset.isPrivate));
   const [nameInvalid, setNameInvalid] = useState(false);
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const hasChanges = kind !== asset.kind || name.trim() !== asset.name || institution !== asset.institution || memo !== asset.memo || ownerMemberId !== asset.ownerMemberId;
+  const canTogglePrivate = asset.ownerMemberId === settings.ledger.memberId;
+  const hasChanges =
+    kind !== asset.kind ||
+    name.trim() !== asset.name ||
+    institution !== asset.institution ||
+    memo !== asset.memo ||
+    ownerMemberId !== asset.ownerMemberId ||
+    isPrivate !== Boolean(asset.isPrivate);
   useUnsavedChanges(hasChanges);
   const owners = [...settings.members, ...settings.outsiders].map((owner) => {
     const profile = profileById.get(owner.id);
@@ -83,6 +91,7 @@ export const AssetEditDialog = ({
         ownerMemberId,
         subtype: asset.subtype,
         inactive: asset.inactive,
+        isPrivate,
         version: initialVersion
       }),
     onSuccess: async ({ data }) => {
@@ -92,7 +101,8 @@ export const AssetEditDialog = ({
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
       refreshAfterConflict(error);
-      void dialog.alert({ title: '자산 정보를 저장하지 못했어요', description: '입력 내용을 확인한 뒤 다시 시도해 주세요.' });
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '입력 내용을 확인한 뒤 다시 시도해 주세요.';
+      void dialog.alert({ title: '자산 정보를 저장하지 못했어요', description: message });
     }
   });
   const toggleInactive = useMutation({
@@ -263,6 +273,28 @@ export const AssetEditDialog = ({
           onChangeInstitution={setInstitution}
           onChangeMemo={setMemo}
         />
+        {canTogglePrivate ? (
+          (() => {
+            const hasLinkedCards = settings.cards.some((card) => card.paymentAssetId === asset.id || (card.cardType !== 'debit' && card.fundingAssetId === asset.id));
+            const hasLinkedRules = settings.recurringRules.some((rule) => (rule.assetId === asset.id || rule.fundingAssetId === asset.id) && rule.status !== 'deleted');
+            const privateBlocked = !asset.isPrivate && (hasLinkedCards || hasLinkedRules);
+            return (
+              <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+                <Checkbox
+                  label="비공개 자산"
+                  description={
+                    privateBlocked
+                      ? '연결된 카드 또는 고정 거래가 있어 비공개로 전환할 수 없어요.'
+                      : '나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래·결산·AI에서 제외돼요.'
+                  }
+                  checked={isPrivate}
+                  disabled={busy || privateBlocked}
+                  onCheckedChange={(checked) => setIsPrivate(checked === true)}
+                />
+              </div>
+            );
+          })()
+        ) : null}
       </SettingsEditDialog>
       <AssetDeactivationBlockDialog info={deactivationBlock} onClose={() => setDeactivationBlock(null)} />
     </>

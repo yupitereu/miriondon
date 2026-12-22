@@ -58,6 +58,7 @@ export class AssetOverviewItemDto {
   @ApiProperty({ enum: ASSET_SUBTYPE_VALUES }) subtype!: (typeof ASSET_SUBTYPE_VALUES)[number];
   @ApiProperty({ type: String, nullable: true }) currency!: string | null;
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
+  @ApiProperty() isPrivate!: boolean;
   @ApiProperty() canEdit!: boolean;
   @ApiProperty({ type: Number, nullable: true }) currentValuation!: number | null;
   @ApiProperty({ type: Number, nullable: true }) principal!: number | null;

@@ -110,7 +110,7 @@ export class AssetsService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active')))
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -560,6 +560,7 @@ export class AssetsService {
           subtype: row.subtype as (typeof ASSET_SUBTYPE_VALUES)[number],
           currency: row.currency,
           ownerMemberId: row.ownerMemberId,
+          isPrivate: row.isPrivate,
           canEdit: true,
           currentValuation,
           principal,
@@ -600,7 +601,7 @@ export class AssetsService {
 
   /** 시세·거래 예정 내역을 조회하지 않고 가계부의 활성·사용 중지 자산 상태를 반환한다. */
   async getAssetStates(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<AssetStateDto[]> {
-    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const rows = await this.db.orm
         .select({
@@ -613,7 +614,7 @@ export class AssetsService {
           version: assets.version
         })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')));
+        .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))));
 
       return rows.map((asset) => {
         const decrypt = (cipher: Buffer | null, field: string) => (cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:assets:${asset.id}:${field}:${nameVersion}`) : null);
@@ -640,7 +641,7 @@ export class AssetsService {
         .from(assets)
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
         .limit(1);
-      if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다.');
+      if (!asset || (asset.isPrivate && asset.ownerMemberId !== access.memberId)) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (BigInt(input.version) !== asset.version) {
         throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       }

@@ -10,6 +10,14 @@ import { CardEditDialog } from './CardEditDialog';
 
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 const { get, post, patch, del, alert, confirm, toast } = vi.hoisted(() => ({
   get: vi.fn().mockResolvedValue({ data: null }),
   post: vi.fn(),

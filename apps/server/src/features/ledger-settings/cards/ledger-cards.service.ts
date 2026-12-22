@@ -521,7 +521,7 @@ export class LedgerCardsService {
         const accounts = await tx
           .select({ id: assets.id })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account'), inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])));
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account'), eq(assets.isPrivate, false), inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])));
         if (!accounts.some((a) => a.id === input.paymentAssetId) || !accounts.some((a) => a.id === input.fundingAssetId)) throw new BadRequestException('연결할 계좌를 확인해 주세요.');
         const [source] = await tx.select().from(cardConditions).where(eq(cardConditions.productId, product.id)).orderBy(desc(cardConditions.version)).limit(1);
         if (!source) throw new NotFoundException('카드 상품의 조건을 찾을 수 없습니다.');
