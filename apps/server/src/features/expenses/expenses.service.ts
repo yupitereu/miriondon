@@ -1140,7 +1140,7 @@ export class ExpensesService {
       throw new ConflictException('지출 내역이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
     }
     if (existingOcc.status !== 'needs_preparation') {
-      throw new BadRequestException('납부 준비 필요 상태의 지출만 삭제할 수 있어요.');
+      throw new BadRequestException('납부 준비 상태의 지출만 삭제할 수 있어요.');
     }
 
     const [existingExpense] = await this.db.orm

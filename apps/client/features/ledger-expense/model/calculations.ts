@@ -103,12 +103,12 @@ export const resolvePaymentMethodFromDraft = (draft: ExpenseFormDraft, methods: 
 
 export const getDefaultPaymentStatusForMethod = (method: ResolvedPaymentMethod, date: Date | null = null): PaymentStatus => {
   if (method.kind === 'account' || method.kind === 'cash') {
-    return date && !isFutureTransactionDate(date) ? '납부 완료' : '납부 준비 필요';
+    return date && !isFutureTransactionDate(date) ? '납부 완료' : '납부 준비';
   }
   if (method.kind === 'card' && method.paymentAssetId && method.defaultFundingAssetId && method.paymentAssetId === method.defaultFundingAssetId) {
     return '납부 대기';
   }
-  return '납부 준비 필요';
+  return '납부 준비';
 };
 
 export const getDefaultFundingAssetForMethod = (method: ResolvedPaymentMethod, accounts: readonly ExpenseAccountOptionDto[]): string => {
@@ -646,7 +646,7 @@ export const computeExpenseBodyBalanceDeltas = (
 ): ExpenseBodyBalancePlan | null => {
   const prevMeta = prevDraft ? resolveExpenseBalanceMeta(prevDraft, methods) : null;
   const nextMeta = resolveExpenseBalanceMeta(nextDraft, methods);
-  const prevStatus = prevMeta?.status ?? '납부 준비 필요';
+  const prevStatus = prevMeta?.status ?? '납부 준비';
   const nextStatus = nextMeta.status;
 
   const deltaByAccount = new Map<string, number>();
@@ -672,14 +672,14 @@ export const computeExpenseBodyBalanceDeltas = (
     editableTargetAccountId = nextMeta.paymentAssetId ?? undefined;
     editableAccountLabel = '출금 계좌';
   } else if (prevStatus === '납부 완료' && nextStatus !== '납부 완료' && prevMeta) {
-    const revertTargetId = nextStatus === '납부 준비 필요' ? nextMeta.fundingAssetId || prevMeta.fundingAssetId || prevMeta.paymentAssetId : prevMeta.paymentAssetId;
+    const revertTargetId = nextStatus === '납부 준비' ? nextMeta.fundingAssetId || prevMeta.fundingAssetId || prevMeta.paymentAssetId : prevMeta.paymentAssetId;
     addDelta(revertTargetId, prevMeta.payable);
     detail = '납부 완료 되돌림';
     displayAmount = prevMeta.payable;
     editableTargetAccountId = revertTargetId ?? undefined;
     editableAccountLabel = '반환 계좌';
-    syncFundingAssetOnSave = nextStatus === '납부 준비 필요';
-  } else if (prevStatus === '납부 준비 필요' && nextStatus === '납부 대기') {
+    syncFundingAssetOnSave = nextStatus === '납부 준비';
+  } else if (prevStatus === '납부 준비' && nextStatus === '납부 대기') {
     const rawFundingAssetId = !nextMeta.isCard && !nextDraft.fundingAssetId && prevMeta?.fundingAssetId ? prevMeta.fundingAssetId : nextMeta.fundingAssetId;
     const isSameSourceAndPayment = Boolean(nextMeta.paymentAssetId && rawFundingAssetId === nextMeta.paymentAssetId);
     const effectiveFundingAssetId = rawFundingAssetId && !isSameSourceAndPayment ? rawFundingAssetId : options?.fallbackFundingAssetId || null;
@@ -695,7 +695,7 @@ export const computeExpenseBodyBalanceDeltas = (
       syncFundingAssetOnSave = true;
       defaultUnchecked = isSameSourceAndPayment;
     }
-  } else if (prevStatus === '납부 대기' && nextStatus === '납부 준비 필요' && prevMeta) {
+  } else if (prevStatus === '납부 대기' && nextStatus === '납부 준비' && prevMeta) {
     const rawRestoreFundingAssetId = !nextMeta.isCard && nextMeta.fundingAssetId ? nextMeta.fundingAssetId : prevMeta.fundingAssetId;
     const isSameSourceAndPayment = Boolean(prevMeta.paymentAssetId && rawRestoreFundingAssetId === prevMeta.paymentAssetId);
     const restoreFundingAssetId = rawRestoreFundingAssetId && !isSameSourceAndPayment ? rawRestoreFundingAssetId : options?.fallbackFundingAssetId || null;
@@ -706,7 +706,7 @@ export const computeExpenseBodyBalanceDeltas = (
       if (prevMeta.paymentAssetId) {
         adjustmentDeltas = [{ assetId: prevMeta.paymentAssetId, amount: -prevMeta.payable }];
       }
-      detail = '납부 준비 필요로 되돌림';
+      detail = '납부 준비로 되돌림';
       displayAmount = prevMeta.payable;
       editableTargetAccountId = restoreFundingAssetId ?? undefined;
       editableAccountLabel = '반환 계좌';
@@ -781,7 +781,7 @@ export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: 
   const firstMethod = methods[0];
   const defaultDay = Math.min(getKstDateParts().day, new Date(viewedMonth.year, viewedMonth.month, 0).getDate());
   const defaultDate = new Date(viewedMonth.year, viewedMonth.month - 1, defaultDay);
-  const defaultStatus = firstMethod ? getDefaultPaymentStatusForMethod(firstMethod, defaultDate) : '납부 준비 필요';
+  const defaultStatus = firstMethod ? getDefaultPaymentStatusForMethod(firstMethod, defaultDate) : '납부 준비';
   const defaultCategoryId = context.categories.find((c) => c.status === 'active')?.id ?? context.categories[0]?.id ?? '';
   const defaultFundingId = firstMethod ? getDefaultFundingAssetForMethod(firstMethod, context.accounts) : '';
 

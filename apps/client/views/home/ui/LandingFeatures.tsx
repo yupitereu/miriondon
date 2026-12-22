@@ -88,14 +88,14 @@ export const LandingFeatures = () => (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.24 마트 장보기</span>
                 <Badge size="sm" variant="wine">
-                  납부 준비 필요
+                  납부 준비
                 </Badge>
                 <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">32,000원</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.25 주유</span>
                 <Badge size="sm" variant="wine">
-                  납부 준비 필요
+                  납부 준비
                 </Badge>
                 <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">18,000원</span>
               </div>

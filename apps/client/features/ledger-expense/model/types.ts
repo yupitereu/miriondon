@@ -134,7 +134,7 @@ export const toPaymentStatusCode = (label: PaymentStatus): ExpensePaymentStatusC
 export const toPaymentStatusLabel = (code: ExpensePaymentStatusCode): PaymentStatus => {
   if (code === 'paid') return '납부 완료';
   if (code === 'pending') return '납부 대기';
-  return '납부 준비 필요';
+  return '납부 준비';
 };
 
 export const toInstallmentKindCode = (type: InstallmentType): InstallmentKindCode => (type === 'interest' ? 'interest_bearing' : 'interest_free');

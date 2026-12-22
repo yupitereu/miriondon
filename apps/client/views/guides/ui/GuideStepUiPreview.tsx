@@ -72,7 +72,7 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-bold text-foreground">KB국민ONE 통장</span>
                   <Badge size="sm" variant="wine">
-                    납부 준비 필요
+                    납부 준비
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">장보기 32,000원 + 저녁 식사 18,000원</p>
@@ -94,7 +94,7 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
                 <Badge size="sm" variant="wine">
-                  납부 준비 필요
+                  납부 준비
                 </Badge>
                 <Button type="button" size="sm" tabIndex={-1} className="h-7 px-2.5 text-[11px]">
                   납부 대기로 변경

@@ -1,13 +1,13 @@
 export const EXPENSE_PAYMENT_STATUS_CODES = ['needs_preparation', 'pending', 'paid'] as const;
 export type ExpensePaymentStatusCode = (typeof EXPENSE_PAYMENT_STATUS_CODES)[number];
 
-export const EXPENSE_PAYMENT_STATUS_LABELS: Record<ExpensePaymentStatusCode, '납부 준비 필요' | '납부 대기' | '납부 완료'> = {
-  needs_preparation: '납부 준비 필요',
+export const EXPENSE_PAYMENT_STATUS_LABELS: Record<ExpensePaymentStatusCode, '납부 준비' | '납부 대기' | '납부 완료'> = {
+  needs_preparation: '납부 준비',
   pending: '납부 대기',
   paid: '납부 완료'
 };
 
-export const EXPENSE_PAYMENT_STATUS_OPTIONS = ['납부 준비 필요', '납부 대기', '납부 완료'] as const;
+export const EXPENSE_PAYMENT_STATUS_OPTIONS = ['납부 준비', '납부 대기', '납부 완료'] as const;
 export type ExpensePaymentStatusLabel = (typeof EXPENSE_PAYMENT_STATUS_OPTIONS)[number];
 
 export const EXPENSE_SOURCE_KINDS = ['manual', 'payment_assist', 'card_file', 'standard_file', 'recurring'] as const;

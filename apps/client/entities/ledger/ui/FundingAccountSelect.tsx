@@ -29,7 +29,7 @@ export const FundingAccountSelect = ({ accounts, paymentAssetId, fundingAssetId,
           ))}
         </SelectContent>
       </Select>
-      {recurring && source ? <p className="text-xs text-muted-foreground">매월 납부 준비 필요 상태로 등록돼요.</p> : null}
+      {recurring && source ? <p className="text-xs text-muted-foreground">매월 납부 준비 상태로 등록돼요.</p> : null}
     </div>
   );
 };

@@ -198,7 +198,7 @@ export const PrepayInstallmentDialog = ({ proposedPrincipal, open, onOpenChange,
                   <SelectContent>
                     <SelectItem value="paid">납부 완료 (출금 완료)</SelectItem>
                     <SelectItem value="pending">납부 대기 (자금 확보)</SelectItem>
-                    <SelectItem value="needs_preparation">납부 준비 필요 (예정)</SelectItem>
+                    <SelectItem value="needs_preparation">납부 준비 (예정)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

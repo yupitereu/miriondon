@@ -34,7 +34,7 @@ export type FundAdjustmentReflection = {
   delta: string;
 };
 
-export const FUND_STATUS_ORDER: readonly ExpensePaymentStatusLabel[] = ['납부 준비 필요', '납부 대기', '납부 완료'] as const;
+export const FUND_STATUS_ORDER: readonly ExpensePaymentStatusLabel[] = ['납부 준비', '납부 대기', '납부 완료'] as const;
 
 export const requiresAccountTransfer = (account: Pick<FundAccountMetaDto, 'isCash' | 'sameAsLivingBudget'>): boolean => Boolean(account.isCash || !account.sameAsLivingBudget);
 export const requiresGroupTransfer = (group: Pick<FundAccountGroupSummary, 'account' | 'sourceAssetId'>): boolean => requiresAccountTransfer(group.account) && group.sourceAssetId !== group.account.id;

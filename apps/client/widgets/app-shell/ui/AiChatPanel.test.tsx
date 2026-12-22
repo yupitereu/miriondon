@@ -636,7 +636,7 @@ describe('AiChatPanel', () => {
         approvedAmount: 5500,
         paymentMethodKey: 'card:card-1',
         userMemberId: 'member',
-        paymentStatus: '납부 준비 필요',
+        paymentStatus: '납부 준비',
         splits: [{ categoryId: 'cat', amount: 5500 }],
         recoveries: []
       }

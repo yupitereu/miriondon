@@ -229,10 +229,10 @@ export const useExpenseEditorController = ({
   const handleDeleteExpense = async (targetDraft: ExpenseFormDraft) => {
     if (!targetDraft.id || !targetDraft.version) return;
     const currentInitialStatus = targetDraft.initialPaymentStatus ?? targetDraft.paymentStatus;
-    if (currentInitialStatus !== '납부 준비 필요') {
+    if (currentInitialStatus !== '납부 준비') {
       await dialog.alert({
         title: '지출 삭제 불가',
-        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 납부 준비 필요로 먼저 변경해 저장한 뒤 삭제해 주세요.`
+        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 납부 준비로 먼저 변경해 저장한 뒤 삭제해 주세요.`
       });
       return;
     }

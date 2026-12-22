@@ -68,9 +68,9 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
       },
       {
         step: '03',
-        menuPath: '지출 내역 › 납부 관리 › 납부 준비 필요',
+        menuPath: '지출 내역 › 납부 관리 › 납부 준비',
         title: '옮길 금액 확인',
-        description: '‘납부 대기’인 주유비는 빼고, ‘납부 준비 필요’에 있는 장보기와 저녁 식사만 선택하세요. 두 건의 합계가 5만원이에요.'
+        description: '‘납부 대기’인 주유비는 빼고, ‘납부 준비’에 있는 장보기와 저녁 식사만 선택하세요. 두 건의 합계가 5만원이에요.'
       },
       {
         step: '04',
@@ -418,7 +418,7 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
         menuPath: '사용법 물어보기',
         title: '카드값은 어디서 확인해?',
         description: '메뉴 이름을 몰라도 하고 싶은 일을 말하면 꿀이가 어디서 어떻게 하는지 알려줘요.',
-        dialogue: { request: '카드값 낼 돈은 어디서 봐?', reply: '지출 내역에서 납부 관리를 열어 보세요. ‘납부 준비 필요’에서 결제 계좌로 옮길 금액을 확인할 수 있어요.' }
+        dialogue: { request: '카드값 낼 돈은 어디서 봐?', reply: '지출 내역에서 납부 관리를 열어 보세요. ‘납부 준비’에서 결제 계좌로 옮길 금액을 확인할 수 있어요.' }
       }
     ],
     faqs: [

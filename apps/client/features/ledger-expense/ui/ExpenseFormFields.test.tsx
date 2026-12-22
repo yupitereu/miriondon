@@ -105,7 +105,7 @@ describe('ExpenseFormFields', () => {
   it('계좌 이체의 납부 준비 단계에서만 송금 계좌를 표시하고 결제 계좌와 구분해 저장한다', () => {
     const client = new QueryClient();
     const accountMethods = buildPaymentMethodOptions([], accounts);
-    const draft = makeDraft({ mode: 'edit', paymentPlan: 'lump-sum', paymentMethodKey: 'asset:asset-pay', paymentStatus: '납부 준비 필요' });
+    const draft = makeDraft({ mode: 'edit', paymentPlan: 'lump-sum', paymentMethodKey: 'asset:asset-pay', paymentStatus: '납부 준비' });
     const form = (value: ExpenseFormDraft) => (
       <QueryClientProvider client={client}>
         <ExpenseFormFields

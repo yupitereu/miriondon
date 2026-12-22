@@ -112,8 +112,8 @@ export const ExpenseFormOverlay = ({
   const showDeleteButton = draft.mode === 'edit' && Boolean(onDelete);
   const currentInitialStatus = draft.initialPaymentStatus ?? draft.paymentStatus;
   const deleteDisabledReason =
-    currentInitialStatus !== '납부 준비 필요'
-      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
+    currentInitialStatus !== '납부 준비'
+      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비'로 먼저 변경해 저장해 주세요.`
       : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) > (draft.installmentStartNo ?? 1)
         ? '첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.'
         : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds

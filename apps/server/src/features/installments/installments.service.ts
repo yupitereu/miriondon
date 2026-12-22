@@ -881,7 +881,7 @@ export class InstallmentsService {
       throw new BadRequestException('삭제할 할부 회차가 없어요.');
     }
     if (activeRounds.some((occ) => occ.status !== 'needs_preparation')) {
-      throw new BadRequestException('납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 필요 상태로 변경한 뒤 삭제해 주세요.');
+      throw new BadRequestException('납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 상태로 변경한 뒤 삭제해 주세요.');
     }
 
     const roundIds = activeRounds.map((occ) => occ.id);

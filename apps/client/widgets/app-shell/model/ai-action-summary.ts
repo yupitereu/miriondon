@@ -86,7 +86,7 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
     if (kind === 'assetEdit' || kind === 'cardEdit') detail = value === 'active' ? '사용 중지 → 다시 사용' : value === 'inactive' ? '사용 중 → 사용 중지' : detail;
     if (kind === 'ruleEdit') detail = value === 'active' ? '일시 중지 → 재개' : value === 'paused' ? '사용 중 → 일시 중지' : detail;
     if (kind === 'incomeEdit') detail = value === 'received' ? '입금 완료' : value === 'pending' ? '입금 예정' : detail;
-    if (kind === 'fundStatus') detail = value === 'paid' ? '납부 완료' : value === 'pending' ? '납부 대기' : value === 'needs_preparation' ? '납부 준비 필요' : detail;
+    if (kind === 'fundStatus') detail = value === 'paid' ? '납부 완료' : value === 'pending' ? '납부 대기' : value === 'needs_preparation' ? '납부 준비' : detail;
     return { ...summary, detail };
   }
   if (kind === 'memberRole') return { ...summary, detail: '변경할 역할 · ' + value };

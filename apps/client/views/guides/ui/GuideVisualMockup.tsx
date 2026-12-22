@@ -65,7 +65,7 @@ const CardBudgetVisual = () => (
         <div key={name} className="flex flex-wrap items-center justify-between gap-1">
           <dt className="flex items-center gap-2">
             <Badge size="sm" variant="wine">
-              납부 준비 필요
+              납부 준비
             </Badge>
             {name}
           </dt>

@@ -1,7 +1,7 @@
 'use client';
 
 import { CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, CARD_DISCOUNT_PERFORMANCE_RULES, type CardDiscountPerformanceRule } from '@repo/domain';
-import { DatePicker } from '@repo/ui-composition';
+import { DatePicker, PaymentStatusChip } from '@repo/ui-composition';
 import {
   Badge,
   Button,
@@ -356,8 +356,8 @@ export const ExpenseFormFields = ({
       {doneLocked ? (
         <NoticeBox variant="warning" className="text-xs">
           {discountAllowed
-            ? "납부 완료된 거래는 결제 수단·결제 금액·할인을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비 필요'로 먼저 변경해 저장하세요."
-            : "납부 완료된 거래는 결제 수단·결제 금액을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비 필요'로 먼저 변경해 저장하세요."}
+            ? "납부 완료된 거래는 결제 수단·결제 금액·할인을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비'로 먼저 변경해 저장하세요."
+            : "납부 완료된 거래는 결제 수단·결제 금액을 바로 고칠 수 없어요. 수정이 필요하면 아래 납부 상태를 '납부 대기' 또는 '납부 준비'로 먼저 변경해 저장하세요."}
         </NoticeBox>
       ) : null}
 
@@ -469,15 +469,24 @@ export const ExpenseFormFields = ({
                 </PopoverTrigger>
                 <PopoverContent align="start" className="z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 text-xs">
                   <p className="mb-2 font-bold text-foreground">납부 상태 안내</p>
-                  <ul className="space-y-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">
-                    <li>
-                      <strong className="text-foreground">납부 준비 필요</strong>: 납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.
+                  <ul className="space-y-2 text-[11px] leading-relaxed text-muted-foreground break-keep">
+                    <li className="flex items-start gap-2">
+                      <PaymentStatusChip tone="action" label="납부 준비" decorative className="mt-0.5 size-4" />
+                      <span>
+                        <strong className="text-foreground">납부 준비</strong>: 납부할 돈을 아직 결제 계좌에 준비하지 않은 상태예요.
+                      </span>
                     </li>
-                    <li>
-                      <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.
+                    <li className="flex items-start gap-2">
+                      <PaymentStatusChip tone="waiting" label="납부 대기" decorative className="mt-0.5 size-4" />
+                      <span>
+                        <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.
+                      </span>
                     </li>
-                    <li>
-                      <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요. 미래 거래일은 선택할 수 없어요.
+                    <li className="flex items-start gap-2">
+                      <PaymentStatusChip tone="done" label="납부 완료" decorative className="mt-0.5 size-4" />
+                      <span>
+                        <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요. 미래 거래일은 선택할 수 없어요.
+                      </span>
                     </li>
                   </ul>
                 </PopoverContent>
@@ -500,16 +509,29 @@ export const ExpenseFormFields = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="납부 준비 필요">납부 준비 필요</SelectItem>
-                  <SelectItem value="납부 대기">납부 대기</SelectItem>
+                  <SelectItem value="납부 준비">
+                    <span className="inline-flex items-center gap-2">
+                      <PaymentStatusChip tone="action" label="납부 준비" decorative />
+                      <span>납부 준비</span>
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="납부 대기">
+                    <span className="inline-flex items-center gap-2">
+                      <PaymentStatusChip tone="waiting" label="납부 대기" decorative />
+                      <span>납부 대기</span>
+                    </span>
+                  </SelectItem>
                   <SelectItem value="납부 완료" disabled={Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))}>
-                    납부 완료
+                    <span className="inline-flex items-center gap-2">
+                      <PaymentStatusChip tone="done" label="납부 완료" decorative />
+                      <span>납부 완료</span>
+                    </span>
                   </SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
-          {draft.paymentStatus === '납부 준비 필요' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (
+          {draft.paymentStatus === '납부 준비' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (
             <FundingAccountSelect
               accounts={accounts.filter((account) => account.subtype === 'bank_account' && (account.status === 'active' || account.id === draft.fundingAssetId))}
               paymentAssetId={methodMeta.paymentAssetId}

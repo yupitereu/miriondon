@@ -140,7 +140,7 @@ describe('prepareExpenseSaveReflectionPlan', () => {
   });
 
   it('applies existing transfer adjustment when transitioning installment round from needs_preparation to pending', async () => {
-    const prevDraft = makeInstallmentDraft({ paymentStatus: '납부 준비 필요', installmentPrincipal: 100000 });
+    const prevDraft = makeInstallmentDraft({ paymentStatus: '납부 준비', installmentPrincipal: 100000 });
     const savedDraft = makeInstallmentDraft({ paymentStatus: '납부 대기', installmentPrincipal: 100000 });
 
     const plan = await prepareExpenseSaveReflectionPlan({
@@ -173,7 +173,7 @@ describe('prepareExpenseSaveReflectionPlan', () => {
   });
 
   it('opens reflection modal with defaultUnchecked when fundingAssetId equals paymentAssetId and allows override (E6-2)', async () => {
-    const prevDraft = makeInstallmentDraft({ paymentStatus: '납부 준비 필요', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
+    const prevDraft = makeInstallmentDraft({ paymentStatus: '납부 준비', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
     const savedDraft = makeInstallmentDraft({ paymentStatus: '납부 대기', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
 
     const plan = await prepareExpenseSaveReflectionPlan({
@@ -232,7 +232,7 @@ describe('prepareExpenseSaveReflectionPlan', () => {
 
   it('syncs fundingAssetId on rollback from pending to needs_preparation when account is overridden (E6-4)', async () => {
     const prevDraft = makeInstallmentDraft({ paymentStatus: '납부 대기', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
-    const savedDraft = makeInstallmentDraft({ paymentStatus: '납부 준비 필요', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
+    const savedDraft = makeInstallmentDraft({ paymentStatus: '납부 준비', fundingAssetId: 'asset-pay', installmentPrincipal: 100000 });
 
     const plan = await prepareExpenseSaveReflectionPlan({
       prevDraft,
@@ -257,7 +257,7 @@ describe('prepareExpenseSaveReflectionPlan', () => {
 
   it('merges expense body and recovery balance deltas for the same account (E6-6)', async () => {
     const prevDraft = makeInstallmentDraft({
-      paymentStatus: '납부 준비 필요',
+      paymentStatus: '납부 준비',
       installmentPrincipal: 100000,
       recoveries: []
     });

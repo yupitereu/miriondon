@@ -66,7 +66,7 @@ export const buildFundsReflectionDialogConfig = ({
   adjustments = []
 }: {
   mode: FundsReflectionMode;
-  fromStatus: '납부 준비 필요' | '납부 대기' | '납부 완료';
+  fromStatus: '납부 준비' | '납부 대기' | '납부 완료';
   groups: readonly FundAccountGroupSummary[];
   sourceAccounts: readonly FundSourceAccountDto[];
   adjustments?: readonly { assetId: string; sourceAssetId?: string | null; amount: string }[];

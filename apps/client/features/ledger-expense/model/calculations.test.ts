@@ -48,7 +48,7 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
   installmentPrincipal: 100000,
   installmentFee: 0,
   userMemberId: 'member-1',
-  paymentStatus: '납부 준비 필요',
+  paymentStatus: '납부 준비',
   fundingAssetId: 'asset-fund',
   includeInCardPerformance: true,
   recoveries: [],
@@ -147,11 +147,11 @@ describe('installment calculations & validation', () => {
     const lumpSumBase = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
       paymentAmount: 50000,
-      paymentStatus: '납부 준비 필요',
+      paymentStatus: '납부 준비',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 50000, discount: 0, installmentFee: 0 }]
     });
 
-    // 1. 납부 준비 필요 신규 등록 -> 반영 없음
+    // 1. 납부 준비 신규 등록 -> 반영 없음
     expect(computeExpenseBodyBalanceDeltas(undefined, lumpSumBase, methods)).toBeNull();
 
     // 2. 납부 대기 신규 등록 (funding !== payment) -> 자금 계좌 차감 + 결제 계좌 증가
@@ -197,7 +197,7 @@ describe('installment calculations & validation', () => {
       editableAccountLabel: '반환 계좌'
     });
 
-    // 5-2. 납부 완료 -> 납부 준비 필요 역전환 -> 송금 계좌(asset-fund) 환원
+    // 5-2. 납부 완료 -> 납부 준비 역전환 -> 송금 계좌(asset-fund) 환원
     expect(computeExpenseBodyBalanceDeltas(paidCreate, lumpSumBase, methods)).toEqual({
       detail: '납부 완료 되돌림',
       amount: 50000,
@@ -207,7 +207,7 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 6. 송금계좌(asset-fund) + 현금(asset-cash) 납부 준비 필요 -> 납부 대기 변경 (폼에서 fundingAssetId가 비워져도 이전 송금계좌 유지)
+    // 6. 송금계좌(asset-fund) + 현금(asset-cash) 납부 준비 -> 납부 대기 변경 (폼에서 fundingAssetId가 비워져도 이전 송금계좌 유지)
     const cashMethod: ResolvedPaymentMethod = {
       key: 'asset:asset-cash',
       kind: 'cash',
@@ -222,7 +222,7 @@ describe('installment calculations & validation', () => {
       paymentMethodKey: 'asset:asset-cash',
       paymentPlan: 'lump-sum',
       paymentAmount: 20000,
-      paymentStatus: '납부 준비 필요',
+      paymentStatus: '납부 준비',
       fundingAssetId: 'asset-fund',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 20000, discount: 0, installmentFee: 0 }]
     });
@@ -264,11 +264,11 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 7. 납부 대기 -> 납부 준비 필요 역전환 시 반환(송금) 계좌를 다른 계좌(asset-other)로 변경 가능
+    // 7. 납부 대기 -> 납부 준비 역전환 시 반환(송금) 계좌를 다른 계좌(asset-other)로 변경 가능
     const cashPendingWithFunding = { ...cashPrep, paymentStatus: '납부 대기' as const };
-    const cashRevertToOther = { ...cashPrep, paymentStatus: '납부 준비 필요' as const, fundingAssetId: 'asset-other' };
+    const cashRevertToOther = { ...cashPrep, paymentStatus: '납부 준비' as const, fundingAssetId: 'asset-other' };
     expect(computeExpenseBodyBalanceDeltas(cashPendingWithFunding, cashRevertToOther, [...methods, cashMethod])).toEqual({
-      detail: '납부 준비 필요로 되돌림',
+      detail: '납부 준비로 되돌림',
       amount: 20000,
       deltas: [
         { accountId: 'asset-other', amount: 20000 },
@@ -324,7 +324,7 @@ describe('installment calculations & validation', () => {
       paymentMethodKey: 'card:same',
       paymentPlan: 'lump-sum',
       paymentAmount: 40000,
-      paymentStatus: '납부 준비 필요',
+      paymentStatus: '납부 준비',
       fundingAssetId: 'asset-pay',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 40000, discount: 0, installmentFee: 0 }]
     });
@@ -347,13 +347,13 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 10. 송금 계좌 === 결제 계좌인 납부 대기 건을 납부 준비 필요로 되돌릴 때도 fallbackFundingAssetId로 모달 표시 (defaultUnchecked: true)
+    // 10. 송금 계좌 === 결제 계좌인 납부 대기 건을 납부 준비로 되돌릴 때도 fallbackFundingAssetId로 모달 표시 (defaultUnchecked: true)
     expect(
       computeExpenseBodyBalanceDeltas(samePending, samePrep, [...methods, sameAccountMethod], {
         fallbackFundingAssetId: 'asset-fallback'
       })
     ).toEqual({
-      detail: '납부 준비 필요로 되돌림',
+      detail: '납부 준비로 되돌림',
       amount: 40000,
       defaultUnchecked: true,
       deltas: [
