@@ -6,16 +6,17 @@ import {
   FilterChipGroup,
   FilterMultiSelect,
   FilterResetButton,
+  PaymentStatusChip,
   PeriodPicker,
+  type PaymentStatusChipTone,
   SearchFilterToolbar,
   SummaryHeroCard,
   TransactionListHeader,
-  TransactionMobileRow,
   mergeFilterOptions,
   type PeriodCellStatus,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
+import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -36,11 +37,13 @@ const EXPENSE_KIND_LABELS: Record<ExpenseKind, string> = {
 
 const KIND_FILTER_OPTIONS = ['일반', '할부', '고정'] as const;
 
-const STATUS_BADGE_PROPS: Record<ExpensePaymentStatusLabel, { variant: 'wine' | 'neutral' | 'positive'; className?: string }> = {
-  '납부 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
-  '납부 대기': { variant: 'positive' },
-  '납부 완료': { variant: 'neutral' }
+const STATUS_CHIP_TONE: Record<ExpensePaymentStatusLabel, PaymentStatusChipTone> = {
+  '납부 준비': 'action',
+  '납부 대기': 'waiting',
+  '납부 완료': 'done'
 };
+
+const renderExpenseStatus = (statusLabel: ExpensePaymentStatusLabel) => <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} />;
 
 type ExpenseRowViewModel = {
   record: ExpenseOccurrenceRecordDto;
@@ -76,14 +79,14 @@ const renderExpenseAmount = ({ livingAmount, actualPaidAmount, recoveryTargetTot
 
 const formatDateLabel = (date: string) => (date.length >= 10 ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—');
 
-const renderExpenseKindBadges = (kind: ExpenseKind, installmentLabel?: string) => (
+const renderExpenseKindBadges = (kind: ExpenseKind, installmentLabel?: string, showFixed = true) => (
   <>
     {installmentLabel ? (
-      <Badge variant="neutral" className="shrink-0 tabular-nums">
+      <Badge variant="neutral" className="shrink-0 tabular-nums" aria-label={`할부 ${installmentLabel}회차`}>
         {installmentLabel}
       </Badge>
     ) : null}
-    {kind === 'fixed' ? (
+    {showFixed && kind === 'fixed' ? (
       <Badge variant="neutral" className="shrink-0 gap-1">
         <Repeat aria-hidden="true" className="size-3" />
         고정
@@ -139,7 +142,7 @@ export const ExpensesView = ({
     return data.expenses.map((record) => {
       const isInstallment = record.installmentNo !== null;
       const kind: ExpenseKind = isInstallment ? 'installment' : record.sourceKind === 'recurring' ? 'fixed' : 'regular';
-      const installmentLabel = isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}회차` : undefined;
+      const installmentLabel = isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}` : undefined;
       const categoryItems = record.splits.map((s) => categoryById.get(s.categoryId)).filter((c): c is NonNullable<typeof c> => Boolean(c));
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
@@ -244,6 +247,45 @@ export const ExpensesView = ({
   };
 
   const renderCategoryOption = (option: string): ReactNode => renderCategoryChip(option, 'xs');
+
+  const renderCategoryIconStack = (categories: readonly string[]): ReactNode => {
+    const visible = categories.slice(0, 3);
+    const extraCount = categories.length - visible.length;
+    const label = categories.join(', ');
+    return (
+      <Tooltip delayDuration={120}>
+        <TooltipTrigger asChild onClick={(event) => event.stopPropagation()}>
+          <span role="img" aria-label={label} className="inline-flex shrink-0 items-center">
+            <span className="flex items-center -space-x-1.5">
+              {visible.map((categoryName) => {
+                const meta = categoryByName.get(categoryName);
+                const colorValue = meta ? getCategoryColorValue(meta.color) : undefined;
+                return colorValue ? (
+                  <span
+                    key={categoryName}
+                    aria-hidden="true"
+                    className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-2 ring-card', getCategoryChipToneClass(colorValue))}
+                    style={{ backgroundColor: colorValue }}
+                  >
+                    <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" />
+                  </span>
+                ) : (
+                  <CategoryIcon key={categoryName} name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="sm" withChip className="rounded-full ring-2 ring-card" />
+                );
+              })}
+              {extraCount > 0 ? (
+                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-2 ring-card tabular-nums">
+                  +{extraCount}
+                </span>
+              ) : null}
+            </span>
+            <span className="sr-only">{label}</span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    );
+  };
 
   const renderUserOption = (option: string): ReactNode => {
     const member = memberProfiles.find((m) => m.name === option);
@@ -504,36 +546,47 @@ export const ExpensesView = ({
           />
         ) : (
           <>
-            {/* Mobile Rows (< 768px) */}
-            <div className="divide-y divide-border md:hidden">
-              {filteredExpenses.map((item) => (
-                <TransactionMobileRow
-                  key={item.record.id}
-                  onClick={() => onEditExpense(item.record)}
-                  date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                  category={
-                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      {item.categories.length === 1 ? renderCategoryChip(item.categories[0]!, 'xs') : <span className="truncate">{item.categories.join(', ')}</span>}
-                    </span>
-                  }
-                  content={
-                    <div className="min-w-0 flex flex-col gap-0.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-bold text-foreground">{item.record.merchant}</span>
-                        {renderExpenseKindBadges(item.kind, item.installmentLabel)}
-                      </div>
-                      {item.record.memo ? <span className="truncate text-xs text-muted-foreground">{item.record.memo}</span> : null}
-                    </div>
-                  }
-                  amount={renderExpenseAmount(item)}
-                  metadata={
-                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
-                      <span className="truncate">{item.paymentMethodLabel}</span>
-                    </div>
-                  }
-                  status={<Badge {...STATUS_BADGE_PROPS[item.statusLabel]}>{item.statusLabel}</Badge>}
-                />
+            {/* Mobile Date-Grouped Rows (< 768px) */}
+            <div className="md:hidden">
+              {Array.from(
+                filteredExpenses.reduce((groups, item) => {
+                  const list = groups.get(item.dateLabel) ?? [];
+                  list.push(item);
+                  groups.set(item.dateLabel, list);
+                  return groups;
+                }, new Map<string, ExpenseRowViewModel[]>())
+              ).map(([dateLabel, dateItems]) => (
+                <section key={dateLabel} aria-label={`${dateLabel} 지출 내역`}>
+                  <div className="border-b border-border bg-muted/40 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel}</div>
+                  <div className="divide-y divide-border">
+                    {dateItems.map((item) => (
+                      <button
+                        key={item.record.id}
+                        type="button"
+                        onClick={() => onEditExpense(item.record)}
+                        className="flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                      >
+                        {renderCategoryIconStack(item.categories)}
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-foreground">{item.record.merchant}</span>
+                            {renderExpenseKindBadges(item.kind, item.installmentLabel, false)}
+                          </div>
+                          {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{item.record.memo}</span> : null}
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
+                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                            <span className="truncate">{item.paymentMethodLabel}</span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {renderExpenseAmount(item)}
+                          {renderExpenseStatus(item.statusLabel)}
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/60" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
 
@@ -546,7 +599,7 @@ export const ExpensesView = ({
                       날짜
                     </th>
                     <th scope="col" className="w-28 px-2 py-3 text-center font-medium whitespace-nowrap">
-                      지출 분류
+                      분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium">
                       내역
@@ -554,11 +607,11 @@ export const ExpensesView = ({
                     <th scope="col" className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">
                       지출 수단 · 구성원
                     </th>
-                    <th scope="col" className="w-24 px-3 py-3 text-center font-medium whitespace-nowrap">
-                      납부 상태
-                    </th>
-                    <th scope="col" className="w-28 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-28 px-3 py-3 text-right font-medium whitespace-nowrap">
                       지출 금액
+                    </th>
+                    <th scope="col" className="w-16 py-3 pl-2 pr-4 text-center font-medium whitespace-nowrap">
+                      상태
                     </th>
                   </tr>
                 </thead>
@@ -592,10 +645,8 @@ export const ExpensesView = ({
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-4 text-center whitespace-nowrap">
-                        <Badge {...STATUS_BADGE_PROPS[item.statusLabel]}>{item.statusLabel}</Badge>
-                      </td>
-                      <td className="py-4 pl-3 pr-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
+                      <td className="px-3 py-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
+                      <td className="py-4 pl-2 pr-4 text-center whitespace-nowrap">{renderExpenseStatus(item.statusLabel)}</td>
                     </tr>
                   ))}
                 </tbody>

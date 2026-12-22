@@ -9,12 +9,11 @@ import {
   SearchFilterToolbar,
   SummaryHeroCard,
   TransactionListHeader,
-  TransactionMobileRow,
   type PeriodMonthValue,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
 import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import type { LedgerSummary } from '@/entities/ledger';
@@ -613,45 +612,67 @@ export const ReceivablesView = ({
           />
         ) : (
           <>
-            {/* Mobile Stacked Rows (< 768px) */}
-            <div className="divide-y divide-border md:hidden">
-              {visibleRecords.map((record) => {
-                const totals = getReceivableTotals(record);
-                const checked = !excludedIds.has(record.id);
-                const peopleDescriptors = getVisiblePeopleDescriptors(record.entries, activeTab);
-                const depositSummary = formatDepositAccountsSummary(record.entries);
+            {/* Mobile Date-Grouped Rows (< 768px) */}
+            <div className="md:hidden">
+              {Array.from(
+                visibleRecords.reduce((groups, record) => {
+                  const list = groups.get(record.dateLabel) ?? [];
+                  list.push(record);
+                  groups.set(record.dateLabel, list);
+                  return groups;
+                }, new Map<string, typeof visibleRecords>())
+              ).map(([dateLabel, dateItems]) => (
+                <section key={dateLabel} aria-label={`${dateLabel} 정산 내역`}>
+                  <div className="border-b border-border bg-muted/40 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel}</div>
+                  <div className="divide-y divide-border">
+                    {dateItems.map((record) => {
+                      const totals = getReceivableTotals(record);
+                      const checked = !excludedIds.has(record.id);
+                      const peopleDescriptors = getVisiblePeopleDescriptors(record.entries, activeTab);
+                      const depositSummary = formatDepositAccountsSummary(record.entries);
 
-                return (
-                  <TransactionMobileRow
-                    key={record.id}
-                    onClick={() => onEditRecord(record)}
-                    leading={activeTab === 'waiting' ? <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} /> : undefined}
-                    date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{record.dateLabel}</span>}
-                    category={<span className="truncate text-xs font-medium text-muted-foreground">{record.categoryLabel}</span>}
-                    content={
-                      <div className="min-w-0 flex flex-col gap-0.5">
-                        <span className="truncate text-sm font-bold text-foreground">{record.merchant}</span>
-                        {record.memo ? <span className="truncate text-xs text-muted-foreground">{record.memo}</span> : null}
-                      </div>
-                    }
-                    amount={
-                      <span className={cn('shrink-0 text-sm font-extrabold tabular-nums', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
-                        {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
-                      </span>
-                    }
-                    metadata={
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                          {peopleDescriptors.map((person) => (
-                            <PersonChip key={person.personKey} person={person} size="xs" showLabel={false} showNameOnHover />
-                          ))}
-                        </span>
-                        <span className="truncate">{depositSummary}</span>
-                      </div>
-                    }
-                  />
-                );
-              })}
+                      return (
+                        <div key={record.id} className="flex min-h-21 items-center transition-colors hover:bg-muted/35">
+                          {activeTab === 'waiting' ? (
+                            <div className="shrink-0 pl-list-x -mr-1">
+                              <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} />
+                            </div>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => onEditRecord(record)}
+                            className="flex min-h-21 min-w-0 flex-1 cursor-pointer items-center gap-3 px-list-x py-list-y text-left focus-visible:outline-2 focus-visible:outline-primary"
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-sm font-bold text-foreground">{record.merchant}</span>
+                                <Badge variant="neutral" className="shrink-0">
+                                  {record.categoryLabel}
+                                </Badge>
+                              </div>
+                              {record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{record.memo}</span> : null}
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
+                                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+                                  {peopleDescriptors.map((person) => (
+                                    <PersonChip key={person.personKey} person={person} size="xs" showLabel={false} showNameOnHover />
+                                  ))}
+                                </span>
+                                <span className="truncate">{depositSummary}</span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className={cn('shrink-0 text-sm font-extrabold tabular-nums', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
+                                {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
+                              </span>
+                              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/60" />
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
 
             {/* Tablet / PC Table (>= 768px) */}

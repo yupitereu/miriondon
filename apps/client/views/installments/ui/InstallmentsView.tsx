@@ -7,10 +7,13 @@ import {
   FilterChipGroup,
   FilterMultiSelect,
   FilterResetButton,
+  PaymentStatusChip,
   SearchFilterToolbar,
   SummaryHeroCard,
+  TransactionListHeader,
   dialog,
   mergeFilterOptions,
+  type PaymentStatusChipTone,
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import {
@@ -68,10 +71,10 @@ const TAB_ITEMS: ReadonlyArray<{ key: InstallmentTabKey; label: string }> = [
   { key: 'completed', label: '완료 · 선결제' }
 ];
 
-const STATUS_BADGE_PROPS: Record<ExpensePaymentStatusLabel, { variant: 'wine' | 'neutral' | 'positive'; className?: string }> = {
-  '납부 준비 필요': { variant: 'wine', className: 'bg-primary text-primary-foreground' },
-  '납부 대기': { variant: 'positive' },
-  '납부 완료': { variant: 'neutral' }
+const STATUS_CHIP_TONE: Record<ExpensePaymentStatusLabel, PaymentStatusChipTone> = {
+  '납부 준비': 'action',
+  '납부 대기': 'waiting',
+  '납부 완료': 'done'
 };
 
 export type InstallmentsViewProps = {
@@ -375,7 +378,7 @@ export const InstallmentsView = ({
       summary.rounds.length === 0
         ? '삭제할 할부 회차가 없어요.'
         : hasLockedRounds
-          ? '납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 필요 상태로 변경한 뒤 삭제할 수 있어요.'
+          ? '납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 상태로 변경한 뒤 삭제할 수 있어요.'
           : summary.hasRecoveryOnUnpaid
             ? '회차에 지출금 회수 내역이 연결된 할부는 삭제할 수 없어요. 회수 설정을 먼저 해제해 주세요.'
             : null;
@@ -395,65 +398,65 @@ export const InstallmentsView = ({
     const completedBadgeLabel = plan.isEarlyPaid ? '선결제 완료' : '완납 완료';
 
     return (
-      <Card key={plan.id} padding="none" className="gap-0 overflow-hidden">
-        {/* Accordion Header (Essential Summary Only) */}
+      <div key={plan.id}>
+        {/* Accordion Header (Unified Summary Row) */}
         <button
           type="button"
           aria-expanded={isExpanded}
           onClick={() => togglePlanExpanded(plan.id)}
-          className="flex w-full flex-col gap-2 p-4 text-left transition-colors hover:bg-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:p-4"
+          className={cn(
+            'flex w-full cursor-pointer flex-col gap-2 px-list-x py-list-y text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:px-4',
+            isExpanded ? 'border-l-2 border-l-primary bg-primary-tint/45' : 'border-l-2 border-l-transparent bg-card hover:bg-muted/35'
+          )}
         >
           <span className="flex w-full items-start justify-between gap-3">
-            <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-bold leading-snug tracking-tight text-foreground break-keep md:text-base">{plan.merchant}</span>
+                <span className="truncate text-sm font-bold leading-snug tracking-tight text-foreground break-keep">{plan.merchant}</span>
                 {plan.status === 'completed' ? (
-                  <Badge variant="positive" className="shrink-0">
+                  <Badge variant="positive" size="sm" className="shrink-0">
                     {completedBadgeLabel}
                   </Badge>
                 ) : null}
               </span>
-              {plan.memo ? <span className="mt-0.5 block truncate text-xs text-foreground/80">{plan.memo}</span> : null}
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">
+              {plan.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{plan.memo}</span> : null}
+              <span className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground tabular-nums">
                 {plan.paymentMethod} · {plan.totalMonths}개월 {interestLabel}
               </span>
             </span>
 
             <span className="flex shrink-0 items-center gap-1.5 pt-0.5">
-              <span className="flex flex-col items-end text-right tabular-nums">
-                <span className="text-[11px] font-medium leading-none text-muted-foreground">{summary.remainingAmount > 0 ? '남은 납부액' : '납부 완료'}</span>
-                <span className={cn('mt-1 text-sm font-extrabold leading-tight md:text-base', summary.remainingAmount > 0 ? 'text-primary' : 'text-foreground')}>
-                  {summary.remainingAmount > 0 ? formatWon(summary.remainingAmount) : formatWon(summary.paidAmount)}
-                </span>
-                {summary.remainingAmount > 0 ? <span className="mt-0.5 text-[11px] font-medium text-muted-foreground">/ 총 {formatWon(summary.paidAmount + summary.remainingAmount)}</span> : null}
+              <span className={cn('text-sm font-extrabold leading-tight tabular-nums', summary.remainingAmount > 0 ? 'text-primary' : 'text-foreground')}>
+                <span className="sr-only">{summary.remainingAmount > 0 ? '남은 납부액 ' : '납부 완료 '}</span>
+                {summary.remainingAmount > 0 ? formatWon(summary.remainingAmount) : formatWon(summary.paidAmount)}
               </span>
-              <ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-180')} />
+              <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-180')} />
             </span>
           </span>
 
           {/* Compact Progress Strip */}
-          <span className="flex w-full flex-col gap-1.5 pt-0.5">
-            <span className="block h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <span className="flex w-full flex-col gap-1">
+            <span className="block h-1 w-full overflow-hidden rounded-full bg-muted">
               <span
                 className={cn('block h-full rounded-full transition-all', plan.status === 'completed' ? 'bg-positive' : 'bg-primary')}
                 style={{ width: `${plan.status === 'completed' ? 100 : progressPercent}%` }}
               />
             </span>
-            <span className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs tabular-nums">
-              <span className="text-muted-foreground">
+            <span className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+              <span>
                 {plan.settledNote ? (
                   <span className="font-semibold text-foreground">{plan.settledNote}</span>
                 ) : (
                   <>
                     <span className="font-semibold text-foreground">
-                      {completedCount}/{plan.totalMonths}회
+                      {completedCount}/{plan.totalMonths}
                     </span>{' '}
                     완료
                   </>
                 )}
               </span>
               {nextUnpaidRound ? (
-                <span className="text-muted-foreground">
+                <span>
                   다음 <span className="font-semibold text-foreground">{nextUnpaidRound.yearMonth}</span> · {formatWon(Number(nextUnpaidRound.amount) || 0)}
                 </span>
               ) : null}
@@ -463,9 +466,9 @@ export const InstallmentsView = ({
 
         {/* Expanded Rounds & Actions */}
         {isExpanded ? (
-          <div className="border-t border-border">
+          <div className="border-t border-border bg-card">
             {summary.rounds.length === 0 ? (
-              <p className="px-list-x py-4 text-xs text-muted-foreground md:px-4">{plan.settledNote || '남은 예정 회차가 없어요.'}</p>
+              <p className="px-6 py-3 text-xs text-muted-foreground md:px-7">{plan.settledNote || '남은 예정 회차가 없어요.'}</p>
             ) : (
               <>
                 {/* Rounds Mobile List (< 768px) */}
@@ -475,27 +478,29 @@ export const InstallmentsView = ({
                     const basePrincipal = Number(round.basePrincipal) || 0;
                     const feeDiff = amount - basePrincipal;
                     const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[round.status];
-                    const statusBadge = STATUS_BADGE_PROPS[statusLabel];
 
                     return (
-                      <button key={round.id} type="button" onClick={() => onEditRound(plan, round)} className="block w-full px-list-x py-list-y text-left transition-colors hover:bg-muted/35">
+                      <button
+                        key={round.id}
+                        type="button"
+                        onClick={() => onEditRound(plan, round)}
+                        className="block w-full cursor-pointer px-6 py-2 text-left transition-colors hover:bg-muted/35"
+                      >
                         <span className="flex items-center justify-between gap-2">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="shrink-0 text-xs font-bold text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</span>
-                            <span className="text-xs text-muted-foreground tabular-nums">{round.yearMonth}</span>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 text-xs font-medium text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</span>
+                            <span className="text-[11px] text-muted-foreground tabular-nums">{round.yearMonth}</span>
                           </span>
 
-                          <Badge variant={statusBadge.variant} className={cn('shrink-0', statusBadge.className)}>
-                            {statusLabel}
-                          </Badge>
+                          <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} className="size-5 [&_svg]:size-3" />
                         </span>
 
-                        <span className="mt-1 flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="mt-0.5 flex items-baseline justify-between gap-2 tabular-nums">
                           <span className="min-w-0 text-[11px] text-muted-foreground">
                             <span>원금 {formatWon(basePrincipal)}</span>
                             {feeDiff !== 0 ? <span className="ml-1.5 text-warning">· 수수료 {formatSignedWon(feeDiff)}</span> : null}
                           </span>
-                          <span className="shrink-0 text-sm font-extrabold text-foreground">{formatWon(amount)}</span>
+                          <span className="shrink-0 text-xs font-semibold text-foreground">{formatWon(amount)}</span>
                         </span>
                       </button>
                     );
@@ -506,12 +511,12 @@ export const InstallmentsView = ({
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full table-fixed border-collapse text-sm">
                     <thead>
-                      <tr className="border-b border-border bg-muted/20 text-xs font-medium text-muted-foreground">
-                        <th className="w-28 px-3 py-2 text-center font-medium">회차</th>
+                      <tr className="border-b border-border bg-muted/25 text-xs font-medium text-muted-foreground">
+                        <th className="w-28 py-2 pl-7 pr-3 text-center font-medium">회차</th>
                         <th className="px-2 py-2 text-center font-medium">반영월</th>
                         <th className="w-28 px-2 py-2 text-right font-medium">원금 기준</th>
                         <th className="w-40 px-3 py-2 text-right font-medium">실제 청구액</th>
-                        <th className="w-28 py-2 pl-2 pr-4 text-center font-medium">납부 상태</th>
+                        <th className="w-24 py-2 pl-2 pr-7 text-center font-medium">상태</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -520,21 +525,18 @@ export const InstallmentsView = ({
                         const basePrincipal = Number(round.basePrincipal) || 0;
                         const feeDiff = amount - basePrincipal;
                         const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[round.status];
-                        const statusBadge = STATUS_BADGE_PROPS[statusLabel];
 
                         return (
                           <tr key={round.id} onClick={() => onEditRound(plan, round)} className="cursor-pointer transition-colors hover:bg-muted/35">
-                            <td className="px-3 py-list-y text-center text-xs font-bold text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</td>
-                            <td className="px-2 py-list-y text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{round.yearMonth}</td>
-                            <td className="px-2 py-list-y text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
-                            <td className="px-3 py-list-y text-right tabular-nums whitespace-nowrap">
-                              <span className="font-bold text-foreground">{formatWon(amount)}</span>
+                            <td className="py-2 pl-7 pr-3 text-center text-xs font-medium text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</td>
+                            <td className="px-2 py-2 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{round.yearMonth}</td>
+                            <td className="px-2 py-2 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
+                            <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                              <span className="text-xs font-semibold text-foreground">{formatWon(amount)}</span>
                               {feeDiff !== 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : null}
                             </td>
-                            <td className="py-list-y pl-2 pr-4 text-center">
-                              <Badge variant={statusBadge.variant} className={statusBadge.className}>
-                                {statusLabel}
-                              </Badge>
+                            <td className="py-2 pl-2 pr-7 text-center">
+                              <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} className="size-5 [&_svg]:size-3" />
                             </td>
                           </tr>
                         );
@@ -548,7 +550,7 @@ export const InstallmentsView = ({
             {/* Active Plan Action Footer */}
             {plan.status === 'active' ? (
               <div
-                className={cn('flex flex-col gap-2 border-t border-border bg-muted/20 px-list-x py-list-y sm:flex-row sm:items-center md:px-4', disabledFooterHint ? 'sm:justify-between' : 'sm:justify-end')}
+                className={cn('flex flex-col gap-2 border-t border-border bg-muted/25 px-list-x py-list-y sm:flex-row sm:items-center md:px-4', disabledFooterHint ? 'sm:justify-between' : 'sm:justify-end')}
               >
                 {disabledFooterHint ? <p className="text-[11px] text-muted-foreground break-keep">{disabledFooterHint}</p> : null}
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
@@ -600,7 +602,7 @@ export const InstallmentsView = ({
             ) : null}
           </div>
         ) : null}
-      </Card>
+      </div>
     );
   };
 
@@ -684,8 +686,8 @@ export const InstallmentsView = ({
                       aria-expanded={isOpen}
                       onClick={() => toggleTimelineMonth(row.yearMonth)}
                       className={cn(
-                        'flex w-full items-center justify-between gap-3 px-list-x py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:px-4',
-                        isOpen ? 'bg-primary-tint/30' : 'hover:bg-muted/35'
+                        'flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:px-4',
+                        isOpen ? 'border-l-2 border-l-primary bg-primary-tint/55' : 'border-l-2 border-l-transparent bg-muted/40 hover:bg-muted/65'
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2">
@@ -702,36 +704,32 @@ export const InstallmentsView = ({
                     </button>
 
                     {isOpen ? (
-                      <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/20 px-list-x py-1 md:px-4">
+                      <div className="divide-y divide-border border-t border-border bg-card">
                         {row.entries.map(({ round, plan }) => {
                           const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[round.status];
-                          const statusBadge = STATUS_BADGE_PROPS[statusLabel];
                           return (
                             <button
                               key={round.id}
                               type="button"
                               onClick={() => onEditRound(plan, round)}
-                              className="flex w-full items-center justify-between gap-section-gap py-list-y text-left transition-colors hover:text-primary"
+                              className="flex w-full cursor-pointer items-center justify-between gap-section-gap px-6 py-2 text-left transition-colors hover:bg-muted/35 md:px-7"
                             >
-                              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="flex min-w-0 items-center gap-1.5">
-                                  <span className="truncate text-xs font-semibold text-foreground md:text-[13px]">{plan.merchant}</span>
-                                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                                    {round.roundNumber}/{round.totalMonths}회차
-                                  </span>
+                                  <span className="truncate text-xs font-medium text-foreground">{plan.merchant}</span>
+                                  <Badge variant="neutral" size="sm" className="shrink-0 tabular-nums">
+                                    {round.roundNumber}/{round.totalMonths}
+                                    <span className="sr-only">회차</span>
+                                  </Badge>
                                 </span>
 
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                  <Badge variant={statusBadge.variant} className={cn('shrink-0', statusBadge.className)}>
-                                    {statusLabel}
-                                  </Badge>
-                                  {plan.memo ? <span className="min-w-0 truncate text-[11px] text-muted-foreground md:text-xs">{plan.memo}</span> : null}
-                                </span>
+                                {plan.memo ? <span className="min-w-0 truncate text-[11px] leading-snug text-muted-foreground">{plan.memo}</span> : null}
                               </span>
 
-                              <span className="flex shrink-0 items-center gap-1">
-                                <span className="text-xs font-bold text-foreground tabular-nums md:text-sm">{formatWon(Number(round.amount) || 0)}</span>
-                                <ChevronRight className="size-3.5 text-muted-foreground" />
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                <span className="text-xs font-semibold text-foreground tabular-nums">{formatWon(Number(round.amount) || 0)}</span>
+                                <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} className="size-5 [&_svg]:size-3" />
+                                <ChevronRight aria-hidden="true" className="size-3 text-muted-foreground/60" />
                               </span>
                             </button>
                           );
@@ -754,17 +752,8 @@ export const InstallmentsView = ({
         )}
       </Card>
 
-      {/* Installment List Section: Header + Tabs + Search & Date Range Filters */}
+      {/* Installment List Section: Tabs + Filters + Single Unified Card */}
       <section aria-label="할부 내역 및 필터" className="flex flex-col gap-section-gap pt-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold tracking-tight text-foreground md:text-base">할부 내역</h2>
-          {visiblePlans.length > 0 && (
-            <Button type="button" variant="expense" size="sm" onClick={onAddExpense}>
-              할부 지출 추가
-            </Button>
-          )}
-        </div>
-
         <div role="tablist" aria-label="할부 상태 탭" className="grid grid-cols-2 rounded-xl bg-muted p-1">
           {TAB_ITEMS.map((tab) => {
             const active = activeTab === tab.key;
@@ -794,72 +783,66 @@ export const InstallmentsView = ({
           })}
         </div>
 
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-          <SearchFilterToolbar
-            ariaLabel="할부 검색 및 필터"
-            className="lg:contents"
-            search={<SearchInput size="md" value={searchQuery} onValueChange={setSearchQuery} placeholder="내역 검색" aria-label="내역 검색" wrapperClassName="min-w-0 flex-1" />}
-            mobileAction={
-              <button
-                type="button"
-                aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
-                onClick={() => setMobileFilterOpen(true)}
-                className={cn(
-                  'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-                  detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
-                )}
-              >
-                <SlidersHorizontal className="size-4 shrink-0" />
-                <span className="hidden min-[360px]:inline">상세 검색</span>
-                {detailFilterCount > 0 ? (
-                  <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">
-                    {detailFilterCount}
-                  </span>
-                ) : null}
-              </button>
-            }
-            filters={
-              <>
-                <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
-                {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
-              </>
-            }
-            filtersClassName="lg:order-3"
-          />
-
-          {isCompletedTab ? (
-            <div className="hidden md:flex md:items-center md:gap-1.5 lg:order-2 lg:shrink-0">
-              <span className="shrink-0 text-xs font-medium text-muted-foreground lg:hidden">완료 기간</span>
-              <div className="min-w-0 flex-1 lg:w-[168px] lg:flex-none">
-                <DatePicker
-                  value={startDate}
-                  onChange={handleStartDateChange}
-                  minDate={startDateMin}
-                  maxDate={endDate ?? undefined}
-                  presets={[]}
-                  placeholder="완료 시작일"
-                  aria-label="완료 시작일"
-                  sheetTitle="완료 시작일 선택"
-                  className="h-control-md min-h-control-md py-1.5 text-xs"
-                />
-              </div>
-              <span className="shrink-0 text-xs font-medium text-muted-foreground">~</span>
-              <div className="min-w-0 flex-1 lg:w-[168px] lg:flex-none">
-                <DatePicker
-                  value={endDate}
-                  onChange={handleEndDateChange}
-                  minDate={startDate ?? undefined}
-                  maxDate={endDateMax}
-                  presets={['today']}
-                  placeholder="완료 종료일"
-                  aria-label="완료 종료일"
-                  sheetTitle="완료 종료일 선택"
-                  className="h-control-md min-h-control-md py-1.5 text-xs"
-                />
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <SearchFilterToolbar
+          ariaLabel="할부 검색 및 필터"
+          search={<SearchInput size="md" value={searchQuery} onValueChange={setSearchQuery} placeholder="내역 검색" aria-label="내역 검색" wrapperClassName="min-w-0 flex-1" />}
+          mobileAction={
+            <button
+              type="button"
+              aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
+              onClick={() => setMobileFilterOpen(true)}
+              className={cn(
+                'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
+                detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              )}
+            >
+              <SlidersHorizontal className="size-4 shrink-0" />
+              <span className="hidden min-[360px]:inline">상세 검색</span>
+              {detailFilterCount > 0 ? (
+                <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground tabular-nums">
+                  {detailFilterCount}
+                </span>
+              ) : null}
+            </button>
+          }
+          filters={
+            <>
+              {isCompletedTab ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="w-[152px]">
+                    <DatePicker
+                      value={startDate}
+                      onChange={handleStartDateChange}
+                      minDate={startDateMin}
+                      maxDate={endDate ?? undefined}
+                      presets={[]}
+                      placeholder="완료 시작일"
+                      aria-label="완료 시작일"
+                      sheetTitle="완료 시작일 선택"
+                      className="h-control-md min-h-control-md py-1.5 text-xs"
+                    />
+                  </div>
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground">~</span>
+                  <div className="w-[152px]">
+                    <DatePicker
+                      value={endDate}
+                      onChange={handleEndDateChange}
+                      minDate={startDate ?? undefined}
+                      maxDate={endDateMax}
+                      presets={['today']}
+                      placeholder="완료 종료일"
+                      aria-label="완료 종료일"
+                      sheetTitle="완료 종료일 선택"
+                      className="h-control-md min-h-control-md py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
+              {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
+            </>
+          }
+        />
 
         {isCompletedTab && hasCompletedDateRangeValue ? (
           <div className="flex items-center justify-between gap-2 md:hidden">
@@ -875,9 +858,21 @@ export const InstallmentsView = ({
         ) : null}
       </section>
 
-      {/* Installment Plan Accordion Cards */}
-      {visiblePlans.length === 0 ? (
-        <Card padding="none">
+      {/* Installment Plan Single Unified Card */}
+      <Card role="region" padding="none" className="gap-0 overflow-hidden" aria-label={!isCompletedTab ? '진행 중인 할부 목록' : '완료 및 선결제 목록'}>
+        <TransactionListHeader
+          title="할부 내역"
+          count={visiblePlans.length}
+          trailing={
+            visiblePlans.length > 0 ? (
+              <Button type="button" variant="expense" size="sm" onClick={onAddExpense}>
+                할부 지출 추가
+              </Button>
+            ) : undefined
+          }
+        />
+
+        {visiblePlans.length === 0 ? (
           <CardContent className="p-0">
             <EmptyState
               icon={<CalendarRange className="size-5" />}
@@ -905,12 +900,10 @@ export const InstallmentsView = ({
               }
             />
           </CardContent>
-        </Card>
-      ) : (
-        <section aria-label={!isCompletedTab ? '진행 중인 할부 목록' : '완료 및 선결제 목록'} className="flex flex-col gap-3">
-          {visiblePlans.map(renderPlanCard)}
-        </section>
-      )}
+        ) : (
+          <div className="divide-y divide-border">{visiblePlans.map(renderPlanCard)}</div>
+        )}
+      </Card>
 
       {/* Mobile Detail Filter Sheet */}
       <Sheet open={mobileFilterOpen} onOpenChange={setMobileFilterOpen}>

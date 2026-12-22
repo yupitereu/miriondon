@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Button, Checkbox } from '@repo/ui-core';
+import { Button, Checkbox, NoticeBox } from '@repo/ui-core';
 import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -38,7 +38,7 @@ export const BalanceReflectionDialog = ({
   confirmVariant = 'primary',
   saving = false,
   showCombinedSummary = false,
-  balanceNotice = '자산 현황의 현재 계좌 잔액이 즉시 변경돼요.',
+  balanceNotice = '',
   adjustmentNotice,
   unselectedNotice = '내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.',
   onClose,
@@ -181,6 +181,7 @@ export const BalanceReflectionDialog = ({
               defaultBalanceNotice={balanceNotice}
               defaultAdjustmentNotice={adjustmentNotice}
               defaultUnselectedNotice={unselectedNotice}
+              suppressDefaultNotice={items.length > 1}
               onChangeMode={(nextMode) =>
                 setModes((prev) => {
                   const next = new Map(prev);
@@ -191,6 +192,12 @@ export const BalanceReflectionDialog = ({
               onSelectAccount={(accountId) => setSelectedAccounts((prev) => ({ ...prev, [item.id]: accountId }))}
             />
           ))}
+
+          {items.length > 1 && (selectedBalanceIds.length > 0 ? balanceNotice : selectedAdjustmentIds.length > 0 && adjustmentNotice ? adjustmentNotice : unselectedNotice) ? (
+            <NoticeBox variant="info">
+              {selectedBalanceIds.length > 0 ? balanceNotice : selectedAdjustmentIds.length > 0 && adjustmentNotice ? adjustmentNotice : unselectedNotice}
+            </NoticeBox>
+          ) : null}
 
           <BalanceReflectionSummaryCard balanceSummaries={combinedBalanceSummaries} adjustmentSummaries={combinedAdjustmentSummaries} />
 

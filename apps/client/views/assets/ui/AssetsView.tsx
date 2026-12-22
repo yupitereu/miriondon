@@ -695,15 +695,19 @@ export const AssetsView = ({
                               <div className="min-w-0 flex-1">
                                 <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
                                   <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
-                                  {hasNegative ? (
-                                    <Badge variant="destructive" size="sm" className="shrink-0">
-                                      {isNegativeCurrent ? '잔액 마이너스' : '예상 잔액 마이너스'}
-                                    </Badge>
-                                  ) : null}
                                 </span>
                               </div>
                               <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
-                                <span className={cn('text-[13px] font-bold min-[360px]:text-sm', (isDebtGroup && !isQuoteAsset) || isNegativeCurrent ? 'text-destructive' : 'text-foreground')}>
+                                <span
+                                  className={cn(
+                                    'text-[13px] min-[360px]:text-sm',
+                                    isNegativeCurrent
+                                      ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive'
+                                      : isDebtGroup && !isQuoteAsset
+                                        ? 'font-bold text-destructive'
+                                        : 'font-bold text-foreground'
+                                  )}
+                                >
                                   {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
                                 </span>
                               </span>
@@ -748,9 +752,9 @@ export const AssetsView = ({
                             </div>
 
                             {hasExpected ? (
-                              <div className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5 text-[11px] tabular-nums">
+                              <div className={cn('mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[11px] tabular-nums', isNegativeProjected ? 'bg-destructive-tint/60' : 'bg-muted/45')}>
                                 <ExpectedAmounts inflow={inflow} outflow={outflow} />
-                                <span className={cn('shrink-0 font-semibold', isNegativeProjected ? 'text-destructive' : 'text-primary')}>
+                                <span className={cn('shrink-0', isNegativeProjected ? 'font-extrabold text-destructive' : 'font-semibold text-primary')}>
                                   예상 잔액 {projectedVal !== null ? formatWon(projectedVal) : '—'}
                                 </span>
                               </div>
@@ -796,11 +800,6 @@ export const AssetsView = ({
                                     <div className="flex min-w-0 flex-col gap-0.5">
                                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                         <span className="truncate text-left font-bold text-foreground">{item.name}</span>
-                                        {hasNegative ? (
-                                          <Badge variant="destructive" size="sm" className="shrink-0">
-                                            {isNegativeCurrent ? '잔액 마이너스' : '예상 잔액 마이너스'}
-                                          </Badge>
-                                        ) : null}
                                       </div>
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
@@ -815,7 +814,11 @@ export const AssetsView = ({
                                   </td>
                                   <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
                                   <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
-                                    <span className={cn('font-bold', isNegativeCurrent ? 'text-destructive' : 'text-foreground')}>
+                                    <span
+                                      className={cn(
+                                        isNegativeCurrent ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive' : 'font-bold text-foreground'
+                                      )}
+                                    >
                                       {item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
                                     </span>
                                   </td>
@@ -824,7 +827,15 @@ export const AssetsView = ({
                                   </td>
                                   <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
                                     <span className="flex flex-col items-end gap-0.5">
-                                      <span className={cn('font-bold', isNegativeProjected ? 'text-destructive' : hasExpected || item.marketQuote ? 'text-primary' : 'text-foreground')}>
+                                      <span
+                                        className={cn(
+                                          isNegativeProjected
+                                            ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive'
+                                            : hasExpected || item.marketQuote
+                                              ? 'font-bold text-primary'
+                                              : 'font-bold text-foreground'
+                                        )}
+                                      >
                                         {projectedVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(projectedVal)}` : '—'}
                                       </span>
                                       {item.marketQuote ? (

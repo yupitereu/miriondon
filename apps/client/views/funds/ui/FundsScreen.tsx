@@ -143,7 +143,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       for (const account of result.adjustedAccounts) {
         await updateAssetState(queryClient, variables.ledgerId, account);
       }
-      const statusLabel = variables.targetStatus === 'pending' ? '납부 대기' : variables.targetStatus === 'paid' ? '납부 완료' : '납부 준비 필요';
+      const statusLabel = variables.targetStatus === 'pending' ? '납부 대기' : variables.targetStatus === 'paid' ? '납부 완료' : '납부 준비';
       await invalidateAllRelated(variables.ledgerId);
       toast({ title: `${result.updatedIds.length}건을 ${statusLabel}로 변경했어요` });
     },
