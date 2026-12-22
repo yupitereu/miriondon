@@ -401,7 +401,7 @@ export const InstallmentsView = ({
           type="button"
           aria-expanded={isExpanded}
           onClick={() => togglePlanExpanded(plan.id)}
-          className="flex w-full flex-col gap-2 p-3.5 text-left transition-colors hover:bg-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:p-4"
+          className="flex w-full flex-col gap-2 p-4 text-left transition-colors hover:bg-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:p-4"
         >
           <span className="flex w-full items-start justify-between gap-3">
             <span className="min-w-0 flex-1">
@@ -465,7 +465,7 @@ export const InstallmentsView = ({
         {isExpanded ? (
           <div className="border-t border-border">
             {summary.rounds.length === 0 ? (
-              <p className="px-3.5 py-4 text-xs text-muted-foreground md:px-4">{plan.settledNote || '남은 예정 회차가 없어요.'}</p>
+              <p className="px-list-x py-4 text-xs text-muted-foreground md:px-4">{plan.settledNote || '남은 예정 회차가 없어요.'}</p>
             ) : (
               <>
                 {/* Rounds Mobile List (< 768px) */}
@@ -478,7 +478,7 @@ export const InstallmentsView = ({
                     const statusBadge = STATUS_BADGE_PROPS[statusLabel];
 
                     return (
-                      <button key={round.id} type="button" onClick={() => onEditRound(plan, round)} className="block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-muted/35">
+                      <button key={round.id} type="button" onClick={() => onEditRound(plan, round)} className="block w-full px-list-x py-list-y text-left transition-colors hover:bg-muted/35">
                         <span className="flex items-center justify-between gap-2">
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="shrink-0 text-xs font-bold text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</span>
@@ -524,14 +524,14 @@ export const InstallmentsView = ({
 
                         return (
                           <tr key={round.id} onClick={() => onEditRound(plan, round)} className="cursor-pointer transition-colors hover:bg-muted/35">
-                            <td className="px-3 py-2.5 text-center text-xs font-bold text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</td>
-                            <td className="px-2 py-2.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{round.yearMonth}</td>
-                            <td className="px-2 py-2.5 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                            <td className="px-3 py-list-y text-center text-xs font-bold text-foreground tabular-nums">{round.roundLabel ?? `${round.roundNumber}/${round.totalMonths}회차`}</td>
+                            <td className="px-2 py-list-y text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{round.yearMonth}</td>
+                            <td className="px-2 py-list-y text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
+                            <td className="px-3 py-list-y text-right tabular-nums whitespace-nowrap">
                               <span className="font-bold text-foreground">{formatWon(amount)}</span>
                               {feeDiff !== 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : null}
                             </td>
-                            <td className="py-2.5 pl-2 pr-4 text-center">
+                            <td className="py-list-y pl-2 pr-4 text-center">
                               <Badge variant={statusBadge.variant} className={statusBadge.className}>
                                 {statusLabel}
                               </Badge>
@@ -548,7 +548,7 @@ export const InstallmentsView = ({
             {/* Active Plan Action Footer */}
             {plan.status === 'active' ? (
               <div
-                className={cn('flex flex-col gap-2 border-t border-border bg-muted/20 px-3.5 py-2.5 sm:flex-row sm:items-center md:px-4', disabledFooterHint ? 'sm:justify-between' : 'sm:justify-end')}
+                className={cn('flex flex-col gap-2 border-t border-border bg-muted/20 px-list-x py-list-y sm:flex-row sm:items-center md:px-4', disabledFooterHint ? 'sm:justify-between' : 'sm:justify-end')}
               >
                 {disabledFooterHint ? <p className="text-[11px] text-muted-foreground break-keep">{disabledFooterHint}</p> : null}
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
@@ -636,7 +636,7 @@ export const InstallmentsView = ({
 
       {/* Top Conclusion: Monthly Installment Billing Schedule */}
       <Card padding="none" className="gap-0 overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 md:px-4 md:py-3">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-list-x py-list-y md:px-4 md:py-3">
           <div className="flex min-w-0 items-center gap-1.5">
             <CardTitle className="truncate text-sm font-bold text-foreground md:text-base">월별 청구 예정</CardTitle>
             {timelineRows.length > 0 ? (
@@ -662,7 +662,7 @@ export const InstallmentsView = ({
           </div>
 
           {timelineRows.length > 0 ? (
-            <Button type="button" variant="outline" size="sm" onClick={handleToggleAllTimeline} className="shrink-0 px-2.5 text-xs">
+            <Button type="button" variant="outline" size="sm" onClick={handleToggleAllTimeline} className="shrink-0 px-3 text-xs">
               {allDisplayedTimelineOpen ? '전체 접기' : '전체 펼치기'}
             </Button>
           ) : null}
@@ -684,7 +684,7 @@ export const InstallmentsView = ({
                       aria-expanded={isOpen}
                       onClick={() => toggleTimelineMonth(row.yearMonth)}
                       className={cn(
-                        'flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:px-4',
+                        'flex w-full items-center justify-between gap-3 px-list-x py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:px-4',
                         isOpen ? 'bg-primary-tint/30' : 'hover:bg-muted/35'
                       )}
                     >
@@ -702,7 +702,7 @@ export const InstallmentsView = ({
                     </button>
 
                     {isOpen ? (
-                      <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/20 px-3.5 py-1 md:px-4">
+                      <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/20 px-list-x py-1 md:px-4">
                         {row.entries.map(({ round, plan }) => {
                           const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[round.status];
                           const statusBadge = STATUS_BADGE_PROPS[statusLabel];
@@ -711,7 +711,7 @@ export const InstallmentsView = ({
                               key={round.id}
                               type="button"
                               onClick={() => onEditRound(plan, round)}
-                              className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left transition-colors hover:text-primary"
+                              className="flex w-full items-center justify-between gap-section-gap py-list-y text-left transition-colors hover:text-primary"
                             >
                               <span className="flex min-w-0 flex-1 flex-col gap-1">
                                 <span className="flex min-w-0 items-center gap-1.5">
@@ -755,7 +755,7 @@ export const InstallmentsView = ({
       </Card>
 
       {/* Installment List Section: Header + Tabs + Search & Date Range Filters */}
-      <section aria-label="할부 내역 및 필터" className="flex flex-col gap-2.5 pt-1">
+      <section aria-label="할부 내역 및 필터" className="flex flex-col gap-section-gap pt-1">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-bold tracking-tight text-foreground md:text-base">할부 내역</h2>
           {visiblePlans.length > 0 && (
@@ -805,7 +805,7 @@ export const InstallmentsView = ({
                 aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
                 onClick={() => setMobileFilterOpen(true)}
                 className={cn(
-                  'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+                  'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
                   detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
                 )}
               >
@@ -866,7 +866,7 @@ export const InstallmentsView = ({
             <button
               type="button"
               onClick={() => setMobileFilterOpen(true)}
-              className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-card px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent/40"
+              className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent/40"
             >
               <CalendarRange className="size-3.5 shrink-0 text-primary" />
               <span className="truncate tabular-nums">완료 기간 · {formatDateRangeLabel(completedDateRange)}</span>

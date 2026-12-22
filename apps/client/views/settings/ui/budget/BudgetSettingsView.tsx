@@ -434,7 +434,7 @@ export const BudgetSettingsView = () => {
                   variant="outline"
                   size="sm"
                   aria-label="분류 순서 변경"
-                  className="shrink-0 px-2.5 min-[380px]:px-3"
+                  className="shrink-0 px-3 min-[380px]:px-3"
                   disabled={!canConfigure}
                   onClick={() => handleStartReorder()}
                 >
@@ -447,7 +447,7 @@ export const BudgetSettingsView = () => {
                 variant="outline"
                 size="sm"
                 aria-label="분류 추가"
-                className="shrink-0 px-2.5 min-[380px]:px-3"
+                className="shrink-0 px-3 min-[380px]:px-3"
                 disabled={!canConfigure || addOpen}
                 onClick={() => setAddOpen(true)}
               >
@@ -489,8 +489,8 @@ export const BudgetSettingsView = () => {
         ) : (
           <>
             {/* 고정 수입 대비 기본 예산 비교 요약 바 */}
-            <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-border bg-muted/25 p-3 sm:p-3.5">
-              <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3.5 py-3 shadow-2xs tabular-nums">
+            <div className="mb-4 flex flex-col gap-section-gap rounded-xl border border-border bg-muted/25 p-3 sm:p-4">
+              <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-list-x py-3 shadow-2xs tabular-nums">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col items-start gap-0.5">
                     <span className="text-sm font-semibold text-foreground">고정 수입 − 기본 예산</span>
@@ -507,7 +507,7 @@ export const BudgetSettingsView = () => {
                 <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
               </div>
 
-              <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-2.5 tabular-nums">
+              <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3 tabular-nums">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
                   <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
@@ -527,7 +527,7 @@ export const BudgetSettingsView = () => {
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
-                  <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-2.5 p-3">
+                  <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-section-gap p-3">
                     <div className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
@@ -612,10 +612,10 @@ export const BudgetSettingsView = () => {
               <table className="w-full table-fixed border-collapse text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr className="border-b border-border">
-                    <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    <th scope="col" className="px-3 py-list-y text-left font-medium">
                       분류
                     </th>
-                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-32 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>전년 평균 지출</span>
                         <Popover>
@@ -634,7 +634,7 @@ export const BudgetSettingsView = () => {
                         </Popover>
                       </div>
                     </th>
-                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-32 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>올해 평균 지출</span>
                         <Popover>
@@ -653,10 +653,10 @@ export const BudgetSettingsView = () => {
                         </Popover>
                       </div>
                     </th>
-                    <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       당월 지출
                     </th>
-                    <th scope="col" className="w-36 px-3 py-2.5 text-right font-medium">
+                    <th scope="col" className="w-36 px-3 py-list-y text-right font-medium">
                       기본 예산
                     </th>
                   </tr>
@@ -669,7 +669,7 @@ export const BudgetSettingsView = () => {
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
                       <tr key={category.id} data-budget-id={category.id} className="hover:bg-muted/20">
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-list-y">
                           <div className="flex items-center gap-2">
                             <span
                               aria-hidden="true"
@@ -694,15 +694,15 @@ export const BudgetSettingsView = () => {
                             </button>
                           </div>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
                             {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(toSafeInt(category.currentMonthSpent))}</span>
                         </td>
                         <td className="px-3 py-2">
@@ -758,7 +758,7 @@ export const BudgetSettingsView = () => {
           <h2 className="mb-3 text-base font-bold">비활성화된 분류</h2>
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
             {disabledCategories.map((category) => (
-              <div key={category.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2.5">
+              <div key={category.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-list-y">
                 <div className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ backgroundColor: getCategoryColorValue(category.color, allCategories.indexOf(category)) }} />
                   <span className="truncate text-sm font-semibold text-muted-foreground">{category.name}</span>

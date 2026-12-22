@@ -90,7 +90,7 @@ export const MonthlyOverviewCharts = ({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-2.5 text-xs tabular-nums">
+        <div className="flex flex-col gap-section-gap text-xs tabular-nums">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-muted-foreground">수입</span>
@@ -136,7 +136,7 @@ export const MonthlyOverviewCharts = ({
         </div>
 
         {hasMonthIncome ? (
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
             <span className="text-muted-foreground">수입 − 지출</span>
             <span className={cn('font-bold', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</span>
           </div>
@@ -212,7 +212,7 @@ export const MonthlyOverviewCharts = ({
                 );
               })}
             </dl>
-            <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+            <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
               <span className="text-muted-foreground">총 지출</span>
               <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>
             </div>

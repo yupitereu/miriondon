@@ -20,7 +20,8 @@ import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, Sliders
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { CategoryIcon, MemberAvatar, type CategoryIconKey, type LedgerSummary } from '@/entities/ledger';
+import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
@@ -128,6 +129,7 @@ export const ExpensesView = ({
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const categoryById = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
+  const categoryByName = useMemo(() => new Map(data.categories.map((c) => [c.name, c])), [data.categories]);
   const cardById = useMemo(() => new Map(data.cards.map((c) => [c.id, c])), [data.cards]);
   const accountById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
   const memberById = useMemo(() => new Map(memberProfiles.map((m) => [m.id, m])), [memberProfiles]);
@@ -223,6 +225,26 @@ export const ExpensesView = ({
   const selectedFilterCount = selectedKinds.size + selectedCategories.size + selectedMethods.size + selectedUsers.size + selectedStatuses.size;
   const hasActiveFilters = searchQuery.trim().length > 0 || selectedFilterCount > 0;
 
+  const renderCategoryChip = (categoryName: string, size: 'xs' | 'sm' = 'xs'): ReactNode => {
+    const meta = categoryByName.get(categoryName);
+    const colorValue = meta ? getCategoryColorValue(meta.color) : undefined;
+    const chipSize = size === 'xs' ? 'size-5' : 'size-6';
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {colorValue ? (
+          <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full', chipSize, getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
+            <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" />
+          </span>
+        ) : (
+          <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" withChip />
+        )}
+        <span className="truncate">{categoryName}</span>
+      </span>
+    );
+  };
+
+  const renderCategoryOption = (option: string): ReactNode => renderCategoryChip(option, 'xs');
+
   const renderUserOption = (option: string): ReactNode => {
     const member = memberProfiles.find((m) => m.name === option);
     return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{option}</span>;
@@ -230,7 +252,7 @@ export const ExpensesView = ({
 
   const filterGroups = [
     { key: 'kind', label: '구분', options: KIND_FILTER_OPTIONS, selected: selectedKinds, onChange: setSelectedKinds },
-    { key: 'category', label: '지출 분류', options: categoryOptions, selected: selectedCategories, onChange: setSelectedCategories },
+    { key: 'category', label: '지출 분류', options: categoryOptions, selected: selectedCategories, onChange: setSelectedCategories, renderOption: renderCategoryOption },
     { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods },
     { key: 'user', label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption },
     { key: 'status', label: '납부 상태', options: EXPENSE_PAYMENT_STATUS_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses }
@@ -324,7 +346,7 @@ export const ExpensesView = ({
         aria-label={hasActiveFilters ? '검색 결과 지출 요약' : '월별 지출 요약'}
         title="생활비 지출 합계"
         action={
-          hasActiveFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
+          hasActiveFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
         }
         helpLabel="생활비 지출 안내"
         helpText="지출 금액은 실결제액에서 회수 대상액을 뺀 값이에요. 아직 받지 못한 금액도 회수 대상액에 포함돼요."
@@ -418,7 +440,7 @@ export const ExpensesView = ({
             aria-label={selectedFilterCount > 0 ? `상세 검색 ${selectedFilterCount}개 선택됨` : '상세 검색'}
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -454,7 +476,7 @@ export const ExpensesView = ({
           count={filteredExpenses.length}
           trailing={
             <>
-              <Button asChild variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0">
+              <Button asChild variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0">
                 <Link href="/settings/fixed#fixed-expense">
                   <Settings />
                   <span className="md:hidden">고정</span>
@@ -489,7 +511,11 @@ export const ExpensesView = ({
                   key={item.record.id}
                   onClick={() => onEditExpense(item.record)}
                   date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{item.dateLabel}</span>}
-                  category={<span className="truncate text-xs font-medium text-muted-foreground">{item.categories.join(', ')}</span>}
+                  category={
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      {item.categories.length === 1 ? renderCategoryChip(item.categories[0]!, 'xs') : <span className="truncate">{item.categories.join(', ')}</span>}
+                    </span>
+                  }
                   content={
                     <div className="min-w-0 flex flex-col gap-0.5">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -519,7 +545,7 @@ export const ExpensesView = ({
                     <th scope="col" className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">
                       날짜
                     </th>
-                    <th scope="col" className="w-24 px-2 py-3 text-center font-medium whitespace-nowrap">
+                    <th scope="col" className="w-28 px-2 py-3 text-center font-medium whitespace-nowrap">
                       지출 분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium">
@@ -539,17 +565,17 @@ export const ExpensesView = ({
                 <tbody className="divide-y divide-border">
                   {filteredExpenses.map((item) => (
                     <tr key={item.record.id} onClick={() => onEditExpense(item.record)} className="cursor-pointer transition-colors hover:bg-muted/40">
-                      <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
-                      <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground">
-                        <div className="flex flex-col items-center gap-0.5">
+                      <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                      <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground">
+                        <div className="flex flex-col items-start gap-1 pl-1">
                           {item.categories.map((category) => (
-                            <span key={category} className="max-w-full truncate">
-                              {category}
+                            <span key={category} className="inline-flex max-w-full min-w-0">
+                              {renderCategoryChip(category, 'xs')}
                             </span>
                           ))}
                         </div>
                       </td>
-                      <td className="min-w-0 px-3 py-3.5">
+                      <td className="min-w-0 px-3 py-4">
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate font-bold text-foreground">{item.record.merchant}</span>
@@ -558,7 +584,7 @@ export const ExpensesView = ({
                           {item.record.memo ? <span className="truncate text-xs text-muted-foreground">{item.record.memo}</span> : null}
                         </div>
                       </td>
-                      <td className="min-w-0 px-3 py-3.5">
+                      <td className="min-w-0 px-3 py-4">
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <p className="truncate text-xs font-medium text-foreground">{item.paymentMethodLabel}</p>
                           <div className="flex min-w-0 items-center gap-1.5">
@@ -566,10 +592,10 @@ export const ExpensesView = ({
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3.5 text-center whitespace-nowrap">
+                      <td className="px-3 py-4 text-center whitespace-nowrap">
                         <Badge {...STATUS_BADGE_PROPS[item.statusLabel]}>{item.statusLabel}</Badge>
                       </td>
-                      <td className="py-3.5 pl-3 pr-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
+                      <td className="py-4 pl-3 pr-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
                     </tr>
                   ))}
                 </tbody>

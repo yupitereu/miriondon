@@ -200,7 +200,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   });
 
   return (
-    <div className="-mt-2.5 flex min-w-0 flex-col gap-stack-mobile lg:-mt-3.5 lg:gap-stack-desktop">
+    <div className="flex min-w-0 flex-col gap-stack-mobile lg:gap-stack-desktop">
       <h2 className="sr-only">{year}년 연간 결산</h2>
 
       {isAll ? <AnnualSettlementNotice data={data} /> : null}
@@ -250,7 +250,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-2.5 text-xs tabular-nums">
+          <div className="flex flex-col gap-section-gap text-xs tabular-nums">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-muted-foreground">월평균 수입</span>
@@ -284,7 +284,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           </div>
 
           {yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
-            <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2.5 text-[11px] text-muted-foreground tabular-nums">
+            <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
               <span className="font-medium">{yoyScopeLabel}</span>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 {yoyIncomeDiff !== null ? (
@@ -306,7 +306,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
               </div>
             </div>
           ) : peakMonth ? (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-[11px] text-muted-foreground tabular-nums">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
               <span>
                 최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
               </span>
@@ -388,7 +388,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                   );
                 })}
               </dl>
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
                 <span className="text-muted-foreground">연간 총 지출</span>
                 <span className="font-bold text-foreground">{formatWon(totalAnnualCatSpent)}</span>
               </div>

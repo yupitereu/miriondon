@@ -26,6 +26,7 @@ vi.mock('@/widgets/app-shell', () => ({
 }));
 
 vi.mock('@/entities/ledger', () => ({
+  CategoryIcon: () => null,
   MemberAvatar: ({ memberId }: { memberId: string }) => <span>{memberId === 'm-2' ? '영숙' : '영수'}</span>
 }));
 

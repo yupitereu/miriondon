@@ -116,7 +116,7 @@ export const AnnualBudgetExpenseCard = ({
           <div>
             <div>
               {totalSpentVal > 0 ? (
-                <div className="mb-3.5 border-b border-border pb-3.5">
+                <div className="mb-4 border-b border-border pb-4">
                   {yoyExpenseDiff !== null ? (
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
                       <span className="font-semibold text-muted-foreground">{comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}</span>
@@ -230,7 +230,7 @@ export const AnnualBudgetExpenseCard = ({
               </div>
               {isAll && totalBudget !== null ? (
                 <>
-                  <div className="mt-2.5">
+                  <div className="mt-3">
                     <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>연간 예산 대비 소진율</span>
                       <span className="font-semibold tabular-nums">{totalUsagePct === null ? '—' : `${totalUsagePct}%`}</span>
@@ -239,7 +239,7 @@ export const AnnualBudgetExpenseCard = ({
                       <ProgressBar aria-label="연간 예산 대비 지출 소진율" value={totalUsagePct} variant={totalRemaining !== null && totalRemaining < 0 ? 'over' : 'expense'} />
                     ) : null}
                   </div>
-                  <dl className="mt-2.5 space-y-1 text-xs tabular-nums">
+                  <dl className="mt-3 space-y-1 text-xs tabular-nums">
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">연간 예산 (이월 제외)</dt>
                       <dd className="font-semibold text-foreground">{formatWon(totalBudget)}</dd>
@@ -261,9 +261,9 @@ export const AnnualBudgetExpenseCard = ({
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/annual-budget:rotate-180" />
               </summary>
               <div className="pt-2">
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-3.5 md:hidden">
+                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
                   {categoryRows.map((row) => (
-                    <div key={row.id} className="flex flex-col gap-2.5 py-3.5">
+                    <div key={row.id} className="flex flex-col gap-section-gap py-4">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
                           <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(row.color))} style={{ backgroundColor: row.color }}>

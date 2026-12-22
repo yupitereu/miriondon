@@ -73,7 +73,7 @@ export const MonthlyIncomeSection = ({
           <div>
             <div>
               {deductionRate !== null && netIncomeRate !== null ? (
-                <div className="mb-3.5 border-b border-border pb-3.5">
+                <div className="mb-4 border-b border-border pb-4">
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs tabular-nums">
                     <span className="font-semibold text-muted-foreground">지급액 대비 실수령 · 공제</span>
                     {incomeMonthDiff !== null ? (
@@ -82,7 +82,7 @@ export const MonthlyIncomeSection = ({
                       </Badge>
                     ) : null}
                   </div>
-                  <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
                     <div title={`실수령 ${netIncomeRate}%`} className="h-full bg-income first:rounded-l-full last:rounded-r-full" style={{ width: `${netIncomeRate}%` }} />
                     {deductionRate > 0 ? (
                       <div title={`공제 ${deductionRate}%`} className="h-full bg-muted-foreground/45 first:rounded-l-full last:rounded-r-full" style={{ width: `${deductionRate}%` }} />

@@ -32,10 +32,10 @@ export const useSettlementLedgerShell = () => {
 export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => (
   <Tabs variant="segment" value={mode} className="w-auto">
     <TabsList className="w-auto">
-      <TabsTrigger value="monthly" asChild className="px-3.5 md:px-4">
+      <TabsTrigger value="monthly" asChild className="px-list-x md:px-4">
         <Link href="/settlement/monthly">월별</Link>
       </TabsTrigger>
-      <TabsTrigger value="annual" asChild className="px-3.5 md:px-4">
+      <TabsTrigger value="annual" asChild className="px-list-x md:px-4">
         <Link href="/settlement/annual">연간</Link>
       </TabsTrigger>
     </TabsList>

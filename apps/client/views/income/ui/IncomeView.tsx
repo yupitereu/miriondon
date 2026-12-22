@@ -158,7 +158,7 @@ export const IncomeView = ({
         aria-label={activeFilters ? '검색 결과 수입 요약' : '월별 수입 요약'}
         title="실수령액 합계"
         action={
-          activeFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
+          activeFilters ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null
         }
         value={visibleIncomes.length ? formatWon(completed + planned) : '—'}
         mobileSummary={(summaryGroups[1] ?? []).map(({ label, amount }) => ({
@@ -184,7 +184,7 @@ export const IncomeView = ({
             aria-label={filterCount > 0 ? `상세 검색 ${filterCount}개 선택됨` : '상세 검색'}
             onClick={() => setFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -212,7 +212,7 @@ export const IncomeView = ({
           count={visibleIncomes.length}
           trailing={
             <>
-              <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-2.5 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={onOpenFixedSettings}>
+              <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={onOpenFixedSettings}>
                 <Settings />
                 <span className="md:hidden">고정</span>
                 <span className="hidden md:inline">고정 수입</span>
@@ -289,9 +289,9 @@ export const IncomeView = ({
                     const depositAccountName = accountById.get(record.assetId)?.name ?? null;
                     return (
                       <tr key={record.id} onClick={() => onEditIncome(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
-                        <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
-                        <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">{kindLabel}</td>
-                        <td className="min-w-0 px-3 py-3.5">
+                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
+                        <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">{kindLabel}</td>
+                        <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <div className="flex min-w-0 items-center gap-1.5">
                               <span className="truncate font-bold text-foreground">{record.title}</span>
@@ -300,7 +300,7 @@ export const IncomeView = ({
                             {record.payer && record.title !== record.payer ? <span className="truncate text-xs text-muted-foreground">{record.payer}</span> : null}
                           </div>
                         </td>
-                        <td className="min-w-0 px-3 py-3.5">
+                        <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <p className="truncate text-xs font-medium text-foreground">{depositAccountName ?? '—'}</p>
                             {owner ? (
@@ -310,8 +310,8 @@ export const IncomeView = ({
                             ) : null}
                           </div>
                         </td>
-                        <td className="px-3 py-3.5 text-center whitespace-nowrap">{statusBadge(record.status)}</td>
-                        <td className="py-3.5 pr-4 pl-2 text-right whitespace-nowrap tabular-nums">
+                        <td className="px-3 py-4 text-center whitespace-nowrap">{statusBadge(record.status)}</td>
+                        <td className="py-4 pr-4 pl-2 text-right whitespace-nowrap tabular-nums">
                           <strong className="font-extrabold text-income">{formatWon(netIncomeRecord(record))}</strong>
                         </td>
                       </tr>

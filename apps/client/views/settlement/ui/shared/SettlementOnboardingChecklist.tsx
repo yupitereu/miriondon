@@ -86,14 +86,14 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
         </div>
       </div>
 
-      <ul className="mt-3.5 grid grid-cols-1 gap-2 md:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
         {CHECKLIST_ITEMS.map(({ id, label, description, href, icon: Icon }) => {
           const done = completedIds.has(id);
           return (
             <li
               key={id}
               className={cn(
-                'flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 transition-colors',
+                'flex items-center justify-between gap-section-gap rounded-lg border px-3 py-list-y transition-colors',
                 done ? 'border-border/80 bg-card/70' : 'border-border-strong/70 bg-card shadow-2xs'
               )}
             >
@@ -117,7 +117,7 @@ export const SettlementOnboardingChecklist = ({ ledgerId, hasCards, onboarding }
               </button>
               <Link
                 href={href}
-                className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-md py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="flex min-w-0 flex-1 items-center justify-between gap-section-gap rounded-md py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">

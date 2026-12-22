@@ -35,7 +35,7 @@ export const SettingsRow = ({ title, detail, value, onEdit }: { title: string; d
     </>
   );
   return (
-    <div className="flex min-w-0 items-center justify-between gap-3 px-3.5 py-3">
+    <div className="flex min-w-0 items-center justify-between gap-3 px-list-x py-3">
       {onEdit ? (
         <button
           type="button"

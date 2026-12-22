@@ -401,7 +401,7 @@ export const ReceivablesView = ({
       {activeTab === 'waiting' || visibleRecords.length > 0 ? (
         <Card padding="none" className="gap-0 overflow-hidden" aria-label={personSummaryTitle}>
           <div className="flex min-h-11 items-center justify-between gap-2 transition-colors hover:bg-muted/35">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-2.5 pl-3.5 md:pl-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-list-y pl-4 md:pl-4">
               <button
                 type="button"
                 aria-expanded={isSummaryOpen}
@@ -423,7 +423,7 @@ export const ReceivablesView = ({
               aria-label={`${personSummaryTitle} ${isSummaryOpen ? '접기' : '펼치기'}`}
               onClick={() => setSummaryOpenByTab((prev) => ({ ...prev, [activeTab]: !prev[activeTab] }))}
               className={cn(
-                'flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-2.5 pr-3.5 pl-2 text-xs font-extrabold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm',
+                'flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-list-y pr-4 pl-2 text-xs font-extrabold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm',
                 isCompletedTab ? 'text-foreground' : 'text-positive'
               )}
             >
@@ -441,7 +441,7 @@ export const ReceivablesView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {personSummary.map((item) => (
-                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-list-x py-list-y">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{item.count}건</span>
@@ -458,19 +458,19 @@ export const ReceivablesView = ({
                   <table className="hidden w-full table-fixed border-collapse text-sm md:table">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
                         </th>
-                        <th scope="col" className="w-24 px-2 py-2.5 text-center font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-2 py-list-y text-center font-medium whitespace-nowrap">
                           대기 건수
                         </th>
-                        <th scope="col" className="w-28 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-32">
+                        <th scope="col" className="w-28 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
                           총액
                         </th>
-                        <th scope="col" className="w-28 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-32">
+                        <th scope="col" className="w-28 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
                           회수액
                         </th>
-                        <th scope="col" className="w-28 py-2.5 pr-4 pl-2 text-right font-medium whitespace-nowrap lg:w-36">
+                        <th scope="col" className="w-28 py-list-y pr-4 pl-2 text-right font-medium whitespace-nowrap lg:w-36">
                           미회수액
                         </th>
                       </tr>
@@ -478,13 +478,13 @@ export const ReceivablesView = ({
                     <tbody className="divide-y divide-border">
                       {personSummary.map((item) => (
                         <tr key={item.person.personKey}>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-list-y">
                             <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           </td>
-                          <td className="px-2 py-2.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.count}건</td>
-                          <td className="px-2 py-2.5 text-right text-xs font-medium text-foreground tabular-nums whitespace-nowrap">{formatWon(item.targetAmount)}</td>
-                          <td className="px-2 py-2.5 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
-                          <td className="py-2.5 pr-4 pl-2 text-right text-xs font-extrabold text-positive tabular-nums whitespace-nowrap">{formatWon(item.amount)}</td>
+                          <td className="px-2 py-list-y text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.count}건</td>
+                          <td className="px-2 py-list-y text-right text-xs font-medium text-foreground tabular-nums whitespace-nowrap">{formatWon(item.targetAmount)}</td>
+                          <td className="px-2 py-list-y text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
+                          <td className="py-list-y pr-4 pl-2 text-right text-xs font-extrabold text-positive tabular-nums whitespace-nowrap">{formatWon(item.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -495,7 +495,7 @@ export const ReceivablesView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {personSummary.map((item) => (
-                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
+                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-list-x py-list-y text-xs tabular-nums">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           <span className="shrink-0 text-[11px] text-muted-foreground">{item.count}건</span>
@@ -509,13 +509,13 @@ export const ReceivablesView = ({
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
                         </th>
-                        <th scope="col" className="w-24 px-3 py-2.5 text-center font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-3 py-list-y text-center font-medium whitespace-nowrap">
                           건수
                         </th>
-                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-4 py-list-y text-right font-medium whitespace-nowrap">
                           회수 완료 금액
                         </th>
                       </tr>
@@ -523,11 +523,11 @@ export const ReceivablesView = ({
                     <tbody className="divide-y divide-border tabular-nums">
                       {personSummary.map((item) => (
                         <tr key={item.person.personKey}>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-list-y">
                             <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           </td>
-                          <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{item.count}건</td>
-                          <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
+                          <td className="px-3 py-list-y text-center text-muted-foreground whitespace-nowrap">{item.count}건</td>
+                          <td className="px-4 py-list-y text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -549,7 +549,7 @@ export const ReceivablesView = ({
             aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -691,8 +691,8 @@ export const ReceivablesView = ({
                             <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} />
                           </td>
                         ) : null}
-                        <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{record.dateLabel}</td>
-                        <td className="min-w-0 px-3 py-3.5">
+                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{record.dateLabel}</td>
+                        <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{record.merchant}</span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -701,19 +701,19 @@ export const ReceivablesView = ({
                             </span>
                           </div>
                         </td>
-                        <td className="px-2 py-3.5 text-center whitespace-nowrap">
+                        <td className="px-2 py-4 text-center whitespace-nowrap">
                           <span className="inline-flex flex-wrap items-center justify-center gap-1">
                             {peopleDescriptors.map((person) => (
                               <PersonChip key={person.personKey} person={person} size="sm" showLabel={false} showNameOnHover />
                             ))}
                           </span>
                         </td>
-                        <td className="hidden truncate px-2 py-3.5 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">{depositSummary}</td>
-                        <td className="px-2 py-3.5 text-right text-xs tabular-nums whitespace-nowrap">
+                        <td className="hidden truncate px-2 py-4 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">{depositSummary}</td>
+                        <td className="px-2 py-4 text-right text-xs tabular-nums whitespace-nowrap">
                           <span className="block font-semibold text-foreground">{formatWon(totals.targetTotal)}</span>
                           <span className="block text-[11px] text-muted-foreground">회수 {formatWon(totals.receivedTotal)}</span>
                         </td>
-                        <td className={cn('py-3.5 pl-2 pr-4 text-right font-extrabold tabular-nums whitespace-nowrap', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
+                        <td className={cn('py-4 pl-2 pr-4 text-right font-extrabold tabular-nums whitespace-nowrap', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
                           {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
                         </td>
                       </tr>
@@ -727,7 +727,7 @@ export const ReceivablesView = ({
 
         {/* Bottom Selection Action Bar */}
         {visibleRecords.length > 0 && activeTab === 'waiting' ? (
-          <div className="flex flex-col gap-2.5 border-t border-border bg-muted/40 p-3.5 md:flex-row md:items-center md:justify-end">
+          <div className="flex flex-col gap-section-gap border-t border-border bg-muted/40 p-4 md:flex-row md:items-center md:justify-end">
             <div className="flex md:shrink-0 md:items-center">
               <Button
                 type="button"
@@ -747,7 +747,7 @@ export const ReceivablesView = ({
         ) : null}
 
         {visibleRecords.length > 0 && activeTab === 'completed' ? (
-          <div className="border-t border-border bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground md:px-4">
+          <div className="border-t border-border bg-muted/25 px-list-x py-list-y text-xs text-muted-foreground md:px-4">
             거래를 클릭하면 지출 상세에서 상대별 회수한 금액과 입금 계좌 기록을 확인·정정할 수 있어요.
           </div>
         ) : null}

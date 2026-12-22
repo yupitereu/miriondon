@@ -183,7 +183,7 @@ export const AnnualIncomeSection = ({
           <p className="text-sm text-muted-foreground">기록된 연간 수입 내역이 없어요.</p>
         ) : (
           <div>
-            <div className="mb-3.5 border-b border-border pb-3.5">
+            <div className="mb-4 border-b border-border pb-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
                 <span className="font-semibold text-muted-foreground">
                   {hasPrevYearData ? (comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`) : '소득 종류별 구성'}
@@ -194,7 +194,7 @@ export const AnnualIncomeSection = ({
                   </span>
                 ) : null}
               </div>
-              <div className="mt-2.5 flex flex-col gap-2 text-xs tabular-nums">
+              <div className="mt-3 flex flex-col gap-2 text-xs tabular-nums">
                 {[
                   ...(hasPrevYearData
                     ? [{ label: comparisonThroughMonth < 12 ? `${year - 1}년 (1~${comparisonThroughMonth}월)` : `${year - 1}년`, total: prevNetTotal, segments: prevKinds, isCurrent: false }]
@@ -262,14 +262,14 @@ export const AnnualIncomeSection = ({
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/annual-income:rotate-180" />
               </summary>
               <div className="pt-2">
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-3.5 md:hidden">
+                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
               {currKinds.map((row) => {
                 const prevVal = prevKindMap.get(row.kind) ?? 0;
                 const currCompVal = comparableCurrKinds.get(row.kind) ?? 0;
                 const yoyDiff = hasPrevYearData ? currCompVal - prevVal : null;
                 const isOpen = expandedKinds.includes(row.kind);
                 return (
-                  <div key={row.kind} className="flex flex-col gap-2 py-3.5">
+                  <div key={row.kind} className="flex flex-col gap-2 py-4">
                     <button
                       type="button"
                       aria-expanded={isOpen}

@@ -235,8 +235,8 @@ export const AssetDetailDialog = ({
 
         <form onSubmit={handleSubmit} className="flex flex-col">
           <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto py-3">
-            <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/35 p-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            <div className="flex flex-col gap-section-gap rounded-xl border border-border bg-muted/35 p-4 text-xs">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[11px] text-muted-foreground">자산 분류</span>
                   <span className="font-semibold text-foreground">{groupLabel}</span>
@@ -278,7 +278,7 @@ export const AssetDetailDialog = ({
               </div>
 
               {asset.memo ? (
-                <div className="border-t border-border/80 pt-2.5">
+                <div className="border-t border-border/80 pt-3">
                   <p className="mb-0.5 text-[11px] text-muted-foreground">메모</p>
                   <p className="leading-relaxed whitespace-pre-wrap text-foreground break-keep">{asset.memo}</p>
                 </div>
@@ -286,7 +286,7 @@ export const AssetDetailDialog = ({
             </div>
 
             {hasExpectedFlows ? (
-              <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+              <div className="flex flex-col gap-section-gap border-t border-border pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-foreground">입출금 예정 내역</span>
                   <span className="text-[11px] text-muted-foreground">총 {displayFlows.length}건</span>
@@ -299,7 +299,7 @@ export const AssetDetailDialog = ({
 
                     if (!hasChildren) {
                       return (
-                        <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                        <div key={flow.id} className="flex items-center justify-between gap-3 px-list-x py-list-y text-sm">
                           <div className="min-w-0 flex-1">
                             <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
                             <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
@@ -318,7 +318,7 @@ export const AssetDetailDialog = ({
                           type="button"
                           aria-expanded={isExpanded}
                           onClick={() => toggleFlowExpanded(flow.id)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-muted/35"
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-list-y text-left text-sm transition-colors hover:bg-muted/35"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
@@ -335,7 +335,7 @@ export const AssetDetailDialog = ({
                         {isExpanded ? (
                           <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/30">
                             {flow.children!.map((child) => (
-                              <div key={child.id} className="flex items-center justify-between gap-3 py-2 pl-5 pr-3.5 text-xs">
+                              <div key={child.id} className="flex items-center justify-between gap-3 py-2 pl-5 pr-4 text-xs">
                                 <div className="min-w-0 flex-1">
                                   <p className="wrap-anywhere font-medium text-foreground">{child.label}</p>
                                   <p className="wrap-anywhere text-[11px] text-muted-foreground">{child.subLabel}</p>
@@ -527,7 +527,7 @@ export const AssetDetailDialog = ({
                   />
                 </div>
                 {previewReturn ? (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-xs tabular-nums">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3 py-list-y text-xs tabular-nums">
                     <span className="text-muted-foreground">평가손익(수익률)</span>
                     <strong className={cn('text-sm font-extrabold', previewReturn.profit > 0 ? 'text-income' : previewReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
                       {formatSignedWon(previewReturn.profit)}
@@ -544,7 +544,7 @@ export const AssetDetailDialog = ({
               </p>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-list-y text-xs">
               <span className="text-muted-foreground">자산 정보도 수정하고 싶나요?</span>
               <button
                 type="button"
@@ -609,7 +609,7 @@ export const LivingBudgetDiffDialog = ({
         </DialogHeader>
 
         <DialogBody className="flex flex-col gap-4 py-3">
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/35 p-3.5 text-sm tabular-nums">
+          <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/35 p-4 text-sm tabular-nums">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">생활 자금 현재 잔액</span>
               <span className="font-semibold text-foreground">{formatWon(livingCurrentTotal)}</span>
@@ -677,7 +677,7 @@ export const AssetReceivablesDialog = ({
         </DialogHeader>
 
         <DialogBody className="flex flex-col gap-3 py-3">
-          <div className="flex items-center justify-between rounded-xl border border-positive/30 bg-positive-tint/30 px-3.5 py-2.5 text-sm tabular-nums">
+          <div className="flex items-center justify-between rounded-xl border border-positive/30 bg-positive-tint/30 px-list-x py-list-y text-sm tabular-nums">
             <span className="font-semibold text-foreground">총 미회수 금액</span>
             <strong className="text-base font-extrabold text-positive">{formatWon(totalUncollected)}</strong>
           </div>
@@ -687,7 +687,7 @@ export const AssetReceivablesDialog = ({
               const member = item.personMemberId ? memberMap.get(item.personMemberId) : undefined;
               const personName = member?.name ?? item.personName ?? '구성원';
               return (
-                <div key={item.key} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm">
+                <div key={item.key} className="flex items-center justify-between gap-2 px-list-x py-list-y text-sm">
                   <div className="flex min-w-0 items-center gap-2">
                     {item.personMemberId ? (
                       <MemberAvatar ledgerId={ledgerId} memberId={item.personMemberId} size="xs" variant="avatar" />

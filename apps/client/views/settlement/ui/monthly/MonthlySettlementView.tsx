@@ -164,7 +164,7 @@ export const MonthlySettlementView = ({
   );
 
   return (
-    <div className="-mt-2.5 flex flex-col gap-stack-mobile lg:-mt-3.5 lg:gap-stack-desktop">
+    <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
       {hasMonthBudgets ? (
         <>
           <section aria-label="월별 예산 요약">
@@ -174,7 +174,7 @@ export const MonthlySettlementView = ({
               titleAs="span"
               helpLabel="남은 생활비 계산 기준 보기"
               helpText={
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <p className="font-bold text-foreground">남은 생활비는 어떻게 계산되나요?</p>
                   <p className="text-muted-foreground">
                     카드값·계좌·현금 지출과 예정 지출을 모두 빼서 <strong className="font-bold text-foreground">지금 실제로 써도 되는 돈</strong>을 보여드려요.
@@ -203,7 +203,7 @@ export const MonthlySettlementView = ({
                 remainingTotal < 0 || !isAllOwners ? (
                   <>
                     {remainingTotal < 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-400/25 px-2.5 py-0.5 text-[11px] font-semibold text-rose-100">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-400/25 px-3 py-0.5 text-[11px] font-semibold text-rose-100">
                         <AlertTriangle aria-hidden="true" className="size-3" />
                         예산 초과
                       </span>

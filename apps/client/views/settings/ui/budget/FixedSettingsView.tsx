@@ -6,7 +6,7 @@ import { useSettingsData } from '../shared/SettingsFrame';
 
 import { FixedRuleSection } from './FixedRuleSection';
 
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { useLedgerMemberProfiles, type CategoryIconKey } from '@/entities/ledger';
 import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
 import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -37,6 +37,7 @@ export const FixedSettingsView = () => {
   const sortedCards = [...settings.cards].sort((a, b) => a.sortOrder - b.sortOrder);
   const assetMap = new Map(sortedAssets.map((asset) => [asset.id, asset.name]));
   const cardMap = new Map(sortedCards.map((card) => [card.id, card.name]));
+  const categoryById = new Map(settings.categories.map((category) => [category.id, category]));
   const categoryMap = new Map(settings.categories.map((category) => [category.id, category.name]));
   const incomeMethodOrder = sortedAssets.map((asset) => `asset:${asset.id}`);
   const expenseMethodOrder = [...sortedCards.map((card) => `card:${card.id}`), ...incomeMethodOrder];
@@ -44,6 +45,11 @@ export const FixedSettingsView = () => {
   const resolveMember = (memberId: string) => memberMap.get(memberId) ?? { id: memberId, name: '구성원' };
   const resolveIncomeBadge = (rule: Rule) => (rule.incomeType ? resolveIncomeKind(rule.incomeType) : '수입');
   const resolveExpenseBadge = (rule: Rule) => (rule.categoryId ? (categoryMap.get(rule.categoryId) ?? '미분류') : '미분류');
+  const resolveExpenseCategoryMeta = (rule: Rule) => {
+    const category = rule.categoryId ? categoryById.get(rule.categoryId) : undefined;
+    if (!category) return undefined;
+    return { iconKey: category.iconKey as CategoryIconKey | undefined, color: category.color };
+  };
   const resolveIncomeMethod = (rule: Rule) => (rule.assetId ? (assetMap.get(rule.assetId) ?? '계좌 미지정') : '입금 계좌 미지정');
 
   const resolveExpenseMethod = (rule: Rule) => {
@@ -72,6 +78,7 @@ export const FixedSettingsView = () => {
           rules={settings.recurringRules.filter((rule) => rule.kind === 'expense')}
           resolveMember={resolveMember}
           resolveBadgeLabel={resolveExpenseBadge}
+          resolveCategoryMeta={resolveExpenseCategoryMeta}
           resolveMethodLabel={resolveExpenseMethod}
           methodOrder={expenseMethodOrder}
           onAdd={() => setEditor({ kind: 'expense' })}

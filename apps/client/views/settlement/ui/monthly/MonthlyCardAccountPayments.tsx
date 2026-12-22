@@ -32,11 +32,11 @@ export const MonthlyCardAccountPayments = ({
       </CardHeader>
       <CardContent>
         {assetStates.isError && !assetStates.data ? (
-          <Button type="button" size="sm" variant="outline" className="mb-2.5" onClick={() => void assetStates.refetch()}>
+          <Button type="button" size="sm" variant="outline" className="mb-3" onClick={() => void assetStates.refetch()}>
             계좌 잔액 다시 불러오기
           </Button>
         ) : null}
-        <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-section-gap md:grid-cols-2">
           {visibleAccounts.map(({ accountId, accountName, totalDue, entries, previousMonthUnpaid = 0, previousMonthEntries = [] }) => {
             const currentBalance = getAssetBalance(assetStates.data?.[accountId]);
             const requiredAmount = totalDue + previousMonthUnpaid;
@@ -47,7 +47,7 @@ export const MonthlyCardAccountPayments = ({
                 key={accountId}
                 className={cn('group/account overflow-hidden rounded-xl border transition-colors', shortfall > 0 ? 'border-destructive/40 bg-destructive-tint/20' : 'border-border bg-background/60')}
               >
-                <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-2.5 p-3.5 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-section-gap p-4 [&::-webkit-details-marker]:hidden">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
@@ -92,7 +92,7 @@ export const MonthlyCardAccountPayments = ({
                     ) : null}
                   </dl>
                 </summary>
-                <div className="border-t border-border bg-card px-3.5 py-2.5">
+                <div className="border-t border-border bg-card px-list-x py-list-y">
                   <ul className="divide-y divide-border/70" aria-label={previousMonthUnpaid > 0 ? `전월 미납 및 ${period.month}월 출금 예정 내역` : `${period.month}월 출금 예정 내역`}>
                     {[...previousMonthEntries, ...entries].map((entry, index) => (
                       <li key={entry.id} className="flex flex-col gap-0.5 py-2 first:pt-0.5 last:pb-0.5">

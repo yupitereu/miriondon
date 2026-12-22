@@ -44,7 +44,7 @@ export const ExpenseRatioModeToggle = ({ value, onChange }: { value: ExpenseRati
           aria-selected={active}
           onClick={() => onChange(option.key)}
           className={cn(
-            'cursor-pointer rounded-full px-2.5 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+            'cursor-pointer rounded-full px-3 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
             active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
           )}
         >
@@ -105,7 +105,7 @@ export const ExpenseStructureBreakdown = ({ fixedSpent, variableSpent, installme
         </div>
       </dl>
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs tabular-nums">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
         <span className="text-muted-foreground">소비성 지출 합계</span>
         <span className="font-bold text-foreground">{formatWon(total)}</span>
       </div>

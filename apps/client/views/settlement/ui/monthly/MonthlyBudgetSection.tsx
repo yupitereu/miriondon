@@ -176,7 +176,7 @@ export const MonthlyBudgetSection = ({
                     aria-selected={active}
                     onClick={() => onChangeBudgetNatureFilter(tab.id)}
                     className={cn(
-                      'min-h-8 cursor-pointer rounded-full px-2.5 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-0',
+                      'min-h-8 cursor-pointer rounded-full px-3 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-0',
                       active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
@@ -199,7 +199,7 @@ export const MonthlyBudgetSection = ({
         <div>
           <div>
             {currPoints.length > 0 || plannedPoints.length > 0 ? (
-              <div className="mb-3.5 border-b border-border pb-3.5">
+              <div className="mb-4 border-b border-border pb-4">
                 {expenseSameDayDiff !== null && prevPoints.length > 0 ? (
                   <div className="mb-2 text-xs tabular-nums">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -436,7 +436,7 @@ export const MonthlyBudgetSection = ({
               <p className="py-4 text-center text-xs text-muted-foreground">해당 조건의 분류가 없어요.</p>
             ) : (
               <>
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-3.5 md:hidden">
+                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
                   {sectionCategoryBudgets.map((item, index) => {
                     const available = item.budget + item.carryOver;
                     const remaining = available - item.spent;
@@ -445,7 +445,7 @@ export const MonthlyBudgetSection = ({
                     const colorValue = getCategoryColorValue(item.color, index);
 
                     return (
-                      <div key={item.id} className="flex flex-col gap-2.5 py-3.5">
+                      <div key={item.id} className="flex flex-col gap-section-gap py-4">
                         <div className="flex items-start justify-between gap-3">
                           <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
                             <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>

@@ -540,7 +540,7 @@ export const FundsView = ({
         title="납부 준비 필요 금액"
         helpLabel="납부 준비 필요 금액 및 납부 상태 안내"
         helpText={
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <p className="font-bold text-foreground">납부 관리 상태 안내</p>
             <p className="text-muted-foreground">
               생활비 통장과 결제 계좌를 나눠 쓸 때 옮겨둘 금액을 관리해요. 통장을 하나로 쓴다면 &apos;납부 대기&apos; 없이 예정일이 지난 뒤 &apos;확인할 거래&apos;에서 바로 완료 처리할 수 있어요.
@@ -564,7 +564,7 @@ export const FundsView = ({
         badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['납부 준비 필요'].count}건</span>}
         action={
           hasActiveFilters ? (
-            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
           ) : null
         }
         value={formatWon(allPrepareNeededTotal)}
@@ -610,7 +610,7 @@ export const FundsView = ({
       {activeStatus === '납부 준비 필요' || visibleItems.length > 0 ? (
         <Card padding="none" className="gap-0 overflow-hidden" aria-label={accountSummaryTitle}>
           <div className="flex min-h-11 items-center justify-between gap-2 transition-colors hover:bg-muted/35">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-2.5 pl-3.5 md:pl-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-list-y pl-4 md:pl-4">
               <button
                 type="button"
                 aria-expanded={isSummaryOpen}
@@ -656,7 +656,7 @@ export const FundsView = ({
               aria-expanded={isSummaryOpen}
               aria-label={`${accountSummaryTitle} ${isSummaryOpen ? '접기' : '펼치기'}`}
               onClick={() => setSummaryOpenByTab((prev) => ({ ...prev, [activeStatus]: !prev[activeStatus] }))}
-              className="flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-2.5 pr-3.5 pl-2 text-xs font-extrabold text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm"
+              className="flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-list-y pr-4 pl-2 text-xs font-extrabold text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm"
             >
               <span>{formatWon(accountSummaryTotal)}</span>
               <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isSummaryOpen && 'rotate-180')} />
@@ -677,7 +677,7 @@ export const FundsView = ({
                           type="button"
                           aria-label={`${getAccountFlowLabel(group)} 상세 거래내역 및 조정 금액 수정`}
                           onClick={() => openAccountDetails(group)}
-                          className="flex w-full cursor-pointer flex-col gap-1.5 px-3.5 py-2.5 text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                          className="flex w-full cursor-pointer flex-col gap-1.5 px-list-x py-list-y text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           <span className="flex items-center justify-between gap-2">
                             <span className="min-w-0 font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
@@ -699,16 +699,16 @@ export const FundsView = ({
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
                         </th>
-                        <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-3 py-list-y text-right font-medium whitespace-nowrap">
                           거래 합계
                         </th>
-                        <th scope="col" className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-3 py-list-y text-right font-medium whitespace-nowrap">
                           <ColumnHelpPopover label="조정 금액" description={ADJUSTMENT_HELP_TEXT} />
                         </th>
-                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-4 py-list-y text-right font-medium whitespace-nowrap">
                           <ColumnHelpPopover label="준비 필요 금액" description={PREPARE_NEEDED_HELP_TEXT} />
                         </th>
                       </tr>
@@ -728,10 +728,10 @@ export const FundsView = ({
                           }}
                           className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
-                          <td className={cn('px-3 py-2.5 text-right whitespace-nowrap', getAdjustmentTextClass(group.adjustment))}>{formatSignedWon(group.adjustment)}</td>
-                          <td className="px-4 py-2.5 text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
+                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
+                          <td className="px-3 py-list-y text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
+                          <td className={cn('px-3 py-list-y text-right whitespace-nowrap', getAdjustmentTextClass(group.adjustment))}>{formatSignedWon(group.adjustment)}</td>
+                          <td className="px-4 py-list-y text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -742,7 +742,7 @@ export const FundsView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {summaryGroups.map((group) => (
-                      <li key={getFundAccountGroupKey(group)} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
+                      <li key={getFundAccountGroupKey(group)} className="flex items-center justify-between gap-2 px-list-x py-list-y text-xs tabular-nums">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="font-bold leading-relaxed text-foreground break-words">{group.account.name}</span>
                           <span className="shrink-0 text-[11px] text-muted-foreground">{group.count}건</span>
@@ -756,13 +756,13 @@ export const FundsView = ({
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
                         </th>
-                        <th scope="col" className="w-24 px-3 py-2.5 text-center font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-3 py-list-y text-center font-medium whitespace-nowrap">
                           건수
                         </th>
-                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-4 py-list-y text-right font-medium whitespace-nowrap">
                           {activeStatus === '납부 대기' ? '납부 대기 금액' : '납부 완료 금액'}
                         </th>
                       </tr>
@@ -770,9 +770,9 @@ export const FundsView = ({
                     <tbody className="divide-y divide-border tabular-nums">
                       {summaryGroups.map((group) => (
                         <tr key={getFundAccountGroupKey(group)}>
-                          <td className="px-4 py-2.5 font-bold leading-relaxed text-foreground">{group.account.name}</td>
-                          <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{group.count}건</td>
-                          <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
+                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">{group.account.name}</td>
+                          <td className="px-3 py-list-y text-center text-muted-foreground whitespace-nowrap">{group.count}건</td>
+                          <td className="px-4 py-list-y text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -805,7 +805,7 @@ export const FundsView = ({
             aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -949,17 +949,17 @@ export const FundsView = ({
                         <td className="py-1 pl-1 pr-0" onClick={(e) => e.stopPropagation()}>
                           <Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />
                         </td>
-                        <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
-                        <td className="min-w-0 px-3 py-3.5">
+                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                        <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{item.merchant}</span>
                             {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
                           </div>
                         </td>
-                        <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
-                        <td className="truncate px-3 py-3.5 text-xs text-muted-foreground whitespace-nowrap">{fundingAccountName}</td>
-                        <td className="truncate px-3 py-3.5 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
-                        <td className="py-3.5 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
+                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
+                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{fundingAccountName}</td>
+                        <td className="truncate px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
+                        <td className="py-4 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
                       </tr>
                     );
                   })}
@@ -971,7 +971,7 @@ export const FundsView = ({
 
         {/* Bottom Selection Action Bar */}
         {visibleItems.length > 0 ? (
-          <div className="flex flex-col gap-2.5 border-t border-border bg-muted/40 p-3.5 md:flex-row md:items-center md:justify-end">
+          <div className="flex flex-col gap-section-gap border-t border-border bg-muted/40 p-4 md:flex-row md:items-center md:justify-end">
             <div className="grid grid-cols-2 gap-2 md:flex md:shrink-0 md:items-center">{renderActionButtons(selectedItems.length === 0 || isTransitionPending)}</div>
           </div>
         ) : null}

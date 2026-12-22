@@ -440,7 +440,7 @@ export const AssetsView = ({
             <span className="text-xl font-extrabold tracking-tight text-primary tabular-nums lg:text-2xl">{formatWon(overallSummary.totalAssets)}</span>
           </div>
 
-          <div className="flex flex-col gap-1.5 border-t border-primary/15 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
+          <div className="flex flex-col gap-1.5 border-t border-primary/15 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
             {assetGroupBreakdowns.map(({ meta, total }) => (
               <div key={meta.key} className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground break-keep">{meta.label}</span>
@@ -477,7 +477,7 @@ export const AssetsView = ({
             <span className="text-xl font-extrabold tracking-tight text-destructive tabular-nums lg:text-2xl">{formatWon(overallSummary.totalDebt)}</span>
           </div>
 
-          <div className="flex flex-col gap-1.5 border-t border-border/70 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
+          <div className="flex flex-col gap-1.5 border-t border-border/70 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
             {debtTypeBreakdowns.length > 0 ? (
               debtTypeBreakdowns.map((entry) => (
                 <div key={entry.typeLabel} className="flex items-center justify-between gap-2">
@@ -519,7 +519,7 @@ export const AssetsView = ({
           </div>
 
           {overallExpectedNet !== 0 ? (
-            <div className="flex items-center justify-between gap-2 border-t border-hero-foreground/20 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
+            <div className="flex items-center justify-between gap-2 border-t border-hero-foreground/20 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
               <span className="text-hero-foreground/80 break-keep">예상 잔액 기준</span>
               <span className="font-bold whitespace-nowrap text-hero-foreground">{formatWon(overallProjectedNetWorth)}</span>
             </div>
@@ -533,9 +533,9 @@ export const AssetsView = ({
             <button
               type="button"
               onClick={() => setReceivablesDialogOpen(true)}
-              className="group flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border-strong bg-card px-3.5 py-2.5 text-left transition-colors hover:border-positive/50 hover:bg-positive-tint/25"
+              className="group flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border-strong bg-card px-list-x py-list-y text-left transition-colors hover:border-positive/50 hover:bg-positive-tint/25"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-section-gap">
                 <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive">
                   <HandCoins className="size-4" />
                 </span>
@@ -564,7 +564,7 @@ export const AssetsView = ({
             aria-label={filterCount > 0 ? `상세 검색 ${filterCount}개 선택됨` : '상세 검색'}
             onClick={() => setFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -636,7 +636,7 @@ export const AssetsView = ({
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleGroupCollapsed(meta.key)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 md:px-4',
+                    'flex w-full cursor-pointer items-center justify-between gap-2 px-list-x py-list-y text-left transition-colors hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 md:px-4',
                     !isCollapsed && 'border-b border-border',
                     visual.headerBgClass
                   )}
@@ -687,7 +687,7 @@ export const AssetsView = ({
                             onClick={() => handleOpenAssetDetail(item)}
                             onKeyDown={(event) => handleRowKeyDown(event, item)}
                             className={cn(
-                              'flex cursor-pointer flex-col gap-0.5 px-3.5 py-3 transition-colors',
+                              'flex cursor-pointer flex-col gap-0.5 px-list-x py-3 transition-colors',
                               hasNegative ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35' : 'hover:bg-muted/25'
                             )}
                           >
@@ -748,7 +748,7 @@ export const AssetsView = ({
                             </div>
 
                             {hasExpected ? (
-                              <div className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-[11px] tabular-nums">
+                              <div className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5 text-[11px] tabular-nums">
                                 <ExpectedAmounts inflow={inflow} outflow={outflow} />
                                 <span className={cn('shrink-0 font-semibold', isNegativeProjected ? 'text-destructive' : 'text-primary')}>
                                   예상 잔액 {projectedVal !== null ? formatWon(projectedVal) : '—'}
