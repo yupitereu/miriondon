@@ -214,6 +214,34 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
   expect(onChange.mock.lastCall?.[0]).toMatchObject({ paymentAmount: 40680, prepaidAmount: null, splits: [{ amount: 40680 }] });
 });
 
+it('결제 수단 옵션은 가계부 설정 그룹 순서(신용카드 → 체크카드 → 생활 자금 → 저축·투자)로 정렬하고 비활성은 각 그룹 뒤로 보낸다', () => {
+  const baseCard = {
+    ownerMemberId: 'member-1',
+    paymentAssetId: 'asset-pay',
+    fundingAssetId: 'asset-fund',
+    installmentRule: 'first_month_total' as const,
+    performanceRuleConfirmed: true,
+    hasPerformanceCondition: false,
+    exclusionText: null
+  };
+  const unorderedCards = [
+    { ...baseCard, id: 'd1', displayName: '체크카드1', lastFour: '1111', cardType: 'debit' as const, status: 'active' },
+    { ...baseCard, id: 'c-inactive', displayName: '비활성신용', lastFour: '2222', cardType: 'credit' as const, status: 'inactive' },
+    { ...baseCard, id: 'c1', displayName: '신용카드1', lastFour: '3333', cardType: 'credit' as const, status: 'active' },
+    { ...baseCard, id: 'c2', displayName: '신용카드2', lastFour: '4444', cardType: 'credit' as const, status: 'active' },
+    { ...baseCard, id: 'd2', displayName: '체크카드2', lastFour: '5555', cardType: 'debit' as const, status: 'active' }
+  ];
+  const unorderedAccounts = [
+    { id: 'a-sav', name: '파킹통장', ownerMemberId: 'member-1', kind: 'savings_investment', subtype: 'bank_account', valuationMode: 'manual', status: 'active' },
+    { id: 'a-cash-inactive', name: '비활성통장', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'bank_account', valuationMode: 'manual', status: 'inactive' },
+    { id: 'a-cash-1', name: '생활비통장', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'bank_account', valuationMode: 'manual', status: 'active' },
+    { id: 'a-cash-2', name: '현금', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'cash', valuationMode: 'manual', status: 'active' }
+  ];
+
+  const built = buildPaymentMethodOptions(unorderedCards, unorderedAccounts);
+  expect(built.map((item) => item.key)).toEqual(['card:c1', 'card:c2', 'card:c-inactive', 'card:d1', 'card:d2', 'asset:a-cash-1', 'asset:a-cash-2', 'asset:a-cash-inactive', 'asset:a-sav']);
+});
+
 it('미확정 결제 수단은 일치하는 카드만 기존 순서대로 상단에 추천하고 직접 선택한다', async () => {
   const onChange = vi.fn();
   HTMLElement.prototype.scrollIntoView ??= vi.fn();

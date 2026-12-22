@@ -1,4 +1,4 @@
-import { getKstDateParts, CARD_DISCOUNT_PERFORMANCE_RULES, EXPENSE_PAYMENT_STATUS_LABELS } from '@repo/domain';
+import { ASSET_KIND_VALUES, CARD_DISCOUNT_PERFORMANCE_RULES, CARD_TYPE_VALUES, EXPENSE_PAYMENT_STATUS_LABELS, getKstDateParts, type AssetKind } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import {
@@ -28,12 +28,21 @@ export const isFutureTransactionDate = (date: Date): boolean => {
   return formatIsoDate(date) > todayStr;
 };
 
+const CARD_TYPE_ORDER = new Map<string, number>(CARD_TYPE_VALUES.map((type, index) => [type, index]));
+const ASSET_KIND_ORDER = new Map<string, number>(ASSET_KIND_VALUES.map((kind: AssetKind, index) => [kind, index]));
+
 export const buildPaymentMethodOptions = (
   cards: readonly ExpenseCardOptionDto[],
   accounts: readonly ExpenseAccountOptionDto[],
   _memberNamesById?: ReadonlyMap<string, string>
 ): ResolvedPaymentMethod[] => {
-  const cardMethods: ResolvedPaymentMethod[] = cards.map((card) => {
+  const orderedCards = [...cards].sort((a, b) => {
+    const typeDiff = (CARD_TYPE_ORDER.get(a.cardType) ?? CARD_TYPE_ORDER.size) - (CARD_TYPE_ORDER.get(b.cardType) ?? CARD_TYPE_ORDER.size);
+    if (typeDiff !== 0) return typeDiff;
+    return Number(a.status === 'inactive') - Number(b.status === 'inactive');
+  });
+
+  const cardMethods: ResolvedPaymentMethod[] = orderedCards.map((card) => {
     const lastFour = card.lastFour ? `(${card.lastFour})` : '';
     return {
       key: `card:${card.id}`,
@@ -52,7 +61,13 @@ export const buildPaymentMethodOptions = (
     };
   });
 
-  const accountMethods: ResolvedPaymentMethod[] = accounts.map((account) => {
+  const orderedAccounts = [...accounts].sort((a, b) => {
+    const kindDiff = (ASSET_KIND_ORDER.get(a.kind) ?? ASSET_KIND_ORDER.size) - (ASSET_KIND_ORDER.get(b.kind) ?? ASSET_KIND_ORDER.size);
+    if (kindDiff !== 0) return kindDiff;
+    return Number(a.status === 'inactive') - Number(b.status === 'inactive');
+  });
+
+  const accountMethods: ResolvedPaymentMethod[] = orderedAccounts.map((account) => {
     const isCash = account.subtype === 'cash';
     return {
       key: `asset:${account.id}`,
