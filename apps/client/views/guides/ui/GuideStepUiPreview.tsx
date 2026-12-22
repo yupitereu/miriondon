@@ -185,12 +185,12 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="space-y-2 tabular-nums">
-              <div className="flex justify-between">
-                <span>10일 · 통신비</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>10일 · 통신비 (할인 반영)</span>
                 <strong>50,000원</strong>
               </div>
-              <div className="flex justify-between">
-                <span>25일 · 월세</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>25일 · 월세 (송금 계좌 지정)</span>
                 <strong>420,000원</strong>
               </div>
             </div>
@@ -206,7 +206,7 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
       case '04':
         return (
           <PreviewFrame>
-            <ReadonlyField label="이번 달 통신비" value="55,000" suffix="원" />
+            <ReadonlyField label="이번 달 통신비 (규칙 유지)" value="55,000" suffix="원" />
             <p className="mt-2 font-bold text-primary">수정 후 남은 생활비 1,025,000원</p>
           </PreviewFrame>
         );
@@ -383,13 +383,13 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
           <PreviewFrame>
             <div className="flex flex-wrap gap-1.5">
               <Badge size="sm" variant="positive">
+                비밀번호 무수집
+              </Badge>
+              <Badge size="sm" variant="positive">
                 공동인증서 불필요
               </Badge>
-              <Badge size="sm" variant="wine">
-                카드값 즉시 선차감
-              </Badge>
               <Badge size="sm" variant="neutral">
-                PC·모바일 웹
+                자동 스크래핑 없음
               </Badge>
             </div>
           </PreviewFrame>
@@ -398,9 +398,68 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
-              <span className="font-semibold text-foreground">영수증 · 카드 이용내역 파일</span>
+              <span className="font-semibold text-foreground">가맹점 · 금액 · 메모 · 잔액</span>
+              <Badge size="sm" variant="wine">
+                AES-256-GCM
+              </Badge>
+            </div>
+          </PreviewFrame>
+        );
+      case '03':
+        return (
+          <PreviewFrame>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge size="sm" variant="wine">
+                Google Cloud KMS
+              </Badge>
+              <Badge size="sm" variant="neutral">
+                AAD 위·변조 검증
+              </Badge>
               <Badge size="sm" variant="positive">
-                확인 후 저장
+                메모리 즉시 초기화
+              </Badge>
+            </div>
+          </PreviewFrame>
+        );
+      case '04':
+        return (
+          <PreviewFrame>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
+              <span className="font-semibold text-foreground">공동 가계부 내 개인 계좌</span>
+              <Badge size="sm" variant="neutral">
+                비공개 (소유자만)
+              </Badge>
+            </div>
+          </PreviewFrame>
+        );
+    }
+  }
+
+  if (slug === 'data-integrity-vs-auto-input') {
+    switch (step) {
+      case '01':
+        return (
+          <PreviewFrame>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge size="sm" variant="neutral">
+                할인 후 실결제액
+              </Badge>
+              <Badge size="sm" variant="neutral">
+                포인트 · 실적
+              </Badge>
+              <Badge size="sm" variant="neutral">
+                실사용자 · 분류
+              </Badge>
+            </div>
+          </PreviewFrame>
+        );
+      case '02':
+        return (
+          <PreviewFrame>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
+              <span className="font-semibold text-foreground">명세서 · 고정지출 겹침</span>
+              <Badge size="sm" variant="positive">
+                중복 후보 검토
               </Badge>
             </div>
           </PreviewFrame>
@@ -409,26 +468,18 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <ReadonlyField label="생활비 계좌" value="KB국민ONE 통장" />
-              <ReadonlyField label="현재 잔액" value="3,000,000" suffix="원" />
+              <ReadonlyField label="지출 상태 변경" value="납부 대기 → 납부 완료" />
+              <ReadonlyField label="선택 계좌 잔액" value="변경 전후 확인 후 반영" />
             </div>
           </PreviewFrame>
         );
       case '04':
         return (
           <PreviewFrame>
-            <div className="flex flex-wrap gap-1.5">
-              <Badge size="sm" variant="neutral">
-                카드 실적
-              </Badge>
-              <Badge size="sm" variant="neutral">
-                할부·고정지출
-              </Badge>
-              <Badge size="sm" variant="neutral">
-                1/N 정산
-              </Badge>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
+              <span className="font-semibold text-foreground">카드 파일 · 영수증 · AI 대화</span>
               <Badge size="sm" variant="wine">
-                가족 가계부
+                확인 후 확정
               </Badge>
             </div>
           </PreviewFrame>

@@ -251,24 +251,50 @@ const AiAssistantVisual = () => (
 const NoBankLinkBudgetVisual = () => (
   <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-xs shadow-xs">
     <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2.5">
-      <span className="font-bold text-foreground">방식 한눈에 비교</span>
+      <span className="font-bold text-foreground">미리온돈 보안·암호화</span>
       <Badge size="sm" variant="wine">
-        비연동 · 선차감형
+        AES-256-GCM
       </Badge>
     </div>
 
     <div className="grid grid-cols-2 gap-2.5">
       <div className="space-y-1.5 rounded-xl bg-muted/45 p-3">
-        <p className="font-bold text-muted-foreground">자동 연동형 앱</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 금융 정보 연결 필요</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 거래 수집 방식은 서비스별로 다름</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 지출 반영 시점은 서비스별로 다름</p>
+        <p className="font-bold text-muted-foreground">금융 자격증명</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 은행 비밀번호 무수집</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 공동인증서 연동 없음</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 비공개 자산 열람 차단</p>
       </div>
       <div className="space-y-1.5 rounded-xl border border-primary/25 bg-primary-tint/35 p-3">
-        <p className="font-bold text-primary">미리온돈</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 계좌 비밀번호 연동 불필요</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 카드값·할부 즉시 선차감</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 파일·AI 대화로 확인 후 저장</p>
+        <p className="font-bold text-primary">저장 데이터 보호</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 필드 단위 암호문 저장</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· Google Cloud KMS 분리</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· AAD 위·변조 검증</p>
+      </div>
+    </div>
+  </div>
+);
+
+const DataIntegrityVisual = () => (
+  <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-xs shadow-xs">
+    <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2.5">
+      <span className="font-bold text-foreground">자동 수집 vs 확인 후 확정</span>
+      <Badge size="sm" variant="positive">
+        데이터 정합성
+      </Badge>
+    </div>
+
+    <div className="grid grid-cols-2 gap-2.5">
+      <div className="space-y-1.5 rounded-xl bg-muted/45 p-3">
+        <p className="font-bold text-muted-foreground">알림·단축어 자동 입력</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 할인·포인트 차액 오차</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 취소 누락·중복 적재</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 실사용자·분류 정보 누락</p>
+      </div>
+      <div className="space-y-1.5 rounded-xl border border-positive/25 bg-positive-tint/35 p-3">
+        <p className="font-bold text-positive">미리온돈</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 실결제액 검토 후 확정</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 중복 후보 사전 제외</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 상태 변경 시 잔액 반영</p>
       </div>
     </div>
   </div>
@@ -292,5 +318,7 @@ export const GuideVisualMockup = ({ slug }: { slug: GuideSlug }) => {
       return <AiAssistantVisual />;
     case 'no-bank-link-budget':
       return <NoBankLinkBudgetVisual />;
+    case 'data-integrity-vs-auto-input':
+      return <DataIntegrityVisual />;
   }
 };

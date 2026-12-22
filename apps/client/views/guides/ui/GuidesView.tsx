@@ -38,8 +38,8 @@ const GUIDE_CARD_VISUALS: Record<
     icon: CalendarDays,
     gradientClass: 'from-positive-tint/55 via-positive-tint/15 to-card border-positive/20',
     iconToneClass: 'bg-positive-tint text-positive',
-    kpiLabel: '예산 150만원 − 고정 지출 47만원',
-    kpiValue: '남은 생활비 103만원'
+    kpiLabel: '할인 · 실적 · 준비금 계좌 지정',
+    kpiValue: '남은 생활비 103만원 선차감'
   },
   'card-performance': {
     icon: ShieldCheck,
@@ -73,8 +73,15 @@ const GUIDE_CARD_VISUALS: Record<
     icon: ShieldCheck,
     gradientClass: 'from-primary-tint/55 via-muted/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
-    kpiLabel: '자동 연동형 vs 비연동·선차감형',
-    kpiValue: '내게 맞는 가계부 비교'
+    kpiLabel: '비밀번호 무수집 · KMS 키 분리',
+    kpiValue: 'AES-256-GCM 필드 암호화'
+  },
+  'data-integrity-vs-auto-input': {
+    icon: ListChecks,
+    gradientClass: 'from-positive-tint/55 via-positive-tint/15 to-card border-positive/20',
+    iconToneClass: 'bg-positive-tint text-positive',
+    kpiLabel: '확인 후 확정 · 잔액 즉시 반영',
+    kpiValue: '오차·중복 없는 데이터 정합성'
   }
 };
 
