@@ -442,6 +442,13 @@
       "when": 1797899646249,
       "tag": "0062_recurring_funding_account",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797920828000,
+      "tag": "0063_user_terms_consent",
+      "breakpoints": true
     }
   ]
 }

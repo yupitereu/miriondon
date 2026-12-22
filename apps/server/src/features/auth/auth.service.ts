@@ -26,6 +26,7 @@ export class AuthFinishError extends Error {
 }
 
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
+export const CURRENT_TERMS_VERSION = '2026-12-22';
 
 @Injectable()
 export class AuthService {
@@ -249,10 +250,30 @@ export class AuthService {
       return this.crypto.decrypt(accountKey, value, `account:${user.id}:users:${user.id}:${field}:${version}`);
     };
     try {
-      return { id: user.id, displayName: await readField(user.displayNameCipher, 'display_name'), email: await readField(user.emailCipher, 'email') };
+      const termsAccepted = Boolean(user.termsAgreedAt && user.privacyAgreedAt && user.termsVersion === CURRENT_TERMS_VERSION);
+      return {
+        id: user.id,
+        displayName: await readField(user.displayNameCipher, 'display_name'),
+        email: await readField(user.emailCipher, 'email'),
+        termsAccepted
+      };
     } finally {
       decryptedKeys.forEach((accountKey) => accountKey.fill(0));
     }
+  }
+
+  async acceptTerms(userId: string) {
+    const now = new Date();
+    await this.db.orm
+      .update(users)
+      .set({
+        termsAgreedAt: now,
+        privacyAgreedAt: now,
+        termsVersion: CURRENT_TERMS_VERSION,
+        updatedAt: now
+      })
+      .where(eq(users.id, userId));
+    return { ok: true, termsAccepted: true };
   }
 
   async logout(id: string | undefined) {

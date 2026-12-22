@@ -1,5 +1,7 @@
-import { Controller, Get, HttpException, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpException, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
@@ -13,8 +15,9 @@ import {
   ApiUnauthorizedResponse
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 
-import { AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
+import { AuthConsentRequestDto, AuthConsentResponseDto, AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
 import { AuthFinishError, AuthService, SESSION_IDLE_SECONDS } from './auth.service';
 import { cookie, Public, resolveClientIp, type AuthenticatedRequest } from './session.guard';
 
@@ -110,6 +113,19 @@ export class AuthController {
       }
       return res.status(status).json({ message: '로그인 정보를 확인할 수 없습니다.' });
     }
+  }
+
+  @Post('consent')
+  @ApiCookieAuth('session')
+  @ApiOperation({ operationId: 'authAcceptTerms', summary: '이용약관 및 개인정보처리방침 필수 동의 저장' })
+  @ApiBody({ type: AuthConsentRequestDto })
+  @ApiOkResponse({ type: AuthConsentResponseDto })
+  @ApiBadRequestResponse({ type: AuthErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: AuthErrorResponseDto })
+  async acceptTerms(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    const parsed = z.object({ termsAgreed: z.literal(true), privacyAgreed: z.literal(true) }).strict().safeParse(body);
+    if (!parsed.success) throw new BadRequestException('이용약관과 개인정보처리방침에 모두 동의해 주세요.');
+    return this.auth.acceptTerms(req.authenticated.user.id);
   }
 
   @Post('logout')

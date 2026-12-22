@@ -17,6 +17,7 @@ import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
 export const PROFILE_QUERY_KEY = ['profile'] as const;
 export const TAX_PROFILE_QUERY_KEY = ['profile', 'tax'] as const;
+export { TermsConsentDialog } from './TermsConsentDialog';
 
 const ProfileAvatarHintsContext = createContext<{ profileHint?: ProfileHint }>({});
 

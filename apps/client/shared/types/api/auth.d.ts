@@ -11,6 +11,7 @@ export interface AuthMeResponseDto {
   id: string;
   displayName: string | null;
   email: string | null;
+  termsAccepted: boolean;
 }
 
 /** GET /auth/kakao/start — query params */

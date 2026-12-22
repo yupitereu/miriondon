@@ -32,6 +32,12 @@ export const users = app.table(
     sessionUserRef: bytea('session_user_ref').notNull().unique(),
     /** 계정 상태 (active: 활성, locked: 잠금, withdrawn: 탈퇴) */
     accountStatus: text('account_status').notNull().default('active'),
+    /** 이용약관 동의 시각 */
+    termsAgreedAt: timestamp('terms_agreed_at', { withTimezone: true }),
+    /** 개인정보처리방침 동의 시각 */
+    privacyAgreedAt: timestamp('privacy_agreed_at', { withTimezone: true }),
+    /** 동의한 이용약관·개인정보처리방침 버전 */
+    termsVersion: text('terms_version'),
     /** 계정 생성 시각 */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     /** 계정 최종 수정 시각 */
