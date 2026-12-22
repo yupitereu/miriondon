@@ -138,8 +138,6 @@ pnpm exec prettier --write <변경한-파일들>
 | `apps/client` 코드 변경                                          | `pnpm --filter miriondon-client lint`                                                       |
 | 클라이언트 타입·인터페이스·데이터 흐름·의존성에 영향을 주는 변경 | `pnpm --filter miriondon-client check-types`                                                |
 | `apps/client` 라우팅·Server/Client 경계·빌드 설정·의존성 변경    | `pnpm --filter miriondon-client build`                                                      |
-| `apps/design` 코드 변경                                          | `pnpm --filter miriondon-design lint`, `pnpm --filter miriondon-design check-types`         |
-| `apps/design` 라우팅·빌드 설정·의존성 변경                       | `pnpm --filter miriondon-design build`                                                      |
 | `apps/server` 코드 변경                                          | `pnpm --filter miriondon-server test`, `pnpm --filter miriondon-server build`               |
 | 서버 HTTP 계약 변경                                              | 필요한 HTTP 통합 테스트 실행                                                                |
 | 서버 PostgreSQL 연동 변경                                        | 전용 테스트 DB에서 관련 연동 테스트 실행                                                    |

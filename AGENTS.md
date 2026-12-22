@@ -8,7 +8,6 @@
 - Git & commit rules: [`.ai/git-rule.md`](.ai/git-rule.md)
 - Scope rules:
   - Client (`apps/client/**`): [`.ai/scopes/client.md`](.ai/scopes/client.md)
-  - Design (`apps/design/**`): [`.ai/scopes/design.md`](.ai/scopes/design.md)
   - Server (`apps/server/**`): [`.ai/scopes/server.md`](.ai/scopes/server.md)
   - Shared (`packages/**`): [`.ai/scopes/shared-packages.md`](.ai/scopes/shared-packages.md)
 - Specific skills:

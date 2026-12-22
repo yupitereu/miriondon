@@ -11,7 +11,6 @@
 - [`.ai/git-rule.md`](.ai/git-rule.md)는 Git 브랜치, 스테이징, 커밋 메시지 컨벤션의 기준 문서입니다.
 - 경로별 구현 규칙은 다음 문서를 함께 적용합니다.
   - [`apps/client/**`](.ai/scopes/client.md): Next.js 클라이언트
-  - [`apps/design/**`](.ai/scopes/design.md): 디자인 시스템 카탈로그 및 화면 시안 워크벤치
   - [`apps/server/**`](.ai/scopes/server.md): NestJS API와 Vercel 함수
   - [`packages/**`](.ai/scopes/shared-packages.md): 공용 UI와 프로젝트 설정
 - React/Next.js 컴포넌트를 생성·분리·리팩터링할 때는 [`.ai/skills/react-component/SKILL.md`](.ai/skills/react-component/SKILL.md)를 적용합니다.

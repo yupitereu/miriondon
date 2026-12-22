@@ -9,7 +9,6 @@
 | 클라이언트             | Vercel `miriondon-client`                      | Production `miriondon.com`, Preview `dev-miriondon.vercel.app` 연결·배포 완료                        |
 | 서버                   | Vercel `miriondon-server`                      | Production `miriondon-api.vercel.app`, Preview `dev-miriondon-api.vercel.app` 연결·배포 완료         |
 | 브라우저 쿠키 전송     | Axios credentials 및 API CORS                  | Axios(withCredentials)·CORS 및 `session`·`key_cache` httpOnly 쿠키 발급 구현 완료                    |
-| 디자인 시안            | Vercel `miriondon-design`                      | Production `miriondon-design.vercel.app`, Preview `dev-miriondon-design.vercel.app` 연결·배포 완료   |
 | 개발 데이터베이스      | Supabase `miriondon-dev`, 서울 리전 PostgreSQL | 프로젝트 정상. Vercel 서버 Preview에 `DATABASE_URL` 등록 확인. 실제 연결 및 스키마 검증 필요         |
 | 기존 Supabase 연동     | Vercel의 이전 Supabase 연동                    | Vercel 연동 삭제 확인. 개발 DB는 별도 Supabase 프로젝트로 관리                                       |
 | Redis                  | 독립 Upstash `miriondon-dev`                   | 데이터베이스 생성. Vercel 서버 Preview에 REST URL·토큰 변수 등록 확인. 실제 연결 검증 필요           |
@@ -32,10 +31,9 @@
 | ---------- | ------------------ | ----------------------------- | --------------------------------- |
 | 클라이언트 | `miriondon-client` | `miriondon.com`               | `dev-miriondon.vercel.app`        |
 | API 서버   | `miriondon-server` | `miriondon-api.vercel.app`    | `dev-miriondon-api.vercel.app`    |
-| 디자인앱   | `miriondon-design` | `miriondon-design.vercel.app` | `dev-miriondon-design.vercel.app` |
 
-- 세 프로젝트의 Production Branch는 `deploy/prd`로 지정함. `deploy/prd` 푸시는 Production 배포, `deploy/dev` 푸시는 Preview 배포 대상으로 사용함.
-- 각 앱의 `vercel.json`(`ignoreCommand`)에서 `deploy/dev`·`deploy/prd` 브랜치만 허용함. 클라이언트와 서버는 `scripts/vercel-ignore.sh`로 직전 배포와 비교해 해당 앱·의존 패키지·공통 설정 변경 시 빌드하며, 비교할 커밋이 없으면 빌드함. 디자인은 `npx turbo-ignore miriondon-design`을 사용함.
+- 두 프로젝트의 Production Branch는 `deploy/prd`로 지정함. `deploy/prd` 푸시는 Production 배포, `deploy/dev` 푸시는 Preview 배포 대상으로 사용함.
+- 각 앱의 `vercel.json`(`ignoreCommand`)에서 `deploy/dev`·`deploy/prd` 브랜치만 허용하며, `scripts/vercel-ignore.sh`로 직전 배포와 비교해 해당 앱·의존 패키지·공통 설정 변경 시 빌드함(비교할 커밋이 없으면 빌드함).
 
 ### 배포 브랜치와 스크립트
 

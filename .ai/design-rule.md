@@ -1,6 +1,6 @@
 # 디자인 및 UI 규칙
 
-`apps/client/**`, `apps/design/**`, `packages/ui-core/**`, `packages/ui-composition/**`의 UI 설계·구현에는 [`docs/design/design-system.md`](../docs/design/design-system.md)와 이 문서를 함께 적용합니다.
+`apps/client/**`, `packages/ui-core/**`, `packages/ui-composition/**`의 UI 설계·구현에는 [`docs/design/design-system.md`](../docs/design/design-system.md)와 이 문서를 함께 적용합니다.
 
 ## 공용 컴포넌트 및 규격 준수
 
