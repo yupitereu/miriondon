@@ -98,7 +98,6 @@ export type ReceivablesViewProps = {
   ledgers: LedgerSummary[];
   activeLedgerId: string;
   onLedgerChange: (ledgerId: string) => void;
-  onAddExpense: () => void;
   onEditRecord: (record: ReceivableRecordDto) => void;
   onConfirmBulkReceive: (payload: BulkReceiveReceivablesRequest) => Promise<void> | void;
   isBulkReceivePending?: boolean;
@@ -114,7 +113,6 @@ export const ReceivablesView = ({
   ledgers,
   activeLedgerId,
   onLedgerChange,
-  onAddExpense,
   onEditRecord,
   onConfirmBulkReceive,
   isBulkReceivePending = false,
@@ -352,7 +350,6 @@ export const ReceivablesView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      onAddExpense={onAddExpense}
       overlays={overlays}
     >
       {/* Top Hero Summary */}

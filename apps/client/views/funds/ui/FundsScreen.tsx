@@ -268,7 +268,6 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       activeLedgerId={activeLedgerId}
       onLedgerChange={selectLedger}
       backHref={`/expenses?month=${formatMonthKey(periodMonth)}`}
-      onAddExpense={editor.openCreate}
       onSaveAdjustment={async (assetId, sourceAssetId, amount, memo) => {
         await adjustmentMutation.mutateAsync({ ledgerId: activeLedgerId, assetId, sourceAssetId, amount, memo });
       }}

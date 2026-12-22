@@ -116,7 +116,6 @@ export type FundsViewProps = {
   activeLedgerId: string;
   onLedgerChange: (ledgerId: string) => void;
   backHref: string;
-  onAddExpense?: () => void;
   onSaveAdjustment: (assetId: string, sourceAssetId: string | null, amount: number, memo: string) => Promise<void> | void;
   onTransitionStatus: (
     targetStatus: ExpensePaymentStatusCode,
@@ -140,7 +139,6 @@ export const FundsView = ({
   activeLedgerId,
   onLedgerChange,
   backHref,
-  onAddExpense,
   onSaveAdjustment,
   onTransitionStatus,
   isAdjustmentPending = false,
@@ -531,9 +529,8 @@ export const FundsView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
+      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       mobilePeriodInTitle
-      onAddExpense={onAddExpense}
       overlays={overlays}
     >
       {/* Top Hero Summary */}

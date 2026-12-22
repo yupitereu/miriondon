@@ -163,7 +163,6 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
       ledgers={shellLedgers}
       activeLedgerId={activeLedgerId}
       onLedgerChange={selectLedger}
-      onAddExpense={editor.openCreate}
       onEditRecord={handleOpenEditRecord}
       onConfirmBulkReceive={async (payload) => {
         await bulkReceiveMutation.mutateAsync({ ledgerId: activeLedgerId, payload });

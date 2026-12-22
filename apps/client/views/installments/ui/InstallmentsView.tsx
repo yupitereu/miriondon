@@ -612,7 +612,6 @@ export const InstallmentsView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      onAddExpense={onAddExpense}
       overlays={overlays}
     >
       {/* Top Hero Summary Card */}
@@ -761,7 +760,7 @@ export const InstallmentsView = ({
           <h2 className="text-sm font-bold tracking-tight text-foreground md:text-base">할부 내역</h2>
           {visiblePlans.length > 0 && (
             <Button type="button" variant="expense" size="sm" onClick={onAddExpense}>
-              지출 추가
+              할부 지출 추가
             </Button>
           )}
         </div>
@@ -886,8 +885,8 @@ export const InstallmentsView = ({
               description={
                 !isCompletedTab
                   ? hasActiveFilters
-                    ? '검색어나 결제 수단 필터를 바꾸거나 지출 추가에서 할부를 등록할 수 있어요.'
-                    : '지출 추가에서 납부방식을 할부로 선택하면 여기에서 일정을 관리할 수 있어요.'
+                    ? '검색어나 결제 수단 필터를 바꾸거나 할부 지출 추가에서 등록할 수 있어요.'
+                    : '할부 지출 추가에서 할부를 등록하면 여기에서 일정을 관리할 수 있어요.'
                   : '완료 기간을 넓혀 이전 완료 · 선결제 내역을 확인할 수 있어요.'
               }
               actions={
@@ -899,7 +898,7 @@ export const InstallmentsView = ({
                   ) : null}
                   {!isCompletedTab ? (
                     <Button type="button" variant="expense" size="sm" onClick={onAddExpense}>
-                      지출 추가
+                      할부 지출 추가
                     </Button>
                   ) : null}
                 </>
