@@ -18,6 +18,7 @@ const notoSansKr = Noto_Sans_KR({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  verification: { other: { 'naver-site-verification': 'f538100fd258bf5a474a2cdc426f82707e5f2f8e' } },
   title: {
     default: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
     template: '%s | 미리온돈'
@@ -58,8 +59,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   themeColor: '#fbfaf9'
 };
 

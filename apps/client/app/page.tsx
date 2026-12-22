@@ -6,7 +6,7 @@ import { readProfileHint, readSessionHint } from '@/shared/lib';
 import { HomeView } from '@/views/home';
 
 export const metadata = createRouteMetadata({
-  title: '나갈 돈 미리 뺀 온전한 내 돈',
+  title: '미리온돈 | 카드값·할부를 미리 빼는 가계부',
   description: '통장 잔액에 속지 마세요. 쓴 카드값·할부·고정 지출을 미리 반영해 지금 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
   path: '/'
 });

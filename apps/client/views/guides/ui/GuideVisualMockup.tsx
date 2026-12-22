@@ -260,9 +260,9 @@ const NoBankLinkBudgetVisual = () => (
     <div className="grid grid-cols-2 gap-2.5">
       <div className="space-y-1.5 rounded-xl bg-muted/45 p-3">
         <p className="font-bold text-muted-foreground">자동 연동형 앱</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 공동인증서·계좌 연동 필요</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 결제 승인 실시간 수집</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 결제일 기준 지출 체감</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 금융 정보 연결 필요</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 거래 수집 방식은 서비스별로 다름</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">· 지출 반영 시점은 서비스별로 다름</p>
       </div>
       <div className="space-y-1.5 rounded-xl border border-primary/25 bg-primary-tint/35 p-3">
         <p className="font-bold text-primary">미리온돈</p>
