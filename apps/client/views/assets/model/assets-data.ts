@@ -100,10 +100,11 @@ export const computeAssetReturn = (currentValuation: number | null, principal: n
 
 export const formatAssetReturnRate = (ratePct: number): string => `${ratePct > 0 ? '+' : ratePct < 0 ? '−' : ''}${Math.abs(ratePct).toFixed(1)}%`;
 
-export const getAssetExpectedTotals = (asset: AssetOverviewItemDto): { inflow: number; outflow: number } => {
+export const getAssetExpectedTotals = (asset: AssetOverviewItemDto, excludeTransfersWithin?: ReadonlySet<string>): { inflow: number; outflow: number } => {
   let inflow = 0;
   let outflow = 0;
   for (const flow of asset.expectedFlows) {
+    if (flow.transferAccountId && excludeTransfersWithin?.has(flow.transferAccountId)) continue;
     if (flow.direction === 'inflow') inflow += flow.amount;
     else outflow += flow.amount;
   }

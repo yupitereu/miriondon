@@ -42,7 +42,7 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { CategoryIcon, MemberAvatar, MemberSelect, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIcon, FundingAccountSelect, MemberAvatar, MemberSelect, type CategoryIconKey } from '@/entities/ledger';
 import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
@@ -511,6 +511,14 @@ export const ExpenseFormFields = ({
               {draft.transactionDate && isFutureTransactionDate(draft.transactionDate) ? <p className="text-xs text-muted-foreground">미래 거래일은 납부 완료로 등록할 수 없어요.</p> : null}
             </div>
           </div>
+          {draft.paymentStatus === '납부 준비 필요' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (
+            <FundingAccountSelect
+              accounts={accounts.filter((account) => account.subtype === 'bank_account' && (account.status === 'active' || account.id === draft.fundingAssetId))}
+              paymentAssetId={methodMeta.paymentAssetId}
+              fundingAssetId={draft.fundingAssetId}
+              onChange={(id) => onChange({ ...draft, fundingAssetId: id ?? methodMeta.paymentAssetId })}
+            />
+          ) : null}
         </div>
       </section>
 

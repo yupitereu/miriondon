@@ -288,7 +288,8 @@ export const useExpenseEditorController = ({
       if (!categoryId || (!rule.cardId && !rule.assetId)) continue;
 
       const card = rule.cardId ? cards.find((c) => c.id === rule.cardId) : undefined;
-      const status = card && card.paymentAssetId === card.fundingAssetId ? 'pending' : 'needs_preparation';
+      const fundingAssetId = card?.fundingAssetId ?? rule.fundingAssetId ?? rule.assetId;
+      const status = fundingAssetId === (card?.paymentAssetId ?? rule.assetId) ? 'pending' : 'needs_preparation';
 
       try {
         await createExpenseRequest(activeLedgerId, {
@@ -305,7 +306,7 @@ export const useExpenseEditorController = ({
           cardPoints: rule.cardPoints ?? null,
           paymentPlan: 'lump_sum',
           status,
-          fundingAssetId: null,
+          fundingAssetId,
           includeInCardPerformance: Boolean(rule.cardId && (rule.performanceIncluded ?? true)),
           sourceKind: 'recurring',
           sourceRuleId: rule.id,

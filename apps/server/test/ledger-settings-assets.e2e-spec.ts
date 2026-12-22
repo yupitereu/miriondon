@@ -9,6 +9,8 @@ import { AuthService } from '../src/features/auth/auth.service';
 import { SessionGuard } from '../src/features/auth/session.guard';
 import { LedgerAssetSettingsController } from '../src/features/ledger-settings/assets/ledger-asset-settings.controller';
 import { LedgerAssetSettingsService } from '../src/features/ledger-settings/assets/ledger-asset-settings.service';
+import { LedgerBudgetSettingsController } from '../src/features/ledger-settings/budget/ledger-budget-settings.controller';
+import { LedgerBudgetSettingsService } from '../src/features/ledger-settings/budget/ledger-budget-settings.service';
 import { LedgerBasicSettingsController } from '../src/features/ledger-settings/ledger-basic-settings.controller';
 import { LedgerBasicSettingsService } from '../src/features/ledger-settings/ledger-basic-settings.service';
 import { LedgerPlanController } from '../src/features/ledger-settings/plan/ledger-plan.controller';
@@ -32,6 +34,7 @@ describe('ledger asset and basic settings HTTP', () => {
     getAssetStates: jest.fn(),
     updateAssetBalance: jest.fn()
   };
+  const budget = { createRecurringRule: jest.fn().mockResolvedValue({ ok: true }), updateRecurringRule: jest.fn().mockResolvedValue({ ok: true }) };
   const basicSettings = { deleteLedger: jest.fn().mockResolvedValue({ ok: true }) };
   const planSettings = {
     getPlan: jest.fn().mockResolvedValue({ plan: 'free', status: 'free' }),
@@ -43,8 +46,9 @@ describe('ledger asset and basic settings HTTP', () => {
   const asset = { name: '비상금', institution: '은행', ownerMemberId, kind: 'savings_investment', subtype: 'bank_account', memo: '', currency: 'KRW' };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [AssetsController, LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
+      controllers: [LedgerBudgetSettingsController, AssetsController, LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
       providers: [
+        { provide: LedgerBudgetSettingsService, useValue: budget },
         { provide: AuthService, useValue: auth },
         { provide: LedgerAssetSettingsService, useValue: assetSettings },
         { provide: AssetsService, useValue: assetStates },
@@ -58,6 +62,37 @@ describe('ledger asset and basic settings HTTP', () => {
     await app.init();
   });
   afterAll(async () => app.close());
+
+  it('고정 지출 등록과 수정에서 송금 계좌를 전달하고 해제할 수 있다', async () => {
+    const endpoint = `/ledgers/${ledgerId}/recurring-rules`;
+    const fundingAssetId = '44444444-4444-4444-8444-444444444444';
+    const input = {
+      title: '월세',
+      payer: null,
+      amount: '5000',
+      ownerMemberId,
+      personId: null,
+      assetId: ownerMemberId,
+      cardId: null,
+      categoryId: ledgerId,
+      startMonth: '2026-12',
+      day: 1,
+      monthOffset: 0,
+      incomeType: null
+    };
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...input, kind: 'expense', fundingAssetId })
+      .expect(201);
+    expect(budget.createRecurringRule).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ fundingAssetId }), 'secret');
+    await request(app.getHttpServer())
+      .patch(`${endpoint}/${ledgerId}`)
+      .set('Origin', 'https://client.example')
+      .send({ ...input, status: 'active', version: '1', fundingAssetId: null })
+      .expect(200);
+    expect(budget.updateRecurringRule).toHaveBeenCalledWith(expect.anything(), ledgerId, ledgerId, expect.objectContaining({ fundingAssetId: null }), 'secret');
+  });
 
   it('requires authentication for shared asset state and returns the confirmed balance and version on save', async () => {
     const id = '44444444-4444-4444-8444-444444444444';

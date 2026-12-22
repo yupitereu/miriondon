@@ -591,7 +591,15 @@ export class LedgerBudgetSettingsService {
   }
 
   /** 고정 지출 규칙의 결제 카드 또는 결제 계좌가 유효한지 확인한다. */
-  private async validateExpenseRulePaymentMethod(ledgerId: string, assetId: string | null, cardId: string | null, existingAssetId?: string | null, existingCardId?: string | null) {
+  private async validateExpenseRulePaymentMethod(
+    ledgerId: string,
+    assetId: string | null,
+    cardId: string | null,
+    fundingAssetId: string | null,
+    existingAssetId?: string | null,
+    existingCardId?: string | null
+  ) {
+    if (fundingAssetId && (!assetId || fundingAssetId === assetId)) throw new BadRequestException('결제 계좌와 다른 송금 계좌를 선택해 주세요.');
     if (Boolean(assetId) === Boolean(cardId)) {
       throw new BadRequestException('결제 수단을 하나 선택해 주세요.');
     }
@@ -604,6 +612,14 @@ export class LedgerBudgetSettingsService {
         .limit(1);
       if (!assetRow || !['bank_account', 'cash'].includes(assetRow.subtype) || (assetRow.status !== 'active' && assetRow.id !== existingAssetId)) {
         throw new BadRequestException('사용 가능한 결제 계좌 또는 현금을 선택해 주세요.');
+      }
+      if (fundingAssetId) {
+        const [source] = await this.db.orm
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, fundingAssetId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account')))
+          .limit(1);
+        if (!source || assetRow.subtype !== 'bank_account') throw new BadRequestException('사용 가능한 송금 계좌를 선택해 주세요.');
       }
       return;
     }
@@ -665,8 +681,10 @@ export class LedgerBudgetSettingsService {
       if (rule.kind === 'income' && input.status !== 'deleted') {
         await this.validateIncomeRuleInput(ledgerId, input.assetId, items, rule.assetId);
       }
+      const fundingAssetId =
+        rule.kind === 'expense' && input.status !== 'deleted' ? (input.fundingAssetId === undefined && rule.assetId === input.assetId ? rule.fundingAssetId : (input.fundingAssetId ?? null)) : null;
       if (rule.kind === 'expense' && input.status !== 'deleted') {
-        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, rule.assetId, rule.cardId);
+        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, fundingAssetId, rule.assetId, rule.cardId);
         await this.validateExpenseRuleCategory(ledgerId, input.categoryId, rule.categoryId);
       }
 
@@ -675,7 +693,7 @@ export class LedgerBudgetSettingsService {
       const now = new Date();
       const effectiveMonth = getKstDateParts(now).monthDate;
       const revisionId = randomUUID();
-      const snapshot = { ...input, items, version: (rule.version + BigInt(1)).toString() };
+      const snapshot = { ...input, fundingAssetId, items, version: (rule.version + BigInt(1)).toString() };
       const snapshotCipher = this.crypto.encrypt(key, JSON.stringify(snapshot), `ledger:${ledgerId}:recurring_rule_revisions:${revisionId}:snapshot:${nameVersion}`, nameVersion);
 
       await this.db.orm.transaction(async (tx) => {
@@ -689,6 +707,7 @@ export class LedgerBudgetSettingsService {
             userMemberId: input.personId,
             cardId: input.cardId,
             assetId: input.assetId,
+            fundingAssetId,
             categoryId: input.categoryId,
             incomeType,
             startMonth: `${input.startMonth.slice(0, 7)}-01`,
@@ -779,7 +798,7 @@ export class LedgerBudgetSettingsService {
         await this.validateIncomeRuleInput(ledgerId, input.assetId, items);
       }
       if (input.kind === 'expense') {
-        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId);
+        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, input.fundingAssetId ?? null);
         await this.validateExpenseRuleCategory(ledgerId, input.categoryId);
       }
 
@@ -855,6 +874,7 @@ export class LedgerBudgetSettingsService {
           userMemberId: input.personId,
           cardId: input.cardId,
           assetId: input.assetId,
+          fundingAssetId: input.kind === 'expense' ? (input.fundingAssetId ?? null) : null,
           categoryId: input.categoryId,
           startMonth: startMonthDate,
           dayOfMonth: input.day,

@@ -12,7 +12,7 @@ import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recu
 
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
-import { CategoryIcon, MemberSelect, type CategoryIconKey, type MemberTaxProfile } from '@/entities/ledger';
+import { CategoryIcon, FundingAccountSelect, MemberSelect, type CategoryIconKey, type MemberTaxProfile } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type OwnerOption = { id: string };
@@ -211,6 +211,7 @@ export const RecurringExpenseFields = ({
               setForm((prev) => ({
                 ...prev,
                 paymentMethod: value,
+                fundingAssetId: null,
                 ownerMemberId: nextOwnerId ?? prev.ownerMemberId,
                 performanceIncluded: value.startsWith('card:'),
                 discountPerformanceRule: null,
@@ -267,6 +268,15 @@ export const RecurringExpenseFields = ({
           </Select>
         </div>
 
+        {expenseMethodKind === 'account' ? (
+          <FundingAccountSelect
+            recurring
+            accounts={activeBankAccounts}
+            paymentAssetId={form.paymentMethod.slice('asset:'.length)}
+            fundingAssetId={form.fundingAssetId}
+            onChange={(fundingAssetId) => setForm((prev) => ({ ...prev, fundingAssetId }))}
+          />
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="recurring-amount" className="text-xs font-semibold text-foreground">
@@ -391,8 +401,7 @@ export const RecurringExpenseFields = ({
                 setForm((prev) => ({
                   ...prev,
                   performanceIncluded: nextIncluded,
-                  discountPerformanceRule:
-                    nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
+                  discountPerformanceRule: nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
                 }));
                 if (!nextIncluded) clearInvalid('discountPerformanceRule');
               }}

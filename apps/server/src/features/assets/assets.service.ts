@@ -125,7 +125,8 @@ export class AssetsService {
             fundingAssetId: expenseOccurrences.fundingAssetId,
             paymentAssetId: expenseOccurrences.paymentAssetId,
             payableCipher: expenseOccurrences.payableCipher,
-            merchantCipher: expenses.merchantCipher
+            merchantCipher: expenses.merchantCipher,
+            memoCipher: expenses.memoCipher
           })
           .from(expenseOccurrences)
           .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
@@ -244,27 +245,40 @@ export class AssetsService {
         });
       }
 
-      // 2. Fund reserves (needs_preparation / pending expenses)
+      const assetNameById = new Map(assetRows.map((row) => [row.id, decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '계좌']));
       for (const occ of pendingExpenseRows) {
         const payable = Math.max(0, toSafeInt(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable')));
         if (payable === 0) continue;
         const merchant = decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '납부 예정 지출';
-        const targetAssetId = occ.status === 'needs_preparation' && occ.fundingAssetId ? occ.fundingAssetId : occ.paymentAssetId;
-        pushFlow(targetAssetId, {
+        const memo = decrypt(occ.memoCipher, 'expenses', occ.expenseId, 'memo')?.trim();
+        const common = { kind: 'fund-reserve' as const, label: memo && memo !== merchant ? `${merchant} · ${memo}` : merchant, amount: payable };
+        const date = formatMonthDayLabel(occ.scheduledOn);
+        // 준비금 이체는 양쪽 계좌에 함께 표시하고, 실제 납부는 결제 계좌에서 한 번만 차감한다.
+        if (occ.status === 'needs_preparation' && occ.fundingAssetId && occ.fundingAssetId !== occ.paymentAssetId) {
+          pushFlow(occ.fundingAssetId, {
+            ...common,
+            id: `transfer-out-${occ.occurrenceId}`,
+            transferAccountId: occ.paymentAssetId,
+            direction: 'outflow',
+            subLabel: `${assetNameById.get(occ.paymentAssetId) ?? '결제 계좌'}로 송금 · ${date} 납부`
+          });
+          pushFlow(occ.paymentAssetId, {
+            ...common,
+            id: `transfer-in-${occ.occurrenceId}`,
+            transferAccountId: occ.fundingAssetId,
+            direction: 'inflow',
+            subLabel: `${assetNameById.get(occ.fundingAssetId) ?? '송금 계좌'}에서 입금 · ${date} 납부`
+          });
+        }
+        pushFlow(occ.paymentAssetId, {
+          ...common,
           id: `occ-${occ.occurrenceId}`,
           direction: 'outflow',
-          kind: 'fund-reserve',
-          label: merchant,
-          subLabel: occ.status === 'needs_preparation' ? `${formatMonthDayLabel(occ.scheduledOn)} 납부 준비 필요` : `${formatMonthDayLabel(occ.scheduledOn)} 납부 대기`,
-          amount: payable
+          subLabel: `${date} 납부`
         });
       }
 
-      // 2-2. Fund adjustments (source -> payment 계좌 간 미리 옮겼거나 덜 옮긴 조정 금액 반영)
-      const assetNameById = new Map<string, string>();
-      for (const assetRow of assetRows) {
-        assetNameById.set(assetRow.id, decrypt(assetRow.nameCipher, 'assets', assetRow.id, 'name') ?? '계좌');
-      }
+      // 2-2. Fund adjustments
       const allocatedByAdjId = new Map<string, number>();
       for (const alloc of adjustmentAllocationRows) {
         const amt = toSafeInt(decrypt(alloc.amountCipher, 'fund_adjustment_allocations', alloc.id, 'amount'));
@@ -292,6 +306,7 @@ export class AssetsService {
           if (sourceAssetId) {
             pushFlow(sourceAssetId, {
               id: `adj-src-${pairKey}`,
+              transferAccountId: assetId,
               direction: 'inflow',
               kind: 'fund-reserve',
               label: `${destName} 납부 조정`,
@@ -301,6 +316,7 @@ export class AssetsService {
           }
           pushFlow(assetId, {
             id: `adj-dst-${pairKey}`,
+            transferAccountId: sourceAssetId ?? undefined,
             direction: 'outflow',
             kind: 'fund-reserve',
             label: sourceName ? `${sourceName} 납부 조정` : '납부 조정',
@@ -311,6 +327,7 @@ export class AssetsService {
           if (sourceAssetId) {
             pushFlow(sourceAssetId, {
               id: `adj-src-${pairKey}`,
+              transferAccountId: assetId,
               direction: 'outflow',
               kind: 'fund-reserve',
               label: `${destName} 납부 조정`,
@@ -320,6 +337,7 @@ export class AssetsService {
           }
           pushFlow(assetId, {
             id: `adj-dst-${pairKey}`,
+            transferAccountId: sourceAssetId ?? undefined,
             direction: 'inflow',
             kind: 'fund-reserve',
             label: sourceName ? `${sourceName} 납부 조정` : '납부 조정',
@@ -391,7 +409,7 @@ export class AssetsService {
 
       // Map asset rows
       const mappedAssets: AssetOverviewItemDto[] = assetRows.map((row) => {
-        const name = decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '자산';
+        const name = assetNameById.get(row.id) ?? '자산';
         const rawInstitution = decrypt(row.institutionCipher, 'assets', row.id, 'institution')?.trim() || null;
         const memo = decrypt(row.noteCipher, 'assets', row.id, 'note');
         const rawCounterparty = (row.counterpartyMemberId ? null : decrypt(row.counterpartyNameCipher, 'assets', row.id, 'counterparty_name'))?.trim() || null;

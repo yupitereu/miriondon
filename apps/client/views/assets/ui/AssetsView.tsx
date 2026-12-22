@@ -70,6 +70,23 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
   );
 };
 
+const ExpectedAmounts = ({ inflow, outflow }: { inflow: number; outflow: number }) => (
+  <span className="flex flex-col gap-0.5 font-semibold">
+    {inflow > 0 ? (
+      <span className="text-income">
+        <span className="md:sr-only">입금 예정 </span>
+        {formatSignedWon(inflow)}
+      </span>
+    ) : null}
+    {outflow > 0 ? (
+      <span className="text-expense">
+        <span className="md:sr-only">출금 예정 </span>
+        {formatSignedWon(-outflow)}
+      </span>
+    ) : null}
+  </span>
+);
+
 const AssetOwnerDescription = ({
   ledgerId,
   assetName,
@@ -661,7 +678,6 @@ export const AssetsView = ({
                         const isNegativeCurrent = !isDebtGroup && currentVal !== null && currentVal < 0;
                         const isNegativeProjected = !isDebtGroup && projectedVal !== null && projectedVal < 0;
                         const hasNegative = isNegativeCurrent || isNegativeProjected;
-                        const netExpected = inflow - outflow;
 
                         return (
                           <div
@@ -732,10 +748,8 @@ export const AssetsView = ({
                             </div>
 
                             {hasExpected ? (
-                              <div className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-[11px] tabular-nums">
-                                <span className={cn('font-semibold', netExpected > 0 ? 'text-income' : netExpected < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                  입출금 예정 {netExpected === 0 ? '0원' : formatSignedWon(netExpected)}
-                                </span>
+                              <div className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-[11px] tabular-nums">
+                                <ExpectedAmounts inflow={inflow} outflow={outflow} />
                                 <span className={cn('shrink-0 font-semibold', isNegativeProjected ? 'text-destructive' : 'text-primary')}>
                                   예상 잔액 {projectedVal !== null ? formatWon(projectedVal) : '—'}
                                 </span>
@@ -765,7 +779,6 @@ export const AssetsView = ({
                               const assetReturn = computeAssetReturn(currentVal, item.principal);
                               const { inflow, outflow } = getAssetExpectedTotals(item);
                               const hasExpected = inflow > 0 || outflow > 0;
-                              const netExpected = inflow - outflow;
                               const projectedVal = getAssetProjectedBalance(item);
                               const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                               const isNegativeCurrent = currentVal !== null && currentVal < 0;
@@ -807,13 +820,7 @@ export const AssetsView = ({
                                     </span>
                                   </td>
                                   <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
-                                    {hasExpected ? (
-                                      <span className={cn('font-semibold', netExpected > 0 ? 'text-income' : netExpected < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                        {netExpected === 0 ? '0원' : formatSignedWon(netExpected)}
-                                      </span>
-                                    ) : (
-                                      <span className="text-muted-foreground">—</span>
-                                    )}
+                                    {hasExpected ? <ExpectedAmounts inflow={inflow} outflow={outflow} /> : <span className="text-muted-foreground">—</span>}
                                   </td>
                                   <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
                                     <span className="flex flex-col items-end gap-0.5">

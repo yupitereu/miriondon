@@ -132,6 +132,7 @@ export interface LedgerSettingsRecurringRuleDto {
   personId: string | null;
   cardId: string | null;
   assetId: string | null;
+  fundingAssetId?: string | null;
   categoryId: string | null;
   startMonth: string;
   day: number;
@@ -475,6 +476,7 @@ export interface CreateLedgerSettingsRecurringRuleRequest {
   personId: string | null;
   cardId: string | null;
   assetId: string | null;
+  fundingAssetId?: string | null;
   categoryId: string | null;
   startMonth: string;
   day: number;

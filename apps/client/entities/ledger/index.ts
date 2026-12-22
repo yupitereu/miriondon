@@ -26,4 +26,5 @@ export { CategoryIcon, CategoryIconPicker, CATEGORY_ICON_OPTIONS, getCategoryIco
 export { LedgerIcon } from './ui/LedgerIcon';
 export { LedgerIconPicker } from './ui/LedgerIconPicker';
 export { MemberAvatar, type MemberAvatarSize, type MemberAvatarVariant } from './ui/MemberAvatar';
+export { FundingAccountSelect } from './ui/FundingAccountSelect';
 export { MemberSelect } from './ui/MemberSelect';

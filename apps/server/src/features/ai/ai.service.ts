@@ -9,7 +9,7 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import { completeBudgetTable, describeActionReply, mergeIncomeChanges } from './ai-action-policy';
-import { ACTION_FIELDS, ACTION_KINDS, assetDraftSchema } from './ai-actions.dto';
+import { ACTION_FIELDS, ACTION_KINDS, assetDraftSchema, MAX_AI_ACTIONS } from './ai-actions.dto';
 import { AiActionsService, collectActionTargets } from './ai-actions.service';
 import { normalizeAssetCreation } from './ai-asset-draft';
 import { applyStatementAmounts, spreadsheetBatches, type ParsedAiAttachment } from './ai-attachments';
@@ -128,7 +128,7 @@ const responseSchema = (withAttachments: boolean) =>
           { type: 'null' },
           {
             type: 'array',
-            maxItems: 100,
+            maxItems: MAX_AI_ACTIONS,
             items: {
               type: 'object',
               additionalProperties: false,

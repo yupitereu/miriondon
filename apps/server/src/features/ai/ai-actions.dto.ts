@@ -148,9 +148,11 @@ export class AiActionReviewDto extends AiActionDto {
 
 export { BATCH_APPLICABLE_ACTION_KINDS, type BatchApplicableActionKind };
 
+export const MAX_AI_ACTIONS = 100;
+
 export const applyAiActionsSchema = z
   .object({
-    actions: z.array(actionSchema).min(1).max(100)
+    actions: z.array(actionSchema).min(1).max(MAX_AI_ACTIONS)
   })
   .strict();
 

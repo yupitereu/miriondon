@@ -42,6 +42,7 @@ export class AssetExpectedFlowDto {
   @ApiProperty({ enum: ['planned-income', 'receivable', 'fund-reserve'] }) kind!: 'planned-income' | 'receivable' | 'fund-reserve';
   @ApiProperty() label!: string;
   @ApiProperty() subLabel!: string;
+  @ApiProperty({ format: 'uuid', required: false }) transferAccountId?: string;
   @ApiProperty() amount!: number;
 }
 

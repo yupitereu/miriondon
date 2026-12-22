@@ -172,7 +172,8 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       conditionId: method.kind === 'card' ? method.conditionId : null,
       cardPointsCipher: points ? enc('card_points', points) : null
     });
-    const transfer = method.kind === 'card' && method.defaultFundingAssetId !== method.paymentAssetId;
+    const fundingAssetId = method.kind === 'asset' ? (rule.fundingAssetId ?? method.defaultFundingAssetId) : method.defaultFundingAssetId;
+    const transfer = fundingAssetId !== method.paymentAssetId;
     await tx.insert(expenseOccurrences).values({
       ...base,
       ...source,
@@ -180,7 +181,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       expenseId,
       scheduledOn: transactionDate,
       status: transfer ? 'needs_preparation' : 'pending',
-      fundingAssetId: method.defaultFundingAssetId,
+      fundingAssetId,
       paymentAssetId: method.paymentAssetId,
       principalCipher: occ('principal', String(payable)),
       feeCipher: occ('fee', '0'),

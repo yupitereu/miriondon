@@ -141,6 +141,7 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) personId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) cardId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) assetId!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid', required: false }) fundingAssetId?: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) categoryId!: string | null;
   @ApiProperty() startMonth!: string;
   @ApiProperty() day!: number;

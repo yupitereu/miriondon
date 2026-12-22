@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildPaymentMethodOptions, toExpenseMutationPayload } from '../model/calculations';
 import type { ExpenseFormDraft, ResolvedPaymentMethod } from '../model/types';
 
 import { ExpenseFormFields } from './ExpenseFormFields';
@@ -101,6 +102,32 @@ const makeDraft = (overrides: Partial<ExpenseFormDraft> = {}): ExpenseFormDraft 
 });
 
 describe('ExpenseFormFields', () => {
+  it('계좌 이체의 납부 준비 단계에서만 송금 계좌를 표시하고 결제 계좌와 구분해 저장한다', () => {
+    const client = new QueryClient();
+    const accountMethods = buildPaymentMethodOptions([], accounts);
+    const draft = makeDraft({ mode: 'edit', paymentPlan: 'lump-sum', paymentMethodKey: 'asset:asset-pay', paymentStatus: '납부 준비 필요' });
+    const form = (value: ExpenseFormDraft) => (
+      <QueryClientProvider client={client}>
+        <ExpenseFormFields
+          ledgerId="ledger-1"
+          draft={value}
+          methods={accountMethods}
+          accounts={accounts}
+          categories={categories}
+          members={members}
+          memberNamesById={memberNamesById}
+          taxRecordingEnabled={false}
+          onChange={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(form(draft));
+    expect(screen.getByLabelText('송금 계좌').textContent).toContain('생활비 통장');
+    expect(toExpenseMutationPayload(draft, accountMethods, [])).toMatchObject({ assetId: 'asset-pay', fundingAssetId: 'asset-fund', status: 'needs_preparation' });
+    rerender(form({ ...draft, paymentStatus: '납부 대기' }));
+    expect(screen.queryByLabelText('송금 계좌')).toBeNull();
+  });
+
   it('does not render equal-split reset button on installment principal and distributes split amounts evenly on click', () => {
     const onChange = vi.fn();
 

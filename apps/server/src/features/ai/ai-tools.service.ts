@@ -786,6 +786,7 @@ export class AiToolsService {
         monthOffset: r.monthOffset,
         startMonth: r.startMonth,
         paymentMethod: r.cardId ? (cardNames.get(r.cardId) ?? '카드') : r.assetId ? (assetNames.get(r.assetId) ?? '계좌') : null,
+        fundingAccountName: r.fundingAssetId ? (assetNames.get(r.fundingAssetId) ?? null) : null,
         categoryName: r.categoryId ? (categoryNames.get(r.categoryId) ?? null) : null,
         ownerName: memberNames.get(r.ownerMemberId) ?? null,
         status: r.status

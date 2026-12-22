@@ -303,7 +303,7 @@ export class LedgerAssetSettingsService {
       const [linkedRule] = await this.db.orm
         .select({ id: recurringRules.id })
         .from(recurringRules)
-        .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), eq(recurringRules.assetId, assetId)))
+        .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), or(eq(recurringRules.assetId, assetId), eq(recurringRules.fundingAssetId, assetId))))
         .limit(1);
       if (linkedRule) throw new BadRequestException('연결된 고정 거래가 있어 자산을 삭제할 수 없습니다.');
 

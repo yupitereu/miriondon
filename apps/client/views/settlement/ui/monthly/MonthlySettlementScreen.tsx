@@ -133,10 +133,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
   useAssistantReview(
     settlementQuery.data && incomesQuery.data && memberProfiles.data && ledgerMonthKeysQuery.data ? activeLedgerId : undefined,
-    settlementQuery.data?.initialCarryover ? ['monthlyBudget'] : ['monthlyBudget', 'carryover'],
-    ({ kind, targetId, after }) => {
-      // 최초 월로 이동한 뒤에는 이월금 전용 편집기가 요청을 소비한다.
-      if (kind === 'carryover') return;
+    ['monthlyBudget'],
+    ({ targetId, after }) => {
       const categories = settlementQuery.data?.categories;
       if (!categories?.some((row) => row.id === targetId)) return;
       setBudgetDraft(Object.fromEntries(categories.map((row) => [row.id, row.id === targetId && after ? Number(after) : row.budget])));

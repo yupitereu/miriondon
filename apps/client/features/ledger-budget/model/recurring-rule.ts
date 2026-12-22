@@ -24,6 +24,7 @@ export type RecurringRuleFormState = {
   ownerMemberId: string;
   personId: string;
   paymentMethod: string;
+  fundingAssetId: string | null;
   categoryId: string;
   startMonth: PeriodMonthValue;
   day: number | null;
@@ -136,6 +137,7 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     ownerMemberId: kind === 'expense' ? (rule?.personId ?? rule?.ownerMemberId ?? memberId) : (rule?.ownerMemberId ?? memberId),
     personId: rule?.personId ?? 'same',
     paymentMethod: resolveInitialMethod(rule),
+    fundingAssetId: rule?.fundingAssetId ?? null,
     categoryId: rule?.categoryId ?? 'none',
     startMonth: parseYearMonth(rule?.startMonth.slice(0, 7) ?? defaultStart),
     day: rule ? rule.day : 25,
@@ -195,6 +197,7 @@ export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind:
     ownerMemberId: methodOwnerId,
     personId: kind === 'expense' ? (form.ownerMemberId === methodOwnerId ? null : form.ownerMemberId) : null,
     assetId,
+    fundingAssetId: kind === 'expense' && assetId ? form.fundingAssetId : null,
     cardId,
     categoryId: kind === 'expense' && form.categoryId !== 'none' ? form.categoryId : null,
     incomeType: kind === 'income' ? form.incomeType : null,

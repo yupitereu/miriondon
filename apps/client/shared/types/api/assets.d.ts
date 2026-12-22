@@ -18,6 +18,7 @@ export interface AssetExpectedFlowDto {
   kind: "planned-income" | "receivable" | "fund-reserve";
   label: string;
   subLabel: string;
+  transferAccountId?: string;
   amount: number;
 }
 

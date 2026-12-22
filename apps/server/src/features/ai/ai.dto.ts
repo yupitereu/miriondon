@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES, type IncomeTypeCode } from '@repo/domain';
 import { z } from 'zod';
 
-import { actionSchema, AiActionReviewDto } from './ai-actions.dto';
+import { actionSchema, AiActionReviewDto, MAX_AI_ACTIONS } from './ai-actions.dto';
 
 export const ALLOWED_AI_ROUTES = [
   '/settlement/monthly',
@@ -141,7 +141,7 @@ export const aiModelDraftItemSchema = rawDraftSchema.transform(({ paymentPlanTex
 
 export const aiModelOutputSchema = z.object({
   needsInput: z.boolean().optional(),
-  actions: z.array(actionSchema).max(30).nullish(),
+  actions: z.array(actionSchema).max(MAX_AI_ACTIONS).nullish(),
   reply: z.string().trim().min(1).max(4000),
   navigation: aiNavigationSchema.nullable(),
   createMonth: z

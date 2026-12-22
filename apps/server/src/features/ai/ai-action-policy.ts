@@ -3,7 +3,7 @@ import { metalForSubtype, METAL_UNIT_VALUES } from '@repo/domain';
 import { updateAssetBalanceSchema } from '../assets/assets.dto';
 import type { LedgerSettingsQueryService } from '../ledger-settings/ledger-settings-query.service';
 
-import type { ActionInput, ActionKind, AiActionReviewDto } from './ai-actions.dto';
+import { MAX_AI_ACTIONS, type ActionInput, type ActionKind, type AiActionReviewDto } from './ai-actions.dto';
 
 // 명시된 월과 두 금액 열이 있는 입력은 모델이 일부 행만 제안해도 원문 전체를 검토한다.
 export function completeBudgetTable(actions: ActionInput[], message: string, categories: Map<string, string | undefined> | undefined): ActionInput[] {
@@ -40,7 +40,7 @@ export function completeBudgetTable(actions: ActionInput[], message: string, cat
       result.push({ kind, targetId, month, field: 'amount', mode: 'set', unit: '원', value: match[kind === 'monthlyBudget' ? 2 : 3]!.replaceAll(',', '') });
     }
   }
-  if (result.length > 100 || actions.some((a) => !result.some((r) => r.kind === a.kind && r.targetId === a.targetId))) return actions;
+  if (result.length > MAX_AI_ACTIONS || actions.some((a) => !result.some((r) => r.kind === a.kind && r.targetId === a.targetId))) return actions;
   return result;
 }
 

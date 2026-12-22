@@ -435,6 +435,13 @@
       "when": 1797849725403,
       "tag": "0061_recurring_rule_discount_performance_rule",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797899646249,
+      "tag": "0062_recurring_funding_account",
+      "breakpoints": true
     }
   ]
 }

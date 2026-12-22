@@ -285,8 +285,8 @@ export const AssetDetailDialog = ({
                   {asset.expectedFlows.map((flow) => (
                     <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-foreground">{flow.label}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{flow.subLabel}</p>
+                        <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
+                        <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
                       </div>
                       <strong className={cn('shrink-0 font-bold tabular-nums', flow.direction === 'inflow' ? 'text-income' : 'text-expense')}>
                         {formatSignedWon(flow.direction === 'inflow' ? flow.amount : -flow.amount)}
@@ -535,8 +535,10 @@ export const LivingBudgetDiffDialog = ({
   currentMonthLabel: string;
 }) => {
   const livingCurrentTotal = livingAssets.reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0);
-  const livingInflowTotal = livingAssets.reduce((sum, item) => sum + getAssetExpectedTotals(item).inflow, 0);
-  const livingOutflowTotal = livingAssets.reduce((sum, item) => sum + getAssetExpectedTotals(item).outflow, 0);
+  const livingIds = new Set(livingAssets.map((item) => item.id));
+  const totals = livingAssets.map((item) => getAssetExpectedTotals(item, livingIds));
+  const livingInflowTotal = totals.reduce((sum, item) => sum + item.inflow, 0);
+  const livingOutflowTotal = totals.reduce((sum, item) => sum + item.outflow, 0);
   const livingProjectedTotal = livingCurrentTotal + livingInflowTotal - livingOutflowTotal;
   const diff = livingProjectedTotal - livingBudgetBaseline;
 
@@ -559,7 +561,7 @@ export const LivingBudgetDiffDialog = ({
               <span className="font-semibold">{formatSignedWon(livingInflowTotal)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-expense">
-              <span>− 납부 예정 · 대기</span>
+              <span>− 출금 예정</span>
               <span className="font-semibold">{formatSignedWon(-livingOutflowTotal)}</span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2 font-bold">

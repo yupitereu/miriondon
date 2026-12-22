@@ -413,6 +413,7 @@ export class LedgerSettingsQueryService {
           personId: rule.userMemberId,
           cardId: rule.cardId,
           assetId: rule.assetId,
+          fundingAssetId: rule.fundingAssetId,
           categoryId: rule.categoryId,
           startMonth: rule.startMonth.slice(0, 7),
           day: rule.dayOfMonth,

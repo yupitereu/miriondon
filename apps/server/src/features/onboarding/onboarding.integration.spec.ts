@@ -8,6 +8,8 @@ import type { DataKeyCacheService } from '../../infra/crypto/data-key-cache.serv
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
+  expenseOccurrences,
+  recurringRules,
   assets,
   cardConditions,
   cards,
@@ -24,16 +26,19 @@ import {
   userKeys,
   users
 } from '../../infra/database/schema';
+import type { StorageService } from '../../infra/storage/storage.service';
+import { AssetsService } from '../assets/assets.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { insertMonthSchedule } from '../ledger-months/month-schedule';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { LedgerAssetSettingsService } from '../ledger-settings/assets/ledger-asset-settings.service';
+import { LedgerBudgetSettingsService } from '../ledger-settings/budget/ledger-budget-settings.service';
 import { LedgerSettingsQueryService } from '../ledger-settings/ledger-settings-query.service';
+import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 import { ProfileService } from '../users/profile.service';
-import type { StorageService } from '../../infra/storage/storage.service';
 
 import type { OnboardingInput } from './onboarding.dto';
-import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
-import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 import { OnboardingService } from './onboarding.service';
 
 const url = process.env.ONBOARDING_TEST_DATABASE_URL;
@@ -164,6 +169,55 @@ integration('onboarding PostgreSQL transaction', () => {
     expect(asset.kind).toBe('cash_account');
     if (!asset.balanceCipher) throw new Error('초기 잔액이 없습니다.');
     expect(crypto.decrypt(key, asset.balanceCipher, `ledger:${id}:assets:${created.id}:balance:1`)).toBe('0');
+  });
+
+  it('고정 지출의 준비금은 계좌 사이에서 이동하고 실제 납부만 순자산에서 차감된다', async () => {
+    const access = new LedgerAccessService(db, crypto, { getKey: async () => Buffer.from(key) } as unknown as DataKeyCacheService);
+    const budget = new LedgerBudgetSettingsService(db, crypto, access, totals);
+    const query = new LedgerSettingsQueryService(db, crypto, access);
+    const overview = new AssetsService(db, crypto, access, totals);
+    const settings = await query.get(auth, id, 'secret');
+    const [payment, source] = settings.assets.filter((asset) => asset.subtype === 'bank_account');
+    const [month] = await db.orm.select().from(ledgerMonths).where(eq(ledgerMonths.ledgerId, id));
+    const input = {
+      title: '12월 관리비',
+      payer: '관리사무소',
+      amount: '5000',
+      ownerMemberId: payment.ownerMemberId,
+      personId: null,
+      assetId: payment.id,
+      cardId: null,
+      categoryId: settings.categories[0].id,
+      startMonth: month.month.slice(0, 7),
+      day: 10,
+      monthOffset: 0,
+      incomeType: null
+    };
+    await expect(budget.createRecurringRule(auth, id, { ...input, kind: 'expense', fundingAssetId: randomUUID() }, 'secret')).rejects.toThrow('송금 계좌');
+    const created = await budget.createRecurringRule(auth, id, { ...input, kind: 'expense', fundingAssetId: source.id }, 'secret');
+    const saved = (await query.get(auth, id, 'secret')).recurringRules.find((rule) => rule.id === created.id)!;
+    expect(saved.fundingAssetId).toBe(source.id);
+    const rules = await db.orm.select().from(recurringRules).where(eq(recurringRules.id, created.id));
+    await db.orm.transaction((tx) => insertMonthSchedule(tx, crypto, key, 1, id, month.month, new Date(), rules));
+    await budget.updateRecurringRule(auth, id, created.id, { ...input, status: 'active', version: saved.version, fundingAssetId: null }, 'secret');
+    expect((await query.get(auth, id, 'secret')).recurringRules.find((rule) => rule.id === created.id)?.fundingAssetId).toBeNull();
+
+    const flows = async () => {
+      const result = await overview.getAssetsOverview(auth, id, 'secret');
+      return [source, payment].map((account) => result.assets.find((asset) => asset.id === account.id)!.expectedFlows);
+    };
+    const [outgoing, incoming] = await flows();
+    const detail = { label: '관리사무소 · 12월 관리비', amount: 5000 };
+    expect(outgoing).toMatchObject([{ ...detail, direction: 'outflow', subLabel: expect.stringContaining(payment.name) }]);
+    expect(incoming).toMatchObject([
+      { ...detail, direction: 'inflow', subLabel: expect.stringContaining(source.name) },
+      { ...detail, direction: 'outflow' }
+    ]);
+    expect(incoming[0].id).not.toBe(incoming[1].id);
+    await db.orm.update(expenseOccurrences).set({ status: 'pending' }).where(eq(expenseOccurrences.sourceRuleId, created.id));
+    expect(await flows()).toEqual([[], [incoming[1]]]);
+    await db.orm.update(expenseOccurrences).set({ status: 'needs_preparation', fundingAssetId: payment.id }).where(eq(expenseOccurrences.sourceRuleId, created.id));
+    expect(await flows()).toEqual([[], [incoming[1]]]);
   });
 
   it('stores foreign cash quantity exactly and retrieves the latest rate in its original unit', async () => {

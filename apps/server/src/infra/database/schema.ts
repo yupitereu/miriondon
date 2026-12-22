@@ -1149,6 +1149,8 @@ export const recurringRules = app.table(
     cardId: uuid('card_id'),
     /** assets 테이블의 대상 레코드 식별자 */
     assetId: uuid('asset_id'),
+    /** 계좌 이체 고정 지출의 준비금 송금 계좌 */
+    fundingAssetId: uuid('funding_asset_id'),
     /** categories 테이블의 대상 레코드 식별자 */
     categoryId: uuid('category_id'),
     /** 반복 거래의 적용 시작 월 */
@@ -1203,6 +1205,10 @@ export const recurringRules = app.table(
     foreignKey({ name: 'recurring_rules_ledger_asset_id_fk', columns: [t.ledgerId, t.assetId], foreignColumns: [assets.ledgerId, assets.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
+    foreignKey({ name: 'recurring_rules_ledger_funding_asset_id_fk', columns: [t.ledgerId, t.fundingAssetId], foreignColumns: [assets.ledgerId, assets.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    index('recurring_rules_ledger_funding_asset_id_idx').on(t.ledgerId, t.fundingAssetId),
     index('recurring_rules_ledger_asset_id_idx').on(t.ledgerId, t.assetId),
     foreignKey({ name: 'recurring_rules_ledger_category_id_fk', columns: [t.ledgerId, t.categoryId], foreignColumns: [categories.ledgerId, categories.id] })
       .onDelete('restrict')
