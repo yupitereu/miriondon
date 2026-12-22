@@ -12,7 +12,6 @@ import { ExpenseRatioModeToggle, ExpenseStructureBreakdown, resolveExpenseStruct
 import { AnnualBudgetExpenseCard } from './AnnualBudgetExpenseCard';
 import { AnnualChart, type AnnualChartPoint } from './AnnualChart';
 import { AnnualIncomeSection } from './AnnualIncomeSection';
-import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 
 import { getCategoryColorValue } from '@/features/ledger-budget';
 import { formatSignedWon, formatWon } from '@/shared/lib';
@@ -202,8 +201,6 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   return (
     <div className="flex min-w-0 flex-col gap-stack-mobile lg:gap-stack-desktop">
       <h2 className="sr-only">{year}년 연간 결산</h2>
-
-      {isAll ? <AnnualSettlementNotice data={data} /> : null}
 
       <section aria-label="연간 요약">
         <SummaryHeroCard

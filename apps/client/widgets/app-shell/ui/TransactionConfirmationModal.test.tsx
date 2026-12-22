@@ -56,9 +56,9 @@ describe('TransactionConfirmationModal', () => {
 
     render(<TransactionConfirmationModal selectAll={false} data={data} memberProfiles={memberProfiles} pending={false} onClose={vi.fn()} onSave={vi.fn()} />);
 
-    expect(screen.getByText('· 선택 시 납부 완료로 변경')).toBeTruthy();
-    expect(screen.queryByText(/납부 준비 필요 · 납부 대기 → 납부 완료/)).toBeNull();
-    expect(screen.getByText('준비 필요 1건')).toBeTruthy();
+    expect(screen.getByText('· 선택 확인 시 납부 완료로 변경')).toBeTruthy();
+    expect(screen.queryByText(/납부 준비 · 납부 대기 → 납부 완료/)).toBeNull();
+    expect(screen.getByRole('img', { name: '납부 준비 1건' })).toBeTruthy();
     expect(screen.getByText('카드소유자')).toBeTruthy();
     expect(screen.getByText('남편')).toBeTruthy();
     expect(screen.queryByText('아내')).toBeNull();
@@ -72,7 +72,7 @@ describe('TransactionConfirmationModal', () => {
     expect(screen.getByText('쿠팡')).toBeTruthy();
     expect(screen.getByText('아내')).toBeTruthy();
     expect(screen.getByText('2회차')).toBeTruthy();
-    expect(screen.getByText('준비 필요')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '납부 준비' })).toBeTruthy();
     expect(screen.getByText('생활용품')).toBeTruthy();
     expect(screen.getByText('100,000원')).toBeTruthy();
     expect(screen.getByText('스타벅스')).toBeTruthy();

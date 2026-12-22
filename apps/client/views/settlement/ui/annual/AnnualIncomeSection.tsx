@@ -1,10 +1,13 @@
 'use client';
 
+import type { IncomeKind } from '@repo/domain';
 import { Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
 import type { AnnualSettlementIncomeItem } from '../../model/annual-settlement-data';
+
+import { IncomeKindIcon } from '@/features/ledger-income';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
@@ -277,7 +280,7 @@ export const AnnualIncomeSection = ({
                       className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
                     >
                       <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-                        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                        <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
                         <span>{row.kind}</span>
                         <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
                       </span>
@@ -346,7 +349,7 @@ export const AnnualIncomeSection = ({
                               onClick={() => toggleKind(row.kind)}
                               className="inline-flex cursor-pointer items-center gap-2 text-left"
                             >
-                              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                              <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
                               <span>{row.kind}</span>
                               <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
                             </button>

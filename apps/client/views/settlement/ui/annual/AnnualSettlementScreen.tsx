@@ -10,6 +10,7 @@ import { getSeoulCurrentPeriod } from '../../model/monthly-settlement-data';
 import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
 import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, useSettlementLedgerShell } from '../shared/SettlementShell';
 
+import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 import { AnnualSettlementView } from './AnnualSettlementView';
 
 import { MemberAvatar, useLedgerMemberProfiles } from '@/entities/ledger';
@@ -120,6 +121,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
         setSelectedLedgerId(id);
         setSelectedOwners(new Set());
       }}
+      topNotice={isAllAnnualOwners ? <AnnualSettlementNotice data={annualData} /> : null}
       beforePeriodRow={<SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={annualData.hasCards} onboarding={annualData.onboarding} />}
       periodControl={
         <PeriodPicker

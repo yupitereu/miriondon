@@ -271,8 +271,8 @@ describe('AppShell', () => {
     expect(await screen.findByRole('dialog', { name: '확인할 거래' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '오늘 하루 보지 않기' })).toBeTruthy();
     expect(screen.getByText(/입출금 예정일이 지난 거래 중 완료 처리할 내역/)).toBeTruthy();
-    expect(screen.getByText('· 선택 시 입금 완료로 변경')).toBeTruthy();
-    expect(screen.getByText('· 선택 시 납부 완료로 변경')).toBeTruthy();
+    expect(screen.getByText('· 선택 확인 시 입금 완료로 변경')).toBeTruthy();
+    expect(screen.getByText('· 선택 확인 시 납부 완료로 변경')).toBeTruthy();
     const selectAll = screen.getByRole('checkbox', { name: '전체 선택' });
     expect(screen.getByText('2건 선택')).toBeTruthy();
     fireEvent.click(selectAll);

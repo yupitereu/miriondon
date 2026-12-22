@@ -1,12 +1,13 @@
 'use client';
 
+import type { IncomeKind } from '@repo/domain';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 
 import { settlementIncomeNet, type SettlementIncomeEntry } from '../../model/monthly-settlement-data';
 
-import { MemberAvatar } from '@/entities/ledger';
+import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
@@ -123,46 +124,25 @@ export const MonthlyIncomeSection = ({
                   <span>지급 · 공제 내역</span>
                   <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/total:rotate-180" />
                 </summary>
-                <div className="pb-1">
-                  <IncomeDetails records={filteredMonthIncomes} />
+                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+                  {[...new Set(filteredMonthIncomes.map((income) => income.kind))].map((kind) => {
+                    const records = filteredMonthIncomes.filter((income) => income.kind === kind);
+                    return (
+                      <div key={kind} className="px-3.5 py-3">
+                        <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold tabular-nums">
+                          <span className="inline-flex items-center gap-1.5">
+                            <IncomeKindIcon kind={kind as IncomeKind} size="xs" withChip decorative />
+                            <span>{kind}</span>
+                          </span>
+                          <span className="text-income">{tableWon(records.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
+                        </div>
+                        <IncomeDetails records={records} />
+                      </div>
+                    );
+                  })}
                 </div>
               </details>
             </div>
-            <details className="group/members border-t border-border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
-                <span>구성원별 내역</span>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/members:rotate-180" />
-              </summary>
-              <div className="space-y-2">
-                {incomeOwners.map((ownerId) => {
-                  const ownerRecords = filteredMonthIncomes.filter((income) => income.ownerMemberId === ownerId);
-                  const kinds = [...new Set(ownerRecords.map((income) => income.kind))];
-                  return (
-                    <details key={ownerId} className="group/owner overflow-hidden rounded-md border border-border bg-background">
-                      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-bold tabular-nums [&::-webkit-details-marker]:hidden">
-                        <MemberAvatar ledgerId={ledgerId} memberId={ownerId} size="sm" variant="default" />
-                        <span className="ml-auto text-income">{tableWon(ownerRecords.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
-                        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/owner:rotate-180" />
-                      </summary>
-                      <div className="divide-y divide-border border-t border-border">
-                        {kinds.map((kind) => {
-                          const records = ownerRecords.filter((income) => income.kind === kind);
-                          return (
-                            <div key={kind} className="px-3 py-3">
-                              <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold tabular-nums">
-                                <span>{kind}</span>
-                                <span className="text-income">{tableWon(records.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
-                              </div>
-                              <IncomeDetails records={records} />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </details>
-                  );
-                })}
-              </div>
-            </details>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">

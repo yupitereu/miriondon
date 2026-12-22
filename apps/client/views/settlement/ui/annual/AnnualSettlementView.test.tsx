@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnnualSettlementData } from '../../model/annual-settlement-data';
 
+import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 import { AnnualSettlementView } from './AnnualSettlementView';
 
 beforeEach(() => {
@@ -106,9 +107,15 @@ const makeAnnualData = (): AnnualSettlementData => ({
 
 describe('AnnualSettlementView', () => {
   it('renders notice, cumulative expense comparison chart, and income kind breakdown matching design app', () => {
-    render(<AnnualSettlementView data={makeAnnualData()} selectedOwnerMemberIds={null} />);
+    const data = makeAnnualData();
+    render(
+      <>
+        <AnnualSettlementNotice data={data} />
+        <AnnualSettlementView data={data} selectedOwnerMemberIds={null} />
+      </>
+    );
 
-    expect(screen.getByText(/수입과 예산 간 \+300,000원 차이가 있습니다\./)).toBeTruthy();
+    expect(screen.getByText(/수입과 예산이 일치하지 않는 월이 있습니다\. \(1월 · \+300,000원\)/)).toBeTruthy();
     expect(screen.getByRole('img', { name: '전년 대비 누적 지출 추이 그래프' })).toBeTruthy();
     expect(screen.getByText('연간 예산 대비 소진율')).toBeTruthy();
     expect(screen.getByText('분류별 내역')).toBeTruthy();

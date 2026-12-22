@@ -52,7 +52,6 @@ export const MonthlySettlementView = ({
   cardCompanyOptions,
   cardCompanies,
   onChangeCardCompanies,
-  onEditBudget,
   initialCarryover,
   onCreateMonth,
   creatingMonth
@@ -88,7 +87,6 @@ export const MonthlySettlementView = ({
   cardCompanyOptions: string[];
   cardCompanies: Set<string>;
   onChangeCardCompanies: (next: Set<string>) => void;
-  onEditBudget: () => void;
   initialCarryover: SettlementInitialCarryoverDto | null;
   onCreateMonth: () => void;
   creatingMonth: boolean;
@@ -255,7 +253,6 @@ export const MonthlySettlementView = ({
             dailyCumulativeCurrent={dailyCumulativeCurrent}
             dailyCumulativePrevious={dailyCumulativePrevious}
             referenceDay={referenceDay}
-            onEditBudget={onEditBudget}
             initialCarryoverAction={
               initialCarryover?.categories.length ? <InitialCarryoverEditor key={initialCarryover.monthId} ledgerId={ledgerId} period={periodMonth} initialCarryover={initialCarryover} /> : null
             }

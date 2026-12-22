@@ -2,7 +2,7 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
+import { Badge, Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 
@@ -27,7 +27,6 @@ export const MonthlyBudgetSection = ({
   dailyCumulativeCurrent,
   dailyCumulativePrevious,
   referenceDay,
-  onEditBudget,
   initialCarryoverAction
 }: {
   periodMonth: PeriodMonthValue;
@@ -42,7 +41,6 @@ export const MonthlyBudgetSection = ({
   dailyCumulativeCurrent: SettlementDailyPoint[];
   dailyCumulativePrevious: SettlementDailyPoint[];
   referenceDay: number;
-  onEditBudget: () => void;
   initialCarryoverAction?: ReactNode;
 }) => {
   const [budgetDetailsOpen, setBudgetDetailsOpen] = useState(false);
@@ -186,12 +184,7 @@ export const MonthlyBudgetSection = ({
               })}
             </div>
           </div>
-          <div className="order-2 ml-auto flex flex-wrap items-center justify-end gap-2 sm:order-3">
-            {initialCarryoverAction}
-            <Button type="button" variant="primary" size="sm" onClick={onEditBudget}>
-              {periodMonth.month}월 예산 관리
-            </Button>
-          </div>
+          {initialCarryoverAction ? <div className="order-2 ml-auto flex flex-wrap items-center justify-end gap-2 sm:order-3">{initialCarryoverAction}</div> : null}
         </div>
       </CardHeader>
 

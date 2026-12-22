@@ -1,4 +1,5 @@
 import {
+  PaymentStatusChip,
   ProfileAvatar,
   ResponsiveOverlay,
   ResponsiveOverlayHeader,
@@ -9,7 +10,7 @@ import {
   ResponsiveOverlayFooter,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Badge, Button, Checkbox, cn } from '@repo/ui-core';
+import { Button, Checkbox, cn } from '@repo/ui-core';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 
@@ -62,8 +63,8 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
   const profilesById = new Map((memberProfiles ?? []).map((profile) => [profile.id, profile]));
   const sections = (
     [
-      { kind: 'income', label: '입금', statusNotice: '선택 시 입금 완료로 변경', tone: 'text-income' },
-      { kind: 'expense', label: '지출', statusNotice: '선택 시 납부 완료로 변경', tone: 'text-expense' }
+      { kind: 'income', label: '입금', statusNotice: '선택 확인 시 입금 완료로 변경', tone: 'text-income' },
+      { kind: 'expense', label: '지출', statusNotice: '선택 확인 시 납부 완료로 변경', tone: 'text-expense' }
     ] as const
   ).map((section) => {
     const rows = items.filter((item) => item.kind === section.kind);
@@ -99,14 +100,14 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                 <section key={kind} className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
                   <div className="flex items-center justify-between gap-2 bg-muted/40 px-3.5 py-2 text-xs font-bold">
                     <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                      <span className={tone}>
+                      <span className={cn(tone, 'font-bold')}>
                         {label} <span className="font-medium text-muted-foreground tabular-nums">{rows.length}건</span>
                       </span>
-                      <span className="font-normal text-muted-foreground">· {statusNotice}</span>
+                      <span className="text-[11px] font-normal text-muted-foreground">· {statusNotice}</span>
                     </span>
                     <span className={cn(tone, 'shrink-0 tabular-nums')}>{won(total(rows))}</span>
                   </div>
-                  <div className="divide-y divide-border border-t border-border/70">
+                  <div className="divide-y divide-border border-t border-border">
                     {rows.map((row) => {
                       const details = row.details ?? [];
                       const isExpandable = details.length > 1 || (details.length === 1 && details[0]!.title !== row.title);
@@ -124,71 +125,87 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                           ].filter(Boolean)
                         : [];
                       const isOpen = expanded.has(row.token);
+                      const hasNeedsPrep = row.kind === 'expense' && row.preparationCount > 0;
+                      const statusChipTone = row.kind === 'income' ? 'scheduled' : hasNeedsPrep ? 'action' : 'waiting';
+                      const statusChipLabel =
+                        row.kind === 'income'
+                          ? '입금 예정'
+                          : hasNeedsPrep
+                            ? isExpandable && details.length > 1
+                              ? `납부 준비 ${row.preparationCount}건`
+                              : '납부 준비'
+                            : '납부 대기';
 
                       return (
-                        <div key={row.token} className="px-2 py-2.5 sm:px-3">
-                          <div className="flex items-center gap-1.5">
+                        <div key={row.token} className="bg-card">
+                          <div className={cn('flex items-center gap-2 px-3 py-2.5 transition-colors sm:px-3.5', isOpen && 'border-l-2 border-l-primary bg-primary-tint/35')}>
                             <Checkbox aria-label={row.title + ' 선택'} checked={selected.has(row.token)} onCheckedChange={() => setSelected(toggle(selected, row.token))} />
                             <div className="min-w-0 flex-1 py-0.5 wrap-anywhere">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{shortDate(row.date)}</span>
-                                {row.kind === 'expense' && row.preparationCount > 0 ? (
-                                  <Badge variant="wine" size="sm" className="bg-primary text-primary-foreground">
-                                    {isExpandable && details.length > 1 ? `준비 필요 ${row.preparationCount}건` : '준비 필요'}
-                                  </Badge>
-                                ) : null}
+                              <div className="flex min-w-0 items-center justify-between gap-2">
+                                <span className="truncate text-sm font-bold text-foreground">{row.title}</span>
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  <strong className={cn(tone, 'text-sm font-extrabold tabular-nums')}>{won(BigInt(row.amount))}</strong>
+                                  <PaymentStatusChip tone={statusChipTone} label={statusChipLabel} className="size-5 [&_svg]:size-3" />
+                                </span>
                               </div>
-                              <div className="mt-0.5 text-sm font-semibold break-keep">{row.title}</div>
-                              {singleMeta.length > 0 ? <div className="mt-0.5 text-xs text-muted-foreground break-keep">{singleMeta.join(' · ')}</div> : null}
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                              {singleMeta.length > 0 ? <div className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">{singleMeta.join(' · ')}</div> : null}
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium leading-tight text-muted-foreground">
+                                <span className="tabular-nums">{shortDate(row.date)}</span>
                                 {rowProfile ? (
                                   <>
-                                    <SpenderChip profile={rowProfile} />
                                     <span aria-hidden="true">·</span>
+                                    <SpenderChip profile={rowProfile} />
                                   </>
                                 ) : null}
-                                <span>{names.get(row.accountId) ?? '잔액 반영 불가'}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">{names.get(row.accountId) ?? '잔액 반영 불가'}</span>
                               </div>
                               {isExpandable ? (
                                 <button
                                   type="button"
                                   aria-expanded={isOpen}
                                   onClick={() => setExpanded(toggle(expanded, row.token))}
-                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                  className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                                 >
                                   <span>{isOpen ? `상세 내역 접기 (${details.length}건)` : `${detailPreview(details)} · 상세 보기`}</span>
-                                  {isOpen ? <ChevronUp aria-hidden="true" className="size-3.5 shrink-0" /> : <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />}
+                                  {isOpen ? <ChevronUp aria-hidden="true" className="size-3 shrink-0" /> : <ChevronDown aria-hidden="true" className="size-3 shrink-0" />}
                                 </button>
                               ) : null}
                             </div>
-                            <strong className={cn(tone, 'shrink-0 text-sm tabular-nums')}>{won(BigInt(row.amount))}</strong>
                           </div>
                           {isExpandable && isOpen ? (
-                            <ul className="mt-2 ml-7 space-y-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs" aria-label={`${row.title} 상세 내역`}>
+                            <ul className="divide-y divide-border/70 border-t border-border/70 bg-card" aria-label={`${row.title} 상세 내역`}>
                               {details.map((detail) => {
                                 const profile = detail.userMemberId ? profilesById.get(detail.userMemberId) : undefined;
+                                const detailTone = row.kind === 'income' ? 'scheduled' : detail.status === 'needs_preparation' ? 'action' : 'waiting';
+                                const detailLabel = row.kind === 'income' ? '입금 예정' : detail.status === 'needs_preparation' ? '납부 준비' : '납부 대기';
                                 return (
-                                  <li key={detail.id} className="flex items-start justify-between gap-2">
+                                  <li key={detail.id} className="flex items-center justify-between gap-2 py-2 pl-9 pr-3 text-xs sm:pl-10 sm:pr-3.5">
                                     <div className="min-w-0 flex-1 wrap-anywhere">
                                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                        <span className="text-[11px] text-muted-foreground tabular-nums">{shortDate(detail.date)}</span>
-                                        {detail.status === 'needs_preparation' ? (
-                                          <Badge variant="wine" size="sm" className="bg-primary text-primary-foreground">
-                                            준비 필요
-                                          </Badge>
-                                        ) : null}
                                         <span className="font-medium text-foreground break-keep">{detail.title}</span>
-                                        {detail.installmentNo != null ? <span className="text-[11px] text-muted-foreground">{detail.installmentNo}회차</span> : null}
+                                        {detail.installmentNo != null ? <span className="text-[11px] text-muted-foreground tabular-nums">{detail.installmentNo}회차</span> : null}
                                       </div>
-                                      {profile || detail.memo ? (
-                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-                                          {profile ? <SpenderChip profile={profile} /> : null}
-                                          {profile && detail.memo ? <span aria-hidden="true">·</span> : null}
-                                          {detail.memo ? <span className="break-keep">{detail.memo}</span> : null}
-                                        </div>
-                                      ) : null}
+                                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                                        <span className="tabular-nums">{shortDate(detail.date)}</span>
+                                        {profile ? (
+                                          <>
+                                            <span aria-hidden="true">·</span>
+                                            <SpenderChip profile={profile} />
+                                          </>
+                                        ) : null}
+                                        {detail.memo ? (
+                                          <>
+                                            <span aria-hidden="true">·</span>
+                                            <span className="break-keep">{detail.memo}</span>
+                                          </>
+                                        ) : null}
+                                      </div>
                                     </div>
-                                    <span className="shrink-0 font-semibold tabular-nums text-foreground">{won(BigInt(detail.amount))}</span>
+                                    <span className="flex shrink-0 items-center gap-1.5">
+                                      <span className="text-xs font-semibold tabular-nums text-foreground">{won(BigInt(detail.amount))}</span>
+                                      <PaymentStatusChip tone={detailTone} label={detailLabel} className="size-4 [&_svg]:size-2.5" />
+                                    </span>
                                   </li>
                                 );
                               })}

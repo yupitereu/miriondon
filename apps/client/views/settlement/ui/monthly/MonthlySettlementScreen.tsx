@@ -1,7 +1,6 @@
 'use client';
 
 import { FilterMultiSelect, PeriodPicker, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
-import { NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
@@ -258,12 +257,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
     selectPeriod();
   };
 
-  const handleEditBudget = () => {
-    setBudgetDraft(Object.fromEntries(categoryBudgets.map((item) => [item.id, item.budget])));
-    setBudgetError('');
-    setBudgetEditOpen(true);
-  };
-
   // 수입이 등록된 월에서 수입 합계와 다른 예산을 저장할 때는 의도된 차액인지 재확인한다.
   const handleSaveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -321,18 +314,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
       />
     ) : null;
 
-  const topNotice =
-    data.hasMonthBudgets && monthIncomes.length > 0 && budgetIncome !== totals.budget ? (
-      <NoticeBox variant="warning">
-        <div className="flex items-start justify-between gap-3 leading-5">
-          <p className="min-w-0 font-bold">{budgetDifferenceSummary(budgetIncome - totals.budget)}</p>
-          <button type="button" onClick={handleEditBudget} className="inline-flex shrink-0 cursor-pointer font-bold underline underline-offset-2">
-            {periodMonth.month}월 예산 관리
-          </button>
-        </div>
-      </NoticeBox>
-    ) : null;
-
   const tabs = <SettlementModeTabs mode="monthly" />;
   const periodControl = (
     <PeriodPicker
@@ -357,7 +338,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         setSelectedOwners(new Set());
         setCardCompanies(new Set());
       }}
-      topNotice={topNotice}
       beforePeriodRow={<SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={ownerCards.length > 0} onboarding={data.onboarding} />}
       periodControl={periodControl}
       desktopPeriodRow={
@@ -402,7 +382,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         cardCompanyOptions={cardCompanyOptions}
         cardCompanies={cardCompanies}
         onChangeCardCompanies={setCardCompanies}
-        onEditBudget={handleEditBudget}
         initialCarryover={data.initialCarryover}
         onCreateMonth={() => void handlePeriodChange(periodMonth)}
         creatingMonth={createMonthMutation.isPending}

@@ -4,12 +4,14 @@ import { ProfileAvatar } from '@repo/ui-composition';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
 import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, List, Menu, MessageSquarePlus, Plus, Settings, Wallet, X } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import {
   APP_NAV_ITEMS,
   MOBILE_OVERFLOW_NAV_KEYS,
   MOBILE_PRIMARY_NAV_KEYS,
+  isRouteActive,
   type AppNavKey,
   type AppShellBackAction,
   type AppShellUserProfile,
@@ -226,6 +228,7 @@ export const MobileBottomNav = ({
   onOpenProfile,
   onOpenFeedback
 }: MobileBottomNavProps) => {
+  const pathname = usePathname();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -470,25 +473,74 @@ export const MobileBottomNav = ({
               {APP_NAV_ITEMS.map((item) => {
                 const NavIcon = item.icon;
                 const active = activeNav === item.key;
+                const hasChildren = Boolean(item.children?.length);
+                const parentActive = active && (!hasChildren || !item.children?.some((child) => isRouteActive(pathname, child.href)));
+                if (!hasChildren) {
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={closeSheet}
+                      className={cn(
+                        'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                        active ? 'border-primary bg-primary-tint/50' : 'border-border bg-card hover:border-border-strong hover:bg-accent/40'
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}>
+                          <NavIcon aria-hidden="true" className="size-4" />
+                        </span>
+                        <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
+                      </div>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                  );
+                }
                 return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={closeSheet}
-                    className={cn(
-                      'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                      active ? 'border-primary bg-primary-tint/50' : 'border-border bg-card hover:border-border-strong hover:bg-accent/40'
-                    )}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}>
-                        <NavIcon aria-hidden="true" className="size-4" />
-                      </span>
-                      <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
+                  <div key={item.key} className={cn('overflow-hidden rounded-xl border bg-card', active ? 'border-primary/60' : 'border-border')}>
+                    <Link
+                      href={item.href}
+                      aria-current={parentActive ? 'page' : undefined}
+                      onClick={closeSheet}
+                      className={cn(
+                        'flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                        parentActive ? 'bg-primary-tint/50' : 'hover:bg-accent/40'
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', parentActive ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}>
+                          <NavIcon aria-hidden="true" className="size-4" />
+                        </span>
+                        <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
+                      </div>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                    <div
+                      className={cn(
+                        'grid gap-1.5 border-t border-border/70 bg-muted/25 px-2.5 py-2',
+                        item.children?.length === 1 ? 'grid-cols-1' : item.children?.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                      )}
+                    >
+                      {item.children?.map((child) => {
+                        const childActive = isRouteActive(pathname, child.href);
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            aria-current={childActive ? 'page' : undefined}
+                            onClick={closeSheet}
+                            className={cn(
+                              'flex min-h-9 items-center justify-center rounded-lg border px-1.5 text-center text-[11px] leading-tight transition-colors break-keep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                              childActive ? 'border-primary/50 bg-primary-tint font-bold text-primary' : 'border-border bg-card font-medium text-foreground hover:bg-accent/40'
+                            )}
+                          >
+                            {child.label}
+                          </Link>
+                        );
+                      })}
                     </div>
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
+                  </div>
                 );
               })}
             </div>
