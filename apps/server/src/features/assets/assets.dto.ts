@@ -46,6 +46,7 @@ export class AssetExpectedFlowDto {
   @ApiProperty({ format: 'uuid', required: false }) cardId?: string;
   @ApiProperty({ required: false }) cardName?: string;
   @ApiProperty({ required: false }) dueDate?: string;
+  @ApiProperty({ format: 'uuid', required: false }) counterpartyMemberId?: string;
   @ApiProperty() amount!: number;
 }
 

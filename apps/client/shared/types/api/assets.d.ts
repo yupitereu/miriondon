@@ -22,6 +22,7 @@ export interface AssetExpectedFlowDto {
   cardId?: string;
   cardName?: string;
   dueDate?: string;
+  counterpartyMemberId?: string;
   amount: number;
 }
 

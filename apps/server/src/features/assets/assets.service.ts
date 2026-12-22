@@ -159,8 +159,16 @@ export class AssetsService {
             )
           ),
         this.db.orm
-          .select()
+          .select({
+            receivable: receivables,
+            expenseId: expenses.id,
+            merchantCipher: expenses.merchantCipher,
+            memoCipher: expenses.memoCipher,
+            transactionDate: expenses.transactionDate
+          })
           .from(receivables)
+          .leftJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, receivables.ledgerId), eq(expenseOccurrences.id, receivables.occurrenceId)))
+          .leftJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
           .where(and(eq(receivables.ledgerId, ledgerId), eq(receivables.state, 'active'))),
         this.db.orm.select().from(receivableReceipts).where(eq(receivableReceipts.ledgerId, ledgerId)),
         this.db.orm
@@ -434,7 +442,7 @@ export class AssetsService {
 
       const personReceivableMap = new Map<string, AssetReceivablePersonSummaryDto>();
       let totalUncollected = 0;
-      for (const rec of receivableRows) {
+      for (const { receivable: rec, expenseId, merchantCipher, memoCipher, transactionDate } of receivableRows) {
         const target = toSafeInt(decrypt(rec.targetCipher, 'receivables', rec.id, 'target'));
         const received = receivedByReceivableId.get(rec.id) ?? 0;
         const remaining = Math.max(0, target - received);
@@ -459,12 +467,17 @@ export class AssetsService {
         }
 
         if (rec.sourceAssetId) {
+          const merchant = expenseId ? decrypt(merchantCipher, 'expenses', expenseId, 'merchant')?.trim() : null;
+          const memo = expenseId ? decrypt(memoCipher, 'expenses', expenseId, 'memo')?.trim() : null;
+          const label = merchant ? (memo && memo !== merchant ? `${merchant} · ${memo}` : merchant) : '1/N 정산';
+          const subParts = [personName, transactionDate ? `${formatMonthDayLabel(transactionDate)} 거래` : null, '1/N 정산'].filter(Boolean);
           pushFlow(rec.sourceAssetId, {
             id: `rec-${rec.id}`,
             direction: 'inflow',
             kind: 'receivable',
-            label: '1/N 정산',
-            subLabel: '미회수 정산금',
+            label,
+            subLabel: subParts.join(' · '),
+            ...(personMemberId ? { counterpartyMemberId: personMemberId } : {}),
             amount: remaining
           });
         }

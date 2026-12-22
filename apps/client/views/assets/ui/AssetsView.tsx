@@ -915,7 +915,15 @@ export const AssetsView = ({
           ledgerId={activeLedgerId}
           open={detailAssetState.open}
           onOpenChange={(open) => setDetailAssetState((prev) => ({ ...prev, open }))}
-          asset={detailAsset}
+          asset={{
+            ...detailAsset,
+            expectedFlows: detailAsset.expectedFlows.map((flow) => {
+              if (!flow.counterpartyMemberId) return flow;
+              const memberName = memberById.get(flow.counterpartyMemberId)?.name;
+              if (!memberName) return flow;
+              return { ...flow, subLabel: `${memberName} · ${flow.subLabel}` };
+            })
+          }}
           ownerMember={memberById.get(detailAsset.ownerMemberId)}
           metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
