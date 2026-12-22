@@ -108,4 +108,39 @@ describe('FixedRuleSection filters', () => {
     expect(screen.getAllByText('38,000원').length).toBeGreaterThan(0);
     expect(screen.getAllByText('할인 -12,000원').length).toBeGreaterThan(0);
   });
+
+  it('orders payment method filter options by methodOrder instead of alphabetical order', () => {
+    const orderedRules: Rule[] = [
+      makeRule({ id: 'r1', title: '관리비', cardId: null, assetId: 'a1' }),
+      makeRule({ id: 'r2', title: '넷플릭스', cardId: 'c1', assetId: null }),
+      makeRule({ id: 'r3', title: '통신비', cardId: 'c2', assetId: null }),
+      makeRule({ id: 'r4', title: '미지정', cardId: null, assetId: null })
+    ];
+
+    render(
+      <FixedRuleSection
+        ledgerId="l1"
+        kind="expense"
+        rules={orderedRules}
+        resolveMember={(id) => ({ id, name: '영희' })}
+        resolveBadgeLabel={() => '고정'}
+        resolveMethodLabel={(rule) => {
+          if (rule.cardId === 'c1') return '현대카드';
+          if (rule.cardId === 'c2') return '국민카드';
+          if (rule.assetId === 'a1') return '가나다통장';
+          return '지출 수단 미지정';
+        }}
+        methodOrder={['card:c1', 'card:c2', 'asset:a1']}
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '고정 지출 상세 검색' }));
+    const labels = ['현대카드', '국민카드', '가나다통장', '지출 수단 미지정'];
+    const positions = labels.map((label) => screen.getByRole('button', { name: label }));
+    for (let i = 0; i < positions.length - 1; i += 1) {
+      expect(positions[i]!.compareDocumentPosition(positions[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
 });

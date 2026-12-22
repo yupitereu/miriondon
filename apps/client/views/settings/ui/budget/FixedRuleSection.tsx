@@ -98,6 +98,7 @@ type FixedRuleSectionProps = {
   resolveMember: (memberId: string) => MemberInfo;
   resolveBadgeLabel: (rule: Rule) => string;
   resolveMethodLabel: (rule: Rule) => string;
+  methodOrder?: readonly string[];
   onAdd: () => void;
   onEdit: (rule: Rule) => void;
 };
@@ -116,7 +117,7 @@ const getRuleDisplayAmount = (kind: 'income' | 'expense', rule: Rule) => {
 };
 
 /** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
-export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, onAdd, onEdit }: FixedRuleSectionProps) => {
+export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveMethodLabel, methodOrder, onAdd, onEdit }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
   const Icon = kind === 'income' ? ArrowDownCircle : ArrowUpCircle;
 
@@ -167,10 +168,23 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
     return map;
   }, [enrichedRules]);
 
-  const methodOptions = useMemo(
-    () => Array.from(methodMap.entries()).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([value]) => value),
-    [methodMap]
-  );
+  const methodOptions = useMemo(() => {
+    const entries = Array.from(methodMap.entries());
+    if (!methodOrder || methodOrder.length === 0) {
+      return entries.sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([value]) => value);
+    }
+    const orderIndex = new Map(methodOrder.map((key, index) => [key, index]));
+    return entries
+      .sort(([keyA, labelA], [keyB, labelB]) => {
+        const indexA = orderIndex.get(keyA);
+        const indexB = orderIndex.get(keyB);
+        if (indexA !== undefined && indexB !== undefined) return indexA - indexB;
+        if (indexA !== undefined) return -1;
+        if (indexB !== undefined) return 1;
+        return labelA.localeCompare(labelB, 'ko');
+      })
+      .map(([value]) => value);
+  }, [methodMap, methodOrder]);
 
   const filteredRules = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();

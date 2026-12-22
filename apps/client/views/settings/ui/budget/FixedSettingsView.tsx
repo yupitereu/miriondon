@@ -33,9 +33,13 @@ export const FixedSettingsView = () => {
   });
 
   const memberMap = new Map((memberProfiles.data?.profiles ?? []).map((profile) => [profile.id, { id: profile.id, name: profile.name }]));
-  const assetMap = new Map(settings.assets.map((asset) => [asset.id, asset.name]));
-  const cardMap = new Map(settings.cards.map((card) => [card.id, card.name]));
+  const sortedAssets = [...settings.assets].sort((a, b) => a.sortOrder - b.sortOrder);
+  const sortedCards = [...settings.cards].sort((a, b) => a.sortOrder - b.sortOrder);
+  const assetMap = new Map(sortedAssets.map((asset) => [asset.id, asset.name]));
+  const cardMap = new Map(sortedCards.map((card) => [card.id, card.name]));
   const categoryMap = new Map(settings.categories.map((category) => [category.id, category.name]));
+  const incomeMethodOrder = sortedAssets.map((asset) => `asset:${asset.id}`);
+  const expenseMethodOrder = [...sortedCards.map((card) => `card:${card.id}`), ...incomeMethodOrder];
 
   const resolveMember = (memberId: string) => memberMap.get(memberId) ?? { id: memberId, name: '구성원' };
   const resolveIncomeBadge = (rule: Rule) => (rule.incomeType ? resolveIncomeKind(rule.incomeType) : '수입');
@@ -58,6 +62,7 @@ export const FixedSettingsView = () => {
           resolveMember={resolveMember}
           resolveBadgeLabel={resolveIncomeBadge}
           resolveMethodLabel={resolveIncomeMethod}
+          methodOrder={incomeMethodOrder}
           onAdd={() => setEditor({ kind: 'income' })}
           onEdit={(rule) => setEditor({ kind: 'income', rule })}
         />
@@ -68,6 +73,7 @@ export const FixedSettingsView = () => {
           resolveMember={resolveMember}
           resolveBadgeLabel={resolveExpenseBadge}
           resolveMethodLabel={resolveExpenseMethod}
+          methodOrder={expenseMethodOrder}
           onAdd={() => setEditor({ kind: 'expense' })}
           onEdit={(rule) => setEditor({ kind: 'expense', rule })}
         />
