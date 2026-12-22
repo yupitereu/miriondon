@@ -520,10 +520,6 @@ export const validateExpenseDraftDetailed = (
       fieldErrors.installmentPrincipal = true;
       if (draft.installmentType === 'interest') fieldErrors.installmentFee = true;
     }
-    if (rawRound >= 2 && draft.recoveries.length > 0 && draft.mode === 'create') {
-      errors.push('할부 거래의 회수 금액은 1회차(승인월)에서만 연결할 수 있어요.');
-      fieldErrors.installmentRound = true;
-    }
   }
 
   const splitSum = draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.amount ?? 0)), 0);
@@ -595,8 +591,8 @@ export const validateExpenseDraftDetailed = (
   if (Object.keys(fieldErrors.recoveryTargets).length > 0) errors.push('회수 대상 금액은 0원보다 커야 해요.');
   if (Object.keys(fieldErrors.recoveryReceived).length > 0) errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
   if (Object.keys(fieldErrors.recoveryDepositAccounts).length > 0) errors.push('회수한 금액을 반영할 입금 계좌를 선택해 주세요.');
-  if (metrics.recoveryTarget > metrics.actualPaid) {
-    errors.push('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
+  if (metrics.recoveryTarget > (isInstallment ? metrics.installmentRoundTotal : metrics.actualPaid)) {
+    errors.push(isInstallment ? '회수 대상 금액이 이번 회차 납부액을 초과할 수 없어요.' : '회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
     for (const rec of draft.recoveries) {
       if ((rec.targetAmount ?? 0) > 0) fieldErrors.recoveryTargets[rec.id] = true;
     }
@@ -978,10 +974,7 @@ export const toExpenseMutationPayload = (
 };
 
 /** AI 지출 수정 제안(단일 필드 델타)을 기존 지출 초안에 안전하게 병합할 부분 패치를 생성한다. */
-export const applyExpenseAssistantPatch = (
-  original: ExpenseFormDraft,
-  patch: { field?: string | null; value?: string | null; mode?: string | null }
-): Partial<ExpenseFormDraft> | undefined => {
+export const applyExpenseAssistantPatch = (original: ExpenseFormDraft, patch: { field?: string | null; value?: string | null; mode?: string | null }): Partial<ExpenseFormDraft> | undefined => {
   const { field, value, mode } = patch;
   if (!value) return undefined;
   return {

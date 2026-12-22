@@ -729,10 +729,6 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
         fieldErrors.installmentFee = true;
       }
     }
-    if (rawRound >= 2 && draft.recoveries.length > 0) {
-      errors.push('할부 거래의 회수 금액은 1회차(승인월)에서만 연결할 수 있어요.');
-      fieldErrors.installmentRound = true;
-    }
   }
 
   const splitSum = draft.splits.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.amount ?? 0)), 0);
@@ -826,8 +822,8 @@ export const validateExpenseDraftDetailed = (draft: ExpenseDraft, options?: { ch
   if (Object.keys(fieldErrors.recoveryReceived).length > 0) {
     errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
   }
-  if (metrics.recoveryTarget > metrics.actualPaid) {
-    errors.push('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
+  if (metrics.recoveryTarget > (draft.paymentPlan === 'installment' ? metrics.installmentRoundTotal : metrics.actualPaid)) {
+    errors.push(draft.paymentPlan === 'installment' ? '회수 대상 금액이 이번 회차 납부액을 초과할 수 없어요.' : '회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
     for (const rec of draft.recoveries) {
       if ((rec.targetAmount ?? 0) > 0) {
         fieldErrors.recoveryTargets[rec.id] = true;

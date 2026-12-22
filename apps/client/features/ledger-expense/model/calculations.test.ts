@@ -56,6 +56,15 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
 });
 
 describe('installment calculations & validation', () => {
+  it.each([2, 3])('%i회차에 해당 납부액까지 회수할 수 있다', (installmentRound) => {
+    const draft = makeInstallmentDraft({
+      installmentRound,
+      recoveries: [{ id: 'rec', counterpartyMemberId: null, counterpartyName: '가족', isCustomPerson: true, targetAmount: 100000, receivedAmount: 0, depositAccountId: '' }]
+    });
+    expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
+    draft.recoveries[0]!.targetAmount = 100001;
+    expect(validateExpenseDraftDetailed(draft, methods, memberNames).fieldErrors.recoveryTargets.rec).toBe(true);
+  });
   it('실적 조건이 없는 카드의 할인 거래는 기준 없이 저장하고 조건 없음으로 표시한다', () => {
     const method = { ...cardMethod, hasPerformanceCondition: false };
     const draft = makeInstallmentDraft({

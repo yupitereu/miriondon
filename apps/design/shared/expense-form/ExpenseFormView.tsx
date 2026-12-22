@@ -122,7 +122,6 @@ export const ExpenseFormFields = ({
   const laterRoundLocked = !doneLocked && draft.mode === 'edit' && draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2;
   const siblingRoundsLocked = !doneLocked && draft.mode === 'edit' && draft.paymentPlan === 'installment' && Boolean(draft.hasLockedSiblingRounds);
   const baseFieldsLocked = doneLocked || laterRoundLocked || siblingRoundsLocked;
-  const recoveryLockedByInstallment = draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2;
   const [discountExpanded, setDiscountExpanded] = useState(false);
   const [pointsExpanded, setPointsExpanded] = useState(false);
   const installmentAllowed = isCreditCardMethod(methodMeta);
@@ -991,32 +990,14 @@ export const ExpenseFormFields = ({
                   <p>더치페이·대신 결제·경비 청구 등 돌려받을 금액을 기록해요.</p>
                   <p>정산 대상 금액만큼 내 생활비 지출에 반영되지 않아요.</p>
                 </div>
-                {recoveryLockedByInstallment ? (
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">할부 거래의 1/N 정산은 1회차(승인월)에서만 연결할 수 있어요.</p>
-                ) : null}
+                <p>할부는 이번 회차 납부액 안에서 회차별로 정산할 수 있어요.</p>
               </PopoverContent>
             </Popover>
           </div>
-          {recoveryLockedByInstallment ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span tabIndex={0} className="mr-auto inline-flex shrink-0 cursor-not-allowed rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
-                  <Button type="button" variant="outline" size="sm" disabled className="gap-1">
-                    <Plus className="size-3.5" />
-                    <span>회수 상대 추가</span>
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" align="end">
-                할부 거래의 회수 금액은 1회차(승인월)에서만 연결할 수 있어요.
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button type="button" variant="outline" size="sm" onClick={handleAddRecovery} className="gap-1">
-              <Plus className="size-3.5" />
-              <span>회수 상대 추가</span>
-            </Button>
-          )}
+          <Button type="button" variant="outline" size="sm" onClick={handleAddRecovery} className="gap-1">
+            <Plus className="size-3.5" />
+            <span>회수 상대 추가</span>
+          </Button>
         </div>
 
         {draft.recoveries.length > 0 ? (

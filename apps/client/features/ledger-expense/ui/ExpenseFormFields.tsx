@@ -18,9 +18,6 @@ import {
   SelectSeparator,
   SelectTrigger,
   SelectValue,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn
 } from '@repo/ui-core';
 import { CircleHelp, Plus, X } from 'lucide-react';
@@ -90,7 +87,6 @@ export const ExpenseFormFields = ({
   const laterRoundLocked = !doneLocked && draft.mode === 'edit' && draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2;
   const siblingRoundsLocked = !doneLocked && draft.mode === 'edit' && draft.paymentPlan === 'installment' && Boolean(draft.hasLockedSiblingRounds);
   const baseFieldsLocked = doneLocked || laterRoundLocked || siblingRoundsLocked;
-  const recoveryLockedByInstallment = draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) >= 2;
 
   const [discountExpanded, setDiscountExpanded] = useState(false);
   const [prepaidExpanded, setPrepaidExpanded] = useState(false);
@@ -210,7 +206,7 @@ export const ExpenseFormFields = ({
       ...(draft.sourceKind === 'payment_assist' && nextMethodKey !== draft.paymentMethodKey
         ? { needsPerformanceChoice: nextMeta.kind === 'card' && nextMeta.hasPerformanceCondition !== false, includeInCardPerformance: false }
         : {}),
-      userMemberId: nextMeta.ownerMemberId || draft.userMemberId,
+      userMemberId: draft.sourceKind === 'payment_assist' ? draft.userMemberId : nextMeta.ownerMemberId || draft.userMemberId,
       paymentPlan: shouldForceLumpSum ? 'lump-sum' : draft.paymentPlan,
       cardDiscount: shouldResetDiscount ? 0 : draft.cardDiscount,
       discountPerformanceRule: shouldResetDiscount || nextMethodKey !== draft.paymentMethodKey ? null : draft.discountPerformanceRule,
@@ -427,7 +423,10 @@ export const ExpenseFormFields = ({
                   <SelectItem key={method.key} value={method.key}>
                     <span className="inline-flex min-w-0 items-center gap-1.5">
                       {method.ownerMemberId ? <MemberAvatar ledgerId={ledgerId} memberId={method.ownerMemberId} size="xs" variant="avatar" /> : null}
-                      <span className="truncate">{method.label}</span>
+                      <span className="truncate">
+                        {paymentOptions.some((other) => other.key !== method.key && other.label === method.label) ? memberNamesById.get(method.ownerMemberId) + ' · ' : ''}
+                        {method.label}
+                      </span>
                       {isRecommended(method) ? (
                         <Badge variant="wine" size="sm" className="shrink-0">
                           추천
@@ -1124,32 +1123,14 @@ export const ExpenseFormFields = ({
                   <p>더치페이·대신 결제·경비 청구 등 돌려받을 금액을 기록해요.</p>
                   <p>정산 대상 금액만큼 내 생활비 지출에 반영되지 않아요.</p>
                 </div>
-                {recoveryLockedByInstallment ? (
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground break-keep">할부 거래의 1/N 정산은 1회차(승인월)에서만 연결할 수 있어요.</p>
-                ) : null}
+                <p>할부는 이번 회차 납부액 안에서 회차별로 정산할 수 있어요.</p>
               </PopoverContent>
             </Popover>
           </div>
-          {recoveryLockedByInstallment ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span tabIndex={0} className="mr-auto inline-flex shrink-0 cursor-not-allowed rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
-                  <Button type="button" variant="outline" size="sm" disabled className="gap-1">
-                    <Plus className="size-3.5" />
-                    <span>회수 상대 추가</span>
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" align="end">
-                할부 거래의 회수 금액은 1회차(승인월)에서만 연결할 수 있어요.
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button type="button" variant="outline" size="sm" onClick={handleAddRecovery} className="gap-1">
-              <Plus className="size-3.5" />
-              <span>회수 상대 추가</span>
-            </Button>
-          )}
+          <Button type="button" variant="outline" size="sm" onClick={handleAddRecovery} className="gap-1">
+            <Plus className="size-3.5" />
+            <span>회수 상대 추가</span>
+          </Button>
         </div>
 
         {draft.recoveries.length > 0 ? (

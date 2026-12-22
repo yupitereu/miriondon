@@ -985,6 +985,16 @@ export class ExpensesService {
             : others.filter((row) => row.installmentNo! > targetNo && row.status === 'needs_preparation').map((row) => row.installmentNo!);
           const redistributed = remainingRoundPrincipals(actualPaid, fixedPrincipalSum, roundPrincipal, editableAfter.length);
           if (!redistributed) throw new BadRequestException('남은 할부 회차가 없어 이번 회차 납부원금은 남은 원금 잔액과 일치해야 해요.');
+          const siblingIds = others.filter((s) => editableAfter.includes(s.installmentNo!)).map((s) => s.id);
+          const recoveryByOccurrence = new Map<string, number>();
+          if (siblingIds.length) {
+            const linked = await tx
+              .select()
+              .from(receivables)
+              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, siblingIds), eq(receivables.state, 'active')));
+            for (const rec of linked)
+              recoveryByOccurrence.set(rec.occurrenceId, (recoveryByOccurrence.get(rec.occurrenceId) ?? 0) + parseIntAmount(decrypt(rec.targetCipher, 'receivables', rec.id, 'target')));
+          }
           for (const [index, no] of editableAfter.entries()) {
             const sib = others.find((row) => row.installmentNo === no);
             const id = sib?.id ?? randomUUID();
@@ -993,6 +1003,8 @@ export class ExpensesService {
             const nextSibPrincipal = redistributed[index]!;
             const sibFee = sib && kind === 'interest_bearing' ? parseIntAmount(decrypt(sib.feeCipher, 'expense_occurrences', id, 'fee')) : 0;
             const sibPayable = nextSibPrincipal + sibFee;
+            const sibRecovery = recoveryByOccurrence.get(id) ?? 0;
+            if (sibRecovery > sibPayable) throw new BadRequestException(`${no}회차 납부액이 기존 회수 대상 금액보다 작아질 수 없어요.`);
             const scaled = this.scaleSplitsForInstallmentRound(input.splits, nextSibPrincipal);
             if (sibFee > 0) {
               // 후속 회차에 별도로 입력한 이자는 원금 재배분 시에도 보존한다.
@@ -1046,7 +1058,7 @@ export class ExpensesService {
             } else {
               await tx.insert(expenseOccurrences).values({ ...values, id, ledgerId, expenseId: existingExpense.id, installmentNo: no, status: 'needs_preparation', createdAt: now });
             }
-            await tx.insert(expenseSplits).values(this.splitRows(key, nameVersion, ledgerId, id, scaled, 0));
+            await tx.insert(expenseSplits).values(this.splitRows(key, nameVersion, ledgerId, id, scaled, sibRecovery));
             affectedMonths.add(budgetMonth);
           }
         }
@@ -1288,9 +1300,6 @@ export class ExpensesService {
       if (round < 1 || round > months) throw new BadRequestException('할부 회차 범위를 확인해 주세요.');
       const principal = parseIntAmount(input.installmentPrincipal);
       if (principal <= 0 || principal > actualPaid) throw new BadRequestException('이번 회차 납부원금을 확인해 주세요.');
-      if (round >= 2 && input.recoveries.length > 0 && !existingOccurrenceId) {
-        throw new BadRequestException('할부 거래의 회수 금액은 1회차에서만 연결할 수 있습니다.');
-      }
     }
 
     const expectedPrincipal = isInstallment ? parseIntAmount(input.installmentPrincipal) : approved;
@@ -1305,7 +1314,8 @@ export class ExpensesService {
     }
 
     const recoveryTotal = input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
-    if (recoveryTotal > actualPaid) {
+    if (isInstallment && recoveryTotal > expectedPrincipal + expectedFee) throw new BadRequestException('회수 대상 금액이 이번 회차 납부액을 초과할 수 없어요.');
+    if (!isInstallment && recoveryTotal > actualPaid) {
       throw new BadRequestException('회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없습니다.');
     }
     for (const rec of input.recoveries) {
