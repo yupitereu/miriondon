@@ -478,7 +478,7 @@ export const ExpenseFormFields = ({
                       <strong className="text-foreground">납부 대기</strong>: 결제 계좌나 현금에 금액을 채워 두고 실제 출금·납부를 기다리는 상태예요.
                     </li>
                     <li>
-                      <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요.
+                      <strong className="text-foreground">납부 완료</strong>: 카드대금 납부·상대방 송금·현금 지급이 모두 끝난 상태예요. 미래 거래일은 선택할 수 없어요.
                     </li>
                   </ul>
                 </PopoverContent>
@@ -508,7 +508,6 @@ export const ExpenseFormFields = ({
                   </SelectItem>
                 </SelectContent>
               </Select>
-              {draft.transactionDate && isFutureTransactionDate(draft.transactionDate) ? <p className="text-xs text-muted-foreground">미래 거래일은 납부 완료로 등록할 수 없어요.</p> : null}
             </div>
           </div>
           {draft.paymentStatus === '납부 준비 필요' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (
