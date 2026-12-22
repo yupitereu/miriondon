@@ -4,7 +4,7 @@ import type { ComponentType } from 'react';
 
 import { getAssetBalance, getAssetPrincipal, type AssetStates } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
-import type { AssetOverviewItemDto, AssetsOverviewResponseDto } from '@/shared/types';
+import type { AssetExpectedFlowDto, AssetOverviewItemDto, AssetsOverviewResponseDto } from '@/shared/types';
 
 export type AssetGroupMeta = {
   key: AssetKind;
@@ -99,6 +99,56 @@ export const computeAssetReturn = (currentValuation: number | null, principal: n
 };
 
 export const formatAssetReturnRate = (ratePct: number): string => `${ratePct > 0 ? '+' : ratePct < 0 ? '−' : ''}${Math.abs(ratePct).toFixed(1)}%`;
+
+export interface AssetDisplayExpectedFlow {
+  id: string;
+  label: string;
+  subLabel: string;
+  inflowAmount: number | null;
+  outflowAmount: number | null;
+}
+
+export const groupAssetExpectedFlows = (flows: readonly AssetExpectedFlowDto[]): AssetDisplayExpectedFlow[] => {
+  const outflowByOccId = new Map<string, AssetExpectedFlowDto>();
+  for (const flow of flows) {
+    if (flow.id.startsWith('occ-') && flow.direction === 'outflow') {
+      outflowByOccId.set(flow.id.slice('occ-'.length), flow);
+    }
+  }
+
+  const consumedOutflowIds = new Set<string>();
+  const result: AssetDisplayExpectedFlow[] = [];
+
+  for (const flow of flows) {
+    if (consumedOutflowIds.has(flow.id)) continue;
+
+    if (flow.id.startsWith('transfer-in-') && flow.direction === 'inflow') {
+      const occId = flow.id.slice('transfer-in-'.length);
+      const pairedOutflow = outflowByOccId.get(occId);
+      if (pairedOutflow) {
+        consumedOutflowIds.add(pairedOutflow.id);
+        result.push({
+          id: pairedOutflow.id,
+          label: pairedOutflow.label,
+          subLabel: flow.subLabel,
+          inflowAmount: flow.amount,
+          outflowAmount: pairedOutflow.amount
+        });
+        continue;
+      }
+    }
+
+    result.push({
+      id: flow.id,
+      label: flow.label,
+      subLabel: flow.subLabel,
+      inflowAmount: flow.direction === 'inflow' ? flow.amount : null,
+      outflowAmount: flow.direction === 'outflow' ? flow.amount : null
+    });
+  }
+
+  return result;
+};
 
 export const getAssetExpectedTotals = (asset: AssetOverviewItemDto, excludeTransfersWithin?: ReadonlySet<string>): { inflow: number; outflow: number } => {
   let inflow = 0;

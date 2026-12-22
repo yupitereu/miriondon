@@ -32,7 +32,8 @@ import {
   getAssetCurrentValuation,
   getAssetExpectedTotals,
   getAssetSubtypeLabel,
-  getCounterpartyRoleLabel
+  getCounterpartyRoleLabel,
+  groupAssetExpectedFlows
 } from '../model/assets-data';
 
 import { MemberAvatar, useLedgerMemberProfile } from '@/entities/ledger';
@@ -210,7 +211,8 @@ export const AssetDetailDialog = ({
   const previewReturn = supportsPrincipal ? computeAssetReturn(previewValuation, previewPrincipal) : null;
   const { inflow, outflow } = getAssetExpectedTotals(asset);
   const projected = current !== null ? current + inflow - outflow : null;
-  const hasExpectedFlows = asset.expectedFlows.length > 0;
+  const displayFlows = groupAssetExpectedFlows(asset.expectedFlows);
+  const hasExpectedFlows = displayFlows.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -278,19 +280,20 @@ export const AssetDetailDialog = ({
               <div className="flex flex-col gap-2.5 border-t border-border pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-foreground">입출금 예정 내역</span>
-                  <span className="text-[11px] text-muted-foreground">총 {asset.expectedFlows.length}건</span>
+                  <span className="text-[11px] text-muted-foreground">총 {displayFlows.length}건</span>
                 </div>
 
                 <div className="divide-y divide-border rounded-xl border border-border bg-card">
-                  {asset.expectedFlows.map((flow) => (
+                  {displayFlows.map((flow) => (
                     <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
                       <div className="min-w-0 flex-1">
                         <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
                         <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
                       </div>
-                      <strong className={cn('shrink-0 font-bold tabular-nums', flow.direction === 'inflow' ? 'text-income' : 'text-expense')}>
-                        {formatSignedWon(flow.direction === 'inflow' ? flow.amount : -flow.amount)}
-                      </strong>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                        {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
+                        {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
+                      </div>
                     </div>
                   ))}
                 </div>
