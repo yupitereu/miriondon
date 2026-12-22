@@ -169,7 +169,7 @@ export class AssetsService {
           .from(receivables)
           .leftJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, receivables.ledgerId), eq(expenseOccurrences.id, receivables.occurrenceId)))
           .leftJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
-          .where(and(eq(receivables.ledgerId, ledgerId), eq(receivables.state, 'active'))),
+          .where(and(eq(receivables.ledgerId, ledgerId), eq(receivables.state, 'active'), or(isNull(expenseOccurrences.budgetMonth), lt(expenseOccurrences.budgetMonth, nextMonthIso)))),
         this.db.orm.select().from(receivableReceipts).where(eq(receivableReceipts.ledgerId, ledgerId)),
         this.db.orm
           .select({ id: categories.id, defaultBudgetCipher: categories.defaultBudgetCipher })
