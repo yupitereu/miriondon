@@ -246,13 +246,14 @@ describe('ledger asset and basic settings HTTP', () => {
     await request(app.getHttpServer()).get('/ledgers/invalid/assets/gold-price').set('Origin', 'https://client.example').expect(400);
   });
 
-  it('allows only the five editable card fields and rejects changes to protected fields', async () => {
+  it('allows editable card fields including ownerMemberId and rejects changes to protected fields', async () => {
     const cardId = '44444444-4444-4444-8444-444444444444';
     const accountId = '55555555-5555-4555-8555-555555555555';
     const input = { name: '카드', lastFour: '0042', paymentAssetId: accountId, fundingAssetId: accountId, paymentDay: 14, version: '1' };
     const endpoint = `/ledgers/${ledgerId}/cards/${cardId}`;
     await request(app.getHttpServer()).patch(endpoint).set('Origin', 'https://client.example').send(input).expect(200);
-    for (const extra of [{ exclusionText: '임의 조건', exclusionEffectiveOn: '2026-01-01' }, { issuer: '임의 카드사' }, { status: 'inactive' }, { ownerMemberId }]) {
+    await request(app.getHttpServer()).patch(endpoint).set('Origin', 'https://client.example').send({ ...input, ownerMemberId }).expect(200);
+    for (const extra of [{ exclusionText: '임의 조건', exclusionEffectiveOn: '2026-01-01' }, { issuer: '임의 카드사' }, { status: 'inactive' }]) {
       await request(app.getHttpServer())
         .patch(endpoint)
         .set('Origin', 'https://client.example')

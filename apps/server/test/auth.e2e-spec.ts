@@ -25,6 +25,7 @@ describe('Authentication HTTP routes', () => {
   const auth = {
     keySecretDetails: jest.fn((): { raw: string } | null => null),
     newKeySecret: jest.fn(() => 'test'),
+    enforceStartRateLimit: jest.fn(),
     start: jest.fn(),
     finish: jest.fn(),
     authenticate: jest.fn(),
