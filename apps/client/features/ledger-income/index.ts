@@ -17,3 +17,4 @@ export {
   type IncomeStatusLabel
 } from './model/types';
 export { IncomeEditor, type IncomeEditorProps } from './ui/IncomeEditor';
+export { IncomeKindIcon, type IncomeKindIconProps } from './ui/IncomeKindIcon';

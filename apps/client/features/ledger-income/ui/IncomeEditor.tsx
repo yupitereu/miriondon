@@ -3,6 +3,7 @@
 import { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_LABELS, type IncomeKind } from '@repo/domain';
 import {
   DatePicker,
+  PaymentStatusChip,
   PeriodPicker,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -26,6 +27,8 @@ import {
   type IncomeEditorDraft,
   type IncomeStatusCode
 } from '../model/types';
+
+import { IncomeKindIcon } from './IncomeKindIcon';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
 import { MemberAvatar, MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
@@ -623,8 +626,11 @@ export const IncomeEditor = ({
                     help={
                       <dl className="divide-y divide-border">
                         {INCOME_KINDS.map((kind) => (
-                          <div key={kind} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
-                            <dt className="font-semibold text-foreground">{kind}</dt>
+                          <div key={kind} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
+                            <dt className="flex items-center gap-1.5 font-semibold text-foreground">
+                              <IncomeKindIcon kind={kind} size="xs" withChip decorative />
+                              <span>{kind}</span>
+                            </dt>
                             <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
                           </div>
                         ))}
@@ -657,7 +663,10 @@ export const IncomeEditor = ({
                         <SelectContent>
                           {INCOME_KINDS.map((kind) => (
                             <SelectItem key={kind} value={kind}>
-                              {kind}
+                              <span className="inline-flex items-center gap-2">
+                                <IncomeKindIcon kind={kind} size="xs" withChip decorative />
+                                <span>{kind}</span>
+                              </span>
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -706,30 +715,50 @@ export const IncomeEditor = ({
                     )}
                   </Field>
 
-                  <Field label="입금 상태">
-                    {(id) => (
-                      <div className="flex flex-col gap-1.5">
-                        <Select
-                          value={INCOME_STATUS_LABELS[draft.status]}
-                          onValueChange={(label) => {
-                            const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
-                            statusManuallyChanged.current = true;
-                            setDraft((current) => ({ ...current, status: nextStatus }));
-                          }}
-                        >
-                          <SelectTrigger id={id} className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {INCOME_STATUS_OPTIONS.map((option) => (
-                              <SelectItem key={option} value={option} disabled={option === '입금 완료' && isFuturePaymentDate}>
-                                {option}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {isFuturePaymentDate ? <p className="text-xs text-muted-foreground">미래 입금일은 입금 예정으로만 등록할 수 있어요.</p> : null}
+                  <Field
+                    label="입금 상태"
+                    help={
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex items-start gap-2">
+                          <PaymentStatusChip tone="scheduled" label="입금 예정" decorative className="mt-0.5 size-4 [&_svg]:size-2.5" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground">입금 예정</p>
+                            <p className="text-muted-foreground">아직 입금되지 않은 상태예요. 미래 입금일은 입금 예정으로만 등록할 수 있어요.</p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <PaymentStatusChip tone="done" label="입금 완료" decorative className="mt-0.5 size-4 [&_svg]:size-2.5" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground">입금 완료</p>
+                            <p className="text-muted-foreground">실제로 계좌에 입금된 상태예요.</p>
+                          </div>
+                        </div>
                       </div>
+                    }
+                  >
+                    {(id) => (
+                      <Select
+                        value={INCOME_STATUS_LABELS[draft.status]}
+                        onValueChange={(label) => {
+                          const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
+                          statusManuallyChanged.current = true;
+                          setDraft((current) => ({ ...current, status: nextStatus }));
+                        }}
+                      >
+                        <SelectTrigger id={id} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {INCOME_STATUS_OPTIONS.map((option) => (
+                            <SelectItem key={option} value={option} disabled={option === '입금 완료' && isFuturePaymentDate}>
+                              <span className="inline-flex items-center gap-2">
+                                <PaymentStatusChip tone={option === '입금 완료' ? 'done' : 'scheduled'} label={option} decorative />
+                                <span>{option}</span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     )}
                   </Field>
 

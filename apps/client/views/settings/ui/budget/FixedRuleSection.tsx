@@ -1,5 +1,6 @@
 'use client';
 
+import type { IncomeKind } from '@repo/domain';
 import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar } from '@repo/ui-composition';
 import {
   Badge,
@@ -22,6 +23,7 @@ import { useMemo, useState } from 'react';
 
 import { CategoryIcon, MemberAvatar, type CategoryIconKey } from '@/entities/ledger';
 import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
+import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
@@ -204,7 +206,15 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
   }, [enrichedRules, searchQuery, selectedCategories, selectedMembers, selectedMethods]);
 
   const renderCategoryBadge = (rule: Rule, badgeLabel: string) => {
-    const meta = kind === 'expense' ? resolveCategoryMeta?.(rule) : undefined;
+    if (kind === 'income') {
+      return (
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+          <IncomeKindIcon kind={badgeLabel as IncomeKind} size="xs" withChip decorative />
+          <span className="truncate">{badgeLabel}</span>
+        </span>
+      );
+    }
+    const meta = resolveCategoryMeta?.(rule);
     if (!meta) return <span className="font-medium text-muted-foreground">{badgeLabel}</span>;
     const colorValue = getCategoryColorValue(meta.color);
     return (
