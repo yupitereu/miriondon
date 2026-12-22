@@ -9,6 +9,8 @@ import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
   assets,
+  cardIssuerBillingCycles,
+  cards,
   categories,
   expenseOccurrences,
   expenses,
@@ -25,6 +27,7 @@ import {
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
+import { cycleKey, resolveCardBilling } from '../settlement/card-billing.calculator';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
 import type {
@@ -59,6 +62,16 @@ const formatMonthDayLabel = (isoDate: string | null | undefined): string => {
   return `${Number(parts[1])}.${Number(parts[2])}`;
 };
 
+const toRoParticle = (word: string): string => {
+  const trimmed = word.trim();
+  const code = trimmed.charCodeAt(trimmed.length - 1);
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    const jong = (code - 0xac00) % 28;
+    return jong === 0 || jong === 8 ? '로' : '으로';
+  }
+  return '로';
+};
+
 @Injectable()
 export class AssetsService {
   constructor(
@@ -89,7 +102,9 @@ export class AssetsService {
         activeCategoryRows,
         [currentMonthRow],
         adjustmentRows,
-        adjustmentAllocationRows
+        adjustmentAllocationRows,
+        cardRows,
+        billingCycleRows
       ] = await Promise.all([
         this.db.orm.select({ nameCipher: ledgers.nameCipher }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
         this.db.orm
@@ -122,9 +137,13 @@ export class AssetsService {
             expenseId: expenseOccurrences.expenseId,
             status: expenseOccurrences.status,
             scheduledOn: expenseOccurrences.scheduledOn,
+            budgetMonth: expenseOccurrences.budgetMonth,
+            installmentNo: expenseOccurrences.installmentNo,
             fundingAssetId: expenseOccurrences.fundingAssetId,
             paymentAssetId: expenseOccurrences.paymentAssetId,
             payableCipher: expenseOccurrences.payableCipher,
+            cardId: expenses.cardId,
+            transactionDate: expenses.transactionDate,
             merchantCipher: expenses.merchantCipher,
             memoCipher: expenses.memoCipher
           })
@@ -154,7 +173,18 @@ export class AssetsService {
           .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, currentMonthIso)))
           .limit(1),
         this.db.orm.select().from(fundAdjustments).where(eq(fundAdjustments.ledgerId, ledgerId)),
-        this.db.orm.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId))
+        this.db.orm.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId)),
+        this.db.orm
+          .select({
+            id: cards.id,
+            cardType: cards.cardType,
+            paymentDay: cards.paymentDay,
+            issuerCipher: cards.issuerCipher,
+            displayNameCipher: cards.displayNameCipher
+          })
+          .from(cards)
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'))),
+        this.db.orm.select().from(cardIssuerBillingCycles)
       ]);
 
       const pendingIncomeIds = pendingIncomeRows.map((row) => row.id);
@@ -216,11 +246,11 @@ export class AssetsService {
       const goldReferenceRate = referenceRate('gold');
       const silverReferenceRate = referenceRate('silver');
 
-      // Expected flows per asset
-      const flowsByAssetId = new Map<string, AssetExpectedFlowDto[]>();
-      const pushFlow = (assetId: string, flow: AssetExpectedFlowDto) => {
+      // Expected flows per asset (sort by actual ISO date so year boundaries order correctly)
+      const flowsByAssetId = new Map<string, Array<{ flow: AssetExpectedFlowDto; sortDate: string | null }>>();
+      const pushFlow = (assetId: string, flow: AssetExpectedFlowDto, sortDate: string | null = null) => {
         const list = flowsByAssetId.get(assetId) ?? [];
-        list.push(flow);
+        list.push({ flow, sortDate });
         flowsByAssetId.set(assetId, list);
       };
 
@@ -235,47 +265,94 @@ export class AssetsService {
         const net = Math.max(0, incomeItemsByIncomeId.get(inc.id) ?? 0);
         if (net === 0) continue;
         const title = decrypt(inc.titleCipher, 'incomes', inc.id, 'title') ?? '입금 예정';
-        pushFlow(inc.assetId, {
-          id: `inc-${inc.id}`,
-          direction: 'inflow',
-          kind: 'planned-income',
-          label: title,
-          subLabel: `${formatMonthDayLabel(inc.paymentDate)} 입금 예정`,
-          amount: net
-        });
+        pushFlow(
+          inc.assetId,
+          {
+            id: `inc-${inc.id}`,
+            direction: 'inflow',
+            kind: 'planned-income',
+            label: title,
+            subLabel: `${formatMonthDayLabel(inc.paymentDate)} 입금 예정`,
+            ...(inc.paymentDate ? { dueDate: inc.paymentDate } : {}),
+            amount: net
+          },
+          inc.paymentDate
+        );
       }
 
+      const cardById = new Map(
+        cardRows.map((row) => [
+          row.id,
+          {
+            cardType: row.cardType,
+            paymentDay: row.paymentDay,
+            issuer: decrypt(row.issuerCipher, 'cards', row.id, 'issuer') ?? '',
+            displayName: decrypt(row.displayNameCipher, 'cards', row.id, 'display_name') ?? '카드'
+          }
+        ])
+      );
+      const billingCycleByKey = new Map(billingCycleRows.map((row) => [cycleKey(row.issuer, row.paymentDay), row]));
       const assetNameById = new Map(assetRows.map((row) => [row.id, decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '계좌']));
       for (const occ of pendingExpenseRows) {
         const payable = Math.max(0, toSafeInt(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable')));
         if (payable === 0) continue;
         const merchant = decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '납부 예정 지출';
         const memo = decrypt(occ.memoCipher, 'expenses', occ.expenseId, 'memo')?.trim();
-        const common = { kind: 'fund-reserve' as const, label: memo && memo !== merchant ? `${merchant} · ${memo}` : merchant, amount: payable };
-        const date = formatMonthDayLabel(occ.scheduledOn);
+        const card = occ.cardId ? cardById.get(occ.cardId) : undefined;
+        const billing =
+          card?.cardType === 'credit' && card.paymentDay
+            ? resolveCardBilling(
+                { transactionDate: occ.transactionDate, installmentNo: occ.installmentNo, budgetMonth: occ.budgetMonth },
+                card.paymentDay,
+                billingCycleByKey.get(cycleKey(card.issuer, card.paymentDay))
+              )
+            : undefined;
+        const dueDate = billing?.withdrawalIso ?? occ.scheduledOn;
+        const date = billing?.withdrawalDate ?? formatMonthDayLabel(occ.scheduledOn);
+        const cardMeta = billing && card && occ.cardId ? { cardId: occ.cardId, cardName: card.displayName } : {};
+        const common = {
+          kind: 'fund-reserve' as const,
+          label: memo && memo !== merchant ? `${merchant} · ${memo}` : merchant,
+          amount: payable,
+          ...(dueDate ? { dueDate } : {}),
+          ...cardMeta
+        };
         // 준비금 이체는 양쪽 계좌에 함께 표시하고, 실제 납부는 결제 계좌에서 한 번만 차감한다.
         if (occ.status === 'needs_preparation' && occ.fundingAssetId && occ.fundingAssetId !== occ.paymentAssetId) {
-          pushFlow(occ.fundingAssetId, {
-            ...common,
-            id: `transfer-out-${occ.occurrenceId}`,
-            transferAccountId: occ.paymentAssetId,
-            direction: 'outflow',
-            subLabel: `${assetNameById.get(occ.paymentAssetId) ?? '결제 계좌'}로 송금 · ${date} 납부`
-          });
-          pushFlow(occ.paymentAssetId, {
-            ...common,
-            id: `transfer-in-${occ.occurrenceId}`,
-            transferAccountId: occ.fundingAssetId,
-            direction: 'inflow',
-            subLabel: `${assetNameById.get(occ.fundingAssetId) ?? '송금 계좌'}에서 입금 · ${date} 납부`
-          });
+          const paymentAssetName = assetNameById.get(occ.paymentAssetId) ?? '결제 계좌';
+          pushFlow(
+            occ.fundingAssetId,
+            {
+              ...common,
+              id: `transfer-out-${occ.occurrenceId}`,
+              transferAccountId: occ.paymentAssetId,
+              direction: 'outflow',
+              subLabel: `${paymentAssetName}${toRoParticle(paymentAssetName)} 송금 · ${date} 납부`
+            },
+            dueDate
+          );
+          pushFlow(
+            occ.paymentAssetId,
+            {
+              ...common,
+              id: `transfer-in-${occ.occurrenceId}`,
+              transferAccountId: occ.fundingAssetId,
+              direction: 'inflow',
+              subLabel: `${assetNameById.get(occ.fundingAssetId) ?? '송금 계좌'}에서 입금 · ${date} 납부`
+            },
+            dueDate
+          );
         }
-        pushFlow(occ.paymentAssetId, {
-          ...common,
-          id: `occ-${occ.occurrenceId}`,
-          direction: 'outflow',
-          subLabel: `${date} 납부`
-        });
+        pushFlow(
+          occ.paymentAssetId,
+          {
+            ...common,
+            id: `occ-${occ.occurrenceId}`,
+            direction: 'outflow',
+            subLabel: `${date} 납부`
+          },
+          dueDate
+        );
       }
 
       // 2-2. Fund adjustments
@@ -477,7 +554,14 @@ export class AssetsService {
           counterparty,
           counterpartyMemberId: row.counterpartyMemberId,
           marketQuote,
-          expectedFlows: flowsByAssetId.get(row.id) ?? [],
+          expectedFlows: [...(flowsByAssetId.get(row.id) ?? [])]
+            .sort((a, b) => {
+              if (a.sortDate && b.sortDate) return a.sortDate.localeCompare(b.sortDate);
+              if (a.sortDate) return -1;
+              if (b.sortDate) return 1;
+              return 0;
+            })
+            .map((entry) => entry.flow),
           sortOrder: row.sortOrder,
           version: row.version.toString(),
           updatedAt: row.updatedAt.toISOString()

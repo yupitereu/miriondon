@@ -19,6 +19,9 @@ export interface AssetExpectedFlowDto {
   label: string;
   subLabel: string;
   transferAccountId?: string;
+  cardId?: string;
+  cardName?: string;
+  dueDate?: string;
   amount: number;
 }
 

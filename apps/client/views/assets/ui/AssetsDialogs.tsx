@@ -21,7 +21,7 @@ import {
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import {
@@ -209,6 +209,15 @@ export const AssetDetailDialog = ({
   const previewValuation = asset.canEdit ? (quote ? computedKrw : manualAmount) : current;
   const previewPrincipal = asset.canEdit ? principalInput : asset.principal;
   const previewReturn = supportsPrincipal ? computeAssetReturn(previewValuation, previewPrincipal) : null;
+  const [expandedFlowIds, setExpandedFlowIds] = useState<Set<string>>(() => new Set());
+  const toggleFlowExpanded = (flowId: string) => {
+    setExpandedFlowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(flowId)) next.delete(flowId);
+      else next.add(flowId);
+      return next;
+    });
+  };
   const { inflow, outflow } = getAssetExpectedTotals(asset);
   const projected = current !== null ? current + inflow - outflow : null;
   const displayFlows = groupAssetExpectedFlows(asset.expectedFlows);
@@ -283,19 +292,65 @@ export const AssetDetailDialog = ({
                   <span className="text-[11px] text-muted-foreground">총 {displayFlows.length}건</span>
                 </div>
 
-                <div className="divide-y divide-border rounded-xl border border-border bg-card">
-                  {displayFlows.map((flow) => (
-                    <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
-                      <div className="min-w-0 flex-1">
-                        <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
-                        <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                  {displayFlows.map((flow) => {
+                    const hasChildren = Boolean(flow.children && flow.children.length > 1);
+                    const isExpanded = hasChildren && expandedFlowIds.has(flow.id);
+
+                    if (!hasChildren) {
+                      return (
+                        <div key={flow.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                          <div className="min-w-0 flex-1">
+                            <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
+                            <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                            {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
+                            {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={flow.id} className="flex flex-col">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleFlowExpanded(flow.id)}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-muted/35"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
+                              <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
+                            </div>
+                            <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                            {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
+                            {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
+                          </div>
+                        </button>
+                        {isExpanded ? (
+                          <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/30">
+                            {flow.children!.map((child) => (
+                              <div key={child.id} className="flex items-center justify-between gap-3 py-2 pl-5 pr-3.5 text-xs">
+                                <div className="min-w-0 flex-1">
+                                  <p className="wrap-anywhere font-medium text-foreground">{child.label}</p>
+                                  <p className="wrap-anywhere text-[11px] text-muted-foreground">{child.subLabel}</p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                                  {child.inflowAmount !== null ? <span className="font-semibold text-income">{formatSignedWon(child.inflowAmount)}</span> : null}
+                                  {child.outflowAmount !== null ? <span className="font-semibold text-expense">{formatSignedWon(-child.outflowAmount)}</span> : null}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
-                        {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
-                        {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-border bg-muted/35 p-3 text-center text-xs tabular-nums">

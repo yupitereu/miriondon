@@ -43,6 +43,9 @@ export class AssetExpectedFlowDto {
   @ApiProperty() label!: string;
   @ApiProperty() subLabel!: string;
   @ApiProperty({ format: 'uuid', required: false }) transferAccountId?: string;
+  @ApiProperty({ format: 'uuid', required: false }) cardId?: string;
+  @ApiProperty({ required: false }) cardName?: string;
+  @ApiProperty({ required: false }) dueDate?: string;
   @ApiProperty() amount!: number;
 }
 

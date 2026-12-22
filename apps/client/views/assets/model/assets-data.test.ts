@@ -66,3 +66,86 @@ it('동일 회차의 준비금 입금과 납부 출금은 화면 표시용으로
     }
   ]);
 });
+
+it('같은 신용카드와 출금일의 예정 내역이 2건 이상이면 결제대금 아코디언 그룹으로 묶고 합계를 분리 계산한다', () => {
+  const result = groupAssetExpectedFlows([
+    {
+      id: 'transfer-in-occ-1',
+      direction: 'inflow',
+      kind: 'fund-reserve',
+      label: '쿠팡',
+      subLabel: '생활비통장에서 입금 · 01.15 납부',
+      amount: 30000,
+      transferAccountId: 'source',
+      cardId: 'card-1',
+      cardName: '현대카드',
+      dueDate: '2027-01-15'
+    },
+    {
+      id: 'occ-occ-1',
+      direction: 'outflow',
+      kind: 'fund-reserve',
+      label: '쿠팡',
+      subLabel: '01.15 납부',
+      amount: 30000,
+      cardId: 'card-1',
+      cardName: '현대카드',
+      dueDate: '2027-01-15'
+    },
+    {
+      id: 'occ-occ-2',
+      direction: 'outflow',
+      kind: 'fund-reserve',
+      label: '스타벅스',
+      subLabel: '01.15 납부',
+      amount: 10000,
+      cardId: 'card-1',
+      cardName: '현대카드',
+      dueDate: '2027-01-15'
+    },
+    {
+      id: 'occ-occ-3',
+      direction: 'outflow',
+      kind: 'fund-reserve',
+      label: '배달의민족',
+      subLabel: '01.20 납부',
+      amount: 20000,
+      cardId: 'card-2',
+      cardName: '국민카드',
+      dueDate: '2027-01-20'
+    }
+  ]);
+
+  expect(result).toEqual([
+    {
+      id: 'card-group-card-1:2027-01-15:pay',
+      label: '현대카드 결제대금',
+      subLabel: '01.15 납부 · 2건',
+      inflowAmount: 30000,
+      outflowAmount: 40000,
+      children: [
+        {
+          id: 'occ-occ-1',
+          label: '쿠팡',
+          subLabel: '생활비통장에서 입금 · 01.15 납부',
+          inflowAmount: 30000,
+          outflowAmount: 30000
+        },
+        {
+          id: 'occ-occ-2',
+          label: '스타벅스',
+          subLabel: '01.15 납부',
+          inflowAmount: null,
+          outflowAmount: 10000
+        }
+      ]
+    },
+    {
+      id: 'occ-occ-3',
+      label: '배달의민족',
+      subLabel: '01.20 납부',
+      inflowAmount: null,
+      outflowAmount: 20000
+    }
+  ]);
+});

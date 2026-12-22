@@ -106,7 +106,18 @@ export interface AssetDisplayExpectedFlow {
   subLabel: string;
   inflowAmount: number | null;
   outflowAmount: number | null;
+  children?: AssetDisplayExpectedFlow[];
 }
+
+type PairedExpectedFlow = {
+  entry: AssetDisplayExpectedFlow;
+  cardId?: string;
+  cardName?: string;
+  dueDate?: string;
+  isTransferOut: boolean;
+};
+
+const formatDueMonthDay = (isoDate: string): string => `${isoDate.slice(5, 7)}.${isoDate.slice(8, 10)}`;
 
 export const groupAssetExpectedFlows = (flows: readonly AssetExpectedFlowDto[]): AssetDisplayExpectedFlow[] => {
   const outflowByOccId = new Map<string, AssetExpectedFlowDto>();
@@ -117,7 +128,7 @@ export const groupAssetExpectedFlows = (flows: readonly AssetExpectedFlowDto[]):
   }
 
   const consumedOutflowIds = new Set<string>();
-  const result: AssetDisplayExpectedFlow[] = [];
+  const paired: PairedExpectedFlow[] = [];
 
   for (const flow of flows) {
     if (consumedOutflowIds.has(flow.id)) continue;
@@ -127,23 +138,78 @@ export const groupAssetExpectedFlows = (flows: readonly AssetExpectedFlowDto[]):
       const pairedOutflow = outflowByOccId.get(occId);
       if (pairedOutflow) {
         consumedOutflowIds.add(pairedOutflow.id);
-        result.push({
-          id: pairedOutflow.id,
-          label: pairedOutflow.label,
-          subLabel: flow.subLabel,
-          inflowAmount: flow.amount,
-          outflowAmount: pairedOutflow.amount
+        paired.push({
+          entry: {
+            id: pairedOutflow.id,
+            label: pairedOutflow.label,
+            subLabel: flow.subLabel,
+            inflowAmount: flow.amount,
+            outflowAmount: pairedOutflow.amount
+          },
+          cardId: pairedOutflow.cardId ?? flow.cardId,
+          cardName: pairedOutflow.cardName ?? flow.cardName,
+          dueDate: pairedOutflow.dueDate ?? flow.dueDate,
+          isTransferOut: false
         });
         continue;
       }
     }
 
+    paired.push({
+      entry: {
+        id: flow.id,
+        label: flow.label,
+        subLabel: flow.subLabel,
+        inflowAmount: flow.direction === 'inflow' ? flow.amount : null,
+        outflowAmount: flow.direction === 'outflow' ? flow.amount : null
+      },
+      cardId: flow.cardId,
+      cardName: flow.cardName,
+      dueDate: flow.dueDate,
+      isTransferOut: flow.id.startsWith('transfer-out-')
+    });
+  }
+
+  const groupedByKey = new Map<string, PairedExpectedFlow[]>();
+  for (const item of paired) {
+    if (!item.cardId || !item.cardName || !item.dueDate) continue;
+    const key = `${item.cardId}:${item.dueDate}:${item.isTransferOut ? 'out' : 'pay'}`;
+    const bucket = groupedByKey.get(key) ?? [];
+    bucket.push(item);
+    groupedByKey.set(key, bucket);
+  }
+
+  const emittedGroupKeys = new Set<string>();
+  const result: AssetDisplayExpectedFlow[] = [];
+
+  for (const item of paired) {
+    if (!item.cardId || !item.cardName || !item.dueDate) {
+      result.push(item.entry);
+      continue;
+    }
+
+    const key = `${item.cardId}:${item.dueDate}:${item.isTransferOut ? 'out' : 'pay'}`;
+    if (emittedGroupKeys.has(key)) continue;
+    emittedGroupKeys.add(key);
+
+    const items = groupedByKey.get(key) ?? [item];
+    if (items.length === 1) {
+      result.push(item.entry);
+      continue;
+    }
+
+    const inflowSum = items.reduce((sum, curr) => sum + (curr.entry.inflowAmount ?? 0), 0);
+    const outflowSum = items.reduce((sum, curr) => sum + (curr.entry.outflowAmount ?? 0), 0);
+    const dateLabel = formatDueMonthDay(item.dueDate);
+    const baseSubLabel = item.isTransferOut ? `${dateLabel} 납부 송금 · ${items.length}건` : `${dateLabel} 납부 · ${items.length}건`;
+
     result.push({
-      id: flow.id,
-      label: flow.label,
-      subLabel: flow.subLabel,
-      inflowAmount: flow.direction === 'inflow' ? flow.amount : null,
-      outflowAmount: flow.direction === 'outflow' ? flow.amount : null
+      id: `card-group-${key}`,
+      label: `${item.cardName} 결제대금`,
+      subLabel: baseSubLabel,
+      inflowAmount: inflowSum > 0 ? inflowSum : null,
+      outflowAmount: outflowSum > 0 ? outflowSum : null,
+      children: items.map((curr) => curr.entry)
     });
   }
 

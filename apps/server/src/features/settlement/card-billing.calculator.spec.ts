@@ -9,6 +9,7 @@ it('결제일에 따라 같은 거래를 당월, 익월 또는 익익월 청구�
   expect(resolveCardBilling(usage('2026-12-03'), 15, late)).toEqual({
     scheduledMonth: '2026-12-01',
     withdrawalMonth: '2026-12-01',
+    withdrawalIso: '2026-12-15',
     withdrawalDate: '12.15',
     usagePeriod: '11.04–12.03'
   });
@@ -22,6 +23,7 @@ it('원거래의 첫 청구월에서 회차를 더하고 설 연휴와 주말을
   expect(resolveCardBilling(usage('2025-12-31', 2), 15, aligned)).toEqual({
     scheduledMonth: '2026-02-01',
     withdrawalMonth: '2026-02-01',
+    withdrawalIso: '2026-02-19',
     withdrawalDate: '02.19',
     usagePeriod: '01.01–01.31'
   });
@@ -32,6 +34,7 @@ it('카드 청구월은 2월로 유지하고 결제일과 계좌 출금월은 3�
   expect(resolveCardBilling(usage('2026-01-31'), 31, aligned)).toEqual({
     scheduledMonth: '2026-02-01',
     withdrawalMonth: '2026-03-01',
+    withdrawalIso: '2026-03-03',
     withdrawalDate: '03.03',
     usagePeriod: '01.01–01.31'
   });

@@ -61,6 +61,7 @@ export function resolveCardBilling(occ: { transactionDate: string; installmentNo
   return {
     scheduledMonth: scheduled.slice(0, 7) + '-01',
     withdrawalMonth: withdrawal.slice(0, 7) + '-01',
+    withdrawalIso: withdrawal,
     withdrawalDate: monthDay(withdrawal),
     usagePeriod: window ? monthDay(window.start) + '–' + monthDay(window.end) : ''
   };
