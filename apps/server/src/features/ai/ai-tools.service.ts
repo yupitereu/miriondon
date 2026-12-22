@@ -535,7 +535,9 @@ export class AiToolsService {
       today: getKstDateParts(new Date()).iso,
       currentMonth: `${year}년 ${month}월`,
       myMemberName: myMember ? (memberNames.get(myMember.id) ?? null) : null,
-      members: memberRows.filter((m) => m.status === 'joined' || m.status === 'pending').map((m) => ({ name: memberNames.get(m.id) ?? '구성원', role: m.role, status: m.status })),
+      members: memberRows
+        .filter((m) => m.status === 'joined' || m.status === 'pending' || m.status === 'unjoined')
+        .map((m) => ({ name: memberNames.get(m.id) ?? '구성원', role: m.role, status: m.status })),
       categories: categoryRows.map((row) => sanitize(row.name, 40)).filter(Boolean),
       assets: assetRows
         .map((row) => {
@@ -1680,6 +1682,7 @@ export class AiToolsService {
       this.db.orm
         .select({
           id: cards.id,
+          ownerMemberId: cards.ownerMemberId,
           displayNameCipher: cards.displayNameCipher,
           cardType: cards.cardType,
           issuerCipher: cards.issuerCipher,
@@ -1691,7 +1694,7 @@ export class AiToolsService {
         .leftJoin(cardProducts, eq(cardConditions.productId, cardProducts.id))
         .where(and(eq(cards.ledgerId, ledgerId), eq(cards.status, 'active'))),
       this.db.orm
-        .select({ id: assets.id, nameCipher: assets.nameCipher, kind: assets.kind })
+        .select({ id: assets.id, ownerMemberId: assets.ownerMemberId, nameCipher: assets.nameCipher, kind: assets.kind })
         .from(assets)
         .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active')))
     ]);
@@ -1704,6 +1707,7 @@ export class AiToolsService {
         return name
           ? {
               id: c.id,
+              ownerMemberId: c.ownerMemberId,
               name: sanitize(name, 60),
               cardType: c.cardType,
               productName: c.productName,
@@ -1716,9 +1720,9 @@ export class AiToolsService {
     const activeAssets = assetRows
       .map((a) => {
         const name = this.decryptText(key, ledgerId, 'assets', a.id, 'name', a.nameCipher);
-        return name ? { id: a.id, name: sanitize(name, 60), kind: a.kind } : null;
+        return name ? { id: a.id, ownerMemberId: a.ownerMemberId, name: sanitize(name, 60), kind: a.kind } : null;
       })
-      .filter((item): item is { id: string; name: string; kind: string } => Boolean(item));
+      .filter((item) => item !== null);
 
     const matchByName = <T extends { name: string }>(list: T[], query: string | null): T | null => {
       const normalized = query?.trim().toLowerCase();
@@ -1825,10 +1829,15 @@ export class AiToolsService {
       }
     }
 
+    const ownerFilter = (raw: AiModelDraftItem) => {
+      const owner = matchByName(activeMembers, raw.paymentOwnerName ?? null);
+      return (m: { ownerMemberId: string }) => !raw.paymentOwnerName || m.ownerMemberId === owner?.id;
+    };
     const expenseInputs = rawDrafts.flatMap((raw, idx) => {
       if (raw.kind !== 'expense' || raw.recurring) return [];
-      const { card, recommendations } = matchDraftCard(activeCards, raw);
-      const asset = card || recommendations.length || raw.cardIssuer || raw.cardLastFour ? null : matchByName(activeAssets, raw.paymentMethodName);
+      const allowed = ownerFilter(raw);
+      const { card, recommendations } = matchDraftCard(activeCards.filter(allowed), raw);
+      const asset = card || recommendations.length || raw.cardIssuer || raw.cardLastFour ? null : matchByName(activeAssets.filter(allowed), raw.paymentMethodName);
       const uniqueCard = Boolean(card);
       return [{ raw, card, asset, recommendations, cardId: card?.id ?? null, assetId: asset?.id ?? null, date: resolvedDates[idx]!, uniqueCard }];
     });
@@ -1919,7 +1928,7 @@ export class AiToolsService {
           startMonth: raw.recurring.startMonth ?? original?.startMonth ?? todayIso.slice(0, 7),
           monthOffset: incomeSource ? (incomeSource.monthOffset === 1 ? 1 : 0) : raw.recurring.monthOffset
         };
-        const match = isExpense && !source ? matchDraftCard(activeCards, raw) : null;
+        const match = isExpense && !source ? matchDraftCard(activeCards.filter(ownerFilter(raw)), raw) : null;
         const card = source ? activeCards.find((c) => c.id === source.cardId) : match?.card;
         const performance = card
           ? matchDraftCard(cardContext, source ? { ...raw, paymentMethodName: card.name, cardLastFour: card.lastFour, cardIssuer: card.issuer } : raw).card?.hasPerformanceCondition
@@ -1928,7 +1937,7 @@ export class AiToolsService {
           ? activeAssets.find((a) => a.id === original.assetId)
           : card || match?.recommendations.length || (isExpense && (raw.cardIssuer || raw.cardLastFour))
             ? null
-            : matchByName(activeAssets, raw.paymentMethodName);
+            : matchByName(isExpense ? activeAssets.filter(ownerFilter(raw)) : activeAssets, raw.paymentMethodName);
         const category = source ? activeCategories.find((c) => c.id === source.categoryId) : isExpense ? matchByName(activeCategories, raw.categoryName) : null;
         if (!recurring.day) missingFields.push('day');
         if (!recurring.startMonth) missingFields.push('startMonth');
@@ -1994,7 +2003,12 @@ export class AiToolsService {
         const { autoExcluded, duplicateCandidates } = expenseMatches[expenseIndex++]!;
         if (!matchedCard && !matchedAsset) missingFields.push('paymentMethod');
 
-        const condition = uniqueCard ? matchDraftCard(cardContext, raw).card : null;
+        const condition = uniqueCard
+          ? matchDraftCard(
+              cardContext.filter((c) => !raw.paymentOwnerName || c.ownerName === memberNames.get(matchedCard!.ownerMemberId)),
+              raw
+            ).card
+          : null;
         const reviewPerformance = matchedCard && condition?.hasPerformanceCondition !== false;
         const includeInCardPerformance = condition?.exclusionText && raw.performanceReason?.trim() ? (raw.includeInCardPerformance ?? null) : null;
         if (reviewPerformance && includeInCardPerformance === null) missingFields.push('performance');
@@ -2006,6 +2020,18 @@ export class AiToolsService {
         return {
           id: randomUUID(),
           kind: 'expense',
+          sourceRowId: raw.sourceRowId ?? randomUUID(),
+          paymentOwnerName: memberNames.get((matchedCard ?? matchedAsset)?.ownerMemberId ?? '') ?? raw.paymentOwnerName,
+          installmentRound: raw.installmentRound,
+          installmentPrincipal: raw.installmentPrincipal,
+          installmentFee: raw.installmentFee,
+          installmentKind: raw.installmentKind,
+          recoveries: raw.recoveries?.map((rec) => ({
+            ...rec,
+            counterpartyMemberId: matchByName(activeMembers, rec.memberName)?.id ?? null,
+            depositAccountId: matchByName(activeAssets, rec.depositAccountName ?? null)?.id ?? null
+          })),
+          userExcluded: raw.userExcluded === true,
           autoExcluded: autoExcluded && !reviewNote,
           ...(raw.approvalTime ? { approvalTime: raw.approvalTime } : {}),
           reviewNote,
@@ -2031,7 +2057,7 @@ export class AiToolsService {
             ? [matchedCard.name, matchedCard.lastFour && '(' + matchedCard.lastFour + ')'].filter(Boolean).join(' ')
             : (matchedAsset?.name ?? ([raw.paymentMethodName || raw.cardIssuer, raw.cardLastFour && '(' + raw.cardLastFour + ')'].filter(Boolean).join(' ') || null)),
           memberId,
-          memberName,
+          memberName: memberName ?? raw.memberName,
           memo: raw.memo ? sanitize(fromFile ? compactReceiptMemo(raw.memo) : raw.memo, 200) : null,
           status,
           incomeType: null,

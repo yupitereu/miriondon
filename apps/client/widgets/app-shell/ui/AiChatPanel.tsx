@@ -21,6 +21,8 @@ import { AiDraftReviewModal, editTarget, getDraftMissingFields, type AiDraftRevi
 import { AiMonthPreview } from './AiMonthPreview';
 import { AssistantMessageBody } from './AssistantMessageBody';
 
+import { ledgerMemberProfilesQueryOptions } from '@/entities/ledger';
+import { monthlyExpensesQueryOptions } from '@/features/ledger-expense';
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
 import { apiClient } from '@/shared/api';
 import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, restoreChatFile, trackEvent } from '@/shared/lib';
@@ -177,6 +179,21 @@ const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
 };
 
 const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '내 자산 현황 알려줘', '생활비 통장을 자산으로 등록하고 싶어', '식비 예산은 어떻게 설정해?', '가계부에 가족을 초대하고 싶어'] as const;
+
+// 대화 응답과 직접 선택 모두 결제수단에 딸린 정보만 교체한다.
+const applyPayment = (row: AiDraftReviewItem, method: Partial<AiDraftReviewItem>): AiDraftReviewItem => ({
+  ...row,
+  cardId: method.cardId ?? null,
+  assetId: method.assetId ?? null,
+  paymentMethodName: method.paymentMethodName ?? null,
+  paymentOwnerName: method.paymentOwnerName,
+  recommendedCardIds: method.recommendedCardIds,
+  hasPerformanceCondition: method.hasPerformanceCondition,
+  includeInCardPerformance: method.includeInCardPerformance,
+  performanceReason: method.performanceReason,
+  status: row.status === 'pending' ? 'pending' : (method.status ?? row.status),
+  missingFields: row.missingFields?.filter((field) => field !== 'paymentMethod') ?? []
+});
 
 // 네 거래 영역은 독립적이므로 첫 등장 순서를 유지한다. 선택 해제는 저장 또는 단계 건너뛰기 전까지 완료가 아니다.
 const reviewSteps = (drafts: AiDraftReviewItem[]) => {
@@ -377,7 +394,16 @@ export const AiChatPanel = ({
 
   const chatMutation = useMutation({
     mutationKey,
-    mutationFn: async (payload: { messageId: string; targetLedgerId: string; body: ChatWithAiAssistantRequest; files?: File[]; jobId?: string; retry?: boolean; answer?: string }) => {
+    mutationFn: async (payload: {
+      continuing?: boolean;
+      messageId: string;
+      targetLedgerId: string;
+      body: ChatWithAiAssistantRequest;
+      files?: File[];
+      jobId?: string;
+      retry?: boolean;
+      answer?: string;
+    }) => {
       const base = `/ledgers/${payload.targetLedgerId}/ai`;
       let result: AiChatResponseDto;
       if (payload.jobId) {
@@ -414,7 +440,53 @@ export const AiChatPanel = ({
     onSuccess: (data, variables) => {
       const current = readStoredMessages(variables.targetLedgerId);
       if (!current.some((m) => m.id === variables.messageId)) return;
-      const reviewDrafts = data.drafts && data.drafts.length > 0 ? data.drafts.map((item) => ({ ...item, selected: !item.autoExcluded })) : null;
+      const prior = current.at(-2);
+      const responseId = crypto.randomUUID();
+      const reviewDrafts: AiDraftReviewItem[] | null = data.drafts && data.drafts.length > 0 ? data.drafts.map((item) => ({ ...item, selected: !item.autoExcluded && !item.userExcluded })) : null;
+      const revising = !!(
+        prior?.drafts?.length &&
+        prior.drafts.every((row) => row.kind === 'expense' && !row.recurring && !row.saved) &&
+        reviewDrafts?.some((next) => next.sourceRowId && prior.drafts?.some((row) => (row.sourceRowId ?? row.id) === next.sourceRowId)) &&
+        !variables.jobId &&
+        (variables.continuing || !variables.files?.length)
+      );
+      if (revising && reviewDrafts && prior?.drafts) {
+        const changes = new Map(reviewDrafts.map((row) => [row.sourceRowId, row]));
+        const command = variables.body.messages.at(-1)?.content ?? '';
+        const paymentOnly = !variables.files?.length && /결제수단|현금|카드|통장/.test(command) && !/금액|회차|정산|날짜|분류|상태/.test(command);
+        const merged = prior.drafts.map((old) => {
+          const patch = changes.get(old.sourceRowId ?? old.id);
+          if (!patch) return old;
+          changes.delete(old.sourceRowId ?? old.id);
+          if (patch.userExcluded) return { ...old, selected: false, userExcluded: true };
+          if (old.expenseDraft || !old.selected) return old;
+          if (paymentOnly && (patch.cardId || patch.assetId)) return applyPayment(old, patch);
+          const keepMethod =
+            !patch.cardId &&
+            !patch.assetId &&
+            (!patch.paymentMethodName || patch.paymentMethodName === old.paymentMethodName) &&
+            (!patch.paymentOwnerName || patch.paymentOwnerName === old.paymentOwnerName);
+          return {
+            ...old,
+            ...patch,
+            id: old.id,
+            recoveries: patch.recoveries ?? old.recoveries,
+            ...(old.installmentMonths && !patch.installmentMonths
+              ? {
+                  installmentMonths: old.installmentMonths,
+                  installmentRound: old.installmentRound,
+                  installmentPrincipal: old.installmentPrincipal,
+                  installmentFee: old.installmentFee,
+                  installmentKind: old.installmentKind,
+                  reviewNote: old.reviewNote,
+                  amount: old.amount
+                }
+              : {}),
+            ...(keepMethod ? { cardId: old.cardId, assetId: old.assetId, paymentOwnerName: old.paymentOwnerName, paymentMethodName: old.paymentMethodName } : {})
+          };
+        });
+        reviewDrafts.splice(0, reviewDrafts.length, ...merged, ...reviewDrafts.filter((d) => !d.sourceRowId || changes.has(d.sourceRowId)));
+      }
       trackEvent('ai_assistant_response', {
         status: data.importJob?.status === 'failed' ? 'failed' : 'success',
         has_drafts: Boolean(reviewDrafts?.length),
@@ -423,9 +495,15 @@ export const AiChatPanel = ({
         needs_input: Boolean(data.needsInput)
       });
       writeStoredMessages(variables.targetLedgerId, [
-        ...current.map((m) => (data.importJob && m.role === 'assistant' && m.importJob?.id === data.importJob.id ? { ...m, drafts: undefined, importJob: undefined } : m)),
+        ...current.map((m) =>
+          revising && m === prior
+            ? { ...m, drafts: undefined }
+            : data.importJob && m.role === 'assistant' && m.importJob?.id === data.importJob.id
+              ? { ...m, drafts: undefined, importJob: undefined }
+              : m
+        ),
         {
-          id: crypto.randomUUID(),
+          id: responseId,
           role: 'assistant',
           unread: true,
           importJob: data.importJob,
@@ -438,6 +516,7 @@ export const AiChatPanel = ({
           ...(reviewDrafts ? { drafts: reviewDrafts } : {})
         }
       ]);
+      if (reviewDrafts?.length && /검토(?:창| 화면)/.test(current.at(-1)?.content ?? '') && variables.targetLedgerId === ledgerId) setActiveDraftMessageId(responseId);
       if (data.importJob?.status === 'failed') return;
       if (typeof data.remainingCredits === 'number') {
         queryClient.setQueryData<Awaited<ReturnType<typeof fetchLedgerPlan>>>(ledgerPlanQueryKey(variables.targetLedgerId), (prev) =>
@@ -540,7 +619,61 @@ export const AiChatPanel = ({
     setPreparing(true);
     try {
       const trimmed = rawText.trim();
-      const reuseIds = rawText === draft && !pendingFiles.length ? previousFiles.map((file) => file.id) : [];
+      const expenses = !pendingFiles.length && lastReply?.drafts?.every((d) => d.kind === 'expense' && !d.recurring) ? lastReply.drafts : undefined;
+      const pending = expenses?.filter((d) => !d.saved && !d.skippedAtSave) ?? [];
+      if (lastReply && expenses && pending.length) {
+        const command = trimmed.replace(/[\s.!?]/g, '');
+        const select = /^전체선택(해줘)?$/.test(command);
+        const exclude = /^(미확정|미완성|확인필요)(인)?(항목|거래|건)?(은|을)?(제외|빼)(해)?줘?$/.test(command);
+        const view = /^(검토(창|화면)?(을|만)?(열|띄|보여)|((네가)?할수있는|가능한)(데이터|거래|것|건)?만(해|보여|열))/.test(command) && !/제외|수정|변경|결제|추가|\d/.test(command);
+        const payment = /^(?:(?:나머지|그 외(?:의)? 항목|미확정(?: 항목)?)(?:은|는)?\s*)?(?:(?:전부|모두)\s*)?([^\s]+)의\s+(.+?)(?:으?로\s*(?:해|설정해|지정해|처리해)\s*줘)?[.!]*$/.exec(trimmed);
+        const missing = pending.filter((d) => d.selected && !d.expenseDraft && !d.cardId && !d.assetId);
+        let next = expenses;
+        if (select || exclude) next = expenses.map((d) => (!pending.includes(d) ? d : { ...d, selected: select ? true : d.selected && !getDraftMissingFields(d).length }));
+        if (payment && missing.length && !activeImport && (!previousFiles.length || previousFiles.every((f) => lastUser?.attachmentIds?.includes(f.id)))) {
+          const [year, month] = missing[0]!.date.split('-').map(Number);
+          if (year && month) {
+            const [{ profiles }, { cards, accounts }] = await Promise.all([
+              queryClient.fetchQuery(ledgerMemberProfilesQueryOptions(ledgerId)),
+              queryClient.fetchQuery(monthlyExpensesQueryOptions(ledgerId, year, month))
+            ]);
+            if (readStoredMessages(ledgerId) !== messages) return;
+            const owners = profiles.filter((p) => p.name === payment[1]);
+            const matches = [...cards, ...accounts].filter(
+              (m) =>
+                owners.length === 1 && m.ownerMemberId === owners[0]!.id && m.status === 'active' && ('displayName' in m ? m.displayName : m.name).toLowerCase() === payment[2]!.trim().toLowerCase()
+            );
+            const method = matches.length === 1 ? matches[0] : undefined;
+            if (method) {
+              const paymentInfo: Partial<AiDraftReviewItem> =
+                'displayName' in method
+                  ? { cardId: method.id, hasPerformanceCondition: method.hasPerformanceCondition, includeInCardPerformance: null, status: method.cardType === 'credit' ? 'needs_preparation' : 'paid' }
+                  : { assetId: method.id };
+              next = expenses.map((d) => (missing.includes(d) ? applyPayment(d, { ...paymentInfo, paymentOwnerName: payment[1], paymentMethodName: payment[2]! }) : d));
+            }
+          }
+        }
+        if (view || next !== expenses) {
+          if (next !== expenses)
+            writeStoredMessages(
+              ledgerId,
+              messages.map((m) => (m === lastReply ? { ...m, drafts: next } : m))
+            );
+          setActiveDraftMessageId(lastReply.id);
+          setDraft('');
+          setPreviousFiles([]);
+          return;
+        }
+      }
+      const patchOnly =
+        expenses &&
+        pending.length &&
+        !activeImport &&
+        !expenses.some((d) => d.saved) &&
+        previousFiles.every((file) => lastUser?.attachmentIds?.includes(file.id)) &&
+        /결제수단|제외|현금|카드|통장|나머지|미확정/.test(trimmed) &&
+        !/다시|파일|첨부|엑셀|원본|재분석|재등록/.test(trimmed);
+      const reuseIds = !patchOnly && rawText === draft && !pendingFiles.length ? previousFiles.map((file) => file.id) : [];
       if (reuseIds.length > MAX_ATTACHMENTS) {
         setFileError('한 번에 5개까지 사용할 수 있어요. 대화에서 필요한 파일명을 눌러 주세요.');
         return;
@@ -575,7 +708,19 @@ export const AiChatPanel = ({
       const historyForRequest = [
         ...messages
           .filter((item) => !item.error)
-          .map((item) => {
+          .flatMap((item) => {
+            if (item === lastReply && expenses && !activeImport && (patchOnly || /정산|회차|할부|그거|그것|변경|수정|정정/.test(trimmed)) && !filesToSend.length && !expenses.some((d) => d.saved)) {
+              const parts = ['직전 검토 초안 중 수정 후보 [행ID,일자,거래처,금액,실사용자,소유자,결제수단,미확정]. 바뀐 행만 반환하고 행ID를 유지하세요.'];
+              for (const d of pending) {
+                if (!d.selected || d.expenseDraft) continue;
+                const fields = getDraftMissingFields(d);
+                if (!fields.length && !trimmed.includes(d.title)) continue;
+                const line = JSON.stringify([d.sourceRowId ?? d.id, d.date, d.title, d.amount, d.memberName, d.paymentOwnerName, d.paymentMethodName, fields]);
+                if (parts.at(-1)!.length + line.length >= 2000) parts.push(line);
+                else parts[parts.length - 1] += '\n' + line;
+              }
+              if (parts.length > 1 || parts[0]!.includes('\n')) return parts.map((content) => ({ role: item.role, content }));
+            }
             if (item.role !== 'assistant' || !item.actions?.length) return { role: item.role, content: item.content.slice(0, 2000) };
             const context = item.actions.map((action) => {
               const { operation, title, detail, amount, changes } = actionSummary(action);
@@ -624,6 +769,7 @@ export const AiChatPanel = ({
         current_path: pathname
       });
       chatMutation.mutate({
+        continuing: !!continuing,
         messageId,
         targetLedgerId: ledgerId,
         ...(continuing && activeImport && reuseIds.length ? { jobId: activeImport.id, answer: trimmed, retry: activeImport.status === 'failed' } : {}),

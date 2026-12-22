@@ -6,8 +6,9 @@ import { parse } from 'csv-parse/sync';
 import { PDFParse } from 'pdf-parse';
 import { CanvasFactory } from 'pdf-parse/worker';
 
-import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS, parseTransactionTable, parseSpreadsheet, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-transaction-table';
 import { parseKbStatement } from './ai-card-statements';
+import { expenseSheetRows } from './ai-expense-sheet';
+import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS, parseTransactionTable, parseSpreadsheet, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-transaction-table';
 import type { AiModelDraftItem } from './ai.dto';
 
 export const MAX_AI_ATTACHMENTS = 5;
@@ -35,6 +36,7 @@ export type ParsedAiAttachment =
       name: string;
       bytes: number;
       text: string;
+      expenseRows?: ReturnType<typeof expenseSheetRows>;
       statementRows?: StatementRow[];
       cancelled?: number;
       completeTable?: boolean;
@@ -264,7 +266,7 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, st
         }
         if (text.length > MAX_EXTRACTED_TEXT_CHARS || text.split('\n').length > IMPORT_BATCH_SIZE) {
           const tables = (await pdf.getTable()).mergedTables;
-          const results = tables.map(parseTransactionTable);
+          const results = tables.map((table) => parseTransactionTable(table));
           if (results.length && results.every((t) => !!t)) {
             parsed.push({
               kind: 'pdf',
@@ -297,7 +299,9 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, st
         parsed.push({ kind: 'xls', name, bytes: file.buffer.length, ...parseKbStatement(workbook.kbCells), completeTable: true });
       } else {
         const { text, tables } = workbook;
-        const results = structuredImport || tables.reduce((n, t) => n + t.length, 0) > IMPORT_BATCH_SIZE || files.length > 1 ? tables.map(parseTransactionTable) : [];
+        const sheetRows = tables.map((table, i) => expenseSheetRows(table, `${parsed.length + 1}-${i + 1}`));
+        const expenseRows = sheetRows.every((rows) => rows.length) ? sheetRows.flat() : [];
+        const results = structuredImport || tables.reduce((n, t) => n + t.length, 0) > IMPORT_BATCH_SIZE || files.length > 1 ? tables.map((table) => parseTransactionTable(table)) : [];
         const complete = results.length && results.every((t) => !!t);
         if (!complete && tables.reduce((count, table) => count + table.length, 0) > 101 && tables.length > 1)
           throw new BadRequestException('모든 시트에 날짜·사용처 또는 지급처·금액 열이 있는지 확인해 주세요.');
@@ -306,6 +310,7 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, st
           name,
           bytes: file.buffer.length,
           text,
+          expenseRows,
           ...(complete ? { statementRows: results.flatMap((t) => t.statementRows), cancelled: results.reduce((n, t) => n + t.cancelled, 0), completeTable: true } : {})
         });
       }
@@ -358,6 +363,7 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, st
       } else {
         table = file.text.split('\n').map((line) => line.split(file.kind === 'pdf' ? /\s*\|\s*|\t+/ : ' | '));
       }
+      file.expenseRows = expenseSheetRows(table, String(parsed.indexOf(file) + 1));
       if (structuredImport || table.length > IMPORT_BATCH_SIZE || file.text.length > MAX_EXTRACTED_TEXT_CHARS || parsed.length > 1) {
         const result = parseTransactionTable(table);
         if (result) Object.assign(file, result, { completeTable: true });

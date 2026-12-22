@@ -37,6 +37,43 @@ describe('AiService.chat (Tool Calling)', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['income', 'asset', 'fixed-income', 'fixed-expense'] as const)('%s 화면에서 지출표가 함께 와도 원래 도구와 응답 스키마를 유지한다', async (entrySource) => {
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ reply: '확인', navigation: null, drafts: null }) }] }] })
+        )
+      );
+    const access = { resolve: async () => ({ row: { nameCipher: Buffer.alloc(0) }, key: Buffer.alloc(32), nameVersion: 1 }) };
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test' }),
+      { decrypt: () => '' } as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      makeCreditsMock() as never,
+      {} as never
+    );
+    await service.chat(authMock, 'ledger-1', { entrySource, messages: [{ role: 'user', content: '표 등록해줘' }] }, 'secret', [
+      { kind: 'xls', name: '표.xlsx', bytes: 100, text: '거래처 | 금액', expenseRows: [{ sourceRowId: 's-1', date: '2026-12-01', title: '상점', amount: 1000, cardPoints: null, cardDiscount: null }] }
+    ]);
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(body.tools.length).toBeGreaterThan(0);
+    const schema = body.text.format.schema;
+    const strict = (node: Record<string, unknown>) => {
+      if (node.properties && typeof node.properties === 'object') {
+        expect(node.additionalProperties).toBe(false);
+        expect(node.required).toEqual(Object.keys(node.properties));
+      }
+      for (const value of Object.values(node)) if (value && typeof value === 'object') strict(value as Record<string, unknown>);
+    };
+    strict(schema);
+    const fields = (key: string) => schema.properties[key].anyOf.find((option: { type: string }) => option.type === 'array').items.required;
+    expect(fields('actions')).toEqual(expect.arrayContaining(['assetDraft', 'kind', 'field', 'targetId', 'inviteEmail', 'paymentDate']));
+    expect(fields('drafts')).toEqual(expect.arrayContaining(['incomeItems', 'incomeTotals', 'sourceIncomeId', 'recurring', 'splits', 'recoveries', 'paymentPlanText']));
+  });
+
   it.each(['timeout', 'network', 'http'])('구분 가능한 AI 실패 사유를 반환하고 크레딧을 차감하지 않는다 (%s)', async (reason) => {
     const fetch = jest.spyOn(globalThis, 'fetch');
     if (reason === 'http') fetch.mockResolvedValue(new Response(null, { status: 500 }));

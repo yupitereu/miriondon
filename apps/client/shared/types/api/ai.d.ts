@@ -99,6 +99,14 @@ export interface AiNavigationActionDto {
   label: string;
 }
 
+export interface AiRecoveryDto {
+  memberName: string;
+  amount: number;
+  receivedAmount: number;
+  counterpartyMemberId: string | null;
+  depositAccountId: string | null;
+}
+
 export interface AiRecurringDraftDto {
   day: number | null;
   startMonth: string | null;
@@ -132,6 +140,14 @@ export interface AiDuplicateCandidateDto {
 }
 
 export interface AiDraftItemDto {
+  userExcluded?: boolean;
+  sourceRowId?: string | null;
+  paymentOwnerName?: string | null;
+  installmentRound?: number | null;
+  installmentPrincipal?: number | null;
+  installmentFee?: number | null;
+  installmentKind?: "interest_free" | "interest" | null;
+  recoveries?: AiRecoveryDto[];
   approvalTime?: string | null;
   incomeDetails?: Record<string, unknown>;
   recurring?: AiRecurringDraftDto;

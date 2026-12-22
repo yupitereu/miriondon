@@ -51,6 +51,7 @@ describe('parseAiAttachments', () => {
       {
         kind: 'html_table',
         name: 'hyundai.xls',
+        expenseRows: [expect.objectContaining({ title: '스타벅스', amount: 5500 })],
         bytes: Buffer.byteLength(html),
         text: '일자 | 가맹점 | 금액\n2026.12.15 | 스타벅스 | 5,500'
       }

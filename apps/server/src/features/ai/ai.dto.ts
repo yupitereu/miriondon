@@ -56,22 +56,45 @@ export type AiChatRequestInput = z.infer<typeof aiChatRequestSchema>;
 
 export const aiNavigationSchema = z.object({
   path: z.enum(ALLOWED_AI_ROUTES),
-  label: z.string().trim().min(1).max(40)
+  label: z.string().trim().min(1).max(40).describe('이동 버튼에 표시할 짧은 화면 이름(예: 지출 내역, 월별 결산)')
 });
 
 const rawDraftSchema = z.object({
-  sourceIncomeId: z.string().uuid().nullish(),
-  incomeTotals: z.object({ gross: z.number().int().nullable(), deduction: z.number().int().nullable(), net: z.number().int().nullable(), incomplete: z.boolean() }).nullish(),
-  sourceExpenseId: z.string().uuid().nullish(),
+  userExcluded: z.boolean().nullish().describe('사용자가 명시적으로 제외한 행만 true'),
+  sourceRowId: z.string().max(80).nullish().describe('표의 원본 행 ID. 후속 답변에서도 유지'),
+  paymentOwnerName: z.string().trim().max(60).nullish().describe('결제수단 소유자. 주주의 현금이면 주주. 실사용자와 별개로 명시된 경우만'),
+  installmentRound: z.number().int().min(1).max(120).nullish().describe('현재 회차. 기간은 paymentPlanText에 할부 N개월로 기록'),
+  installmentPrincipal: z.number().int().positive().max(999999999999).nullish().describe('이번 회차 원금. 진행 중 할부의 amount는 최초 승인 총액만, 미상은 null. 절대 곱해서 추정하지 않는다.'),
+  installmentFee: z.number().int().nonnegative().max(999999999999).nullish(),
+  installmentKind: z.enum(['interest_free', 'interest']).nullish(),
+  recoveries: z
+    .array(
+      z.object({
+        memberName: z.string().trim().max(60),
+        amount: z.number().int().positive().max(999999999999),
+        receivedAmount: z.number().int().nonnegative().max(999999999999),
+        depositAccountName: z.string().max(60).nullish()
+      })
+    )
+    .max(30)
+    .nullish()
+    .describe('사용자가 명시한 1/N 정산. 거래별 상대, 대상액, 회수액(미회수 0), 입금계좌. 관련 음수 회수행은 원거래에 연결하고 별도 지출로 만들지 않는다.'),
+  sourceIncomeId: z.string().uuid().nullish().describe('기존 수입을 고정 수입으로 등록할 때 이번 요청에서 get_incomes로 확인한 id. 그 외 null'),
+  incomeTotals: z
+    .object({ gross: z.number().int().nullable(), deduction: z.number().int().nullable(), net: z.number().int().nullable(), incomplete: z.boolean() })
+    .nullish()
+    .describe('급여명세서에 인쇄된 지급·공제·실수령 합계. 판독 불가 값은 null, 누락 항목이 있으면 incomplete=true. 명세서가 아니면 객체 대신 null.'),
+  sourceExpenseId: z.string().uuid().nullish().describe('기존 일반 지출을 고정 지출로 등록할 때 이번 요청의 get_expenses 결과에서 선택한 id. 그 외 null'),
   kind: z.enum(['expense', 'income']),
   recurring: z
     .object({
-      day: z.number().int().min(1).max(31).nullable(),
+      day: z.number().int().min(1).max(31).nullable().describe('매월 예정일, 말일은 31, 미확인은 null'),
       startMonth: z
         .string()
         .regex(/^(?:20\d{2}|2100)-(?:0[1-9]|1[0-2])$/)
-        .nullable(),
-      monthOffset: z.union([z.literal(0), z.literal(1)])
+        .nullable()
+        .describe('적용 시작 장부 YYYY-MM, 미지정은 금월 또는 null(금월로 자동 설정)'),
+      monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0')
     })
     .nullish(),
   incomeItems: z
@@ -80,24 +103,24 @@ const rawDraftSchema = z.object({
         .object({
           itemType: z.enum(['payment', 'deduction']),
           label: z.string().trim().min(1).max(30),
-          amount: z.number().int().min(-999_999_999_999).max(999_999_999_999),
+          amount: z.number().int().min(-999_999_999_999).max(999_999_999_999).describe('지급은 원본 부호 유지, 공제는 양수'),
           taxClass: z.enum(['taxable', 'non_taxable']).nullable()
         })
         .refine((line) => line.itemType === 'payment' || line.amount >= 0)
     )
     .max(40)
     .nullish(),
-  date: z.string().trim().max(20).nullable(),
-  title: z.string().trim().min(1).max(80),
-  amount: z.number().int().nonnegative().max(999_999_999_999).nullable(),
-  prepaidAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
+  date: z.string().trim().max(20).nullable().describe('YYYY-MM-DD (<ledger_context>.today 기준)'),
+  title: z.string().trim().min(1).max(80).describe('지출 사용처 또는 수입 제목'),
+  amount: z.number().int().nonnegative().max(999_999_999_999).nullable().describe('금액(원). 고정 지출의 변동 금액 0원 포함, 미확인은 null'),
+  prepaidAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('승인 전 선불금·포인트 사용액(원)'),
   prepaidReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).nullable().optional(),
   prepaidReceiptAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
-  cardPoints: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
-  cardDiscount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
+  cardPoints: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('명시된 적립 예정 포인트 수. 할인액에 더하지 않으며 근거가 없으면 null'),
+  cardDiscount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('승인 후 포인트 사용을 포함한 카드 할인액. 할인 정보가 없으면 null. amount는 할인 전 승인금액'),
   performanceReason: z.string().trim().max(120).nullable().optional(),
   includeInCardPerformance: z.boolean().nullable().optional(),
-  categoryName: z.string().trim().max(40).nullable(),
+  categoryName: z.string().trim().max(40).nullable().describe('지출 분류명 (<ledger_context>.categories 중 일치 항목, 불명확하면 null)'),
   splits: z
     .array(
       z.object({
@@ -109,21 +132,25 @@ const rawDraftSchema = z.object({
     .max(30)
     .nullable()
     .optional(),
-  approvalTime: z.string().trim().max(10).nullable().optional(),
+  approvalTime: z.string().trim().max(10).nullable().optional().describe('원본 거래 목록의 time을 그대로 복사, 없으면 null'),
   cardLastFour: z
     .string()
     .regex(/^[0-9*]{4}$/)
     .nullable()
     .optional(),
   cardIssuer: z.string().trim().max(60).nullable().optional(),
-  paymentMethodName: z.string().trim().max(60).nullable(),
-  memberName: z.string().trim().max(40).nullable(),
-  memo: z.string().trim().max(200).nullable(),
+  paymentMethodName: z.string().trim().max(60).nullable().describe('결제 카드/계좌명 또는 입금 계좌명 (<ledger_context>.cards/assets 중 일치 항목, 불명확하면 null)'),
+  memberName: z.string().trim().max(40).nullable().describe('원본 사용자 열의 실사용자 이름 그대로. 결제수단 소유자로 대체 금지. 언급 없으면 null'),
+  memo: z.string().trim().max(200).nullable().describe('영수증은 짧은 품목 1~2개 또는 품목군 요약만 기록합니다. 3개 이상 상품명 나열 금지.'),
   status: z.enum(['needs_preparation', 'pending', 'paid', 'received']).nullable(),
   incomeType: z.enum(INCOME_TYPE_CODES).nullable(),
   payer: z.string().trim().max(50).nullable(),
-  paymentPlanText: z.string().trim().max(60).nullable().optional(),
-  suspectedDuplicateIds: z.array(z.string().trim().min(1).max(60)).max(5).nullable()
+  paymentPlanText: z.string().trim().max(60).nullable().optional().describe('원문에 적힌 납부 방식만 그대로 복사(일시불, 무이자 3개월, 할부 06 등). 명시되지 않으면 null. 숫자만 반환하지 마세요.'),
+  suspectedDuplicateIds: z
+    .array(z.string().trim().min(1).max(60))
+    .max(5)
+    .nullable()
+    .describe('get_expenses 또는 get_incomes 조회 결과 중 가맹점명 변형·할인 차액 등으로 동일 거래가 의심되는 기존 레코드의 id 목록')
 });
 
 export type AiModelDraftItem = Omit<z.infer<typeof rawDraftSchema>, 'paymentPlanText'> & { installmentMonths: number | null; reviewNote?: string };
@@ -140,15 +167,16 @@ export const aiModelDraftItemSchema = rawDraftSchema.transform(({ paymentPlanTex
 });
 
 export const aiModelOutputSchema = z.object({
-  needsInput: z.boolean().optional(),
+  needsInput: z.boolean().optional().describe('변경 요청 중 하나라도 사용자에게 필수 정보나 대상 확인이 더 필요할 때만 true'),
   actions: z.array(actionSchema).max(MAX_AI_ACTIONS).nullish(),
-  reply: z.string().trim().min(1).max(4000),
+  reply: z.string().trim().min(1).max(4000).describe('저장된 말투와 길이를 처음부터 끝까지 일관되게 적용한 한국어 답변'),
   navigation: aiNavigationSchema.nullable(),
   createMonth: z
     .string()
     .regex(/^(?:20\d{2}|2100)-(?:0[1-9]|1[0-2])$/)
-    .nullish(),
-  drafts: z.array(aiModelDraftItemSchema).max(100).nullable().optional()
+    .nullish()
+    .describe('월별 장부 생성을 요청한 단일 연월 YYYY-MM. 그 외에는 null'),
+  drafts: z.array(aiModelDraftItemSchema).max(100).nullable().optional().describe('사용자가 지출 또는 수입 등록을 요청했을 때 추출한 초안 목록. 등록 요청이 아니면 반드시 null.')
 });
 
 export class AiNavigationActionDto {
@@ -213,7 +241,23 @@ export class AiIncomeLineDto {
   @ApiProperty({ enum: ['taxable', 'non_taxable'], nullable: true }) taxClass!: 'taxable' | 'non_taxable' | null;
 }
 
+export class AiRecoveryDto {
+  @ApiProperty() memberName!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty() receivedAmount!: number;
+  @ApiProperty({ type: String, nullable: true }) counterpartyMemberId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) depositAccountId!: string | null;
+}
 export class AiDraftItemDto {
+  @ApiPropertyOptional({ type: Boolean }) userExcluded?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) sourceRowId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) paymentOwnerName?: string | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) installmentRound?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) installmentPrincipal?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) installmentFee?: number | null;
+  @ApiPropertyOptional({ enum: ['interest_free', 'interest'], nullable: true }) installmentKind?: 'interest_free' | 'interest' | null;
+  @ApiPropertyOptional({ type: [AiRecoveryDto] }) recoveries?: AiRecoveryDto[];
+
   @ApiPropertyOptional({ type: String, nullable: true }) approvalTime?: string | null;
 
   @ApiPropertyOptional({ type: Object }) incomeDetails?: Record<string, unknown>;

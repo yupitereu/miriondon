@@ -1,6 +1,5 @@
 import { HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES } from '@repo/domain';
 import { z } from 'zod';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -9,11 +8,11 @@ import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import { completeBudgetTable, describeActionReply, mergeIncomeChanges } from './ai-action-policy';
-import { ACTION_FIELDS, ACTION_KINDS, assetDraftSchema, MAX_AI_ACTIONS } from './ai-actions.dto';
 import { AiActionsService, collectActionTargets } from './ai-actions.service';
 import { normalizeAssetCreation } from './ai-asset-draft';
 import { applyStatementAmounts, spreadsheetBatches, type ParsedAiAttachment } from './ai-attachments';
 import { AiCreditsService } from './ai-credits.service';
+import { expenseSheetPlan, reconcileExpenseRows } from './ai-expense-sheet';
 import { reconcilePayslips } from './ai-payslip';
 import { ATTACHMENT_DEVELOPER_PROMPT, PREFERENCES_DEVELOPER_PROMPT, STATIC_SYSTEM_PROMPT } from './ai-prompts';
 import { casualNotice, prefersCasual } from './ai-reply';
@@ -63,7 +62,7 @@ const collectFollowUpQuestions = ({ reply, needsInput, deniedMonth, unknownSourc
 
   const missingGroups = new Map<string, string[]>();
   for (const draft of resolvedDrafts ?? []) {
-    if (draft.autoExcluded) continue;
+    if (draft.autoExcluded || draft.userExcluded) continue;
     const fields = draft.missingFields
       .map((field) => MISSING_DRAFT_FIELD_LABELS[field])
       .filter(Boolean)
@@ -93,6 +92,15 @@ const assembleChatResponse = (input: ChatResponseAssemblyInput): Omit<AiChatResp
   const { reply, navigation, deniedMonth, createMonth, reviews, resolvedDrafts, notice } = input;
   const questions = collectFollowUpQuestions(input);
 
+  if (questions.length && !reviews.length && !input.unknownSource && !createMonth && !deniedMonth && resolvedDrafts?.every((d) => d.kind === 'expense' && !d.recurring) && resolvedDrafts.length) {
+    const pending = resolvedDrafts.filter((d) => !d.autoExcluded && !d.userExcluded && d.missingFields.length);
+    return {
+      reply: notice(`지출 ${resolvedDrafts.length}건을 검토할 수 있어요. 확인이 필요한 항목은 검토창에서 직접 수정할 수 있어요.`),
+      needsInput: pending.length > 0,
+      navigation: null,
+      drafts: resolvedDrafts
+    };
+  }
   if (questions.length) {
     return { reply: questions.join('\n\n'), needsInput: true, navigation: null };
   }
@@ -112,221 +120,42 @@ const assembleChatResponse = (input: ChatResponseAssemblyInput): Omit<AiChatResp
   return { reply: notice(reply), navigation, ...draftsPart };
 };
 
-// 중첩 스키마에는 문서 루트 전용 $schema를 전달하지 않는다.
-const assetDraftJson = z.toJSONSchema(assetDraftSchema, { target: 'draft-7' });
-delete assetDraftJson.$schema;
-
-const responseSchema = (withAttachments: boolean) =>
-  ({
-    type: 'object',
-    additionalProperties: false,
-    required: ['reply', 'needsInput', 'navigation', 'drafts', 'createMonth', 'actions'],
-    properties: {
-      needsInput: { type: 'boolean', description: '변경 요청 중 하나라도 사용자에게 필수 정보나 대상 확인이 더 필요할 때만 true' },
-      actions: {
-        anyOf: [
-          { type: 'null' },
-          {
-            type: 'array',
-            maxItems: MAX_AI_ACTIONS,
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              required: ['kind', 'field', 'targetId', 'month', 'value', 'mode', 'unit', 'categoryType', 'defaultBudget', 'inviteEmail', 'assetDraft', 'paymentDate'],
-              properties: {
-                kind: { type: 'string', enum: ACTION_KINDS },
-                paymentDate: { type: ['string', 'null'] },
-                assetDraft: { anyOf: [{ type: 'null' }, assetDraftJson] },
-                categoryType: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['consumption', 'saving_investment'] }] },
-                defaultBudget: { type: ['string', 'null'] },
-                inviteEmail: { type: ['string', 'null'] },
-                field: { anyOf: [{ type: 'null' }, { type: 'string', enum: [...ACTION_FIELDS] }] },
-                targetId: { type: ['string', 'null'] },
-                month: { type: ['string', 'null'] },
-                value: { type: ['string', 'null'] },
-                mode: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['set', 'add', 'subtract'] }] },
-                unit: { type: ['string', 'null'] }
-              }
-            }
-          }
-        ]
-      },
-      reply: { type: 'string', description: '저장된 말투와 길이를 처음부터 끝까지 일관되게 적용한 한국어 답변' },
-      createMonth: { type: ['string', 'null'], description: '월별 장부 생성을 요청한 단일 연월 YYYY-MM. 그 외에는 null' },
-      navigation: {
-        anyOf: [
-          { type: 'null' },
-          {
-            type: 'object',
-            additionalProperties: false,
-            required: ['path', 'label'],
-            properties: {
-              path: { type: 'string', enum: [...ALLOWED_AI_ROUTES] },
-              label: { type: 'string', description: '이동 버튼에 표시할 짧은 화면 이름(예: 지출 내역, 월별 결산)' }
-            }
-          }
-        ]
-      },
-      drafts: {
-        anyOf: [
-          { type: 'null' },
-          {
-            type: 'array',
-            maxItems: 100,
-            description: '사용자가 지출 또는 수입 등록을 요청했을 때 추출한 초안 목록. 등록 요청이 아니면 반드시 null.',
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              required: [
-                'kind',
-                'sourceExpenseId',
-                'sourceIncomeId',
-                ...(withAttachments ? ['incomeTotals'] : []),
-                'recurring',
-                'incomeItems',
-                'date',
-                'title',
-                'amount',
-                'cardDiscount',
-                'includeInCardPerformance',
-                'performanceReason',
-                'cardPoints',
-                'prepaidAmount',
-                'prepaidReceiptType',
-                'prepaidReceiptAmount',
-                'categoryName',
-                'splits',
-                'paymentMethodName',
-                'cardIssuer',
-                'cardLastFour',
-                'approvalTime',
-                'memberName',
-                'memo',
-                'status',
-                'incomeType',
-                'payer',
-                'paymentPlanText',
-                'suspectedDuplicateIds'
-              ],
-              properties: {
-                kind: { type: 'string', enum: ['expense', 'income'] },
-                sourceIncomeId: { anyOf: [{ type: 'string' }, { type: 'null' }], description: '기존 수입을 고정 수입으로 등록할 때 이번 요청에서 get_incomes로 확인한 id. 그 외 null' },
-                ...(withAttachments
-                  ? {
-                      incomeTotals: {
-                        description: '급여명세서에 인쇄된 지급·공제·실수령 합계. 판독 불가 값은 null, 누락 항목이 있으면 incomplete=true. 명세서가 아니면 객체 대신 null.',
-                        anyOf: [
-                          { type: 'null' },
-                          {
-                            type: 'object',
-                            additionalProperties: false,
-                            required: ['gross', 'deduction', 'net', 'incomplete'],
-                            properties: { gross: { type: ['integer', 'null'] }, deduction: { type: ['integer', 'null'] }, net: { type: ['integer', 'null'] }, incomplete: { type: 'boolean' } }
-                          }
-                        ]
-                      }
-                    }
-                  : {}),
-                sourceExpenseId: { anyOf: [{ type: 'string' }, { type: 'null' }], description: '기존 일반 지출을 고정 지출로 등록할 때 이번 요청의 get_expenses 결과에서 선택한 id. 그 외 null' },
-                recurring: {
-                  anyOf: [
-                    { type: 'null' },
-                    {
-                      type: 'object',
-                      additionalProperties: false,
-                      required: ['day', 'startMonth', 'monthOffset'],
-                      properties: {
-                        day: { type: ['integer', 'null'], minimum: 1, maximum: 31, description: '매월 예정일, 말일은 31, 미확인은 null' },
-                        startMonth: { type: ['string', 'null'], description: '적용 시작 장부 YYYY-MM, 미지정은 금월 또는 null(금월로 자동 설정)' },
-                        monthOffset: { type: 'integer', enum: [0, 1], description: '수입을 입금 다음 달 예산에 반영하면 1, 나머지 0' }
-                      }
-                    }
-                  ]
-                },
-                incomeItems: {
-                  anyOf: [
-                    { type: 'null' },
-                    {
-                      type: 'array',
-                      maxItems: 40,
-                      items: {
-                        type: 'object',
-                        additionalProperties: false,
-                        required: ['itemType', 'label', 'amount', 'taxClass'],
-                        properties: {
-                          itemType: { type: 'string', enum: ['payment', 'deduction'] },
-                          label: { type: 'string', maxLength: 30 },
-                          amount: { type: 'integer', description: '지급은 원본 부호 유지, 공제는 양수' },
-                          taxClass: { type: ['string', 'null'], enum: ['taxable', 'non_taxable', null] }
-                        }
-                      }
-                    }
-                  ]
-                },
-                date: { anyOf: [{ type: 'string', description: 'YYYY-MM-DD (<ledger_context>.today 기준)' }, { type: 'null' }] },
-                title: { type: 'string', description: '지출 사용처 또는 수입 제목' },
-                amount: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }], description: '금액(원). 고정 지출의 변동 금액 0원 포함, 미확인은 null' },
-                prepaidAmount: { type: ['integer', 'null'], minimum: 0, description: '승인 전 선불금·포인트 사용액(원)' },
-                prepaidReceiptType: { type: ['string', 'null'], enum: [...EXPENSE_CASH_RECEIPT_OPTIONS, null] },
-                prepaidReceiptAmount: { type: ['integer', 'null'], minimum: 0 },
-                cardPoints: { anyOf: [{ type: 'integer', minimum: 0, description: '명시된 적립 예정 포인트 수. 할인액에 더하지 않으며 근거가 없으면 null' }, { type: 'null' }] },
-                cardDiscount: {
-                  anyOf: [{ type: 'integer', minimum: 0, description: '승인 후 포인트 사용을 포함한 카드 할인액. 할인 정보가 없으면 null. amount는 할인 전 승인금액' }, { type: 'null' }]
-                },
-                includeInCardPerformance: { type: ['boolean', 'null'] },
-                performanceReason: { type: ['string', 'null'], maxLength: 120 },
-                categoryName: { anyOf: [{ type: 'string', description: '지출 분류명 (<ledger_context>.categories 중 일치 항목, 불명확하면 null)' }, { type: 'null' }] },
-                splits: {
-                  anyOf: [
-                    {
-                      type: 'array',
-                      maxItems: 30,
-                      items: {
-                        type: 'object',
-                        additionalProperties: false,
-                        required: ['categoryName', 'amount', 'discount'],
-                        properties: {
-                          categoryName: { type: ['string', 'null'], maxLength: 40 },
-                          amount: { type: 'integer', minimum: 1 },
-                          discount: { type: 'integer', minimum: 0 }
-                        }
-                      }
-                    },
-                    { type: 'null' }
-                  ]
-                },
-                cardIssuer: { type: ['string', 'null'], maxLength: 60 },
-                approvalTime: { type: ['string', 'null'], description: '원본 거래 목록의 time을 그대로 복사, 없으면 null' },
-                cardLastFour: { type: ['string', 'null'], pattern: '^[0-9*]{4}$' },
-                paymentMethodName: { anyOf: [{ type: 'string', description: '결제 카드/계좌명 또는 입금 계좌명 (<ledger_context>.cards/assets 중 일치 항목, 불명확하면 null)' }, { type: 'null' }] },
-                memberName: { anyOf: [{ type: 'string', description: '구성원 이름 (언급 없으면 null)' }, { type: 'null' }] },
-                memo: { anyOf: [{ type: 'string', description: '영수증은 짧은 품목 1~2개 또는 품목군 요약만 기록합니다. 3개 이상 상품명 나열 금지.' }, { type: 'null' }] },
-                status: { anyOf: [{ type: 'string', enum: ['needs_preparation', 'pending', 'paid', 'received'] }, { type: 'null' }] },
-                incomeType: { anyOf: [{ type: 'string', enum: [...INCOME_TYPE_CODES] }, { type: 'null' }] },
-                payer: { anyOf: [{ type: 'string' }, { type: 'null' }] },
-                paymentPlanText: {
-                  type: ['string', 'null'],
-                  maxLength: 60,
-                  description: '원문에 적힌 납부 방식만 그대로 복사(일시불, 무이자 3개월, 할부 06 등). 명시되지 않으면 null. 숫자만 반환하지 마세요.'
-                },
-                suspectedDuplicateIds: {
-                  anyOf: [
-                    {
-                      type: 'array',
-                      maxItems: 5,
-                      items: { type: 'string' },
-                      description: 'get_expenses 또는 get_incomes 조회 결과 중 가맹점명 변형·할인 차액 등으로 동일 거래가 의심되는 기존 레코드의 id 목록'
-                    },
-                    { type: 'null' }
-                  ]
-                }
-              }
-            }
-          }
-        ]
-      }
+// 변환 전 입력 스키마를 사용해 모델 응답과 서버 검증의 필드·열거값을 일치시킨다.
+const responseSchema = (withAttachments: boolean, text: string) => {
+  const omit = new Set<string>();
+  if (!withAttachments) {
+    omit.add('incomeTotals');
+    if (!/할부|개월|회차|분납|무이자|원금|\d+\s*\/\s*\d+/.test(text)) for (const k of ['installmentRound', 'installmentKind', 'installmentPrincipal', 'installmentFee']) omit.add(k);
+    if (!/정산|회수|나눠|분담|받|대신|더치|갚|청구|송금|입금|반반|부담|각자|1\s*\/|n빵/i.test(text)) omit.add('recoveries');
+    if (!/직전 검토 초안/.test(text)) {
+      omit.add('sourceRowId');
+      omit.add('userExcluded');
     }
-  }) as const;
+  }
+  const schema = z.toJSONSchema(aiModelOutputSchema, {
+    target: 'draft-7',
+    io: 'input',
+    override: ({ jsonSchema: node }) => {
+      if (node.properties) {
+        if (node.properties.paymentPlanText) for (const field of omit) delete node.properties[field];
+        node.additionalProperties = false;
+        node.required = Object.keys(node.properties);
+      }
+      // 스칼라의 null 허용은 타입 배열로 보내고, 상세 금액 한도는 서버에서도 검증한다.
+      const [value, empty] = node.anyOf ?? [];
+      if (value && typeof value === 'object' && typeof value.type === 'string' && typeof empty === 'object' && empty.type === 'null' && node.anyOf?.length === 2 && !value.properties && !value.items) {
+        delete node.anyOf;
+        Object.assign(node, value, { type: [value.type, 'null'] });
+        if (value.enum) node.enum = [...value.enum, null];
+      }
+      if (node.format === 'uuid') delete node.pattern;
+      if (node.maximum === Number.MAX_SAFE_INTEGER || node.maximum === 999_999_999_999) delete node.maximum;
+      if (node.minimum === Number.MIN_SAFE_INTEGER || node.minimum === -999_999_999_999) delete node.minimum;
+    }
+  });
+  delete schema.$schema;
+  return schema;
+};
 
 type FunctionCallItem = {
   type: 'function_call';
@@ -448,7 +277,9 @@ export class AiService {
       contextBytes = Buffer.byteLength(contextMessage, 'utf8');
 
       const lastMessage = input.messages.at(-1)?.content ?? '';
+      const sheetRows = attachments.flatMap((file) => (file.kind === 'image' ? [] : (file.expenseRows ?? [])));
       const batches = spreadsheetBatches(attachments, lastMessage);
+      const schema = responseSchema(attachments.length > 0, input.messages.map((m) => m.content).join('\n'));
       const history = input.messages.slice(0, -1).map(({ role, content }) => ({ role, content }));
       const prefix: Array<Record<string, unknown>> = [{ role: 'system', content: STATIC_SYSTEM_PROMPT }, { role: 'user', content: contextMessage }, ...history];
       // 저장된 규칙 원문은 진단 로그에 남기지 않고 사용자 데이터로만 전달한다.
@@ -500,6 +331,10 @@ export class AiService {
           });
         };
 
+        let plan =
+          files.length === 1 && batches.length === 1 && !history.length && (!input.entrySource || input.entrySource === 'expense')
+            ? expenseSheetPlan(sheetRows, lastMessage, baseContext, preferences)
+            : undefined;
         const conversationInput = [...prefix];
         if (batches.length > 1) {
           conversationInput.push({
@@ -514,7 +349,7 @@ export class AiService {
           } else {
             contentParts.push({
               type: 'input_text',
-              text: `<attached_file name="${attachment.name}" kind="${attachment.kind}">\n${attachment.text}\n</attached_file>`
+              text: `<attached_file name="${attachment.name}" kind="${attachment.kind}">\n${attachment.expenseRows?.length && attachment.expenseRows.length <= 100 ? '원본 행 ID 순서: ' + attachment.expenseRows.map((r) => r.sourceRowId).join(',') + '\n' : ''}${attachment.text}\n</attached_file>`
             });
           }
         }
@@ -532,14 +367,14 @@ export class AiService {
               body: JSON.stringify({
                 model,
                 reasoning: { effort: reasoningEffort },
-                input: conversationInput,
-                tools: AI_READ_TOOLS,
+                input: plan?.input ?? conversationInput,
+                tools: plan ? [] : AI_READ_TOOLS,
                 text: {
                   format: {
                     type: 'json_schema',
                     name: 'ai_chat_response',
                     strict: true,
-                    schema: responseSchema(attachments.length > 0)
+                    schema: plan?.format ?? schema
                   }
                 }
               }),
@@ -591,6 +426,12 @@ export class AiService {
             throw new ServiceUnavailableException('꿀이의 답변을 정리하지 못했어요. 잠시 후 다시 시도해 주세요.');
           }
 
+          if (plan) {
+            const compact = aiModelOutputSchema.safeParse(plan.decode(jsonOutput));
+            if (compact.success) return compact.data;
+            plan = undefined;
+            continue;
+          }
           const validated = aiModelOutputSchema.safeParse(jsonOutput);
           if (!validated.success) {
             await logFailure('schema_validation_failed', round, response);
@@ -617,7 +458,9 @@ export class AiService {
       const output = outputs[0];
       if (!output) throw new ServiceUnavailableException('꿀이의 답변을 읽지 못했어요.');
       if (outputs.length > 1) {
-        const questions = outputs.filter((item) => item.needsInput || !item.drafts?.length || item.actions?.length || item.createMonth);
+        const questions = outputs.filter(
+          (item) => (item.needsInput && !item.drafts?.every((d) => d.kind === 'expense' && !d.recurring)) || !item.drafts?.length || item.actions?.length || item.createMonth
+        );
         output.needsInput = questions.length > 0;
         output.drafts = questions.length ? null : outputs.flatMap((item) => item.drafts ?? []);
         output.reply = questions.length ? [...new Set(questions.map((item) => item.reply))].join('\n\n') : notice(`전체 표에서 초안 ${output.drafts?.length}건을 만들었어요. 항목을 확인해 주세요.`);
@@ -641,7 +484,7 @@ export class AiService {
               ledgerId,
               key,
               row.memberId,
-              reconcilePayslips(applyStatementAmounts(output.drafts, attachments), attachments),
+              reconcilePayslips(reconcileExpenseRows(applyStatementAmounts(output.drafts, attachments), sheetRows, lastMessage), attachments),
               attachments.length > 0,
               baseContext.cards,
               expenseSources,

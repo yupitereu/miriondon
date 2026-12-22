@@ -5,6 +5,15 @@ export const MAX_IMPORT_ROWS = 1000;
 export const IMPORT_BATCH_SIZE = 50;
 
 export type StatementRow = {
+  sourceRowId?: string;
+  net?: number;
+  installmentFee?: number;
+  installmentRound?: number;
+  installmentPrincipal?: number;
+  approvedAmount?: number;
+  excludedFromStats?: boolean;
+  paymentFlag?: string;
+  paymentOwnerName?: string;
   income?: { payer: string; type: string; account: string };
   memberName?: string;
   categoryName?: string;
@@ -95,7 +104,7 @@ export function parseSpreadsheet(buffer: Buffer, fileName: string) {
 }
 
 /** 열 이름을 확인할 수 있는 표만 자동 매핑한다. 인식한 표의 잘못된 행은 조용히 건너뛰지 않는다. */
-export function parseTransactionTable(table: string[][]) {
+export function parseTransactionTable(table: string[][], prefix?: string) {
   const payers = ['지급처', '수입처', '입금처', '소득처', '지급자'];
   const merchants = ['가맹점명', '가맹점', '거래처', '이용하신곳', '사용처', '이용가맹점'];
   const dates = ['거래일', '거래일자', '일자', '날짜', '실행일', '매월'];
@@ -110,8 +119,10 @@ export function parseTransactionTable(table: string[][]) {
   });
   const header = table[start]?.map(normalize);
   if (!header) return;
+  if (!prefix && header.includes('지불상태') && table.slice(start + 1).some((row) => /^\d{1,2}$/.test(row[header.indexOf('거래일')] ?? ''))) return;
   const income = header.some((c) => payers.includes(c));
-  const amounts = income ? incomeAmounts : expenseAmounts;
+  if (prefix && income) return;
+  const amounts = income ? incomeAmounts : [...expenseAmounts, '실거래액'];
   if (!header.some((c) => amounts.includes(c))) return;
   // 급여명세서·혼합 거래는 지급과 공제를 한 줄로 축약하지 않는다.
   if (
@@ -137,18 +148,21 @@ export function parseTransactionTable(table: string[][]) {
     const dateText = read(...(income ? incomeDates : expenseDates)).replace(/^매월\s*(\d{1,2})일?$|^(\d{1,2})일$/, '$1$2');
     const title = read(...(income ? payers : merchants));
     if (['합계', '소계', '총계'].includes(title) && ['', '-'].includes(dateText)) continue;
-    const fixed = (income || header.includes('상세내역') || header.includes('실행일') || header.includes('매월')) && /^\d{1,2}$/.test(dateText);
+    const dayOnly = !!prefix && /^\d{1,2}$/.test(dateText);
+    const fixed = !prefix && (income || header.includes('상세내역') || header.includes('실행일') || header.includes('매월')) && /^\d{1,2}$/.test(dateText);
     const match = /^(\d{4})[.\-/년]?\s*(\d{1,2})[.\-/월]?\s*(\d{1,2})일?\.?(?:[ T](\d{2}:\d{2}(?::\d{2})?))?$/.exec(dateText);
-    const date = match ? [match[1], match[2]?.padStart(2, '0'), match[3]?.padStart(2, '0')].join('-') : '';
+    const date = dayOnly ? dateText : match ? [match[1], match[2]?.padStart(2, '0'), match[3]?.padStart(2, '0')].join('-') : '';
 
-    if (!title || (fixed ? Number(dateText) < 1 || Number(dateText) > 31 : !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) throw invalid();
+    if (!title || (fixed || dayOnly ? Number(dateText) < 1 || Number(dateText) > 31 : !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) throw invalid();
     const status = read('승인구분', '상태', '이용구분', '승인상태');
     if (/취소|거절/.test(status) || !['', '-'].includes(read('취소일'))) {
       cancelled++;
       continue;
     }
-    const amount = statementNumber(read(...amounts));
-    const common = { date, title, recurringDay: fixed ? Number(dateText) : undefined, memberName: read('사용자', '구성원', '소유자', '수입자') || undefined };
+    const amountText = read(...(!income && read('회차', '할부회차') ? ['결제금액', ...amounts] : amounts));
+    const negative = !!prefix && amountText.startsWith('-');
+    const amount = statementNumber(negative ? amountText.slice(1) : amountText);
+    const common = { date, title, recurringDay: fixed ? Number(dateText) : undefined, memberName: read('사용자', '실사용자', '구성원', '소유자', '수입자') || undefined };
     if (income) {
       if (!amount) throw invalid();
       rows.push({
@@ -169,18 +183,32 @@ export function parseTransactionTable(table: string[][]) {
       return n;
     };
     const discount = number('할인금액', '할인액', '할인');
-    const method = read('할부개월', '할부개월수', '결제방법', '할부');
+    const round = number('회차', '할부회차');
+    const fee = round ? number('할부수수료', '수수료', '이자') : null;
+    const method = read('할부개월', '할부개월수', '할부기간', ...(round ? ['기간'] : []), '결제방법', '할부');
     const months = /^(?:무이자|할부)?\s*(\d+)(?:개월)?$/.exec(method)?.[1];
     if (amount === null || (!fixed && !amount) || (discount ?? 0) > amount || Number(months) > 120 || (!months && !['', '-', '일시불', '신용', '체크'].includes(method))) throw invalid();
     rows.push({
       ...common,
-      amount,
+      amount: negative ? -amount : amount,
+      ...(prefix ? { sourceRowId: prefix + '-' + (index + 1), net: negative ? undefined : (number('실거래액') ?? amount - (discount ?? 0)) } : {}),
       cardDiscount: discount,
       cardPoints: number('포인트적립', '적립포인트', '포인트', '적립예정포인트리', '적립(예상)포인트리'),
       time: read('승인시간', '승인시각', '이용시간', '거래시간') || match?.[4],
       cardName: read('카드명', '이용카드명', '결제수단', '카드상품명') || undefined,
       issuer: read('카드사') || undefined,
       cardLastFour: statementCardSuffix(read('카드번호', '이용카드')),
+      ...(round
+        ? {
+            installmentRound: round,
+            installmentFee: fee ?? undefined,
+            installmentPrincipal: number('납부원금', '할부원금') ?? amount - (fee ?? 0),
+            approvedAmount: number('승인금액', '총승인금액') ?? undefined
+          }
+        : {}),
+      excludedFromStats: read('통계제외') === 'Y' || undefined,
+      paymentFlag: read('지불상태') || undefined,
+      paymentOwnerName: read('결제수단소유자', '카드소유자') || undefined,
       installmentMonths: Number(months) >= 2 ? Number(months) : undefined,
       categoryName: read('분류', '카테고리', '구분') || undefined,
       details: read('상세내역') || undefined,

@@ -470,6 +470,117 @@ describe('AiChatPanel', () => {
     expect(screen.queryByRole('button', { name: /초안 검토 및 저장|저장 내역 보기/ })).toBeNull();
   });
 
+  it.each(['나머지는 전부 가족의 현금으로 해줘', '미확정 항목 제외해줘', '전체 선택해줘'])('검토 중 %s 명령은 AI 재호출 없이 이전 설정을 보존한다', async (command) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    stubMatchMedia();
+    const accounts = ['me', 'family'].map((id) => ({ id, ownerMemberId: id, name: '현금', status: 'active', kind: 'asset' }));
+    get.mockResolvedValue({
+      data: {
+        accounts,
+        cards: [],
+        categories: [],
+        members: [],
+        profiles: [
+          { id: 'me', name: '본인' },
+          { id: 'family', name: '가족' }
+        ],
+        credits: { totalAvailable: 100 }
+      }
+    });
+    const item = {
+      id: 'one',
+      kind: 'expense',
+      title: '상점',
+      date: '2026-11-01',
+      amount: 5000,
+      memberName: '본인',
+      memberId: 'me',
+      selected: true,
+      installmentMonths: 3,
+      installmentRound: 2,
+      recoveries: [{ memberName: '친구', amount: 1500, receivedAmount: 0 }]
+    };
+    const drafts = [item, { ...item, id: 'two', title: '다른 상점', assetId: 'me', selected: false }];
+    const ledgerId = 'direct-' + command;
+    const key = 'miriondon-ai-chat:' + ledgerId;
+    window.sessionStorage.setItem(key, JSON.stringify([{ id: 'reply', role: 'assistant', content: '검토', drafts }]));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId={ledgerId} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    fireEvent.change(await screen.findByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value: command } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    await waitFor(() =>
+      expect(JSON.parse(window.sessionStorage.getItem(key)!)[0].drafts).toMatchObject([
+        { ...item, selected: !command.startsWith('미확정'), ...(command.startsWith('나머지') ? { assetId: 'family' } : {}) },
+        { assetId: 'me', selected: command.startsWith('전체') }
+      ])
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+  it('긴 초안은 미확정 행만 전달하고 마지막 행의 결제수단만 바꾼다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    stubMatchMedia();
+    get.mockResolvedValue({ data: { credits: { totalAvailable: 100 } } });
+    const drafts = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      sourceRowId: 'row-' + i,
+      kind: 'expense',
+      title: '거래처' + i,
+      date: '2026-12-01',
+      amount: 3000,
+      memberId: 'mother',
+      memberName: '가족',
+      selected: true,
+      installmentMonths: 3,
+      installmentRound: 2,
+      recoveries: [{ amount: 1000, memberName: '친구' }]
+    }));
+    const key = 'miriondon-ai-chat:follow-up';
+    window.sessionStorage.setItem(key, JSON.stringify([{ id: 'old', role: 'assistant', content: '검토', drafts }]));
+    post.mockResolvedValue({ data: { reply: '변경 준비', drafts: [{ kind: 'expense', sourceRowId: 'row-49', id: 'new', cardId: 'card', title: '거래처49', paymentMethodName: '카드' }] } });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId="follow-up" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    fireEvent.change(await screen.findByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value: '거래처49 카드로 변경' } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    await screen.findByText('변경 준비');
+    const messages = post.mock.calls[0]![1].messages;
+    expect(messages.every((m: { content: string }) => m.content.length <= 2000)).toBe(true);
+    expect(JSON.stringify(messages)).toContain('row-49');
+    const updated = JSON.parse(window.sessionStorage.getItem(key)!).at(-1).drafts;
+    expect(updated).toHaveLength(50);
+    expect(updated[49]).toMatchObject({ ...drafts[49], cardId: 'card' });
+  });
+  it('검토창 요청은 재질문 없이 열고 준비된 일반 지출만 저장한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    stubMatchMedia();
+    get.mockResolvedValue({ data: { cards: [], accounts: [], categories: [], members: [], profiles: [], credits: { totalAvailable: 100 } } });
+    const ready = { id: 'ready', kind: 'expense', title: '간식', date: '2026-11-20', selected: true, amount: 5000, assetId: 'cash', memberId: 'person', categoryId: 'cat' };
+    const drafts = [
+      ready,
+      { ...ready, id: 'other', title: '할부', installmentMonths: 4, installmentRound: 3, installmentPrincipal: 5000, recoveries: [{ memberName: '가족', amount: 5000, receivedAmount: 0 }] }
+    ];
+    window.sessionStorage.setItem('miriondon-ai-chat:partial', JSON.stringify([{ id: 'reply', role: 'assistant', content: '초안', drafts }]));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId="partial" ledgerName="우리집" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    fireEvent.change(await screen.findByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value: '검토창 띄워주면 내가 선택하면 되잖아.' } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    expect(await screen.findByText('1/N 정산 1명 확인')).toBeTruthy();
+    expect(screen.getByText(/3\/4회차/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    post.mockResolvedValueOnce({ data: {} });
+    fireEvent.click(screen.getByRole('button', { name: '저장 가능 1건만 저장' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ merchant: '간식' });
+  });
+
   it('할부 회차 확인은 가맹점 옆 배지로 표시하고 선불금은 목록에서 숨긴다', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     stubMatchMedia();

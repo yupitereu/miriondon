@@ -111,6 +111,7 @@ const MISSING_REASON_LABELS: Record<string, string> = {
   asset: '입금 계좌 선택',
   discount: '할인 실적 선택',
   performance: '카드 실적 포함 여부 선택',
+  recovery: '정산 상대·회수액·입금 계좌 확인',
   installment: '할부 회차 및 납부원금 확인',
   statement: '거래 금액 및 원본 확인',
   duplicate: '중복 내역 여부 확인'
@@ -144,7 +145,8 @@ export const getDraftMissingFields = (item: AiDraftReviewItem): string[] => {
 
   if (item.kind === 'expense') {
     if (item.splits?.length ? item.splits.some((split) => !split.categoryId) : !item.categoryId) missing.push('category');
-    if (item.installmentMonths) missing.push('installment');
+    if (item.installmentMonths || item.installmentRound) missing.push('installment');
+    if (item.recoveries?.length) missing.push('recovery');
     if (item.reviewNote) missing.push('statement');
     if (item.cardId && item.hasPerformanceCondition !== false && item.includeInCardPerformance == null && !hasUnresolvedDuplicate) missing.push('performance');
     if (item.cardId && item.cardDiscount && item.hasPerformanceCondition !== false && item.includeInCardPerformance === true) missing.push('discount');
@@ -191,18 +193,33 @@ const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormC
     transactionDate: parsedDate,
     paymentPlan: isInstallment ? 'installment' : 'lump-sum',
     installmentMonths: isInstallment ? item.installmentMonths : null,
-    installmentRound: isInstallment ? 1 : null,
+    installmentRound: isInstallment ? (item.installmentRound ?? 1) : null,
+    installmentPrincipal: item.installmentPrincipal ?? null,
+    installmentFee: item.installmentFee ?? null,
+    installmentType: item.installmentKind === 'interest' ? 'interest' : 'interest-free',
+    fundingAssetId: context.cards.find((card) => card.id === item.cardId)?.fundingAssetId ?? item.assetId ?? '',
+    recoveries: (item.recoveries ?? []).map((r, i) => ({
+      id: item.id + '-rec-' + i,
+      counterpartyMemberId: r.counterpartyMemberId,
+      counterpartyName: r.memberName,
+      isCustomPerson: !r.counterpartyMemberId,
+      targetAmount: r.amount,
+      receivedAmount: r.receivedAmount,
+      depositAccountId: r.depositAccountId ?? ''
+    })),
     userMemberId: item.memberId ?? '',
     paymentStatus: toPaymentStatusLabel(statusCode),
     includeInCardPerformance: item.includeInCardPerformance === true,
     needsPerformanceChoice: Boolean(item.cardId && item.hasPerformanceCondition !== false && item.includeInCardPerformance == null),
-    splits: (item.splits?.length ? item.splits : [{ categoryId: item.categoryId, amount: item.amount, discount: item.cardDiscount ?? 0 }]).map((split, index) => ({
-      id: `${item.id}-split-${index + 1}`,
-      categoryId: split.categoryId ?? '',
-      amount: split.amount,
-      discount: isInstallment ? null : split.discount,
-      installmentFee: null
-    }))
+    splits: (item.splits?.length ? item.splits : [{ categoryId: item.categoryId, amount: isInstallment ? (item.installmentPrincipal ?? null) : item.amount, discount: item.cardDiscount ?? 0 }]).map(
+      (split, index) => ({
+        id: `${item.id}-split-${index + 1}`,
+        categoryId: split.categoryId ?? '',
+        amount: split.amount,
+        discount: isInstallment ? null : split.discount,
+        installmentFee: isInstallment && index === 0 ? (item.installmentFee ?? null) : null
+      })
+    )
   };
 };
 
@@ -394,7 +411,7 @@ export const AiDraftReviewModal = ({
   };
   const handleSave = async () => {
     if (saving) return;
-    if (needsReview.length > 0) {
+    if (needsReview.length > 0 && (!ready.length || hasRules || hasIncomes)) {
       const reasons = needsReview.slice(0, 5).map((item) => {
         const label = item.title.trim() || '제목 없음';
         const fields = getDraftMissingFields(item)
@@ -463,9 +480,9 @@ export const AiDraftReviewModal = ({
               if (!paymentMethods.length) throw new Error('결제수단이 필요해요.');
               payload = toExpenseMutationPayload(target.expenseDraft, paymentMethods, [], []) as CreateExpenseRequest;
             } else {
+              if (target.recoveries?.length || target.installmentRound || target.installmentMonths) throw new Error('할부·정산 정보를 검토해 주세요.');
               const amountStr = String(target.amount!);
               const budgetMonth = target.date.slice(0, 7);
-              const isInstallment = Boolean(target.installmentMonths && target.installmentMonths >= 2);
               payload = {
                 cardId: target.cardId ?? null,
                 assetId: target.cardId ? null : (target.assetId ?? null),
@@ -478,15 +495,7 @@ export const AiDraftReviewModal = ({
                 cardDiscount: String(target.cardDiscount ?? 0),
                 ...toPrepaidPayload(target),
                 cardPoints: target.cardId && target.cardPoints != null ? String(target.cardPoints) : null,
-                paymentPlan: isInstallment ? 'installment' : 'lump_sum',
-                ...(isInstallment
-                  ? {
-                      installmentKind: 'interest_free' as const,
-                      installmentMonths: target.installmentMonths!,
-                      installmentRound: 1,
-                      installmentFee: '0'
-                    }
-                  : {}),
+                paymentPlan: 'lump_sum',
                 status: target.status === 'paid' || target.status === 'pending' || target.status === 'needs_preparation' ? target.status : 'paid',
                 includeInCardPerformance: target.includeInCardPerformance === true,
                 discountPerformanceRule: target.cardDiscount && target.includeInCardPerformance === false ? 'excluded' : null,
@@ -685,9 +694,12 @@ export const AiDraftReviewModal = ({
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="flex flex-wrap items-center gap-1.5">
                     <strong className="text-sm">{row.title || '내역 미입력'}</strong>
+                    {missing.includes('recovery') ? <Badge variant="destructive">1/N 정산 {row.recoveries?.length}명 확인</Badge> : null}
                     {missing.includes('installment') ? (
                       <Badge variant="destructive" title={MISSING_REASON_LABELS.installment}>
-                        할부 확인
+                        {row.installmentRound
+                          ? `${row.installmentRound}/${row.installmentMonths ?? '?'}회차 · ${row.installmentPrincipal ? formatWon(row.installmentPrincipal) : '원금'} 확인`
+                          : '할부 확인'}
                       </Badge>
                     ) : isExpense && row.installmentMonths && row.installmentMonths >= 2 ? (
                       <Badge variant="neutral">
@@ -717,11 +729,19 @@ export const AiDraftReviewModal = ({
               metadata={
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   {row.memberId && memberNamesById.has(row.memberId) ? (
-                    <MemberAvatar ledgerId={ledgerId} memberId={row.memberId} size="xs" variant="avatar" />
+                    <>
+                      <MemberAvatar ledgerId={ledgerId} memberId={row.memberId} size="xs" variant="avatar" />
+                      <span>{memberNamesById.get(row.memberId)}</span>
+                    </>
                   ) : row.memberName ? (
                     <span className="shrink-0">{row.memberName}</span>
                   ) : null}
-                  {(row.cardId || row.assetId) && row.paymentMethodName ? <span className="truncate">{row.paymentMethodName}</span> : null}
+                  {(row.cardId || row.assetId) && row.paymentMethodName ? (
+                    <span className="truncate">
+                      {row.paymentOwnerName ? row.paymentOwnerName + ' · ' : ''}
+                      {row.paymentMethodName}
+                    </span>
+                  ) : null}
                   {missing.includes('paymentMethod') ? <Badge variant="destructive">{row.recurring ? '결제 수단 확인' : '결제수단 확인'}</Badge> : null}
                   {row.recurring &&
                     missing
@@ -744,7 +764,8 @@ export const AiDraftReviewModal = ({
             )}
             {missing.includes('statement') && <p className="px-3.5 pb-2 text-xs font-medium text-warning">{row.reviewNote}</p>}
             <div className="flex flex-wrap items-center gap-1 border-t border-border/60 bg-background/40 px-3.5 py-2 empty:hidden">
-              {!row.selected && row.autoExcluded ? <Badge variant="neutral">중복 자동 제외</Badge> : null}
+              {!row.selected && row.userExcluded ? <Badge variant="neutral">요청으로 제외</Badge> : null}
+              {!row.selected && !row.userExcluded && row.autoExcluded ? <Badge variant="neutral">중복 자동 제외</Badge> : null}
               {!row.autoExcluded && row.duplicateDecision === 'exclude' ? <Badge variant="neutral">중복 제외</Badge> : null}
               {missing.includes('duplicate') ? <Badge variant="wine">중복 의심</Badge> : null}
               {row.selected && editTarget(row) ? <Badge variant="positive">기존 {draftLabel(row)} 수정 예정</Badge> : null}
@@ -932,7 +953,7 @@ export const AiDraftReviewModal = ({
                 onClick={() => void handleSave()}
               >
                 {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-                {saving && savedCount ? `${savedCount}건 저장 완료` : '저장'}
+                {saving && savedCount ? `${savedCount}건 저장 완료` : !hasRules && !hasIncomes && needsReview.length && ready.length ? `저장 가능 ${ready.length}건만 저장` : '저장'}
               </Button>
             </ResponsiveOverlayFooter>
           </ResponsiveOverlayContent>
