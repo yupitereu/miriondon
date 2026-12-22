@@ -1,6 +1,6 @@
 'use client';
 
-import { Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
+import { Badge, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { Link2 } from 'lucide-react';
 
 import { MemberAvatar } from '@/entities/ledger';
@@ -68,9 +68,11 @@ export const AssetConnections = ({ asset, settings }: { asset: Asset; settings: 
           <span className="truncate tabular-nums">{[linkedCards.length ? `카드 ${linkedCards.length}` : '', rules.length ? `고정 ${rules.length}` : ''].filter(Boolean).join(' · ')}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-3 text-xs">
-        <p className="font-bold">{asset.name} 연결 항목</p>
-        <div className="mt-2 space-y-2.5">
+      <PopoverContent align="end" className="w-72 overflow-hidden p-0 text-xs">
+        <div className="border-b border-border bg-muted/40 px-3.5 py-2.5">
+          <p className="truncate font-bold text-foreground">{asset.name} 연결 항목</p>
+        </div>
+        <div className="divide-y divide-border">
           {[
             {
               label: '연결된 카드',
@@ -81,15 +83,20 @@ export const AssetConnections = ({ asset, settings }: { asset: Asset; settings: 
           ]
             .filter(({ items }) => items.length)
             .map(({ label, items }) => (
-              <section key={label}>
-                <h4 className="text-[11px] font-semibold text-muted-foreground">
-                  {label} ({items.length})
-                </h4>
-                <ul className="mt-1 space-y-0.5">
+              <section key={label} className="px-3.5 py-2.5">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <h4 className="text-[11px] font-semibold text-muted-foreground">{label}</h4>
+                  <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{items.length}건</span>
+                </div>
+                <ul className="space-y-1.5">
                   {items.map(({ id, name, role }) => (
-                    <li key={id} className="flex justify-between gap-2">
-                      <span className="truncate">{name}</span>
-                      {role ? <span className="shrink-0 text-muted-foreground">{role}</span> : null}
+                    <li key={id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-foreground">{name}</span>
+                      {role ? (
+                        <Badge variant="neutral" size="sm" className="shrink-0">
+                          {role}
+                        </Badge>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
