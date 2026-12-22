@@ -12,14 +12,15 @@ type RouteMetadataOptions = {
   title: string;
   description: string;
   path: string;
+  absoluteTitle?: boolean;
   noIndex?: boolean;
   type?: 'website' | 'article';
   modifiedTime?: string;
 };
 
-export function createRouteMetadata({ title, description, path, noIndex = false, type = 'website', modifiedTime }: RouteMetadataOptions): Metadata {
+export function createRouteMetadata({ title, description, path, absoluteTitle = false, noIndex = false, type = 'website', modifiedTime }: RouteMetadataOptions): Metadata {
   return {
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: noIndex ? undefined : { canonical: path },
     robots: noIndex ? { index: false, follow: false } : undefined,

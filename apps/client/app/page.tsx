@@ -5,10 +5,13 @@ import { createRouteMetadata, siteUrl } from './route-metadata';
 import { readProfileHint, readSessionHint } from '@/shared/lib';
 import { HomeView } from '@/views/home';
 
+const homeDescription = '통장 잔액에 속지 마세요. 미리온돈은 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여주는 가계부예요.';
+
 export const metadata = createRouteMetadata({
   title: '미리온돈 | 카드값·할부를 미리 빼는 가계부',
-  description: '통장 잔액에 속지 마세요. 쓴 카드값·할부·고정 지출을 미리 반영해 지금 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
-  path: '/'
+  description: homeDescription,
+  path: '/',
+  absoluteTitle: true
 });
 
 const jsonLd = {
@@ -17,15 +20,34 @@ const jsonLd = {
     {
       '@type': 'Organization',
       name: '미리온돈',
+      alternateName: 'miriondon',
       url: siteUrl,
-      email: 'miriondon.support@gmail.com'
+      logo: `${siteUrl}/icons/icon-512.png`,
+      email: 'miriondon.support@gmail.com',
+      description: homeDescription
     },
     {
       '@type': 'WebSite',
       name: '미리온돈',
+      alternateName: 'miriondon',
       url: siteUrl,
-      description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+      description: homeDescription,
       inLanguage: 'ko-KR'
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: '미리온돈',
+      alternateName: 'miriondon',
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      url: siteUrl,
+      description: homeDescription,
+      inLanguage: 'ko-KR',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'KRW'
+      }
     }
   ]
 };

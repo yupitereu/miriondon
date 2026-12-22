@@ -31,7 +31,7 @@ export const LandingHero = () => (
         </h1>
 
         <p className="max-w-md text-[15px] leading-[1.65] text-muted-foreground break-keep sm:text-base">
-          통장 잔액에 속지 마세요. 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여드려요.
+          통장 잔액에 속지 마세요. 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여주는 가계부예요.
         </p>
 
         <ul className="flex flex-col gap-2 pt-1 text-xs font-medium text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 md:flex-col md:items-start lg:flex-row lg:items-center">
