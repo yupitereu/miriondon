@@ -212,7 +212,7 @@ const requiredValues: Partial<Record<ActionKind, string>> = {
 };
 
 const editFields: Partial<Record<ActionKind, string[]>> = {
-  assetEdit: ['name', 'institution', 'memo', 'status'],
+  assetEdit: ['name', 'institution', 'memo', 'status', 'isPrivate'],
   cardEdit: ['name', 'lastFour', 'day', 'paymentAssetId', 'fundingAssetId', 'status'],
   expenseEdit: ['name', 'memo', 'cardId', 'assetId', 'categoryId', 'amount'],
   incomeEdit: ['title', 'payer', 'paymentDate', 'assetId', 'status', 'amount'],

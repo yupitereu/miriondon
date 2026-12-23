@@ -29,7 +29,8 @@ const fields = {
   cardId: '결제 카드',
   categoryId: '분류',
   amount: '금액',
-  status: '상태'
+  status: '상태',
+  isPrivate: '공개 여부'
 };
 
 // 서버 라벨의 첫 구분자 뒤는 대상 이름이다. 이름 자체에 포함된 구분자는 유지한다.
@@ -66,7 +67,7 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
       operation: group === 'liability' ? '부채 추가' : '자산 추가',
       title: value,
       amount: quantity != null ? [quantity, item.unit].filter(Boolean).join(item.unit === '돈' ? '' : ' ') : balance != null ? formatWon(Number(balance)) : undefined,
-      detail: [institution, type].filter(Boolean).join(' · ')
+      detail: [institution, type, assetDraft.isPrivate ? '비공개' : null].filter(Boolean).join(' · ')
     };
   }
   if (kind === 'categoryCreate')
@@ -89,6 +90,7 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
     if (kind === 'fundStatus') detail = value === 'paid' ? '납부 완료' : value === 'pending' ? '납부 대기' : value === 'needs_preparation' ? '납부 준비' : detail;
     return { ...summary, detail };
   }
+  if (kind === 'assetEdit' && field === 'isPrivate') return { ...summary, detail: value === 'true' ? '공개 → 비공개' : value === 'false' ? '비공개 → 공개' : '공개 여부 확인' };
   if (kind === 'memberRole') return { ...summary, detail: '변경할 역할 · ' + value };
   if (field === 'day') return { ...summary, detail: (kind === 'cardEdit' ? '결제일' : '실행일') + ' · 매월 ' + value + '일' };
   if ((field === 'amount' || kind === 'installmentPrepay' || kind === 'receive') && /^-?\d{1,15}$/.test(value))

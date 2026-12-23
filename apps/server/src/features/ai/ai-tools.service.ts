@@ -491,9 +491,17 @@ export class AiToolsService {
         .where(and(eq(categories.ledgerId, ledgerId), eq(categories.status, 'active')))
         .limit(50),
       this.db.orm
-        .select({ id: assets.id, ownerMemberId: assets.ownerMemberId, nameCipher: assets.nameCipher, kind: assets.kind, currency: assets.currency, balanceCipher: assets.balanceCipher })
+        .select({
+          id: assets.id,
+          ownerMemberId: assets.ownerMemberId,
+          nameCipher: assets.nameCipher,
+          kind: assets.kind,
+          currency: assets.currency,
+          balanceCipher: assets.balanceCipher,
+          isPrivate: assets.isPrivate
+        })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.isPrivate, false)))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active')))
         .limit(50),
       this.db.orm
         .select({
@@ -539,15 +547,19 @@ export class AiToolsService {
         .filter((m) => m.status === 'joined' || m.status === 'pending' || m.status === 'unjoined')
         .map((m) => ({ name: memberNames.get(m.id) ?? '구성원', role: m.role, status: m.status })),
       categories: categoryRows.map((row) => sanitize(row.name, 40)).filter(Boolean),
-      assets: assetRows
-        .map((row) => {
-          const name = this.decryptText(key, ledgerId, 'assets', row.id, 'name', row.nameCipher);
-          if (!name) return null;
-          const balanceRaw = this.decryptText(key, ledgerId, 'assets', row.id, 'balance', row.balanceCipher);
-          const balance = balanceRaw !== null && Number.isFinite(Number(balanceRaw)) ? Number(balanceRaw) : null;
-          return { name: sanitize(name, 60), ownerName: memberNames.get(row.ownerMemberId) ?? null, kind: row.kind, currency: row.currency ?? 'KRW', balance };
-        })
-        .filter((item): item is { name: string; ownerName: string | null; kind: string; currency: string; balance: number | null } => Boolean(item)),
+      assets: (() => {
+        const currentMemberId = memberRows.find((m) => m.userId === currentUserId)?.id ?? null;
+        return assetRows
+          .filter((row) => !row.isPrivate || (currentMemberId !== null && row.ownerMemberId === currentMemberId))
+          .map((row) => {
+            const name = this.decryptText(key, ledgerId, 'assets', row.id, 'name', row.nameCipher);
+            if (!name) return null;
+            const balanceRaw = this.decryptText(key, ledgerId, 'assets', row.id, 'balance', row.balanceCipher);
+            const balance = balanceRaw !== null && Number.isFinite(Number(balanceRaw)) ? Number(balanceRaw) : null;
+            return { name: sanitize(name, 60), ownerName: memberNames.get(row.ownerMemberId) ?? null, kind: row.kind, currency: row.currency ?? 'KRW', balance, isPrivate: row.isPrivate };
+          })
+          .filter((item): item is { name: string; ownerName: string | null; kind: string; currency: string; balance: number | null; isPrivate: boolean } => Boolean(item));
+      })(),
       cards: cardRows
         .map((row) => {
           const name = this.decryptText(key, ledgerId, 'cards', row.id, 'display_name', row.displayNameCipher);

@@ -26,7 +26,7 @@ export const normalizeAssetCreation = (actions: ActionInput[], text: string): Ac
   const banks = single ? [...text.matchAll(/[가-힣a-zA-Z]+은행/g)] : [];
   const weights = single ? [...text.matchAll(/(?<![\d.,-])(\d+(?:\.\d+)?)\s*(kg(?![a-z])|g(?![a-z])|킬로그램|그램|돈)/gi)] : [];
   const weight = weights.length === 1 ? weights[0] : undefined;
-  const draft = source.assetDraft ?? { kind: null, subtype: null, institution: null, balance: null, quantity: null, memo: null };
+  const draft = source.assetDraft ?? { kind: null, subtype: null, institution: null, balance: null, quantity: null, memo: null, isPrivate: null };
   const institution = draft.institution || (banks.length === 1 ? banks[0]![0] : null);
   const metal = metalForSubtype(detected ?? draft.subtype ?? '');
   const quantity = metal !== null || draft.subtype === 'foreign_cash' || draft.subtype === 'foreign_currency_account';
@@ -46,7 +46,8 @@ export const normalizeAssetCreation = (actions: ActionInput[], text: string): Ac
       // 묶음 이름의 마지막 글자인 '은'을 선택했다고 간주하지 않는다.
       ...(detected ? { kind: 'savings_investment', subtype: ambiguousMetal ? null : detected } : {}),
       balance: quantity ? null : (draft.balance ?? initial),
-      quantity: quantity ? ((metal ? weight?.[1] : undefined) ?? draft.quantity ?? initial) : null
+      quantity: quantity ? ((metal ? weight?.[1] : undefined) ?? draft.quantity ?? initial) : null,
+      isPrivate: draft.isPrivate ?? null
     }
   };
   return actions.flatMap((a) => (a === source ? [creation] : a === balance ? [] : [a]));
@@ -80,6 +81,7 @@ export const prepareAssetCreation = (item: ActionInput, ownerMemberId: string) =
     ownerMemberId,
     institution: draft.institution ?? '',
     memo: draft.memo ?? '',
+    isPrivate: Boolean(draft.isPrivate),
     currency: foreign ? item.unit : 'KRW',
     quantity: draft.quantity ?? undefined,
     quantityUnit: metal ? item.unit : undefined

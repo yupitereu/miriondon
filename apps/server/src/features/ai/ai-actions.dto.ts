@@ -74,7 +74,8 @@ export const ACTION_FIELDS = [
   'lastFour',
   'categoryId',
   'cardId',
-  'assetId'
+  'assetId',
+  'isPrivate'
 ] as const;
 // 이름과 단위는 공통 value, unit을 사용한다. 초기 원화 잔액과 시세 자산 수량은 서로 대체할 수 없다.
 export const assetDraftSchema = z
@@ -84,7 +85,8 @@ export const assetDraftSchema = z
     institution: z.string().trim().max(80).nullable(),
     balance: z.string().trim().max(40).nullable(),
     quantity: z.string().trim().max(40).nullable(),
-    memo: z.string().trim().max(300).nullable()
+    memo: z.string().trim().max(300).nullable(),
+    isPrivate: z.boolean().nullable().optional()
   })
   .strict();
 
@@ -95,6 +97,7 @@ export class AiAssetDraftDto {
   @ApiProperty({ type: String, nullable: true }) balance!: string | null;
   @ApiProperty({ type: String, nullable: true }) quantity!: string | null;
   @ApiProperty({ type: String, nullable: true }) memo!: string | null;
+  @ApiPropertyOptional({ type: Boolean, nullable: true }) isPrivate?: boolean | null;
 }
 
 export const actionSchema = z

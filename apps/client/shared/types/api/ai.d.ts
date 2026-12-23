@@ -10,6 +10,7 @@ export interface AiAssetDraftDto {
   balance: string | null;
   quantity: string | null;
   memo: string | null;
+  isPrivate?: boolean | null;
 }
 
 export interface AiActionDto {
@@ -18,7 +19,7 @@ export interface AiActionDto {
   categoryType?: "consumption" | "saving_investment" | null;
   defaultBudget?: string | null;
   inviteEmail?: string | null;
-  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | null;
+  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | "isPrivate" | null;
   kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
   targetId: string | null;
   month: string | null;
@@ -33,7 +34,7 @@ export interface AiActionReviewDto {
   categoryType?: "consumption" | "saving_investment" | null;
   defaultBudget?: string | null;
   inviteEmail?: string | null;
-  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | null;
+  field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "assetId" | "isPrivate" | null;
   kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
   targetId: string | null;
   month: string | null;

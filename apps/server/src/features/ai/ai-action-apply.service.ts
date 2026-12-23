@@ -304,6 +304,7 @@ export class AiActionApplyService {
             subtype: draft.subtype,
             balance: draft.balance ?? '0',
             memo: draft.memo ?? '',
+            isPrivate: Boolean(draft.isPrivate),
             currency,
             ...(draft.quantity ? { quantity: draft.quantity } : {}),
             ...(quantityUnit ? { quantityUnit } : {})
@@ -328,6 +329,7 @@ export class AiActionApplyService {
             kind: asset.kind as never,
             subtype: asset.subtype,
             inactive: input.field === 'status' && (input.value === 'active' || input.value === 'inactive') ? input.value === 'inactive' : asset.inactive,
+            isPrivate: input.field === 'isPrivate' && (input.value === 'true' || input.value === 'false') ? input.value === 'true' : asset.isPrivate,
             memo: input.field === 'memo' ? (input.value ?? '') : asset.memo,
             version: asset.version
           },

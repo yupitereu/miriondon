@@ -320,6 +320,23 @@ describe('꿀이 작업 사전 검사', () => {
     get.mockResolvedValue({ ...settings, recurringRules: [{ assetId: id }] });
     expect((await review([request('assetDelete')]))[0]?.reason).toContain('고정 거래');
   });
+  it('비공개 자산 전환 시 본인 소유와 연결 카드·고정거래 없음을 검증한다', async () => {
+    get.mockResolvedValue({ ...settings, assets: [{ ...asset, isPrivate: false, ownerMemberId: 'me' }], cards: [], recurringRules: [] });
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'true' })]))[0]?.reason).toBeUndefined();
+
+    get.mockResolvedValue({ ...settings, assets: [{ ...asset, isPrivate: false, ownerMemberId: 'other' }], cards: [], recurringRules: [] });
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'true' })]))[0]?.reason).toContain('본인 명의');
+
+    get.mockResolvedValue({ ...settings, assets: [{ ...asset, isPrivate: false, ownerMemberId: 'me' }], cards: [{ paymentAssetId: id }], recurringRules: [] });
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'true' })]))[0]?.reason).toContain('카드');
+
+    get.mockResolvedValue({ ...settings, assets: [{ ...asset, isPrivate: false, ownerMemberId: 'me' }], cards: [], recurringRules: [{ fundingAssetId: id }] });
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'true' })]))[0]?.reason).toContain('고정 거래');
+
+    get.mockResolvedValue({ ...settings, assets: [{ ...asset, isPrivate: true, ownerMemberId: 'me' }], cards: [], recurringRules: [] });
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'true' })]))[0]?.reason).toContain('이미 비공개');
+    expect((await review([request('assetEdit', { field: 'isPrivate', value: 'false' })]))[0]?.reason).toBeUndefined();
+  });
   it('미참여 구성원과 할부의 실제 삭제 제한 사유를 보존하고 키를 지운다', async () => {
     const key = Buffer.from('test');
     access.mockResolvedValue({ key, nameVersion: 1 });

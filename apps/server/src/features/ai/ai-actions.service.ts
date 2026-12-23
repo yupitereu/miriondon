@@ -326,6 +326,16 @@ export class AiActionsService {
         return prepareBalance(item, asset, state);
       }
       if (ledger.role === 'member' && asset.ownerMemberId !== ledger.memberId) return '본인 자산만 관리할 수 있어요.';
+      if (kind === 'assetEdit' && item.field === 'isPrivate') {
+        if (item.value !== 'true' && item.value !== 'false') return ask(item, '비공개로 전환할지 공개로 전환할지 알려 주세요.');
+        const nextPrivate = item.value === 'true';
+        if (asset.isPrivate === nextPrivate) return nextPrivate ? '이미 비공개 자산이에요.' : '이미 공개 자산이에요.';
+        if (nextPrivate) {
+          if (asset.ownerMemberId !== ledger.memberId) return '비공개 자산은 본인 명의로만 설정할 수 있어요.';
+          if (settings.cards.some((c) => c.paymentAssetId === id || c.fundingAssetId === id)) return '연결된 카드가 있어 비공개로 전환할 수 없어요.';
+          if (settings.recurringRules.some((r) => r.assetId === id || r.fundingAssetId === id)) return '연결된 고정 거래가 있어 비공개로 전환할 수 없어요.';
+        }
+      }
       if (kind === 'assetEdit' && item.field === 'status') {
         if (item.value !== 'active' && item.value !== 'inactive') return ask(item, '다시 사용할지 사용을 중지할지 알려 주세요.');
         if (asset.inactive === (item.value === 'inactive')) return asset.inactive ? '이미 사용 중지된 항목이에요.' : '이미 사용 중인 항목이에요.';
