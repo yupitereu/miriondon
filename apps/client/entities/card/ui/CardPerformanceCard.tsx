@@ -168,12 +168,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
             <>
               <p className="text-xs font-bold text-foreground">{appliedRules[0]?.applied?.title ?? (period ? `${period.month}월 적용 혜택` : '적용 혜택')}</p>
               {isAllNoCondition ? (
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-muted-foreground">실적 조건 없음</span>
-                  <Badge variant="positive" className="whitespace-nowrap">
-                    조건 없이 적용
-                  </Badge>
-                </div>
+                <p className="text-xs text-muted-foreground">실적 조건 없음</p>
               ) : (
                 <div className="flex flex-col gap-1.5">
                   {appliedRules.map((rule) => {
