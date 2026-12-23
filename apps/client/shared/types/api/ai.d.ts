@@ -159,6 +159,7 @@ export interface AiDraftItemDto {
   autoExcluded?: boolean;
   cardDiscount?: number | null;
   includeInCardPerformance?: boolean | null;
+  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   performanceReason?: string;
   hasPerformanceCondition?: boolean;
   cardPoints?: number | null;

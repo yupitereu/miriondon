@@ -566,7 +566,6 @@ export class AiToolsService {
           if (!name) return null;
           const periods = rules.filter((rule) => rule.conditionId === row.conditionId).map((rule) => rule.period);
           const hasPerformanceCondition = hasCardPerformanceCondition(row, periods);
-          const confirmed = periods.length > 0 || row.performancePeriod === 'month' || row.performancePeriod === 'quarter';
           const exclusionText = row.exclusionText?.trim();
           return {
             name: sanitize(name, 60),
@@ -576,7 +575,7 @@ export class AiToolsService {
             lastFour: this.decryptText(key, ledgerId, 'cards', row.id, 'last_four', row.lastFourCipher),
             hasPerformanceCondition,
             performanceDescription: hasPerformanceCondition && row.performanceDescription ? sanitize(row.performanceDescription, 500) : null,
-            exclusionText: hasPerformanceCondition && confirmed && exclusionText && exclusionText.length <= 2000 ? sanitize(exclusionText, 2000) : null
+            exclusionText: hasPerformanceCondition && exclusionText ? sanitize(exclusionText, 2000) : null
           };
         })
         .filter((item) => item !== null)
@@ -1008,8 +1007,8 @@ export class AiToolsService {
         separateFundingAccount: cfg?.fundingAssetId && cfg.paymentAssetId ? cfg.fundingAssetId !== cfg.paymentAssetId : null,
         fundingAssetName: cfg?.fundingAssetId ? (assetNames.get(cfg.fundingAssetId) ?? null) : null,
         installmentRule: cfg?.installmentRule ?? null,
-        exclusionText: cfg?.exclusionText ? sanitize(cfg.exclusionText, 160) : null,
-        performanceDescription: cfg?.performanceDescription ? sanitize(cfg.performanceDescription, 160) : null,
+        exclusionText: cfg?.exclusionText ? sanitize(cfg.exclusionText, 1000) : null,
+        performanceDescription: cfg?.performanceDescription ? sanitize(cfg.performanceDescription, 500) : null,
         benefitDescription: card.benefitDescription ? sanitize(card.benefitDescription, 200) : null,
         currentPerformance: card.currentPerformance,
         previousPerformance: card.previousPerformance,
@@ -1159,8 +1158,7 @@ export class AiToolsService {
       dateConditions.push(eq(expenseOccurrences.budgetMonth, `${targetYear}-${String(targetMonth).padStart(2, '0')}-01`));
     }
 
-    const hasFilters = Boolean(sortBy === 'amount' || categoryFilter || memberFilter || paymentMethodFilter || queryFilter);
-    const scanLimit = hasFilters ? (hasDateRange || isYearly ? 1500 : 300) : limit;
+    const scanLimit = hasDateRange || isYearly ? 1500 : 500;
 
     const [{ memberNames }, rows, categoryRows, cardRows, assetRows] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
@@ -1298,7 +1296,8 @@ export class AiToolsService {
     }
     const period = hasDateRange ? `${input.startDate ?? '처음'} ~ ${input.endDate ?? '현재'}` : isYearly ? `${targetYear}년 전체` : `${targetYear}년 ${targetMonth}월`;
 
-    return { period, sortBy, matchedCount: mapped.length, totalAmount, count: items.length, items };
+    const truncated = rows.length === scanLimit;
+    return { period, sortBy, matchedCount: mapped.length, totalAmount, count: items.length, truncated, items };
   }
 
   private async getIncomes(ledgerId: string, key: Buffer, input: z.infer<typeof incomesArgsSchema>, recurringRange?: { start: string; end: string }, incomeSources?: Map<string, IncomeSource>) {
@@ -1320,7 +1319,7 @@ export class AiToolsService {
         : eq(incomes.budgetMonth, `${targetYear}-${String(targetMonth).padStart(2, '0')}-01`);
 
     const statusCondition = statusFilter === 'all' ? undefined : eq(incomes.status, statusFilter);
-    const hasFilters = Boolean(sortBy === 'amount' || memberFilter || queryFilter || incomeTypeFilter);
+    const scanLimit = isYearly ? 500 : 300;
 
     const [{ memberNames }, incomeRows, assetRows] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
@@ -1329,7 +1328,7 @@ export class AiToolsService {
         .from(incomes)
         .where(and(eq(incomes.ledgerId, ledgerId), monthCondition, statusCondition, isNull(incomes.deletedAt)))
         .orderBy(desc(incomes.paymentDate), desc(incomes.createdAt))
-        .limit(hasFilters ? (isYearly ? 500 : 100) : limit),
+        .limit(scanLimit),
       this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
@@ -1463,7 +1462,7 @@ export class AiToolsService {
     return {
       period: isYearly ? `${targetYear}년 전체` : `${targetYear}년 ${targetMonth}월`,
       sortBy,
-      truncated: mapped.length > limit || incomeRows.length === (hasFilters ? (isYearly ? 500 : 100) : limit),
+      truncated: mapped.length > limit || incomeRows.length === scanLimit,
       matchedCount: mapped.length,
       totalNetAmount,
       count: items.length,
@@ -2022,8 +2021,20 @@ export class AiToolsService {
             ).card
           : null;
         const reviewPerformance = matchedCard && condition?.hasPerformanceCondition !== false;
-        const includeInCardPerformance = condition?.exclusionText && raw.performanceReason?.trim() ? (raw.includeInCardPerformance ?? null) : null;
+        const hasConditionInfo = Boolean(condition?.exclusionText || condition?.performanceDescription);
+        const includeInCardPerformance =
+          typeof raw.includeInCardPerformance === 'boolean' && (hasConditionInfo || raw.performanceReason?.trim())
+            ? raw.includeInCardPerformance
+            : null;
         if (reviewPerformance && includeInCardPerformance === null) missingFields.push('performance');
+        const discountPerformanceRule =
+          matchedCard && (raw.cardDiscount ?? 0) > 0
+            ? includeInCardPerformance === false
+              ? 'excluded'
+              : includeInCardPerformance === true
+                ? (raw.discountPerformanceRule ?? null)
+                : null
+            : null;
         const defaultStatus = matchedCard?.cardType === 'credit' ? 'needs_preparation' : 'paid';
         const status = raw.status === 'needs_preparation' || raw.status === 'pending' || raw.status === 'paid' ? raw.status : defaultStatus;
 
@@ -2051,7 +2062,15 @@ export class AiToolsService {
           cardDiscount: raw.cardDiscount ?? null,
           ...(matchedCard ? { hasPerformanceCondition: condition?.hasPerformanceCondition ?? true } : {}),
           ...(reviewPerformance
-            ? { includeInCardPerformance, performanceReason: condition?.exclusionText ? sanitize(raw.performanceReason ?? '', 120) : '카드 실적 제외 조건을 확인할 수 없어요.' }
+            ? {
+                includeInCardPerformance,
+                ...(discountPerformanceRule ? { discountPerformanceRule } : {}),
+                performanceReason: hasConditionInfo
+                  ? sanitize(raw.performanceReason ?? '', 120)
+                  : raw.performanceReason?.trim()
+                    ? sanitize(raw.performanceReason, 120)
+                    : '카드 실적 제외 조건을 확인할 수 없어요.'
+              }
             : {}),
           prepaidAmount: raw.prepaidAmount ?? null,
           prepaidReceiptType: raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null,

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES, type IncomeTypeCode } from '@repo/domain';
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES, type CardDiscountPerformanceRule, type IncomeTypeCode } from '@repo/domain';
 import { z } from 'zod';
 
 import { actionSchema, AiActionReviewDto, MAX_AI_ACTIONS } from './ai-actions.dto';
@@ -120,6 +120,11 @@ const rawDraftSchema = z.object({
   cardDiscount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('승인 후 포인트 사용을 포함한 카드 할인액. 할인 정보가 없으면 null. amount는 할인 전 승인금액'),
   performanceReason: z.string().trim().max(120).nullable().optional(),
   includeInCardPerformance: z.boolean().nullable().optional(),
+  discountPerformanceRule: z
+    .enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES)
+    .nullable()
+    .optional()
+    .describe('할인 지출건(cardDiscount > 0, 실적 포함)의 실적 반영 규칙. approved_amount(승인액 전체), actual_paid(할인 후 결제액), excluded(실적 제외). 근거 불분명하면 null'),
   categoryName: z.string().trim().max(40).nullable().describe('지출 분류명 (<ledger_context>.categories 중 일치 항목, 불명확하면 null)'),
   splits: z
     .array(
@@ -281,6 +286,9 @@ export class AiDraftItemDto {
 
   @ApiPropertyOptional({ type: Boolean, nullable: true, description: '카드 실적 포함 제안. null은 사용자 확인 필요' })
   includeInCardPerformance?: boolean | null;
+
+  @ApiPropertyOptional({ type: String, enum: CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, nullable: true, description: '할인 지출건 실적 반영 규칙 제안' })
+  discountPerformanceRule?: CardDiscountPerformanceRule | null;
 
   @ApiPropertyOptional()
   performanceReason?: string;

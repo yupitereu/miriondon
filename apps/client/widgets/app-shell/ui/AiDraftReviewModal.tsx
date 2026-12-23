@@ -210,6 +210,7 @@ const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormC
     userMemberId: item.memberId ?? '',
     paymentStatus: toPaymentStatusLabel(statusCode),
     includeInCardPerformance: item.includeInCardPerformance === true,
+    discountPerformanceRule: item.discountPerformanceRule ?? null,
     needsPerformanceChoice: Boolean(item.cardId && item.hasPerformanceCondition !== false && item.includeInCardPerformance == null),
     splits: (item.splits?.length ? item.splits : [{ categoryId: item.categoryId, amount: isInstallment ? (item.installmentPrincipal ?? null) : item.amount, discount: item.cardDiscount ?? 0 }]).map(
       (split, index) => ({
@@ -498,7 +499,7 @@ export const AiDraftReviewModal = ({
                 paymentPlan: 'lump_sum',
                 status: target.status === 'paid' || target.status === 'pending' || target.status === 'needs_preparation' ? target.status : 'paid',
                 includeInCardPerformance: target.includeInCardPerformance === true,
-                discountPerformanceRule: target.cardDiscount && target.includeInCardPerformance === false ? 'excluded' : null,
+                discountPerformanceRule: target.cardDiscount && target.includeInCardPerformance === false ? 'excluded' : (target.discountPerformanceRule ?? null),
                 sourceKind: 'payment_assist',
                 splits: target.splits?.length
                   ? target.splits.map((split) => ({ categoryId: split.categoryId!, grossAmount: String(split.amount), discountAmount: String(split.discount), feeAmount: '0' }))
