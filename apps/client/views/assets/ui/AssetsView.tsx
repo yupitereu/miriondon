@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, ChevronRight, HandCoins, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -355,21 +355,61 @@ export const AssetsView = ({
           }
           helpLabel="순자산 계산 기준 안내"
           helpText={
-            <>
-              <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
-            </>
-          }
-          value={formatWon(overallSummary.netWorth)}
-          subContent={
             overallExpectedNet !== 0 ? (
-              <div className="flex items-center justify-between gap-2 text-xs text-hero-foreground/80">
-                <span>예상 잔액 기준</span>
-                <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallProjectedNetWorth)}</span>
-              </div>
-            ) : null
+              <>
+                <strong className="font-bold">순자산 = 현재 순자산 + 예정 순변동</strong>
+                <span className="mt-1 block text-muted-foreground">외화·금·은은 참고 환산가를 적용해요.</span>
+              </>
+            ) : (
+              <>
+                <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
+              </>
+            )
           }
-          items={summaryItems}
-        />
+          value={formatWon(overallProjectedNetWorth)}
+          items={overallExpectedNet === 0 ? summaryItems : undefined}
+        >
+          {overallExpectedNet !== 0 ? (
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hero-foreground/20 pt-3 text-sm md:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">총자산</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">총부채</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</dd>
+                </div>
+              </div>
+              <div className="space-y-2 border-t border-hero-foreground/20 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">현재 순자산</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.netWorth)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="flex items-center gap-1 text-xs font-medium text-hero-foreground/85">
+                    <span>예정 순변동</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="예정 순변동 안내"
+                          className="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-hero-foreground/85 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-2 focus-visible:outline-hero-foreground"
+                        >
+                          <HelpCircle className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                        자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.
+                      </PopoverContent>
+                    </Popover>
+                  </dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatSignedWon(overallExpectedNet)}</dd>
+                </div>
+              </div>
+            </dl>
+          ) : null}
+        </SummaryHeroCard>
       </section>
 
       {data.totalUncollected > 0 ? (
@@ -547,7 +587,7 @@ export const AssetsView = ({
                                   className={cn(
                                     'text-[13px] min-[360px]:text-sm',
                                     isNegativeCurrent
-                                      ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive'
+                                      ? 'font-extrabold text-destructive'
                                       : isDebtGroup && !isQuoteAsset
                                         ? 'font-bold text-destructive'
                                         : 'font-bold text-foreground'
@@ -661,7 +701,7 @@ export const AssetsView = ({
                                   <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
                                     <span
                                       className={cn(
-                                        isNegativeCurrent ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive' : 'font-bold text-foreground'
+                                        isNegativeCurrent ? 'font-extrabold text-destructive' : 'font-bold text-foreground'
                                       )}
                                     >
                                       {item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
@@ -675,7 +715,7 @@ export const AssetsView = ({
                                       <span
                                         className={cn(
                                           isNegativeProjected
-                                            ? 'inline-flex items-center rounded-md bg-destructive-tint px-1.5 py-0.5 font-extrabold text-destructive'
+                                            ? 'font-extrabold text-destructive'
                                             : hasExpected || item.marketQuote
                                               ? 'font-bold text-primary'
                                               : 'font-bold text-foreground'
