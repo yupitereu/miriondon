@@ -39,8 +39,8 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { CategoryIcon, FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodSelect, type CategoryIconKey } from '@/entities/ledger';
-import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
+import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodSelect } from '@/entities/ledger';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
 
@@ -1036,13 +1036,7 @@ export const ExpenseFormFields = ({
                         {activeCategories.map((category) => (
                           <SelectItem key={category.id} value={category.id}>
                             <span className="inline-flex min-w-0 items-center gap-1.5">
-                              <span
-                                aria-hidden="true"
-                                className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(getCategoryColorValue(category.color)))}
-                                style={{ backgroundColor: getCategoryColorValue(category.color) }}
-                              >
-                                <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />
-                              </span>
+                              <CategoryIconChip name={category.name} iconKey={category.iconKey} color={getCategoryColorValue(category.color)} size="xs" />
                               <span className="truncate">{category.name}</span>
                             </span>
                           </SelectItem>

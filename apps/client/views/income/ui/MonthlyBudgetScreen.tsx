@@ -10,9 +10,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 
-import { CategoryIcon, LEDGER_ICON_OPTIONS, useLedgerMonthKeys, useLedgerSelection, type CategoryIconKey, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, useLedgerMonthKeys, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { monthlyIncomesQueryOptions, netIncomeRecord } from '@/features/ledger-income';
 import {
   START_MONTH_CHANGED_NOTICE,
@@ -450,13 +450,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                   return (
                     <div key={item.id} className="flex flex-col gap-section-gap p-3">
                       <div className="flex items-center gap-2">
-                        {colorValue ? (
-                          <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
-                            <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
-                          </span>
-                        ) : (
-                          <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" withChip />
-                        )}
+                        <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
                         <strong className="truncate text-sm font-bold text-foreground">{item.name}</strong>
                         <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="shrink-0">
                           {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
@@ -556,13 +550,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                         <tr key={item.id}>
                           <td className="px-3 py-list-y">
                             <div className="flex min-w-0 items-center gap-2">
-                              {colorValue ? (
-                                <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
-                                  <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
-                                </span>
-                              ) : (
-                                <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" withChip />
-                              )}
+                              <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
                               <label htmlFor={`monthly-budget-${item.id}`} className="font-semibold whitespace-nowrap text-foreground">
                                 {item.name}
                               </label>

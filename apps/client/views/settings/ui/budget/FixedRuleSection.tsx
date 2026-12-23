@@ -21,8 +21,8 @@ import {
 import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { CategoryIcon, MemberAvatar, type CategoryIconKey } from '@/entities/ledger';
-import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
+import { MemberAvatar, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -219,9 +219,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
     const colorValue = getCategoryColorValue(meta.color);
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-        <span aria-hidden="true" className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
-          <CategoryIcon name={badgeLabel} iconKey={meta.iconKey} size="xs" />
-        </span>
+        <CategoryIconChip name={badgeLabel} iconKey={meta.iconKey} color={colorValue} size="xs" />
         <span className="truncate">{badgeLabel}</span>
       </span>
     );

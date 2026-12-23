@@ -6,13 +6,14 @@ import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, 
 import { Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import { getCategoryChipToneClass, getCategoryColorValue } from '../model/category-budget';
+import { getCategoryColorValue } from '../model/category-budget';
 import type { ExpenseMethodKind, resolveExpenseTaxMeta } from '../model/expense-tax';
 import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
 
+import { CategoryIconChip } from './CategoryIconChip';
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
-import { CategoryIcon, FundingAccountSelect, MemberSelect, PaymentMethodSelect, type CategoryIconKey, type MemberTaxProfile, type PaymentMethodSelectOption } from '@/entities/ledger';
+import { FundingAccountSelect, MemberSelect, PaymentMethodSelect, type MemberTaxProfile, type PaymentMethodSelectOption } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type OwnerOption = { id: string };
@@ -128,13 +129,7 @@ export const RecurringExpenseFields = ({
               {activeCategories.map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   <span className="inline-flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(getCategoryColorValue(category.color)))}
-                      style={{ backgroundColor: getCategoryColorValue(category.color) }}
-                    >
-                      <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />
-                    </span>
+                    <CategoryIconChip name={category.name} iconKey={category.iconKey} color={getCategoryColorValue(category.color)} />
                     <span>{category.name}</span>
                   </span>
                 </SelectItem>

@@ -11,17 +11,17 @@ import { useState } from 'react';
 
 import { useSettingsData } from '../shared/SettingsFrame';
 
-import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
+import { type CategoryIconKey } from '@/entities/ledger';
 import {
   CategoryAddOverlay,
   CategoryBlockingOverlay,
   CategoryDisableOverlay,
   CategoryEditOverlay,
+  CategoryIconChip,
   CategoryReorderList,
   buildCategoryUsageSections,
   computeFixedIncomeSummary,
   formatYearlyAverageSpend,
-  getCategoryChipToneClass,
   getCategoryColorValue,
   toSafeInt,
   type CategoryNature,
@@ -542,13 +542,7 @@ export const BudgetSettingsView = () => {
                       className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:bg-transparent"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
-                          style={{ backgroundColor: colorValue }}
-                        >
-                          <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
-                        </span>
+                        <CategoryIconChip name={category.name} iconKey={category.iconKey} color={colorValue} />
                         <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
                         <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
                           {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
@@ -691,13 +685,7 @@ export const BudgetSettingsView = () => {
                             onClick={() => setEditingCategory(category)}
                             className="flex cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
                           >
-                            <span
-                              aria-hidden="true"
-                              className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
-                              style={{ backgroundColor: colorValue }}
-                            >
-                              <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
-                            </span>
+                            <CategoryIconChip name={category.name} iconKey={category.iconKey} color={colorValue} />
                             <span className="font-semibold whitespace-nowrap text-foreground">{category.name}</span>
                             <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
                               {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}

@@ -17,12 +17,12 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { CalendarRange, ChevronRight, HandCoins, Plus, Repeat, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
+import { CalendarRange, ChevronRight, HandCoins, Plus, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { CategoryIcon, MemberAvatar, type CategoryIconKey, type LedgerSummary } from '@/entities/ledger';
-import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
+import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
@@ -79,21 +79,12 @@ const renderExpenseAmount = ({ livingAmount, actualPaidAmount, recoveryTargetTot
 
 const formatDateLabel = (date: string) => (date.length >= 10 ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—');
 
-const renderExpenseKindBadges = (kind: ExpenseKind, installmentLabel?: string, showFixed = true) => (
-  <>
-    {installmentLabel ? (
-      <Badge variant="neutral" className="shrink-0 tabular-nums" aria-label={`할부 ${installmentLabel}회차`}>
-        {installmentLabel}
-      </Badge>
-    ) : null}
-    {showFixed && kind === 'fixed' ? (
-      <Badge variant="neutral" className="shrink-0 gap-1">
-        <Repeat aria-hidden="true" className="size-3" />
-        고정
-      </Badge>
-    ) : null}
-  </>
-);
+const renderInstallmentBadge = (installmentLabel?: string) =>
+  installmentLabel ? (
+    <Badge variant="wine" className="shrink-0 tabular-nums" aria-label={`할부 ${installmentLabel}회차`}>
+      {installmentLabel}
+    </Badge>
+  ) : null;
 
 export type ExpensesViewProps = {
   data: ExpensesMonthlyResponseDto;
@@ -231,16 +222,9 @@ export const ExpensesView = ({
   const renderCategoryChip = (categoryName: string, size: 'xs' | 'sm' = 'xs'): ReactNode => {
     const meta = categoryByName.get(categoryName);
     const colorValue = meta ? getCategoryColorValue(meta.color) : undefined;
-    const chipSize = size === 'xs' ? 'size-5' : 'size-6';
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        {colorValue ? (
-          <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full', chipSize, getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
-            <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" />
-          </span>
-        ) : (
-          <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" withChip />
-        )}
+        <CategoryIconChip name={categoryName} iconKey={meta?.iconKey} color={colorValue} size={size} />
         <span className="truncate">{categoryName}</span>
       </span>
     );
@@ -260,18 +244,7 @@ export const ExpensesView = ({
               {visible.map((categoryName) => {
                 const meta = categoryByName.get(categoryName);
                 const colorValue = meta ? getCategoryColorValue(meta.color) : undefined;
-                return colorValue ? (
-                  <span
-                    key={categoryName}
-                    aria-hidden="true"
-                    className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-2 ring-card', getCategoryChipToneClass(colorValue))}
-                    style={{ backgroundColor: colorValue }}
-                  >
-                    <CategoryIcon name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="xs" />
-                  </span>
-                ) : (
-                  <CategoryIcon key={categoryName} name={categoryName} iconKey={meta?.iconKey as CategoryIconKey | undefined} size="sm" withChip className="rounded-full ring-2 ring-card" />
-                );
+                return <CategoryIconChip key={categoryName} name={categoryName} iconKey={meta?.iconKey} color={colorValue} className="ring-2 ring-card" />;
               })}
               {extraCount > 0 ? (
                 <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-2 ring-card tabular-nums">
@@ -570,7 +543,7 @@ export const ExpensesView = ({
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate text-sm font-bold text-foreground">{item.record.merchant}</span>
-                            {renderExpenseKindBadges(item.kind, item.installmentLabel, false)}
+                            {renderInstallmentBadge(item.installmentLabel)}
                           </div>
                           {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{item.record.memo}</span> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
@@ -632,7 +605,7 @@ export const ExpensesView = ({
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate font-bold text-foreground">{item.record.merchant}</span>
-                            {renderExpenseKindBadges(item.kind, item.installmentLabel)}
+                            {renderInstallmentBadge(item.installmentLabel)}
                           </div>
                           {item.record.memo ? <span className="truncate text-xs text-muted-foreground">{item.record.memo}</span> : null}
                         </div>

@@ -14,8 +14,8 @@ import {
   type PeriodCellStatus,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import { Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { ChevronRight, PieChart, Plus, Repeat, Settings, SlidersHorizontal } from 'lucide-react';
+import { Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
+import { ChevronRight, PieChart, Plus, Settings, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -30,18 +30,6 @@ const formatDate = (date: string | null) => (date ? date.slice(5).replace('-', '
 const statusBadge = (status: IncomeRecordDto['status']) => (
   <PaymentStatusChip tone={status === 'received' ? 'done' : 'scheduled'} label={INCOME_STATUS_LABELS[status]} />
 );
-
-const recurringIcon = (recurring: boolean) =>
-  recurring ? (
-    <Tooltip delayDuration={120}>
-      <TooltipTrigger asChild onClick={(event) => event.stopPropagation()}>
-        <span role="img" aria-label="고정 수입" className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Repeat aria-hidden="true" className="size-3" />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>고정 수입</TooltipContent>
-    </Tooltip>
-  ) : null;
 
 export type IncomeViewProps = {
   data: IncomesMonthlyResponseDto;
@@ -345,10 +333,7 @@ export const IncomeView = ({
                         </td>
                         <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate font-bold text-foreground">{record.title}</span>
-                              {recurringIcon(record.recurring)}
-                            </div>
+                            <span className="block truncate font-bold text-foreground">{record.title}</span>
                             {record.payer && record.title !== record.payer ? <span className="truncate text-xs text-muted-foreground">{record.payer}</span> : null}
                           </div>
                         </td>

@@ -60,7 +60,7 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
           aria-label={`${assetName} 메모 보기`}
           className={cn(
             'inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-muted/45 text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary-tint/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary',
-            compact ? 'size-6 justify-center' : 'px-1.5 py-0.5 text-[11px] font-medium'
+            compact ? 'size-5 justify-center' : 'px-1.5 py-0.5 text-[11px] font-medium'
           )}
         >
           <StickyNote aria-hidden="true" className="size-3 shrink-0" />
@@ -599,6 +599,14 @@ export const AssetsView = ({
                                   <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">
                                     {currentVal !== null ? `≈ ${formatWon(currentVal)}` : '—'}
                                   </span>
+                                ) : assetReturn ? (
+                                  <span className="shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                    손익{' '}
+                                    <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                      {formatSignedWon(assetReturn.profit)}
+                                      {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                    </span>
+                                  </span>
                                 ) : null}
                               </div>
                               {item.marketQuote ? (
@@ -610,7 +618,7 @@ export const AssetsView = ({
                                     : '참고 시세 미등록'}
                                 </span>
                               ) : null}
-                              {assetReturn ? (
+                              {isQuoteAsset && assetReturn ? (
                                 <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
                                   손익{' '}
                                   <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>

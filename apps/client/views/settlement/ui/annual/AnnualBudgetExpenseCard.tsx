@@ -5,8 +5,7 @@ import type { CSSProperties } from 'react';
 
 import type { AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 
-import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
-import { getCategoryChipToneClass } from '@/features/ledger-budget';
+import { CategoryIconChip } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -266,9 +265,7 @@ export const AnnualBudgetExpenseCard = ({
                     <div key={row.id} className="flex flex-col gap-section-gap py-4">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-                          <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(row.color))} style={{ backgroundColor: row.color }}>
-                            <CategoryIcon name={row.name} iconKey={row.iconKey as CategoryIconKey | undefined} size="xs" />
-                          </span>
+                          <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
                           <span>{row.name}</span>
                         </span>
                         <span className="text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
@@ -328,9 +325,7 @@ export const AnnualBudgetExpenseCard = ({
                         <tr key={row.id}>
                           <td className="py-3 pr-3 font-semibold text-foreground">
                             <span className="inline-flex items-center gap-2">
-                              <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(row.color))} style={{ backgroundColor: row.color }}>
-                                <CategoryIcon name={row.name} iconKey={row.iconKey as CategoryIconKey | undefined} size="xs" />
-                              </span>
+                              <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
                               <span>{row.name}</span>
                             </span>
                           </td>

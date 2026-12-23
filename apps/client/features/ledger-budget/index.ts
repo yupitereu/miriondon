@@ -30,6 +30,7 @@ export {
 } from './model/category-budget';
 export { CategoryEditDialog } from './ui/CategoryEditDialog';
 export { CategoryAddOverlay, CategoryBlockingOverlay, CategoryDisableOverlay, CategoryEditOverlay } from './ui/CategoryFormOverlays';
+export { CategoryIconChip } from './ui/CategoryIconChip';
 export { CategoryReorderList } from './ui/CategoryReorderList';
 export { RecurringRuleDialog } from './ui/RecurringRuleDialog';
 export {
