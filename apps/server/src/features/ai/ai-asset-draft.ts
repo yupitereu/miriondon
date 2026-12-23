@@ -44,7 +44,7 @@ export const normalizeAssetCreation = (actions: ActionInput[], text: string): Ac
       ...draft,
       institution,
       // 묶음 이름의 마지막 글자인 '은'을 선택했다고 간주하지 않는다.
-      ...(detected ? { kind: 'savings_investment', subtype: ambiguousMetal ? null : detected } : {}),
+      ...(detected ? { kind: 'investment', subtype: ambiguousMetal ? null : detected } : {}),
       balance: quantity ? null : (draft.balance ?? initial),
       quantity: quantity ? ((metal ? weight?.[1] : undefined) ?? draft.quantity ?? initial) : null,
       isPrivate: draft.isPrivate ?? null
@@ -59,11 +59,11 @@ export const prepareAssetCreation = (item: ActionInput, ownerMemberId: string) =
   const subtype = draft?.subtype;
   const missing: string[] = [];
   if (!item.value || item.value.length > 80) missing.push('자산·부채 이름(80자 이내)');
-  if (draft?.kind === 'savings_investment' && !subtype && item.unit && METAL_UNIT_VALUES.some((unit) => unit === item.unit)) return '금과 은 중 어떤 귀금속을 등록할까요?';
+  if (draft?.kind === 'investment' && !subtype && item.unit && METAL_UNIT_VALUES.some((unit) => unit === item.unit)) return '금과 은 중 어떤 귀금속을 등록할까요?';
   if (!draft || !subtype) return [...missing, '자산 구분과 세부 유형을 알려 주세요.'].join(', ');
   const kinds = ASSET_KIND_VALUES.filter((kind) => ASSET_SUBTYPE_CODES_BY_KIND[kind].includes(subtype));
   if (kinds.length === 1) draft.kind = kinds[0]!;
-  if (!draft.kind || !kinds.includes(draft.kind)) missing.push('계좌 용도(생활 자금 또는 저축·투자)');
+  if (!draft.kind || !kinds.includes(draft.kind)) missing.push('계좌 용도(생활 자금 또는 저축·예적금)');
   const metal = metalForSubtype(subtype);
   const foreign = subtype === 'foreign_cash' || subtype === 'foreign_currency_account';
   if (metal || foreign) {

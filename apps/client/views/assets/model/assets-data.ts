@@ -1,5 +1,5 @@
 import { metalValue, ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
-import { Handshake, Landmark, PiggyBank, Wallet } from 'lucide-react';
+import { Building2, Handshake, Landmark, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import { getAssetBalance, getAssetPrincipal, type AssetStates } from '@/entities/asset';
@@ -14,7 +14,9 @@ export type AssetGroupMeta = {
 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   { key: 'cash_account', label: '생활 자금', description: '생활비 입출금 계좌 · 현금' },
-  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 보험 · 외화 · 금 · 은 · 부동산' },
+  { key: 'savings_deposit', label: '저축·예적금', description: '입출금 계좌 · 예·적금' },
+  { key: 'investment', label: '투자·연금·외화', description: '주식·채권·펀드 · 디지털 자산 · 연금 · 보험 · 외화 · 금 · 은' },
+  { key: 'real_estate', label: '부동산', description: '아파트 · 오피스텔 · 토지 등 부동산' },
   { key: 'receivable_deposit', label: '대여·임차보증금', description: '돌려받을 대여 원금 · 임차 보증금' },
   { key: 'liability', label: '부채', description: '대출 남은 원금 · 차입금 · 임대 보증금' }
 ] as const;
@@ -34,10 +36,22 @@ export const ASSET_GROUP_VISUALS: Record<
     headerBgClass: 'bg-primary-tint/35',
     totalTextClass: 'text-foreground'
   },
-  savings_investment: {
+  savings_deposit: {
     icon: PiggyBank,
     iconBoxClass: 'bg-positive-tint text-positive',
     headerBgClass: 'bg-positive-tint/35',
+    totalTextClass: 'text-foreground'
+  },
+  investment: {
+    icon: TrendingUp,
+    iconBoxClass: 'bg-income-tint text-income',
+    headerBgClass: 'bg-income-tint/35',
+    totalTextClass: 'text-foreground'
+  },
+  real_estate: {
+    icon: Building2,
+    iconBoxClass: 'bg-accent text-foreground',
+    headerBgClass: 'bg-muted/60',
     totalTextClass: 'text-foreground'
   },
   receivable_deposit: {

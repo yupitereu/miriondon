@@ -1,7 +1,7 @@
 'use client';
 
 import { getKstDateParts, type AssetKind } from '@repo/domain';
-import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard } from '@repo/ui-composition';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard, type SummaryHeroMetric } from '@repo/ui-composition';
 import {
   Badge,
   Button,
@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Calculator, ChevronDown, ChevronRight, HandCoins, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -237,33 +237,6 @@ export const AssetsView = ({
   const livingBudgetDiff = livingProjectedTotal - data.livingBudgetBaseline;
   const currentMonthLabel = useMemo(() => getCurrentKstMonthLabel(), []);
 
-  const assetGroupBreakdowns = useMemo(
-    () =>
-      ASSET_GROUP_ORDER.filter((meta) => meta.key !== 'liability').map((meta) => ({
-        meta,
-        total: summaryAssets.filter((item) => item.kind === meta.key).reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0)
-      })),
-    [summaryAssets]
-  );
-
-  const debtTypeBreakdowns = useMemo(() => {
-    const map = new Map<string, { typeLabel: string; count: number; total: number }>();
-    for (const item of summaryAssets) {
-      if (item.kind !== 'liability') continue;
-      const val = getAssetCurrentValuation(item);
-      if (val === null) continue;
-      const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
-      const existing = map.get(typeLabel);
-      if (existing) {
-        existing.count += 1;
-        existing.total += val;
-      } else {
-        map.set(typeLabel, { typeLabel, count: 1, total: val });
-      }
-    }
-    return Array.from(map.values());
-  }, [summaryAssets]);
-
   const groupedAssets = useMemo(
     () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: summaryAssets.filter((item) => item.kind === meta.key) })).filter(({ items }) => items.length > 0),
     [summaryAssets]
@@ -305,6 +278,24 @@ export const AssetsView = ({
     }
   };
   const typeFilter = { label: '자산 유형', options: assetTypeOptions, selected: selectedKinds, onChange: setSelectedKinds };
+
+  const summaryItems = useMemo<SummaryHeroMetric[]>(
+    () => [
+      {
+        label: '총자산',
+        value: formatWon(overallSummary.totalAssets),
+        helpLabel: '총자산 계산 기준 안내',
+        helpText: '부채를 제외한 수동 보유금과 평가액(외화·금·은 참고 환산 포함) 합계예요.'
+      },
+      {
+        label: '총부채',
+        value: formatWon(overallSummary.totalDebt),
+        helpLabel: '총부채 계산 기준 안내',
+        helpText: '대출 남은 원금과 차입금·임대 보증금 등 부채 항목 합계예요.'
+      }
+    ],
+    [overallSummary.totalAssets, overallSummary.totalDebt]
+  );
 
   const topNotice =
     livingAssets.length > 0 && livingBudgetDiff !== 0 ? (
@@ -350,7 +341,7 @@ export const AssetsView = ({
         </Button>
       }
     >
-      <section aria-label="자산 요약" className="md:hidden">
+      <section aria-label="자산 요약">
         <SummaryHeroCard
           variant="hero"
           title="순자산"
@@ -363,7 +354,11 @@ export const AssetsView = ({
             ) : null
           }
           helpLabel="순자산 계산 기준 안내"
-          helpText="순자산은 총자산에서 총부채를 뺀 금액이며, 현재 보유금과 평가액을 기준으로 해요."
+          helpText={
+            <>
+              <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
+            </>
+          }
           value={formatWon(overallSummary.netWorth)}
           subContent={
             overallExpectedNet !== 0 ? (
@@ -373,160 +368,8 @@ export const AssetsView = ({
               </div>
             ) : null
           }
-        >
-          <div className="border-t border-hero-foreground/20">
-            <details className="group border-b border-hero-foreground/20">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">총자산</span>
-                <strong className="ml-auto whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</strong>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-hero-foreground/80 group-open:rotate-180" />
-              </summary>
-              <div className="space-y-2 pb-3 text-xs text-hero-foreground/80">
-                {assetGroupBreakdowns.map(({ meta, total }) => (
-                  <div key={meta.key} className="flex justify-between gap-2">
-                    <span>{meta.label}</span>
-                    <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(total)}</span>
-                  </div>
-                ))}
-              </div>
-            </details>
-            <details className="group">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">총부채</span>
-                <strong className="ml-auto whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</strong>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-hero-foreground/80 group-open:rotate-180" />
-              </summary>
-              <div className="space-y-2 pb-3 text-xs text-hero-foreground/80">
-                {debtTypeBreakdowns.length ? (
-                  debtTypeBreakdowns.map((entry) => (
-                    <div key={entry.typeLabel} className="flex justify-between gap-2">
-                      <span>{entry.typeLabel}</span>
-                      <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(entry.total)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <span>등록된 부채 없음</span>
-                )}
-              </div>
-            </details>
-          </div>
-        </SummaryHeroCard>
-      </section>
-
-      {/* Top 3-Card Net Worth KPI */}
-      <section aria-label="자산 요약" className="hidden gap-3 md:grid md:grid-cols-3">
-        <Card className="flex flex-col gap-3 border-primary/25 bg-primary-tint/50 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">총자산</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="총자산 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  부채를 제외한 수동 보유금과 평가액(외화·금·은 참고 환산 포함) 합계예요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-primary tabular-nums lg:text-2xl">{formatWon(overallSummary.totalAssets)}</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-primary/15 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
-            {assetGroupBreakdowns.map(({ meta, total }) => (
-              <div key={meta.key} className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground break-keep">{meta.label}</span>
-                <span className="font-bold whitespace-nowrap text-foreground">{formatWon(total)}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="flex flex-col gap-3 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">총부채</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="총부채 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  대출 남은 원금과 차입금·임대 보증금 등 부채 항목 합계예요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-destructive tabular-nums lg:text-2xl">{formatWon(overallSummary.totalDebt)}</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-border/70 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
-            {debtTypeBreakdowns.length > 0 ? (
-              debtTypeBreakdowns.map((entry) => (
-                <div key={entry.typeLabel} className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground break-keep">{entry.typeLabel}</span>
-                  <span className="font-bold whitespace-nowrap text-destructive">{formatWon(entry.total)}</span>
-                </div>
-              ))
-            ) : (
-              <span className="text-[11px] text-muted-foreground">등록된 부채 없음</span>
-            )}
-          </div>
-        </Card>
-
-        <Card variant="hero" className="flex flex-col gap-3 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-hero-foreground/80">순자산</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="순자산 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-hero-foreground/80 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hero-foreground"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-hero-foreground tabular-nums lg:text-2xl">{formatWon(overallSummary.netWorth)}</span>
-          </div>
-
-          {overallExpectedNet !== 0 ? (
-            <div className="flex items-center justify-between gap-2 border-t border-hero-foreground/20 pt-3 text-xs tabular-nums md:text-[11px] lg:text-xs">
-              <span className="text-hero-foreground/80 break-keep">예상 잔액 기준</span>
-              <span className="font-bold whitespace-nowrap text-hero-foreground">{formatWon(overallProjectedNetWorth)}</span>
-            </div>
-          ) : null}
-        </Card>
+          items={summaryItems}
+        />
       </section>
 
       {data.totalUncollected > 0 ? (
@@ -624,7 +467,7 @@ export const AssetsView = ({
             const visual = ASSET_GROUP_VISUALS[meta.key];
             const GroupIcon = visual.icon;
             const isLiquid = meta.key === 'cash_account';
-            const showExpectedFlow = isLiquid || meta.key === 'savings_investment';
+            const showExpectedFlow = isLiquid || meta.key === 'savings_deposit';
             const isDebtGroup = meta.key === 'liability';
             const groupCurrentTotal = items.reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0);
             const groupHasExpected = showExpectedFlow && items.some((item) => item.expectedFlows.length > 0);

@@ -92,7 +92,7 @@ export class LedgerAssetSettingsService {
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
       if (
         input.kind !== asset.kind &&
-        !(asset.subtype === 'bank_account' && ['cash_account', 'savings_investment'].includes(asset.kind) && ['cash_account', 'savings_investment'].includes(input.kind))
+        !(asset.subtype === 'bank_account' && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))
       ) {
         throw new BadRequestException('이 자산은 선택한 구분으로 변경할 수 없습니다.');
       }

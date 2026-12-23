@@ -232,7 +232,7 @@ it('결제 수단 옵션은 가계부 설정 그룹 순서(신용카드 → 체�
     { ...baseCard, id: 'd2', displayName: '체크카드2', lastFour: '5555', cardType: 'debit' as const, status: 'active' }
   ];
   const unorderedAccounts = [
-    { id: 'a-sav', name: '파킹통장', ownerMemberId: 'member-1', kind: 'savings_investment', subtype: 'bank_account', valuationMode: 'manual', status: 'active' },
+    { id: 'a-sav', name: '파킹통장', ownerMemberId: 'member-1', kind: 'savings_deposit', subtype: 'bank_account', valuationMode: 'manual', status: 'active' },
     { id: 'a-cash-inactive', name: '비활성통장', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'bank_account', valuationMode: 'manual', status: 'inactive' },
     { id: 'a-cash-1', name: '생활비통장', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'bank_account', valuationMode: 'manual', status: 'active' },
     { id: 'a-cash-2', name: '현금', ownerMemberId: 'member-1', kind: 'cash_account', subtype: 'cash', valuationMode: 'manual', status: 'active' }

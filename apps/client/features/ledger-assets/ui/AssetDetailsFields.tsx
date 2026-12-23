@@ -146,7 +146,7 @@ export const AssetDetailsFields = ({
       )}
       {valuationSlot}
       {showInstitution ? (
-        value.kind === 'cash_account' || value.kind === 'savings_investment' ? (
+        value.kind === 'cash_account' || value.kind === 'savings_deposit' || value.kind === 'investment' ? (
           <InstitutionComboboxField
             label={getAssetInstitutionLabel(value.kind, isEdit)}
             subtype={value.subtype}

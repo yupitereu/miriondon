@@ -24,7 +24,7 @@ import {
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, ChevronRight, CreditCard, Handshake, Landmark, PiggyBank, Plus, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, Building2, ChevronRight, CreditCard, Handshake, Landmark, PiggyBank, Plus, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { CardPlate, OwnerName } from './AssetCardListParts';
@@ -45,7 +45,9 @@ type Owner = { id: string; name: string; pending: boolean };
 
 const ASSET_GROUP_STYLES: Record<AssetKind, { icon: LucideIcon; tint: string; iconColor: string }> = {
   cash_account: { icon: Wallet, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
-  savings_investment: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
+  savings_deposit: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
+  investment: { icon: TrendingUp, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
+  real_estate: { icon: Building2, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
   receivable_deposit: { icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
   liability: { icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
 };

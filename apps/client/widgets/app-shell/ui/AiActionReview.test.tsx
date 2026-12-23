@@ -50,7 +50,7 @@ describe('꿀이 작업 검토', () => {
       mode: null,
       unit: 'g',
       value: '골드투자통장',
-      assetDraft: { kind: 'savings_investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null, memo: null }
+      assetDraft: { kind: 'investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null, memo: null }
     };
     post.mockResolvedValue({ data: item });
     renderReview([item]);

@@ -80,8 +80,11 @@ const getAssetAmountLabel = (asset: AssetOverviewItemDto): string => {
   switch (asset.kind) {
     case 'cash_account':
       return '보유량';
-    case 'savings_investment':
-      return asset.subtype === 'bank_account' || asset.subtype === 'savings' ? '보유량' : '평가액';
+    case 'savings_deposit':
+      return '보유량';
+    case 'investment':
+    case 'real_estate':
+      return '평가액';
     case 'receivable_deposit':
       if (asset.subtype === 'loan_receivable') return '대여 원금';
       if (asset.subtype === 'rental_deposit_asset') return '보증금';

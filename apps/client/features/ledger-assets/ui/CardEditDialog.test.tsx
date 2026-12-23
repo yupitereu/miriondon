@@ -163,7 +163,7 @@ describe('ledger-assets settings', () => {
       <AssetRegistrationDialog
         settings={createSettings()}
         onClose={vi.fn()}
-        initialAsset={{ value: '골드투자통장', unit: 'g', assetDraft: { kind: 'savings_investment', subtype: 'gold_account', institution: '국민은행', balance: null, quantity: '0.43', memo: null } }}
+        initialAsset={{ value: '골드투자통장', unit: 'g', assetDraft: { kind: 'investment', subtype: 'gold_account', institution: '국민은행', balance: null, quantity: '0.43', memo: null } }}
       />
     );
     for (const value of ['골드투자통장', '국민은행', '금/은 통장', '금', '0.43', 'g (그램)']) expect(screen.getByDisplayValue(value)).toBeTruthy();
@@ -172,7 +172,7 @@ describe('ledger-assets settings', () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
         '/ledgers/ledger-1/assets',
-        expect.objectContaining({ name: '골드투자통장', kind: 'savings_investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', quantityUnit: 'g', currency: 'KRW' })
+        expect.objectContaining({ name: '골드투자통장', kind: 'investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', quantityUnit: 'g', currency: 'KRW' })
       )
     );
   });
@@ -182,7 +182,7 @@ describe('ledger-assets settings', () => {
       <AssetRegistrationDialog
         settings={createSettings()}
         onClose={vi.fn()}
-        initialAsset={{ value: '실버바', unit: 'kg', assetDraft: { kind: 'savings_investment', subtype: 'physical_silver', institution: null, balance: null, quantity: '1.25', memo: null } }}
+        initialAsset={{ value: '실버바', unit: 'kg', assetDraft: { kind: 'investment', subtype: 'physical_silver', institution: null, balance: null, quantity: '1.25', memo: null } }}
       />
     );
     for (const value of ['금/은 현물', '은', '1.25', 'kg (킬로그램)']) expect(screen.getByDisplayValue(value)).toBeTruthy();

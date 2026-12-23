@@ -351,7 +351,7 @@ export interface UpdateLedgerSettingsAssetRequest {
   name: string;
   institution: string;
   ownerMemberId: string;
-  kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability";
+  kind: "cash_account" | "savings_deposit" | "investment" | "real_estate" | "receivable_deposit" | "liability";
   subtype: string;
   inactive: boolean;
   isPrivate?: boolean;
@@ -375,7 +375,7 @@ export interface CreateLedgerSettingsAssetRequest {
   name: string;
   institution: string;
   ownerMemberId: string;
-  kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability";
+  kind: "cash_account" | "savings_deposit" | "investment" | "real_estate" | "receivable_deposit" | "liability";
   subtype: string;
   balance?: string | null;
   memo: string;

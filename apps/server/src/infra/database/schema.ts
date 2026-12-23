@@ -329,7 +329,7 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_investment: 저축·투자·외화, receivable_deposit: 채권·보증금, liability: 부채) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예적금, investment: 투자·연금·외화, real_estate: 부동산, receivable_deposit: 채권·보증금, liability: 부채) */
     kind: text('kind').notNull(),
     /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension, insurance 등) */
     subtype: text('subtype').notNull(),
@@ -353,7 +353,7 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
-    /** 암호화된 투자 원금(원화 정수, 저축·투자·외화 중 입출금 계좌 제외 선택 입력) */
+    /** 암호화된 투자·매입 원금(원화 정수, 저축·예적금 중 입출금 계좌 제외·투자·연금·외화·부동산 선택 입력) */
     principalCipher: bytea('principal_cipher'),
     /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),
@@ -402,7 +402,9 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver', 'real_estate'))
+        OR (${t.kind} = 'savings_deposit' AND ${t.subtype} IN ('bank_account', 'savings'))
+        OR (${t.kind} = 'investment' AND ${t.subtype} IN ('digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver'))
+        OR (${t.kind} = 'real_estate' AND ${t.subtype} = 'real_estate')
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),

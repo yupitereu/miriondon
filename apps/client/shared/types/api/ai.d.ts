@@ -4,7 +4,7 @@
  */
 
 export interface AiAssetDraftDto {
-  kind: "cash_account" | "savings_investment" | "receivable_deposit" | "liability" | null;
+  kind: "cash_account" | "savings_deposit" | "investment" | "real_estate" | "receivable_deposit" | "liability" | null;
   subtype: "cash" | "bank_account" | "savings" | "digital_asset" | "stock_bond_fund" | "pension" | "insurance" | "foreign_currency_account" | "foreign_cash" | "gold_account" | "physical_gold" | "silver_account" | "physical_silver" | "real_estate" | "loan_receivable" | "rental_deposit_asset" | "loan_payable" | "borrowed_money" | "rental_deposit_liability" | "other_liability" | null;
   institution: string | null;
   balance: string | null;

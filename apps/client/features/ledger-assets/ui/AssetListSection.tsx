@@ -281,7 +281,7 @@ export const AssetListSection = ({
                             <AssetConnections asset={asset} settings={settings} />
                           ) : (
                             <span className="block truncate text-xs text-muted-foreground">
-                              {value === 'receivable_deposit' ? '—' : value === 'savings_investment' || value === 'liability' ? asset.institution || '—' : '—'}
+                              {value === 'receivable_deposit' ? '—' : value === 'savings_deposit' || value === 'investment' || value === 'real_estate' || value === 'liability' ? asset.institution || '—' : '—'}
                             </span>
                           )}
                         </td>

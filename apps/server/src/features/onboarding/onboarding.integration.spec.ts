@@ -137,7 +137,7 @@ integration('onboarding PostgreSQL transaction', () => {
         name: '비상금',
         institution: '은행',
         ownerMemberId: owner.id,
-        kind: 'savings_investment',
+        kind: 'savings_deposit',
         subtype: 'bank_account',
         balance: null,
         memo: '',
@@ -146,7 +146,7 @@ integration('onboarding PostgreSQL transaction', () => {
       'secret'
     );
     let [asset] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
-    expect(asset.kind).toBe('savings_investment');
+    expect(asset.kind).toBe('savings_deposit');
     if (!asset.balanceCipher) throw new Error('초기 잔액이 없습니다.');
     expect(crypto.decrypt(key, asset.balanceCipher, `ledger:${id}:assets:${created.id}:balance:1`)).toBe('0');
     await settings.updateAsset(
@@ -234,7 +234,7 @@ integration('onboarding PostgreSQL transaction', () => {
         name: '외화 현금',
         institution: '',
         ownerMemberId: owner.id,
-        kind: 'savings_investment',
+        kind: 'investment',
         subtype: 'foreign_cash',
         balance: '0',
         memo: '',
@@ -281,7 +281,7 @@ integration('onboarding PostgreSQL transaction', () => {
       const created = await settings.createAsset(
         auth,
         id,
-        { name: subtype, institution: '', ownerMemberId: owner.id, kind: 'savings_investment', subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
+        { name: subtype, institution: '', ownerMemberId: owner.id, kind: 'investment', subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
         'secret'
       );
       const [saved] = await db.orm.select().from(assets).where(eq(assets.id, created.id));

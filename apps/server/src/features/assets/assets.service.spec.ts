@@ -55,11 +55,11 @@ describe('AssetsService shared asset states', () => {
     }
   });
 
-  it('updates and clears optional principal on supported savings_investment assets and rejects unsupported subtypes', async () => {
+  it('updates and clears optional principal on supported investment assets and rejects unsupported subtypes', async () => {
     const stock = {
       ...account,
       id: 'stock-1',
-      kind: 'savings_investment',
+      kind: 'investment',
       subtype: 'stock_bond_fund',
       principalCipher: Buffer.from('10000')
     };

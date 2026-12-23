@@ -184,7 +184,7 @@ describe('꿀이 작업 사전 검사', () => {
         targetId: null,
         value: '골드투자통장',
         unit: 'g',
-        assetDraft: { kind: 'savings_investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null }
+        assetDraft: { kind: 'investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null }
       });
       expect(rows[0]?.reason).toBeUndefined();
     }
@@ -199,7 +199,7 @@ describe('꿀이 작업 사전 검사', () => {
   ])('%s의 금속·형태·단위를 구별한다', async (text, subtype, quantity, unit) => {
     get.mockResolvedValue({ ...settings, ledger: { ...settings.ledger, memberId: id } });
     const rows = await review(normalizeAssetCreation([request('assetCreate', { targetId: null })], text + ' 자산으로 추가해줘'), new Map());
-    expect(rows[0]).toMatchObject({ kind: 'assetCreate', unit, assetDraft: { kind: 'savings_investment', subtype, quantity } });
+    expect(rows[0]).toMatchObject({ kind: 'assetCreate', unit, assetDraft: { kind: 'investment', subtype, quantity } });
     expect(rows[0]?.reason).toBeUndefined();
   });
   it('금속이 모호한 묶음 이름만 말하면 귀금속을 임의 선택하지 않는다', async () => {

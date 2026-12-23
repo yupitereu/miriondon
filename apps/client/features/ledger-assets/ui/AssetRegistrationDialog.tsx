@@ -108,8 +108,12 @@ export const AssetRegistrationDialog = ({
       ? '예: 신혼집 전세 보증금'
       : form.subtype === 'insurance'
         ? '예: 종신보험, 저축성 보험'
-        : form.kind === 'savings_investment'
-          ? '예: S&P500 ETF, 우리 자유적금'
+        : form.kind === 'savings_deposit'
+          ? '예: 우리 자유적금, 주택청약'
+          : form.kind === 'investment'
+            ? '예: S&P500 ETF, 퇴직연금 IRP'
+            : form.kind === 'real_estate'
+              ? '예: 반포자이 101동'
           : isCash
             ? '예: 지갑 현금'
             : '예: 우리 생활비 통장';
