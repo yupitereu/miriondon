@@ -174,7 +174,7 @@ export const LandingFeatures = () => (
         <FeatureCard
           icon={BarChart3}
           title="예정 지출까지 반영한 카드 실적 관리로 혜택 쏙쏙!"
-          description="예정된 지출과 할부 청구액까지 예상 실적에 미리 반영해, 카드별 할인 혜택과 한도를 알뜰하게 챙겨요. 전월 실적은 물론 최근 3·6·12개월 합산·월평균·연간 실적도 함께 확인할 수 있어요."
+          description="예정된 지출과 할부 청구액, 할인 거래의 실적 기준(승인액·실결제액·제외)까지 반영해 카드별 실적과 받은 할인·적립 혜택을 한곳에서 챙겨요. 전월은 물론 최근 3·6·12개월·연간 실적도 함께 확인할 수 있어요."
           guideHref="/guides/card-performance"
           tone="text-warning ring-warning/20"
           className="bg-linear-to-br from-warning-tint/45 via-warning-tint/15 to-card ring-warning/20 md:col-span-7"
@@ -219,6 +219,22 @@ export const LandingFeatures = () => (
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                 <div className="h-full w-[71%] rounded-full bg-primary" />
               </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-border pt-2.5">
+              <span className="font-semibold text-muted-foreground">이번 달 받은 혜택</span>
+              <span className="inline-flex items-center gap-x-2 tabular-nums">
+                <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                  <span className="text-[11px] font-medium text-muted-foreground">할인</span>
+                  <span className="font-bold text-positive">12,000원</span>
+                </span>
+                <span className="text-border-strong" aria-hidden="true">
+                  ·
+                </span>
+                <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                  <span className="text-[11px] font-medium text-muted-foreground">적립</span>
+                  <span className="font-bold text-primary">3,200P</span>
+                </span>
+              </span>
             </div>
           </div>
         </FeatureCard>

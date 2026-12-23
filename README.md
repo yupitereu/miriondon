@@ -2,6 +2,7 @@
 
 > 이미 쓴 카드값과 앞으로 나갈 고정지출·할부까지 미리 반영해, 이번 달 남은 생활비·카드 실적·결제 계좌별 준비액을 계산하는 공동 가계부 서비스입니다.
 
+- **서비스 URL**: [https://miriondon.com](https://miriondon.com)
 - **패키지 구성**: `miriondon-client` · `miriondon-server` (pnpm + Turborepo 모노레포)
 
 ---
@@ -13,8 +14,8 @@
 - **예정 지출 반영 생활비 & 예산 관리**: 일반·고정 지출과 할부 회차를 생활비에 선반영하고, 분류별 예산·전월 이월(초과 음수 포함)·첫 달 시작금액 자동 역산 제공
 - **다중 조건 카드 실적 & 납부 관리**: 전월·직전 N개월·연간 등 복합 실적 기준 추적, 거래 단위 납부 상태(`납부 준비 필요` → `납부 대기` → `납부 완료`) 및 계좌별 송금 필요액·보정액 계산
 - **공동 가계부 & 1/N 정산**: 단일 가계부 모델에서 소유자·관리자·구성원 권한 관리, 미참여 구성원(가족·지인) 귀속 및 지출금 회수 정산, 초대 링크(7일 만료·재발송) 지원
-- **AI 비서 & 다건 검토 (설계 · 시안)**: 글·영수증·PDF·카드 이용내역 파일 초안 추출, 의존 순서(자산 → 카드 → 거래) 기반 다건 검토, 가계부 단위 요금제(무료·베이직·플러스) 및 크레딧 관리
-- **금융 데이터 보안 설계**: 카카오 OAuth 로그인, Google Cloud KMS 봉투 암호화, 별도 쿠키 기반 Upstash Redis 키 캐시, 업로드 원본 파일 비보관 원칙
+- **AI 비서 꿀이 & 다건 검토**: 글·영수증·PDF·카드 이용내역 파일 초안 추출, 다건 일괄 검토·적용, 본인 비공개 자산 조회·등록·전환, 가계부 단위 요금제(무료·베이직·플러스·패밀리) 및 크레딧 관리
+- **금융 데이터 보안**: 카카오 OAuth 로그인, AES-256-GCM 필드 단위 암호화(AAD 바인딩), Google Cloud KMS 봉투 암호화, 가계부별 데이터 키 분리, 비공개 자산 권한 분리, 별도 쿠키 기반 Upstash Redis 키 캐시, 업로드 원본 파일 비보관 원칙
 
 ---
 
@@ -24,9 +25,9 @@
 miriondon/
 ├── apps/
 │   ├── client/          # Next.js 16 (App Router) + Feature-Sliced Design 서비스 웹 앱
-│   ├── design/          # 4단 반응형(320·375·768·1280px)·테마 검증용 디자인 워크벤치
 │   └── server/          # NestJS 12 REST API · Drizzle ORM · PostgreSQL · Redis · KMS
 ├── packages/
+│   ├── domain/          # 공용 도메인 상수·유형·정책 (@repo/domain)
 │   ├── ui-core/         # Tailwind CSS v4 + Radix UI 기반 디자인 시스템 프리미티브 (@repo/ui-core)
 │   ├── ui-composition/  # ResponsiveOverlay · DatePicker · PeriodPicker · AppShell 등 (@repo/ui-composition)
 │   └── project-config/  # 공용 ESLint · TypeScript 설정 (@repo/project-config)
