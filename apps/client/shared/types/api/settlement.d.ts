@@ -67,7 +67,7 @@ export interface SettlementInitialCarryoverDto {
 export interface SettlementCategoryBudgetDto {
   id: string;
   name: string;
-  nature: "consumption" | "saving";
+  nature: 'consumption' | 'saving';
   color?: number;
   iconKey?: string;
   budget: number;
@@ -89,7 +89,7 @@ export interface SettlementAccountPaymentItemDto {
   name: string;
   amount: number;
   date: string;
-  kind: "card" | "transfer";
+  kind: 'card' | 'transfer';
 }
 
 export interface SettlementAccountPaymentDto {
@@ -107,6 +107,20 @@ export interface SettlementCardBillDto {
   amount: number;
   date: string;
   usagePeriod: string;
+}
+
+export interface SettlementCardMerchantBenefitDto {
+  merchant: string;
+  discount: number;
+  points: number;
+}
+
+export interface SettlementCardPerformanceItemDto {
+  occurrenceId: string;
+  transactionDate: string;
+  merchant: string;
+  payableAmount: number;
+  performanceAmount: number;
 }
 
 export interface SettlementCardAppliedRuleDto {
@@ -141,7 +155,7 @@ export interface SettlementCardItemDto {
   name: string;
   issuer: string;
   lastFour: string;
-  cardType: "credit" | "debit";
+  cardType: 'credit' | 'debit';
   ownerMemberId: string;
   needsReview: boolean;
   officialUrl?: string;
@@ -149,6 +163,8 @@ export interface SettlementCardItemDto {
   currentPerformance: number | null;
   previousPerformance: number | null;
   bills: SettlementCardBillDto[];
+  merchantBenefits: SettlementCardMerchantBenefitDto[];
+  performanceItems?: SettlementCardPerformanceItemDto[];
   rules: SettlementCardRuleDto[];
   tiers: SettlementCardTierDto[];
 }
@@ -187,7 +203,7 @@ export interface SettlementMonthlyIncomeTotalsDto {
 export interface AnnualSettlementCategoryDto {
   id: string;
   name: string;
-  nature: "consumption" | "saving";
+  nature: 'consumption' | 'saving';
   color?: number;
   iconKey?: string;
 }
@@ -223,7 +239,7 @@ export interface AnnualSettlementIncomeItemDto {
   month: number;
   ownerMemberId: string;
   kind: string;
-  status: "received" | "pending";
+  status: 'received' | 'pending';
   isFixed: boolean;
   payments: SettlementIncomeLineDto[];
   deductions: SettlementIncomeLineDto[];
@@ -363,6 +379,6 @@ export interface UpdateSettlementOnboardingGuideParams {
 
 /** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */
 export interface UpdateSettlementOnboardingGuideRequest {
-  checkedSteps?: ("members" | "cards" | "fixed" | "budget")[];
+  checkedSteps?: ('members' | 'cards' | 'fixed' | 'budget')[];
   dismissed?: boolean;
 }

@@ -1,5 +1,28 @@
 import { resolveCardBilling } from './card-billing.calculator';
-import { groupAccountPayments, hasIncompleteCardConditions } from './settlement-monthly.service';
+import { groupAccountPayments, groupCardMerchantBenefits, hasIncompleteCardConditions } from './settlement-monthly.service';
+
+it('선택 월과 카드의 원거래를 중복 없이 거래처별로 합산한다', () => {
+  const first = { expenseId: '1', cardId: 'card', transactionDate: '2026-12-01', merchant: '카페', discount: 1000, points: 20 };
+  expect(
+    groupCardMerchantBenefits(
+      [
+        first,
+        { ...first },
+        { ...first, expenseId: '2', merchant: ' 카페 ', discount: 500, points: 0 },
+        { ...first, expenseId: '3', merchant: '', discount: 0, points: 30 },
+        { ...first, expenseId: '4', transactionDate: '2027-01-01' },
+        { ...first, expenseId: '5', cardId: 'other' },
+        { ...first, expenseId: '6', discount: 0, points: 0 }
+      ],
+      'card',
+      '2026-12-01',
+      ({ merchant, discount, points }) => ({ merchant, discount, points })
+    )
+  ).toEqual([
+    { merchant: '거래처 미입력', discount: 0, points: 30 },
+    { merchant: '카페', discount: 1500, points: 20 }
+  ]);
+});
 
 describe('card condition completeness', () => {
   const condition = { installmentRule: 'monthly', performancePeriod: 'month', performanceDescription: null };

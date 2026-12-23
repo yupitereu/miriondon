@@ -177,6 +177,20 @@ export class SettlementCardBillDto {
   @ApiProperty() usagePeriod!: string;
 }
 
+export class SettlementCardMerchantBenefitDto {
+  @ApiProperty() merchant!: string;
+  @ApiProperty() discount!: number;
+  @ApiProperty() points!: number;
+}
+
+export class SettlementCardPerformanceItemDto {
+  @ApiProperty({ format: 'uuid' }) occurrenceId!: string;
+  @ApiProperty() transactionDate!: string;
+  @ApiProperty() merchant!: string;
+  @ApiProperty() payableAmount!: number;
+  @ApiProperty() performanceAmount!: number;
+}
+
 export class SettlementCardItemDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
@@ -190,6 +204,8 @@ export class SettlementCardItemDto {
   @ApiProperty({ type: Number, nullable: true }) currentPerformance!: number | null;
   @ApiProperty({ type: Number, nullable: true }) previousPerformance!: number | null;
   @ApiProperty({ type: [SettlementCardBillDto] }) bills!: SettlementCardBillDto[];
+  @ApiProperty({ type: [SettlementCardMerchantBenefitDto] }) merchantBenefits!: SettlementCardMerchantBenefitDto[];
+  @ApiProperty({ type: [SettlementCardPerformanceItemDto] }) performanceItems!: SettlementCardPerformanceItemDto[];
   @ApiProperty({ type: [SettlementCardRuleDto] }) rules!: SettlementCardRuleDto[];
   @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
 }

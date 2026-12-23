@@ -48,6 +48,29 @@ const parseIntAmount = (raw: string | null | undefined) => {
   return Number.isSafeInteger(parsed) ? parsed : 0;
 };
 
+/** 거래일의 원거래를 한 번씩만 거래처별로 합산한다. */
+export const groupCardMerchantBenefits = <T extends { expenseId: string; cardId: string | null; transactionDate: string }>(
+  occurrences: T[],
+  cardId: string,
+  month: string,
+  readBenefit: (occ: T) => { merchant: string; discount: number; points: number }
+) => {
+  const seenExpenses = new Set<string>();
+  const benefits = new Map<string, { merchant: string; discount: number; points: number }>();
+  for (const occ of occurrences) {
+    if (occ.cardId !== cardId || occ.transactionDate.slice(0, 7) !== month.slice(0, 7) || seenExpenses.has(occ.expenseId)) continue;
+    seenExpenses.add(occ.expenseId);
+    const item = readBenefit(occ);
+    if (!item.discount && !item.points) continue;
+    const merchant = item.merchant.trim() || '거래처 미입력';
+    const benefit = benefits.get(merchant) ?? { merchant, discount: 0, points: 0 };
+    benefit.discount += item.discount;
+    benefit.points += item.points;
+    benefits.set(merchant, benefit);
+  }
+  return Array.from(benefits.values()).sort((a, b) => a.merchant.localeCompare(b.merchant, 'ko'));
+};
+
 export function groupAccountPayments<
   T extends { occurrenceId: string; paymentAssetId: string; transactionDate: string; status: string; cardId: string | null; billing?: ReturnType<typeof resolveCardBilling> }
 >(
@@ -206,6 +229,8 @@ export class SettlementMonthlyService {
           ownerMemberId: expenses.ownerMemberId,
           sourceKind: expenses.sourceKind,
           merchantCipher: expenses.merchantCipher,
+          discountAmountCipher: expenses.discountAmountCipher,
+          cardPointsCipher: expenses.cardPointsCipher,
           transactionDate: expenses.transactionDate
         })
         .from(expenseOccurrences)
@@ -484,11 +509,18 @@ export class SettlementMonthlyService {
         const cond = conditionById.get(card.conditionId);
         const tiers = tiersByConditionId.get(card.conditionId) ?? [];
 
+        const merchantBenefits = groupCardMerchantBenefits(allOccurrences, card.id, targetMonthDate, (occ) => ({
+          merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
+          discount: parseIntAmount(decrypt(occ.discountAmountCipher, 'expenses', occ.expenseId, 'discount_amount')),
+          points: parseIntAmount(decrypt(occ.cardPointsCipher, 'expenses', occ.expenseId, 'card_points'))
+        }));
+
         let currPerf = 0;
         let hasCurrPerf = false;
         let prevPerf = 0;
         let hasPrevPerf = false;
         const quarterEntries: QuarterPerformanceEntry[] = [];
+        const performanceItems: Array<{ occurrenceId: string; transactionDate: string; merchant: string; payableAmount: number; performanceAmount: number }> = [];
 
         const billsMap = new Map<string, SettlementCardBillDto>();
         for (const occ of paymentRows) {
@@ -516,6 +548,13 @@ export class SettlementMonthlyService {
             if (occ.performanceState !== 'excluded') {
               currPerf += perfAmount;
               hasCurrPerf = true;
+              performanceItems.push({
+                occurrenceId: occ.occurrenceId,
+                transactionDate: occ.transactionDate,
+                merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
+                payableAmount: payable,
+                performanceAmount: perfAmount
+              });
             }
           } else if (occ.budgetMonth === prevMonthDate) {
             if (occ.performanceState !== 'excluded') {
@@ -526,6 +565,7 @@ export class SettlementMonthlyService {
         }
 
         const bills = Array.from(billsMap.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+        performanceItems.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate) || a.occurrenceId.localeCompare(b.occurrenceId));
 
         const definedRules = perfRulesByConditionId.get(card.conditionId) ?? [];
         const rules = definedRules.length
@@ -610,6 +650,8 @@ export class SettlementMonthlyService {
           currentPerformance: hasCurrPerf ? currPerf : 0,
           previousPerformance: hasPrevPerf ? prevPerf : 0,
           bills,
+          merchantBenefits,
+          performanceItems,
           rules,
           tiers
         };
