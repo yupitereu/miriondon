@@ -8,7 +8,7 @@
   },
   "ignoreCommand": "sh ../../scripts/vercel-ignore.sh server",
   "installCommand": "pnpm install --frozen-lockfile --filter miriondon-server...",
-  "buildCommand": "pnpm run vercel-build",
+  "buildCommand": "pnpm run build:vercel",
   "functions": {
     "api/index.js": {
       "includeFiles": "../../packages/domain/**"
