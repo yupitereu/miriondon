@@ -1245,6 +1245,7 @@ export class AiToolsService {
           ...(description ? { description } : {}),
           ...(memo ? { memo } : {}),
           amount: effectiveAmount,
+          ...(expense.cardPointsCipher ? { cardPoints: Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher)) } : {}),
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', expense.id, 'prepaid_details', expense.prepaidDetailsCipher)),
           ...(Number.isFinite(approvedAmount) && approvedAmount > 0 && approvedAmount !== effectiveAmount ? { approvedAmount } : {}),
           ...(Number.isFinite(discountAmount) && discountAmount > 0 ? { discountAmount } : {}),
@@ -1276,7 +1277,6 @@ export class AiToolsService {
       for (const item of items) {
         const { expense, occurrence } = byId.get(item.id)!;
         const categories = new Set(splitRows.filter((split) => split.occurrenceId === item.id).map((split) => split.categoryId));
-        const points = this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher);
         expenseSources.set(item.id, {
           merchant: item.merchant,
           day: Number(item.date.slice(-2)),
@@ -1287,7 +1287,7 @@ export class AiToolsService {
           cardId: expense.cardId,
           assetId: expense.assetId,
           discount: item.discountAmount ?? 0,
-          points: points == null ? null : Number(points),
+          points: item.cardPoints ?? null,
           performance: occurrence.performanceState === 'included' ? true : occurrence.performanceState === 'excluded' ? false : null,
           reviewNote:
             categories.size > 1 ? '원본에 여러 분류가 있어요. 고정 지출에 사용할 분류 하나를 선택해 주세요.' : item.installmentNo ? '할부 거래예요. 매월 반복할 지출 금액을 확인해 주세요.' : undefined

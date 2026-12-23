@@ -214,7 +214,7 @@ const requiredValues: Partial<Record<ActionKind, string>> = {
 const editFields: Partial<Record<ActionKind, string[]>> = {
   assetEdit: ['name', 'institution', 'memo', 'status', 'isPrivate'],
   cardEdit: ['name', 'lastFour', 'day', 'paymentAssetId', 'fundingAssetId', 'status'],
-  expenseEdit: ['name', 'memo', 'cardId', 'assetId', 'categoryId', 'amount'],
+  expenseEdit: ['name', 'memo', 'cardId', 'assetId', 'categoryId', 'amount', 'cardPoints'],
   incomeEdit: ['title', 'payer', 'paymentDate', 'assetId', 'status', 'amount'],
   ruleEdit: ['name', 'title', 'payer', 'day', 'amount', 'status', 'categoryId', 'assetId', 'cardId', 'memo']
 };
@@ -233,6 +233,7 @@ export const missingActionInput = (item: AiActionReviewDto) => {
   if (requiredValues[kind] && !value) return requiredValues[kind] + ' 정보를 알려 주세요.';
   if (kind === 'categoryEdit' || kind === 'ledgerEdit') item.field = 'name';
   if (editFields[kind] && (!field || !editFields[kind].includes(field) || !value)) return '어떤 항목을 어떤 값으로 바꿀까요?';
+  if (field === 'cardPoints' && (kind !== 'expenseEdit' || (item.mode && item.mode !== 'set') || !/^\d{1,15}$/.test(value ?? ''))) return '변경 후 적립 포인트를 0 이상의 정수로 알려 주세요.';
   if (field === 'lastFour' && !/^\d{4}$/.test(value ?? '')) return '카드 끝 네 자리를 알려 주세요.';
   if (field === 'day' && !/^(?:[1-9]|[12]\d|3[01])$/.test(value ?? '')) return '1일부터 31일 사이의 날짜를 알려 주세요.';
   if (kind === 'planChange' && !['free', 'basic', 'plus', 'family'].includes(value ?? '')) return '변경할 플랜을 알려 주세요.';

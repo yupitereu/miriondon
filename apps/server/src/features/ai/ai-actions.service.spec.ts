@@ -140,6 +140,18 @@ describe('꿀이 작업 사전 검사', () => {
     expect(item?.reason).toContain('2. 2026-12-25 · 급여 · 테스트 회사 · 1,001원');
     expect(item?.reason).not.toContain(id);
   });
+  it('기존 카드 지출은 적립 포인트 지정만 허용하고 현금 거래는 거절한다', async () => {
+    access.mockResolvedValue({ key: Buffer.alloc(32), nameVersion: 1 });
+    const expense = { id, cardId: id as string | null, transactionDate: '2026-12-03', merchantCipher: 'G마켓' };
+    select.mockReturnValue({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [{ month: '2026-12-01', expense }] }) }) }) });
+    const edit = request('expenseEdit', { field: 'cardPoints', value: '3286', mode: 'set' });
+    expect((await review([edit]))[0]).toMatchObject({ field: 'cardPoints', value: '3286', month: '2026-12' });
+    for (const value of ['0', '4050', '6000']) expect((await review([{ ...edit, value }]))[0]?.reason).toBeUndefined();
+    for (const value of ['-1', '1.5', '300원']) expect((await review([{ ...edit, value }]))[0]?.reason).toContain('적립 포인트');
+    expect((await review([{ ...edit, mode: 'add' }]))[0]?.reason).toContain('적립 포인트');
+    expense.cardId = null;
+    expect((await review([edit]))[0]?.reason).toContain('카드로 결제');
+  });
   it('사용 중인 카드만 결제수단으로 제안하고, 분류 삭제 대안은 사용 중지가 가능한 경우만 안내한다', async () => {
     get.mockResolvedValue({ ...settings, cards: [{ id, status: 'active', name: '생활비 카드' }], categories: [...settings.categories, { id: 'other', status: 'active' }] });
     access.mockResolvedValue({ key: Buffer.alloc(32), nameVersion: 1 });

@@ -92,6 +92,7 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
   }
   if (kind === 'assetEdit' && field === 'isPrivate') return { ...summary, detail: value === 'true' ? '공개 → 비공개' : value === 'false' ? '비공개 → 공개' : '공개 여부 확인' };
   if (kind === 'memberRole') return { ...summary, detail: '변경할 역할 · ' + value };
+  if (field === 'cardPoints') return { ...summary, detail: '적립 포인트 · ' + Number(value).toLocaleString('ko-KR') + 'P' };
   if (field === 'day') return { ...summary, detail: (kind === 'cardEdit' ? '결제일' : '실행일') + ' · 매월 ' + value + '일' };
   if ((field === 'amount' || kind === 'installmentPrepay' || kind === 'receive') && /^-?\d{1,15}$/.test(value))
     return { ...summary, amount: (item.mode === 'subtract' ? '차감 ' : item.mode === 'add' ? '추가 ' : '') + formatWon(Number(value)) };

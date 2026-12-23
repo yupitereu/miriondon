@@ -978,6 +978,7 @@ export const applyExpenseAssistantPatch = (original: ExpenseFormDraft, patch: { 
   const { field, value, mode } = patch;
   if (!value) return undefined;
   return {
+    ...(field === 'cardPoints' && original.paymentMethodKey.startsWith('card:') && (!mode || mode === 'set') && /^\d{1,15}$/.test(value) ? { cardPoints: Number(value) } : {}),
     ...(field === 'name' ? { merchant: value } : {}),
     ...(field === 'memo' ? { memo: value } : {}),
     ...(field === 'cardId' || field === 'assetId' ? { paymentMethodKey: (field === 'cardId' ? 'card:' : 'asset:') + value } : {}),

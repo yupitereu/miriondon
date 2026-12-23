@@ -74,6 +74,7 @@ export const ACTION_FIELDS = [
   'lastFour',
   'categoryId',
   'cardId',
+  'cardPoints',
   'assetId',
   'isPrivate'
 ] as const;

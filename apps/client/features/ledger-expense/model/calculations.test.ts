@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  applyExpenseAssistantPatch,
   computeAutoBudgetMonth,
   computeExpenseBodyBalanceDeltas,
   computeExpensePreview,
@@ -398,4 +399,18 @@ it('할부 반영월 미리보기와 저장값은 거래월부터 회차별로 �
   const original = makeInstallmentDraft({ mode: 'edit', initialTransactionDate: '2026-11-30', transactionDate: new Date(2026, 10, 30), initialBudgetMonth: '2026-12', initialInstallmentRound: 1 });
   expect(toExpenseMutationPayload(original, methods, []).budgetMonth).toBe('2026-12');
   expect(toExpenseMutationPayload({ ...original, transactionDate: new Date(2026, 9, 31) }, methods, []).budgetMonth).toBe('2026-10');
+});
+
+it.each([
+  [13280, 1992],
+  [23000, 3286],
+  [27000, 4050],
+  [40000, 6000],
+  [13000, 1300],
+  [13000, 0]
+])('꿀이 카드 지출 수정은 승인액 %i원의 적립만 %iP로 변경한다', (amount, points) => {
+  const original = makeInstallmentDraft({ mode: 'edit', paymentPlan: 'lump-sum', paymentAmount: amount, cardPoints: 10, merchant: 'G마켓' });
+  const patch = applyExpenseAssistantPatch(original, { field: 'cardPoints', mode: 'set', value: String(points) });
+  expect(patch).toEqual({ cardPoints: points });
+  expect(toExpenseMutationPayload({ ...original, ...patch }, methods, [])).toEqual({ ...toExpenseMutationPayload(original, methods, []), cardPoints: String(points) });
 });

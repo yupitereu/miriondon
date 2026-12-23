@@ -443,6 +443,7 @@ export class AiActionsService {
       if (!row) return ask(item, unknownTarget);
       item.month = row.month.slice(0, 7);
       item.label += ' · ' + row.expense.transactionDate + ' ' + this.crypto.decrypt(key, row.expense.merchantCipher, `ledger:${ledgerId}:expenses:${row.expense.id}:merchant:${nameVersion}`);
+      if (item.field === 'cardPoints' && !row.expense.cardId) return '카드로 결제한 지출만 적립 포인트를 수정할 수 있어요.';
       if (item.kind === 'fundStatus') {
         if (!['paid', 'pending', 'needs_preparation'].includes(item.value ?? '')) return ask(item, '변경할 납부 상태를 알려 주세요.');
         if (row.status === item.value) return '이미 요청한 납부 상태예요.';
