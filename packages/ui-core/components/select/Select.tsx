@@ -50,7 +50,7 @@ const SelectTrigger = ({ className, wrapperClassName, size = 'md', children, err
         className={cn(
           'flex w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left font-normal text-foreground transition-colors',
           SELECT_TRIGGER_SIZE_CLASS[size],
-          'placeholder:text-muted-foreground focus:outline-none',
+          'placeholder:text-xs placeholder:text-muted-foreground/60 data-[placeholder]:text-xs data-[placeholder]:text-muted-foreground/60 focus:outline-none',
           'disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 [&>span]:line-clamp-1',
           isInvalid && 'border-destructive',
           selectState?.open && 'pointer-events-auto',

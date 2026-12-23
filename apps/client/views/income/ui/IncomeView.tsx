@@ -270,8 +270,8 @@ export const IncomeView = ({
                   return groups;
                 }, new Map<string, IncomeRecordDto[]>())
               ).map(([dateLabel, dateItems]) => (
-                <section key={dateLabel} aria-label={`${dateLabel} 수입 내역`}>
-                  <div className="border-b border-border bg-muted/40 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel}</div>
+                <section key={dateLabel} aria-label={`${dateLabel} 수입 내역`} className="border-t border-border-strong/60 first:border-t-0">
+                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground tabular-nums">{dateLabel}</div>
                   <ul className="divide-y divide-border">
                     {dateItems.map((record) => {
                       const owner = memberById.get(record.ownerMemberId);
@@ -336,7 +336,7 @@ export const IncomeView = ({
                     const depositAccountName = accountById.get(record.assetId)?.name ?? null;
                     return (
                       <tr key={record.id} onClick={() => onEditIncome(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
-                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
+                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/85 tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
                         <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">
                           <div className="inline-flex items-center justify-center gap-1.5">
                             <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />

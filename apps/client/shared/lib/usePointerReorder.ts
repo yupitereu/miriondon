@@ -2,17 +2,30 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
-type DragState = { groupKey: string; id: string };
+type DragState = { groupKey: string; id: string; height: number; offsetY: number };
 type DropState = { groupKey: string; gapIndex: number };
+
+/**
+ * 드래그 중인 항목을 기준으로 각 행이 실시간으로 비켜줘야 할 Y 오프셋(px)을 계산한다.
+ */
+export const getReorderShiftY = (index: number, sourceIndex: number, gapIndex: number | null, dragHeight: number): number => {
+  if (gapIndex === null || sourceIndex < 0 || dragHeight <= 0 || index === sourceIndex) return 0;
+  if (gapIndex > sourceIndex + 1 && index > sourceIndex && index < gapIndex) return -dragHeight;
+  if (gapIndex < sourceIndex && index >= gapIndex && index < sourceIndex) return dragHeight;
+  return 0;
+};
 
 /**
  * 마우스와 모바일 터치(Pointer Events) 모두에서 동작하는 리스트 순서 드래그 훅.
  * - 터치 기기에서는 핸들(`touch-none`)에서 시작하고, 마우스는 행 전체(버튼 제외)에서 드래그를 시작한다.
+ * - 드래그 중인 항목은 포인터 Y 오프셋을 따라 이동하고, 주변 항목은 스냅샷 중앙선 기준으로 미리 자리를 비켜준다.
  */
 export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup: Record<string, readonly string[]>; onMove: (groupKey: string, fromIndex: number, toIndex: number) => void }) => {
   const [dragging, setDragging] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<DropState | null>(null);
   const listRefs = useRef(new Map<string, HTMLUListElement>());
+  const midpointsRef = useRef<number[]>([]);
+  const startYRef = useRef(0);
   const dropTargetRef = useRef<DropState | null>(null);
   const draftIdsRef = useRef(draftIdsByGroup);
   const onMoveRef = useRef(onMove);
@@ -33,30 +46,43 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
     if ((event.target as HTMLElement | null)?.closest('button')) return;
     event.preventDefault();
     event.stopPropagation();
+
+    const listEl = listRefs.current.get(groupKey);
+    const items = listEl ? Array.from(listEl.querySelectorAll<HTMLLIElement>(':scope > li[data-reorder-id]')) : [];
+    const sourceEl = items.find((el) => el.dataset.reorderId === id);
+    const height = sourceEl ? sourceEl.getBoundingClientRect().height : 0;
+    midpointsRef.current = items.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    startYRef.current = event.clientY;
+
     const initialGap = (draftIdsRef.current[groupKey] ?? []).indexOf(id);
     const initialDrop = initialGap >= 0 ? { groupKey, gapIndex: initialGap } : null;
     dropTargetRef.current = initialDrop;
     setDropTarget(initialDrop);
-    setDragging({ groupKey, id });
+    setDragging({ groupKey, id, height, offsetY: 0 });
   };
 
+  const dragGroupKey = dragging?.groupKey ?? null;
+  const dragId = dragging?.id ?? null;
+
   useEffect(() => {
-    if (!dragging) return;
+    if (!dragGroupKey || !dragId) return;
 
     const handlePointerMove = (event: PointerEvent) => {
-      const listEl = listRefs.current.get(dragging.groupKey);
-      if (!listEl) return;
-      const items = Array.from(listEl.querySelectorAll<HTMLLIElement>(':scope > li[data-reorder-id]'));
-      let nextGap = items.length;
-      for (let i = 0; i < items.length; i += 1) {
-        const rect = items[i]!.getBoundingClientRect();
-        if (event.clientY < rect.top + rect.height / 2) {
+      const offsetY = event.clientY - startYRef.current;
+      const midpoints = midpointsRef.current;
+      let nextGap = midpoints.length;
+      for (let i = 0; i < midpoints.length; i += 1) {
+        if (event.clientY < midpoints[i]!) {
           nextGap = i;
           break;
         }
       }
-      if (dropTargetRef.current?.groupKey !== dragging.groupKey || dropTargetRef.current.gapIndex !== nextGap) {
-        const nextDrop = { groupKey: dragging.groupKey, gapIndex: nextGap };
+      setDragging((prev) => (prev ? { ...prev, offsetY } : null));
+      if (dropTargetRef.current?.groupKey !== dragGroupKey || dropTargetRef.current.gapIndex !== nextGap) {
+        const nextDrop = { groupKey: dragGroupKey, gapIndex: nextGap };
         dropTargetRef.current = nextDrop;
         setDropTarget(nextDrop);
       }
@@ -64,14 +90,15 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
 
     const finishDrag = () => {
       const currentDrop = dropTargetRef.current;
-      if (currentDrop && currentDrop.groupKey === dragging.groupKey) {
-        const ids = draftIdsRef.current[dragging.groupKey] ?? [];
-        const fromIndex = ids.indexOf(dragging.id);
+      if (currentDrop && currentDrop.groupKey === dragGroupKey) {
+        const ids = draftIdsRef.current[dragGroupKey] ?? [];
+        const fromIndex = ids.indexOf(dragId);
         const targetIndex = fromIndex < currentDrop.gapIndex ? currentDrop.gapIndex - 1 : currentDrop.gapIndex;
         if (fromIndex >= 0 && targetIndex >= 0 && fromIndex !== targetIndex) {
-          onMoveRef.current(dragging.groupKey, fromIndex, targetIndex);
+          onMoveRef.current(dragGroupKey, fromIndex, targetIndex);
         }
       }
+      midpointsRef.current = [];
       dropTargetRef.current = null;
       setDropTarget(null);
       setDragging(null);
@@ -85,7 +112,7 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
     };
-  }, [dragging]);
+  }, [dragGroupKey, dragId]);
 
   return { dragging, dropTarget, setListRef, startDrag };
 };
