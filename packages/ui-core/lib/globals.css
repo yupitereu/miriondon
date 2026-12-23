@@ -249,6 +249,15 @@
     --sidebar-border: 345 12% 18%;
     --sidebar-ring: 284 54% 72%;
   }
+
+  /* Prevent iOS Safari auto-zoom on focus without disabling pinch zoom in viewport metadata. */
+  @media (max-width: 47.999rem) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']),
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
 }
 
 @keyframes accordion-down {

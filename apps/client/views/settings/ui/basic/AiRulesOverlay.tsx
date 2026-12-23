@@ -111,7 +111,7 @@ export const AiRulesOverlay = ({
                     <textarea
                       id={`ai-rule-${scope}`}
                       aria-describedby={`ai-rule-help-${scope}`}
-                      className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm read-only:bg-muted disabled:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm read-only:bg-muted disabled:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                       rows={4}
                       value={value}
                       maxLength={maxLength}

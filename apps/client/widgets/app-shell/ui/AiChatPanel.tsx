@@ -1153,7 +1153,7 @@ export const AiChatPanel = ({
             }}
             placeholder="조회, 등록 요청 또는 영수증·카드 파일 첨부"
             rows={1}
-            className="block max-h-32 min-h-7 w-full resize-none bg-transparent px-1 py-1 [field-sizing:content] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
+            className="block max-h-32 min-h-7 w-full resize-none bg-transparent px-1 py-1 [field-sizing:content] text-base md:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
           />
           <div className="flex items-center justify-between gap-2">
             <Tooltip>

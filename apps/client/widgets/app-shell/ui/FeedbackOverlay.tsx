@@ -225,7 +225,7 @@ export const FeedbackOverlay = ({ open, pathname, onOpenChange }: { open: boolea
               placeholder={activeOption.placeholder}
               onPaste={handlePaste}
               onChange={(event) => setContent(event.target.value)}
-              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:bg-muted"
+              className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:bg-muted"
             />
             {trimmedLength > 0 && trimmedLength < MIN_LENGTH ? <p className="text-xs text-muted-foreground">최소 {MIN_LENGTH}자 이상 입력해 주세요.</p> : null}
           </div>

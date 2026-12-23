@@ -191,7 +191,7 @@ export const ManualCardRegistrationStep = ({
             value={draft.sourceText}
             onChange={(event) => setDraft((prev) => ({ ...prev, sourceText: event.target.value }))}
             placeholder="카드사 안내 페이지의 혜택, 전월 실적, 제외 조건 문구를 그대로 붙여넣어 주세요."
-            className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
           />
         </div>
       </div>
@@ -317,7 +317,7 @@ export const ManualCardRegistrationStep = ({
           value={draft.exclusionText}
           onChange={(event) => setDraft((prev) => ({ ...prev, exclusionText: event.target.value }))}
           placeholder="예: 국세, 지방세, 아파트관리비, 무이자할부"
-          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </div>
 
@@ -331,7 +331,7 @@ export const ManualCardRegistrationStep = ({
           value={draft.benefitDescription}
           onChange={(event) => setDraft((prev) => ({ ...prev, benefitDescription: event.target.value }))}
           placeholder="예: [편의점] 5% 할인 · 월 최대 5천 원 · 전월 실적 조건 없음"
-          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </div>
     </div>

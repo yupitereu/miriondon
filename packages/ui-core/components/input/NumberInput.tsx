@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent, type FocusEvent, type InputEvent, type KeyboardEvent } from 'react';
+import { useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type InputEvent, type KeyboardEvent } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -23,8 +23,9 @@ const formatNumericDisplay = (val: number | null | undefined, formatThousands: b
 };
 
 const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits: string; parsed: number | null } => {
-  const isNegative = allowNegative && raw.trimStart().startsWith('-');
-  const digits = raw.replace(/[^0-9]/g, '');
+  const normalized = raw.trimStart().replace(/^−/, '-');
+  const isNegative = allowNegative && normalized.startsWith('-');
+  const digits = normalized.replace(/[^0-9]/g, '');
 
   if (!digits) {
     return {
@@ -41,7 +42,7 @@ const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits
   };
 };
 
-const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onBlur, onKeyDown, onBeforeInput, ...props }: NumberInputProps) => {
+const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onBlur, onKeyDown, onBeforeInput, onPaste, ...props }: NumberInputProps) => {
   const isControlled = value !== undefined;
   const [uncontrolledValue, setUncontrolledValue] = useState<number | null>(defaultValue ?? null);
   const [pendingMinus, setPendingMinus] = useState(false);
@@ -72,6 +73,8 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
   const handleBeforeInput = (e: InputEvent<HTMLInputElement>) => {
     onBeforeInput?.(e);
     if (e.defaultPrevented) return;
+    const inputType = (e.nativeEvent as globalThis.InputEvent | undefined)?.inputType;
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') return;
     const data = e.data;
     if (!data) return;
 
@@ -80,14 +83,42 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
     e.preventDefault();
   };
 
-  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const { displayDigits, parsed } = parseNumericInput(e.target.value, allowNegative);
+  const applyRawValue = (raw: string) => {
+    const { displayDigits, parsed } = parseNumericInput(raw, allowNegative);
     setPendingMinus(displayDigits === '-');
 
     if (!isControlled) {
       setUncontrolledValue(parsed);
     }
     onValueChange?.(parsed);
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    onPaste?.(e);
+    if (e.defaultPrevented) return;
+
+    const pasted = e.clipboardData.getData('text');
+    if (!pasted) return;
+
+    const trimmed = pasted.trim();
+    // 쉼표·공백·원화 표기·유니코드 마이너스(−) 등이 섞인 숫자 포맷 붙여넣기를 허용하고 정규화한다.
+    const hasDigit = /[0-9]/.test(trimmed);
+    const isMinusOnly = allowNegative && /^[-−]$/.test(trimmed);
+    if (!hasDigit && !isMinusOnly) {
+      e.preventDefault();
+      return;
+    }
+
+    e.preventDefault();
+    const target = e.currentTarget;
+    const start = target.selectionStart ?? target.value.length;
+    const end = target.selectionEnd ?? target.value.length;
+    const merged = target.value.slice(0, start) + pasted + target.value.slice(end);
+    applyRawValue(merged);
+  };
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    applyRawValue(e.target.value);
   };
 
   const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
@@ -104,6 +135,7 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
       value={displayValue}
       onKeyDown={handleKeyDown}
       onBeforeInput={handleBeforeInput}
+      onPaste={handlePaste}
       onChange={handleChange}
       onBlur={handleBlur}
       className={cn('text-right tabular-nums', className)}

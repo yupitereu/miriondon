@@ -12,8 +12,8 @@ export interface InputProps extends Omit<ComponentProps<'input'>, 'prefix' | 'si
 }
 
 const INPUT_SIZE_CLASS = {
-  md: 'h-control-md px-2.5 text-sm',
-  lg: 'h-control-lg px-3 text-sm'
+  md: 'h-control-md px-2.5 text-base md:text-sm',
+  lg: 'h-control-lg px-3 text-base md:text-sm'
 } as const;
 
 const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error, invalid = false, prefix, suffix, id, disabled, 'aria-describedby': ariaDescribedBy, ...props }: InputProps) => {
@@ -40,7 +40,7 @@ const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error,
           disabled={disabled}
           aria-invalid={isInvalid ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={cn('w-full min-w-0 flex-1 bg-transparent text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed', className)}
+          className={cn('w-full min-w-0 flex-1 bg-transparent text-base md:text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed', className)}
           {...props}
         />
         {suffix ? <span className="shrink-0 text-[13px] text-muted-foreground">{suffix}</span> : null}

@@ -250,7 +250,7 @@ export const CardPerformanceRulesEditor = ({
                               tiers: prev.tiers.map((item) => (item.id === tier.id ? { ...item, benefit: nextBenefit } : item))
                             }));
                           }}
-                          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm font-normal focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm font-normal focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                         />
                       </label>
                     </div>
