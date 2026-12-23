@@ -233,7 +233,11 @@ export const missingActionInput = (item: AiActionReviewDto) => {
   if (requiredValues[kind] && !value) return requiredValues[kind] + ' 정보를 알려 주세요.';
   if (kind === 'categoryEdit' || kind === 'ledgerEdit') item.field = 'name';
   if (editFields[kind] && (!field || !editFields[kind].includes(field) || !value)) return '어떤 항목을 어떤 값으로 바꿀까요?';
-  if (field === 'cardPoints' && (kind !== 'expenseEdit' || (item.mode && item.mode !== 'set') || !/^\d{1,15}$/.test(value ?? ''))) return '변경 후 적립 포인트를 0 이상의 정수로 알려 주세요.';
+  if (field === 'cardPoints') {
+    const points = value?.trim().replace(/\s*(?:P|포인트)$/i, '');
+    if (kind !== 'expenseEdit' || (item.mode && item.mode !== 'set') || !points || !/^(?:\d{1,15}|\d{1,3}(?:,\d{3}){1,4})$/.test(points)) return '변경 후 적립 포인트를 0 이상의 정수로 알려 주세요.';
+    item.value = points.replaceAll(',', '');
+  }
   if (field === 'lastFour' && !/^\d{4}$/.test(value ?? '')) return '카드 끝 네 자리를 알려 주세요.';
   if (field === 'day' && !/^(?:[1-9]|[12]\d|3[01])$/.test(value ?? '')) return '1일부터 31일 사이의 날짜를 알려 주세요.';
   if (kind === 'planChange' && !['free', 'basic', 'plus', 'family'].includes(value ?? '')) return '변경할 플랜을 알려 주세요.';

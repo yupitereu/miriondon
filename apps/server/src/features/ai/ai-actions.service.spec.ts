@@ -146,6 +146,7 @@ describe('꿀이 작업 사전 검사', () => {
     select.mockReturnValue({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [{ month: '2026-12-01', expense }] }) }) }) });
     const edit = request('expenseEdit', { field: 'cardPoints', value: '3286', mode: 'set' });
     expect((await review([edit]))[0]).toMatchObject({ field: 'cardPoints', value: '3286', month: '2026-12' });
+    expect((await review([{ ...edit, value: '1,300P' }]))[0]?.value).toBe('1300');
     for (const value of ['0', '4050', '6000']) expect((await review([{ ...edit, value }]))[0]?.reason).toBeUndefined();
     for (const value of ['-1', '1.5', '300원']) expect((await review([{ ...edit, value }]))[0]?.reason).toContain('적립 포인트');
     expect((await review([{ ...edit, mode: 'add' }]))[0]?.reason).toContain('적립 포인트');

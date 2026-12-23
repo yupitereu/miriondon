@@ -166,7 +166,8 @@ const reviewRowClassName = (excluded: boolean, needsReview: boolean) =>
   );
 
 const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormContext): ExpenseFormDraft => {
-  if (item.expenseDraft?.mode === 'create') return item.expenseDraft;
+  // 수정 초안의 원본 ID·버전과 적립값을 유지해 재편집 후에도 같은 거래를 갱신한다.
+  if (item.expenseDraft) return item.expenseDraft;
   const parsedDate = parseIsoDate(item.date);
   const now = getKstYearMonth();
   const viewedMonth = parsedDate ? { year: parsedDate.getFullYear(), month: parsedDate.getMonth() + 1 } : { year: now.year, month: now.month };
@@ -319,7 +320,7 @@ export const AiDraftReviewModal = ({
   const single = items.length === 1 && !items[0]?.saved ? items[0] : undefined;
   const [comparison, setComparing] = useState<AiDraftReviewItem | null>(() => (single?.duplicateCandidates?.length ? single : null));
   const [reflection, setReflection] = useState<{ entries: BalanceReflectionItem[]; states: AssetStates; targets: AiDraftReviewItem[] } | null>(null);
-  const [editingExpense, setEditingExpense] = useState<{ itemId: string; draft: ExpenseFormDraft } | null>(null);
+  const [expenseSelection, setEditingExpense] = useState<{ itemId: string; draft?: ExpenseFormDraft } | null>(null);
   const [incomeEditor, setEditingIncome] = useState<{ itemId: string; draft: IncomeEditorDraft } | null>(null);
 
   const [ruleEditor, setEditingRule] = useState<{ item: AiDraftReviewItem; rule?: RecurringRule } | null>(null);
@@ -398,16 +399,20 @@ export const AiDraftReviewModal = ({
     onChangeItems(items.map((item) => (item.id === id ? { ...item, ...patch, saveError: null } : item)));
   };
 
-  const openExpenseDraft = (item: AiDraftReviewItem) => {
-    if (!expenseContext) return;
-    setEditingExpense({ itemId: item.id, draft: toExpenseDraftFromAiItem(item, { ...expenseContext, memberNamesById }) });
-  };
+  // 결제수단 조회보다 먼저 누른 행도 기억하고, 조회가 끝나면 최신 초안으로 편집창을 연다.
+  const selectedExpense = pendingItems.find((item) => item.id === expenseSelection?.itemId);
+  const editingExpense = useMemo(() => {
+    if (!selectedExpense || !expenseContext) return null;
+    return { itemId: selectedExpense.id, draft: expenseSelection?.draft ?? toExpenseDraftFromAiItem(selectedExpense, { ...expenseContext, memberNamesById }) };
+  }, [selectedExpense, expenseSelection, expenseContext, memberNamesById]);
 
   const openDraft = (item: AiDraftReviewItem) => {
     if (item.recurring) {
       if (rulesReady) setEditingRule({ item });
-    } else if (item.kind === 'expense') openExpenseDraft(item);
-    else if (incomeContext)
+    } else if (item.kind === 'expense') {
+      setEditingExpense({ itemId: item.id });
+      if (expenseContextQuery.isError) void expenseContextQuery.refetch();
+    } else if (incomeContext)
       setEditingIncome({ itemId: item.id, draft: toIncomeDraftFromAiItem(item.incomeDraft?.existing ? { ...item, incomeDraft: undefined } : item, incomeContext.taxRecordingEnabled) });
   };
   const handleSave = async () => {
@@ -723,6 +728,7 @@ export const AiDraftReviewModal = ({
                   {row.amount !== null && (row.amount > 0 || (Boolean(row.recurring) && isExpense && row.amount === 0)) ? (
                     <strong className={isExpense ? 'text-sm text-expense' : 'text-sm text-income'}>{formatWon(row.amount - discount)}</strong>
                   ) : null}
+                  {isExpense && row.cardPoints != null && row.cardPoints > 0 ? <span className="text-xs text-primary">예상 적립 {row.cardPoints.toLocaleString('ko-KR')}P</span> : null}
                   {missing.includes('amount') ? <Badge variant="destructive">{row.recurring ? (isExpense ? '지출 금액 확인' : '수입 금액 확인') : '금액 확인'}</Badge> : null}
                   {discount > 0 && row.amount !== null && row.amount > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">승인 {formatWon(row.amount)}</span> : null}
                 </span>
@@ -879,6 +885,7 @@ export const AiDraftReviewModal = ({
               {hasRules && !rulesReady && (
                 <NoticeBox>{settingsQuery.isError || monthsQuery.isError ? '고정 거래 설정과 생성월을 불러오지 못했어요. 다시 열어 주세요.' : '고정 거래 설정과 생성월을 확인하고 있어요.'}</NoticeBox>
               )}
+              {selectedExpense && !expenseContext && <NoticeBox>{expenseContextQuery.isError ? '결제수단을 불러오지 못했어요. 거래를 다시 눌러 주세요.' : '결제수단을 불러오고 있어요.'}</NoticeBox>}
               {bannerError ? (
                 <NoticeBox variant="error" className="mt-2">
                   {bannerError}
@@ -940,6 +947,7 @@ export const AiDraftReviewModal = ({
               <Button
                 disabled={
                   saving ||
+                  (Boolean(selectedExpense) && !expenseContext) ||
                   (hasIncomes && incomeContextQuery.isPending) ||
                   (needsAssets && assetStatesQuery.isFetching) ||
                   (hasRules && !rulesReady) ||
@@ -1070,8 +1078,8 @@ export const AiDraftReviewModal = ({
               includeInCardPerformance: savedDraft.includeInCardPerformance,
               hasPerformanceCondition: method.hasPerformanceCondition,
               performanceReason: undefined,
-              expenseUpdate: undefined,
-              updatedOccurrenceId: undefined,
+              expenseUpdate: savedDraft.mode === 'edit' ? (toExpenseMutationPayload(savedDraft, paymentMethods, [], []) as UpdateExpenseRequest) : undefined,
+              updatedOccurrenceId: savedDraft.mode === 'edit' ? savedDraft.id : undefined,
               selected: true,
               duplicateDecision: 'include',
               autoExcluded: false,

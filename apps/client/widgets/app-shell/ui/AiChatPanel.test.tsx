@@ -759,13 +759,14 @@ describe('AiChatPanel', () => {
     expect(await screen.findByText('영수증에서 1건을 추출했어요.')).toBeTruthy();
   });
 
-  it.each([false, true])('기존 지출 비교 후 신규 등록 없이 수정한다 (단건 %s)', async (single) => {
+  const mockCardExpenses = (loading?: Promise<void>) => {
     Element.prototype.scrollIntoView = vi.fn();
     stubMatchMedia();
-    get.mockImplementation((url: string) => {
+    get.mockImplementation(async (url: string) => {
       if (url.endsWith('/assets/state')) return Promise.resolve({ data: [] });
       if (url.endsWith('/plan')) return Promise.resolve({ data: { credits: { totalAvailable: 90 } } });
       if (url.endsWith('/expenses')) {
+        await loading;
         return Promise.resolve({
           data: {
             categories: [{ id: 'cat-1', name: '식비', status: 'active' }],
@@ -784,34 +785,110 @@ describe('AiChatPanel', () => {
             accounts: [],
             members: [{ id: 'mem-1', name: '한민구', role: 'owner', status: 'joined' }],
             taxRecordingEnabled: false,
-            expenses: [
-              {
-                id: 'occ-1',
-                expenseId: 'expense-1',
-                version: '7',
-                cardId: 'card-1',
-                userMemberId: 'mem-1',
-                merchant: '스타벅스',
-                approvedAmount: '5500',
-                cardDiscount: '500',
-                cardPoints: null,
-                transactionDate: '2026-12-16',
-                budgetMonth: '2026-12',
-                status: 'needs_preparation',
-                sourceKind: 'manual',
-                installmentNo: null,
-                splits: [{ id: 'split', categoryId: 'cat-1', grossAmount: '5500', discountAmount: '500', feeAmount: '0' }],
-                recoveries: [],
-                installmentFee: '0',
-                memo: '기존 메모'
-              }
-            ]
+            expenses: ['occ-1', 'occ-2'].map((id) => ({
+              id,
+              expenseId: 'expense-1',
+              version: '7',
+              cardId: 'card-1',
+              userMemberId: 'mem-1',
+              merchant: '스타벅스',
+              approvedAmount: '5500',
+              cardDiscount: '500',
+              cardPoints: null,
+              transactionDate: '2026-12-16',
+              budgetMonth: '2026-12',
+              status: 'needs_preparation',
+              sourceKind: 'manual',
+              installmentNo: null,
+              splits: [{ id: 'split', categoryId: 'cat-1', grossAmount: '5500', discountAmount: '500', feeAmount: '0' }],
+              recoveries: [],
+              installmentFee: '0',
+              memo: '기존 메모'
+            }))
           }
         });
       }
       return Promise.resolve({ data: { profiles: [{ id: 'mem-1', name: '한민구' }] } });
     });
+  };
 
+  it('결제수단 로딩 중 선택한 신규 거래는 조회 후 적립값과 함께 열리고 저장된다', async () => {
+    let release!: () => void;
+    mockCardExpenses(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+    );
+    const drafts = [1300, 3286].map((cardPoints, i) => ({
+      id: 'x' + i,
+      kind: 'expense',
+      title: '결제' + i,
+      date: '2026-12-04',
+      amount: 13000,
+      cardPoints,
+      cardId: 'card-1',
+      paymentMethodName: '현대카드 MM',
+      memberId: 'mem-1',
+      categoryId: 'cat-1',
+      categoryName: '식비',
+      status: 'pending',
+      hasPerformanceCondition: false,
+      includeInCardPerformance: false,
+      missingFields: []
+    }));
+    post.mockResolvedValueOnce({ data: { reply: '신규 등록', drafts } }).mockResolvedValue({ data: { occurrenceId: 'new', adjustedAccounts: [] } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AiChatPanel open ledgerId="ledger-points" ledgerName="우리집" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    fireEvent.change(screen.getByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value: '적립 포함 등록해줘' } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '초안 검토 및 저장' }));
+    fireEvent.click(await screen.findByRole('button', { name: /식비.*결제0/ }));
+    expect(screen.getByText('결제수단을 불러오고 있어요.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
+    release();
+    expect(await screen.findByDisplayValue('1,300')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    fireEvent.click(await screen.findByRole('button', { name: '저장' }));
+    await waitFor(() => expect(post.mock.calls.slice(1).map((c) => c[1].cardPoints)).toEqual(['1300', '3286']));
+  });
+
+  it('여러 건의 적립 수정에서 입력값을 표시하고 다시 적용해도 원본 지출을 수정한다', async () => {
+    mockCardExpenses();
+    post.mockResolvedValue({
+      data: {
+        reply: '적립 수정',
+        actions: ['1300', '3286'].map((value, i) => ({ kind: 'expenseEdit', field: 'cardPoints', mode: 'set', value, targetId: 'occ-' + (i + 1), month: '2026-12', label: '지출 수정 · 스타벅스' }))
+      }
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AiChatPanel open ledgerId="ledger-points" ledgerName="우리집" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    fireEvent.change(screen.getByLabelText('AI 비서 꿀이 메시지 입력'), { target: { value: '적립 수정해줘' } });
+    fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
+    fireEvent.click(await screen.findByRole('button', { name: /지출 수정 한 번에 검토하기/ }));
+    fireEvent.click((await screen.findAllByRole('button', { name: /식비.*스타벅스/ }))[0]!);
+    expect(await screen.findByRole('heading', { name: '지출 수정' })).toBeTruthy();
+    expect(await screen.findByDisplayValue('1,300')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('1,300'), { target: { value: '1400' } });
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(patch).not.toHaveBeenCalled();
+    patch.mockResolvedValue({ data: { adjustedAccounts: [] } });
+    fireEvent.click(await screen.findByRole('button', { name: '저장' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/ledgers/ledger-points/expenses/occ-1', expect.objectContaining({ version: '7', cardPoints: '1400' })));
+    expect(patch).toHaveBeenCalledWith('/ledgers/ledger-points/expenses/occ-2', expect.objectContaining({ cardPoints: '3286' }));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('기존 지출 비교 후 신규 등록 없이 수정한다 (단건 %s)', async (single) => {
+    mockCardExpenses();
     post.mockResolvedValue({
       data: {
         reply: '스타벅스 5,500원 초안을 추출했어요.',
