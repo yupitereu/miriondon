@@ -4,8 +4,8 @@ import type { Metadata, Viewport } from 'next';
 import '@repo/ui-core/globals.css';
 
 export const metadata: Metadata = {
-  title: '미리온돈 Admin · 카드 상품 관리',
-  description: '미리온돈 공용 카드 상품 및 실적 조건 로컬 관리 도구',
+  title: '미리온돈 Admin',
+  description: '미리온돈 로컬 관리 도구 (카드 상품 · 제보/피드백)',
   robots: {
     index: false,
     follow: false

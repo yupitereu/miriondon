@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AdminCardProduct } from '../lib/card-types';
 import type { AdminEnv } from '../lib/db';
 
+import { AdminNav } from './AdminNav';
 import { CardProductModal } from './CardProductModal';
 
 const ENV_META: Record<AdminEnv, { label: string; description: string; badgeVariant: 'wine' | 'warning' | 'destructive' }> = {
@@ -261,7 +262,10 @@ export const CardAdminClient = () => {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+      <div className="space-y-4">
+        <AdminNav />
+
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <CreditCard className="size-5 text-primary" />
@@ -324,7 +328,8 @@ export const CardAdminClient = () => {
             카드 등록
           </Button>
         </div>
-      </header>
+        </header>
+      </div>
 
       {env === 'prd' ? (
         <NoticeBox variant="error" icon={ShieldAlert}>
