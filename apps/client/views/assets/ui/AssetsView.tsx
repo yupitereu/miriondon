@@ -547,8 +547,14 @@ export const AssetsView = ({
                   </div>
                 </button>
 
-                {!isCollapsed ? (
-                  <>
+                <div
+                  aria-hidden={isCollapsed}
+                  className={cn(
+                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                    isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden" inert={isCollapsed || undefined}>
                     {/* Mobile Stacked Rows (< 768px) */}
                     <div className="divide-y divide-border/80 md:hidden">
                       {items.map((item) => {
@@ -796,8 +802,8 @@ export const AssetsView = ({
                         </table>
                       )}
                     </div>
-                  </>
-                ) : null}
+                  </div>
+                </div>
               </section>
             );
           })}

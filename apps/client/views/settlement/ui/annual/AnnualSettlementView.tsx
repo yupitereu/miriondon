@@ -2,7 +2,7 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { SummaryHeroCard } from '@repo/ui-composition';
-import { Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
@@ -467,9 +467,11 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
         <CardContent>
           <AnnualChart points={monthlyPoints} firstLabel="수입" secondLabel="지출" thirdLabel={isAll ? '예산 (이월 포함)' : undefined} />
           {data.createdMonths.length > 0 ? (
-            <details className="mt-5 border-t border-border pt-3">
-              <summary className="min-h-control-lg cursor-pointer py-2 text-sm font-semibold text-primary">월별 금액 자세히 보기</summary>
-              <div className="mt-2 divide-y divide-border">
+            <Accordion type="single" collapsible className="mt-5 border-t border-border">
+              <AccordionItem value="monthly" className="border-b-0">
+                <AccordionTrigger className="min-h-control-lg py-2 text-sm font-semibold text-primary hover:no-underline">월별 금액 자세히 보기</AccordionTrigger>
+                <AccordionContent className="[&>div]:pb-0">
+                  <div className="mt-2 divide-y divide-border">
                 <div
                   className={cn(
                     'grid gap-1 bg-background py-2 text-right text-xs text-muted-foreground',
@@ -497,8 +499,10 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                       {point.status ? <span className={cn('text-left text-muted-foreground', isAll ? 'col-span-5' : 'col-span-4')}>{point.status}</span> : null}
                     </div>
                   ))}
-              </div>
-            </details>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           ) : null}
         </CardContent>
       </Card>

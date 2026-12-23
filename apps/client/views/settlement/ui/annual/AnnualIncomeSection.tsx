@@ -1,7 +1,7 @@
 'use client';
 
 import type { IncomeKind } from '@repo/domain';
-import { Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
@@ -259,12 +259,13 @@ export const AnnualIncomeSection = ({
               </div>
             </div>
 
-            <details className="group/annual-income mt-3 border-t border-border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
-                <span>항목별 내역</span>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/annual-income:rotate-180" />
-              </summary>
-              <div className="pt-2">
+            <Accordion type="single" collapsible className="mt-3 border-t border-border">
+              <AccordionItem value="items" className="border-b-0">
+                <AccordionTrigger className="min-h-11 py-2 text-sm font-semibold text-primary hover:no-underline">
+                  <span>항목별 내역</span>
+                </AccordionTrigger>
+                <AccordionContent className="[&>div]:pb-0">
+                  <div className="pt-2">
                 <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
               {currKinds.map((row) => {
                 const prevVal = prevKindMap.get(row.kind) ?? 0;
@@ -402,8 +403,10 @@ export const AnnualIncomeSection = ({
                 </tfoot>
               </table>
             </div>
-              </div>
-            </details>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </div>
         )}
       </CardContent>

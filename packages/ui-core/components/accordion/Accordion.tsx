@@ -9,17 +9,21 @@ import { cn } from '../../lib/utils';
 const Accordion = AccordionPrimitive.Root;
 const AccordionItem = ({ className, ...props }: ComponentProps<typeof AccordionPrimitive.Item>) => <AccordionPrimitive.Item className={cn('border-b border-border', className)} {...props} />;
 
-const AccordionTrigger = ({ className, children, ...props }: ComponentProps<typeof AccordionPrimitive.Trigger>) => (
+type AccordionTriggerProps = ComponentProps<typeof AccordionPrimitive.Trigger> & {
+  hideChevron?: boolean;
+};
+
+const AccordionTrigger = ({ className, children, hideChevron = false, ...props }: AccordionTriggerProps) => (
   <AccordionPrimitive.Header className="flex">
     <AccordionPrimitive.Trigger
       className={cn(
-        'flex flex-1 items-center justify-between py-4 text-left font-medium transition-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180',
+        'flex flex-1 cursor-pointer items-center justify-between py-4 text-left font-medium outline-none transition-colors hover:underline focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180',
         className
       )}
       {...props}
     >
       {children}
-      <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none" />
+      {hideChevron ? null : <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none" />}
     </AccordionPrimitive.Trigger>
   </AccordionPrimitive.Header>
 );

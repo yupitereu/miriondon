@@ -1,8 +1,7 @@
 'use client';
 
 import type { IncomeKind } from '@repo/domain';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui-core';
-import { ChevronDown } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui-core';
 import Link from 'next/link';
 
 import { settlementIncomeNet, type SettlementIncomeEntry } from '../../model/monthly-settlement-data';
@@ -119,29 +118,32 @@ export const MonthlyIncomeSection = ({
                   <dd className="font-semibold">{totalDeductions.length ? tableWon(totalDeductionAmount) : '—'}</dd>
                 </div>
               </dl>
-              <details className="group/total mt-3 border-t border-border">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
-                  <span>지급 · 공제 내역</span>
-                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/total:rotate-180" />
-                </summary>
-                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
-                  {[...new Set(filteredMonthIncomes.map((income) => income.kind))].map((kind) => {
-                    const records = filteredMonthIncomes.filter((income) => income.kind === kind);
-                    return (
-                      <div key={kind} className="px-3.5 py-3">
-                        <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold tabular-nums">
-                          <span className="inline-flex items-center gap-1.5">
-                            <IncomeKindIcon kind={kind as IncomeKind} size="xs" withChip decorative />
-                            <span>{kind}</span>
-                          </span>
-                          <span className="text-income">{tableWon(records.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
-                        </div>
-                        <IncomeDetails records={records} />
-                      </div>
-                    );
-                  })}
-                </div>
-              </details>
+              <Accordion type="single" collapsible className="mt-3 border-t border-border">
+                <AccordionItem value="details" className="border-b-0">
+                  <AccordionTrigger className="min-h-11 py-2 text-sm font-semibold text-primary hover:no-underline">
+                    <span>지급 · 공제 내역</span>
+                  </AccordionTrigger>
+                  <AccordionContent className="[&>div]:pb-0">
+                    <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+                      {[...new Set(filteredMonthIncomes.map((income) => income.kind))].map((kind) => {
+                        const records = filteredMonthIncomes.filter((income) => income.kind === kind);
+                        return (
+                          <div key={kind} className="px-3.5 py-3">
+                            <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold tabular-nums">
+                              <span className="inline-flex items-center gap-1.5">
+                                <IncomeKindIcon kind={kind as IncomeKind} size="xs" withChip decorative />
+                                <span>{kind}</span>
+                              </span>
+                              <span className="text-income">{tableWon(records.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
+                            </div>
+                            <IncomeDetails records={records} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </div>
           </div>
         ) : (

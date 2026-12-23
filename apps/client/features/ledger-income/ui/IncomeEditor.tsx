@@ -13,7 +13,7 @@ import {
   ResponsiveOverlayTitle,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import { Button, Checkbox, FormField, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, useIsMobileView } from '@repo/ui-core';
+import { Button, Checkbox, FormField, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn, useIsMobileView } from '@repo/ui-core';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -529,25 +529,24 @@ export const IncomeEditor = ({
           ) : null}
 
           {!draft.existing && onApplyFixedIncomes ? (
-            <div role="tablist" aria-label="수입 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-              {(
-                [
-                  ['manual', '직접 입력'],
-                  ['fixed', '고정 수입 적용']
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={entryMode === mode}
-                  onClick={() => setEntryMode(mode)}
-                  className={cn('min-h-9 rounded-lg px-2 text-sm font-semibold transition-colors', entryMode === mode ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+              <TabsList aria-label="수입 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+                {(
+                  [
+                    ['manual', '직접 입력'],
+                    ['fixed', '고정 수입 적용']
+                  ] as const
+                ).map(([mode, label]) => (
+                  <TabsTrigger
+                    key={mode}
+                    value={mode}
+                    className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                  >
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           ) : null}
 
           {entryMode === 'fixed' && !draft.existing ? (

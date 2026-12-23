@@ -2,10 +2,10 @@
 
 import { CATEGORY_NATURE_LABELS, getKstYearMonth } from '@repo/domain';
 import { EmptyState, PeriodPicker, SummaryHeroCard, TransactionListHeader, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
+import { ChevronRight, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
@@ -318,38 +318,41 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
   };
   const topNotice = mismatchMonths.length ? (
     <NoticeBox variant="warning">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-start justify-between gap-2 leading-5 font-bold [&::-webkit-details-marker]:hidden">
-          <span>
-            수입과 예산이 일치하지 않는 월이 있습니다. ({formatMismatchSummary(mismatchMonths)})
-          </span>
-          <ChevronDown aria-hidden="true" className="mt-0.5 size-4 shrink-0 group-open:rotate-180" />
-        </summary>
-        <div className="mt-2.5 divide-y divide-warning/20 border-t border-warning/20 pt-1">
-          {mismatchMonths.map((item) => {
-            const isCurrent = item.year === periodMonth.year && item.month === periodMonth.month;
-            return (
-              <button
-                key={`${item.year}-${item.month}`}
-                type="button"
-                onClick={() => void handlePeriodChange({ year: item.year, month: item.month })}
-                className={cn(
-                  'flex w-full cursor-pointer items-center justify-between gap-3 py-1.5 text-left text-xs tabular-nums transition-opacity hover:opacity-80',
-                  isCurrent && 'font-bold'
-                )}
-              >
-                <span>
-                  {item.year}년 {item.month}월{isCurrent ? ' (현재)' : ''}
-                </span>
-                <span className="flex items-center gap-1">
-                  <strong>{formatSignedWon(item.amount)}</strong>
-                  <ChevronRight aria-hidden="true" className="size-3.5 opacity-70" />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </details>
+      <Accordion type="single" collapsible>
+        <AccordionItem value="mismatch" className="border-b-0">
+          <AccordionTrigger className="items-start py-0 text-left leading-5 font-bold hover:no-underline [&>svg]:mt-0.5">
+            <span>
+              수입과 예산이 일치하지 않는 월이 있습니다. ({formatMismatchSummary(mismatchMonths)})
+            </span>
+          </AccordionTrigger>
+          <AccordionContent className="[&>div]:pb-0">
+            <div className="mt-2.5 divide-y divide-warning/20 border-t border-warning/20 pt-1">
+              {mismatchMonths.map((item) => {
+                const isCurrent = item.year === periodMonth.year && item.month === periodMonth.month;
+                return (
+                  <button
+                    key={`${item.year}-${item.month}`}
+                    type="button"
+                    onClick={() => void handlePeriodChange({ year: item.year, month: item.month })}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center justify-between gap-3 py-1.5 text-left text-xs tabular-nums transition-opacity hover:opacity-80',
+                      isCurrent && 'font-bold'
+                    )}
+                  >
+                    <span>
+                      {item.year}년 {item.month}월{isCurrent ? ' (현재)' : ''}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <strong>{formatSignedWon(item.amount)}</strong>
+                      <ChevronRight aria-hidden="true" className="size-3.5 opacity-70" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </NoticeBox>
   ) : null;
 

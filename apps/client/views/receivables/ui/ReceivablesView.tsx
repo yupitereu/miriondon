@@ -12,7 +12,7 @@ import {
   type PeriodMonthValue,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
+import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -367,34 +367,31 @@ export const ReceivablesView = ({
       />
 
       {/* Status Tabs */}
-      <div role="tablist" aria-label="회수 상태 탭" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-        {TAB_ITEMS.map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleTabChange(tab.key)}
-              className={cn(
-                'flex min-h-control-md cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors md:text-sm',
-                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <span className="truncate">{tab.label}</span>
-              <span
-                className={cn(
-                  'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
-                  active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
-                )}
+      <Tabs variant="segment" value={activeTab} onValueChange={(value) => handleTabChange(value as typeof activeTab)}>
+        <TabsList aria-label="회수 상태 탭" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+          {TAB_ITEMS.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                onClick={() => handleTabChange(tab.key)}
+                className="flex min-h-control-md items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm md:text-sm"
               >
-                {countByTab[tab.key]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span className="truncate">{tab.label}</span>
+                <span
+                  className={cn(
+                    'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
+                    active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
+                  )}
+                >
+                  {countByTab[tab.key]}
+                </span>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {/* Active Tab Person Summary / Statistics */}
       {activeTab === 'waiting' || visibleRecords.length > 0 ? (
@@ -622,8 +619,8 @@ export const ReceivablesView = ({
                   return groups;
                 }, new Map<string, typeof visibleRecords>())
               ).map(([dateLabel, dateItems]) => (
-                <section key={dateLabel} aria-label={`${dateLabel} 정산 내역`}>
-                  <div className="border-b border-border bg-muted/40 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel}</div>
+                <section key={dateLabel} aria-label={`${dateLabel} 정산 내역`} className="border-t border-border-strong/60 first:border-t-0">
+                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground tabular-nums">{dateLabel}</div>
                   <div className="divide-y divide-border">
                     {dateItems.map((record) => {
                       const totals = getReceivableTotals(record);
@@ -712,7 +709,7 @@ export const ReceivablesView = ({
                             <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} />
                           </td>
                         ) : null}
-                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{record.dateLabel}</td>
+                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/85 tabular-nums whitespace-nowrap">{record.dateLabel}</td>
                         <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{record.merchant}</span>

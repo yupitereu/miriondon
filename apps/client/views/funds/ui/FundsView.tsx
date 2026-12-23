@@ -34,6 +34,9 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   cn
 } from '@repo/ui-core';
 import { ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
@@ -586,37 +589,34 @@ export const FundsView = ({
       />
 
       {/* 3-Status Tabs */}
-      <div role="tablist" aria-label="납부 상태 탭" className="grid grid-cols-[1.3fr_1fr_1fr] rounded-xl bg-muted p-1 sm:grid-cols-3">
-        {FUND_STATUS_ORDER.map((status) => {
-          const active = activeStatus === status;
-          const tone: PaymentStatusChipTone = status === '납부 준비' ? 'action' : status === '납부 대기' ? 'waiting' : 'done';
+      <Tabs variant="segment" value={activeStatus} onValueChange={(value) => handleStatusTabChange(value as typeof activeStatus)}>
+        <TabsList aria-label="납부 상태 탭" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-[1.3fr_1fr_1fr] gap-0 rounded-xl bg-muted p-1 sm:grid-cols-3">
+          {FUND_STATUS_ORDER.map((status) => {
+            const active = activeStatus === status;
+            const tone: PaymentStatusChipTone = status === '납부 준비' ? 'action' : status === '납부 대기' ? 'waiting' : 'done';
 
-          return (
-            <button
-              key={status}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleStatusTabChange(status)}
-              className={cn(
-                'flex min-h-control-md items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-bold transition-colors min-[360px]:text-xs md:text-sm',
-                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <PaymentStatusChip tone={tone} label={status} decorative className="size-4 shrink-0 max-[359px]:hidden" />
-              <span className="whitespace-nowrap">{status}</span>
-              <span
-                className={cn(
-                  'inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-extrabold tabular-nums',
-                  active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
-                )}
+            return (
+              <TabsTrigger
+                key={status}
+                value={status}
+                onClick={() => handleStatusTabChange(status)}
+                className="flex min-h-control-md items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm min-[360px]:text-xs md:text-sm"
               >
-                {summaryByStatus[status].count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <PaymentStatusChip tone={tone} label={status} decorative className="size-4 shrink-0 max-[359px]:hidden" />
+                <span className="whitespace-nowrap">{status}</span>
+                <span
+                  className={cn(
+                    'inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-extrabold tabular-nums',
+                    active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
+                  )}
+                >
+                  {summaryByStatus[status].count}
+                </span>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {/* Active Tab Account Summary / Statistics */}
       {activeStatus === '납부 준비' || visibleItems.length > 0 ? (
@@ -904,8 +904,8 @@ export const FundsView = ({
                   return groups;
                 }, new Map<string, typeof visibleItems>())
               ).map(([dateLabel, dateItems]) => (
-                <section key={dateLabel} aria-label={`${dateLabel} 납부 내역`}>
-                  <div className="border-b border-border bg-muted/40 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel}</div>
+                <section key={dateLabel} aria-label={`${dateLabel} 납부 내역`} className="border-t border-border-strong/60 first:border-t-0">
+                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground tabular-nums">{dateLabel}</div>
                   <div className="divide-y divide-border">
                     {dateItems.map((item) => {
                       const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
@@ -975,7 +975,7 @@ export const FundsView = ({
                         <td className="py-1 pl-1 pr-0" onClick={(e) => e.stopPropagation()}>
                           <Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />
                         </td>
-                        <td className="px-2 py-4 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/85 tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                         <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{item.merchant}</span>

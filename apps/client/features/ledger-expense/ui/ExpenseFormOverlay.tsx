@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Button, Tooltip, TooltipContent, TooltipTrigger, cn, useIsMobileView } from '@repo/ui-core';
+import { Button, Tabs, TabsList, TabsTrigger, Tooltip, TooltipContent, TooltipTrigger, cn, useIsMobileView } from '@repo/ui-core';
 import { useMemo, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { buildPaymentMethodOptions, resolvePaymentMethodFromDraft, validateExpenseDraftDetailed } from '../model/calculations';
@@ -218,25 +218,24 @@ export const ExpenseFormOverlay = ({
             ) : null}
 
             {showCreateExtras && onApplyFixedExpenses ? (
-              <div role="tablist" aria-label="지출 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-                {(
-                  [
-                    ['manual', '직접 입력'],
-                    ['fixed', '고정 지출 적용']
-                  ] as const
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    aria-selected={entryMode === mode}
-                    onClick={() => setEntryMode(mode)}
-                    className={cn('min-h-9 cursor-pointer rounded-lg px-2 text-sm font-semibold transition-colors', entryMode === mode ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+                <TabsList aria-label="지출 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+                  {(
+                    [
+                      ['manual', '직접 입력'],
+                      ['fixed', '고정 지출 적용']
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <TabsTrigger
+                      key={mode}
+                      value={mode}
+                      className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                    >
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
             ) : null}
 
             {entryMode === 'fixed' && onApplyFixedExpenses ? (

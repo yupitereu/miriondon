@@ -1,7 +1,7 @@
 'use client';
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
-import { cn } from '@repo/ui-core';
+import { Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 
 import { formatWon } from '@/shared/lib';
 import type { SettlementExpenseStructureDto } from '@/shared/types';
@@ -29,31 +29,24 @@ export const resolveExpenseStructure = (structure: SettlementExpenseStructureDto
 };
 
 export const ExpenseRatioModeToggle = ({ value, onChange }: { value: ExpenseRatioMode; onChange: (next: ExpenseRatioMode) => void }) => (
-  <div role="tablist" aria-label="지출 비율 보기 방식" className="inline-flex items-center rounded-full bg-muted p-0.5 text-[11px] font-semibold">
-    {(
-      [
-        { key: 'category', label: '분류별' },
-        { key: 'nature', label: '소비·저축' }
-      ] as const
-    ).map((option) => {
-      const active = value === option.key;
-      return (
-        <button
+  <Tabs variant="segment" value={value} onValueChange={(next) => onChange(next as ExpenseRatioMode)} className="w-auto">
+    <TabsList aria-label="지출 비율 보기 방식" indicatorClassName="rounded-full" className="inline-flex min-h-0 w-auto items-center gap-0 rounded-full bg-muted p-0.5 text-[11px] font-semibold">
+      {(
+        [
+          { key: 'category', label: '분류별' },
+          { key: 'nature', label: '소비·저축' }
+        ] as const
+      ).map((option) => (
+        <TabsTrigger
           key={option.key}
-          type="button"
-          role="tab"
-          aria-selected={active}
-          onClick={() => onChange(option.key)}
-          className={cn(
-            'cursor-pointer rounded-full px-3 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
-            active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-          )}
+          value={option.key}
+          className="min-h-0 rounded-full px-3 py-0.5 text-[11px] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground"
         >
           {option.label}
-        </button>
-      );
-    })}
-  </div>
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  </Tabs>
 );
 
 export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyText }: { consumptionSpent: number; savingSpent: number; emptyText: string }) => {

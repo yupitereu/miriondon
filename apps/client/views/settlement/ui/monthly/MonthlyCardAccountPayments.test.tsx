@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { MonthlyCardAccountPayments } from './MonthlyCardAccountPayments';
@@ -70,6 +70,7 @@ it('전월 미납액은 따로 표시하고 이번 달 예정액과 합산한 �
   expect(screen.getByText('전월 미납액').nextElementSibling?.textContent).toBe('100,000원');
   expect(screen.getByText('1월 납부 예정액').nextElementSibling?.textContent).toBe('450,000원');
   expect(screen.getByText('50,000원 부족')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /통장/ }));
   expect(screen.getByText('월세')).toBeTruthy();
   expect(screen.getByText('01.14 · 자동이체')).toBeTruthy();
   expect(screen.getByText('전월 미납 · 12.25 · 카드')).toBeTruthy();

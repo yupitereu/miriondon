@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Badge, Button, NumberInput, cn } from '@repo/ui-core';
+import { Badge, Button, NumberInput, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useId, type FormEvent } from 'react';
 
@@ -111,29 +111,25 @@ export const BudgetEditOverlay = ({
 
   const periodTabBar =
     periodTabs && periodTabs.length > 1 && onSelectPeriod ? (
-      <div role="tablist" aria-label="예산 관리 대상 월" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
-        {periodTabs.map((tab) => {
-          const active = tab.key === activePeriodKey;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onSelectPeriod(tab.key)}
-              className={cn(
-                'flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors sm:text-sm',
-                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <span className="tabular-nums">{tab.label}</span>
-              <Badge size="sm" variant={tab.hasError ? 'destructive' : tab.isBalanced ? 'positive' : active ? 'warning' : 'neutral'} className="font-bold">
-                {tab.hasError ? '확인' : tab.isBalanced ? '일치' : '차액'}
-              </Badge>
-            </button>
-          );
-        })}
-      </div>
+      <Tabs variant="segment" value={activePeriodKey} onValueChange={onSelectPeriod} className="shrink-0">
+        <TabsList aria-label="예산 관리 대상 월" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 shrink-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+          {periodTabs.map((tab) => {
+            const active = tab.key === activePeriodKey;
+            return (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm sm:text-sm"
+              >
+                <span className="tabular-nums">{tab.label}</span>
+                <Badge size="sm" variant={tab.hasError ? 'destructive' : tab.isBalanced ? 'positive' : active ? 'warning' : 'neutral'} className="font-bold">
+                  {tab.hasError ? '확인' : tab.isBalanced ? '일치' : '차액'}
+                </Badge>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
     ) : null;
 
   const summaryBar = (

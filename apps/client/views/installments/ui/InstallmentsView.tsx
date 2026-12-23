@@ -34,6 +34,9 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -465,8 +468,15 @@ export const InstallmentsView = ({
         </button>
 
         {/* Expanded Rounds & Actions */}
-        {isExpanded ? (
-          <div className="border-t border-border bg-card">
+        <div
+          aria-hidden={!isExpanded}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+            isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+          )}
+        >
+          <div className="min-h-0 overflow-hidden" inert={!isExpanded || undefined}>
+            <div className="border-t border-border bg-card">
             {summary.rounds.length === 0 ? (
               <p className="px-6 py-3 text-xs text-muted-foreground md:px-7">{plan.settledNote || '남은 예정 회차가 없어요.'}</p>
             ) : (
@@ -600,8 +610,9 @@ export const InstallmentsView = ({
                 </div>
               </div>
             ) : null}
+            </div>
           </div>
-        ) : null}
+        </div>
       </div>
     );
   };
@@ -754,34 +765,31 @@ export const InstallmentsView = ({
 
       {/* Installment List Section: Tabs + Filters + Single Unified Card */}
       <section aria-label="할부 내역 및 필터" className="flex flex-col gap-section-gap pt-1">
-        <div role="tablist" aria-label="할부 상태 탭" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-          {TAB_ITEMS.map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  'flex min-h-control-md cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors md:text-sm',
-                  active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span className="truncate">{tab.label}</span>
-                <span
-                  className={cn(
-                    'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
-                    active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
-                  )}
+        <Tabs variant="segment" value={activeTab} onValueChange={(value) => setActiveTab(value as typeof activeTab)}>
+          <TabsList aria-label="할부 상태 탭" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+            {TAB_ITEMS.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <TabsTrigger
+                  key={tab.key}
+                  value={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className="flex min-h-control-md items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm md:text-sm"
                 >
-                  {countByTab[tab.key]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span className="truncate">{tab.label}</span>
+                  <span
+                    className={cn(
+                      'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
+                      active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
+                    )}
+                  >
+                    {countByTab[tab.key]}
+                  </span>
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
 
         <SearchFilterToolbar
           ariaLabel="할부 검색 및 필터"

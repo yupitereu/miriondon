@@ -2,7 +2,7 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
+import { Badge, Card, CardContent, CardHeader, CardTitle, ProgressBar, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 
@@ -157,32 +157,25 @@ export const MonthlyBudgetSection = ({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <CardTitle className="order-1">예산 · 지출</CardTitle>
           <div className="order-3 w-full sm:order-2 sm:w-auto">
-            <div role="tablist" aria-label="분류 유형 필터" className="grid w-full grid-cols-3 rounded-full bg-muted p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:items-center sm:text-[11px]">
-              {(
-                [
-                  { id: 'all', label: '전체' },
-                  { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
-                  { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
-                ] as const
-              ).map((tab) => {
-                const active = budgetNatureFilter === tab.id;
-                return (
-                  <button
+            <Tabs variant="segment" value={budgetNatureFilter} onValueChange={(value) => onChangeBudgetNatureFilter(value as 'all' | 'consumption' | 'saving')} className="w-full sm:w-auto">
+              <TabsList aria-label="분류 유형 필터" indicatorClassName="rounded-full" className="grid min-h-0 w-full grid-cols-3 gap-0 rounded-full bg-muted p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:items-center sm:text-[11px]">
+                {(
+                  [
+                    { id: 'all', label: '전체' },
+                    { id: 'consumption', label: CATEGORY_NATURE_LABELS.consumption },
+                    { id: 'saving', label: CATEGORY_NATURE_LABELS.saving_investment }
+                  ] as const
+                ).map((tab) => (
+                  <TabsTrigger
                     key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onChangeBudgetNatureFilter(tab.id)}
-                    className={cn(
-                      'min-h-8 cursor-pointer rounded-full px-3 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-0',
-                      active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                    )}
+                    value={tab.id}
+                    className="min-h-8 rounded-full px-3 py-0.5 text-xs text-muted-foreground hover:text-foreground data-[state=active]:text-foreground sm:min-h-0 sm:text-[11px]"
                   >
                     {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
           {initialCarryoverAction ? <div className="order-2 ml-auto flex flex-wrap items-center justify-end gap-2 sm:order-3">{initialCarryoverAction}</div> : null}
         </div>
