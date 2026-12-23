@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type InputEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type InputEvent, type KeyboardEvent, type MouseEvent } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -42,10 +42,12 @@ const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits
   };
 };
 
-const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onBlur, onKeyDown, onBeforeInput, onPaste, ...props }: NumberInputProps) => {
+const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onFocus, onMouseUp, onBlur, onKeyDown, onBeforeInput, onPaste, ...props }: NumberInputProps) => {
   const isControlled = value !== undefined;
   const [uncontrolledValue, setUncontrolledValue] = useState<number | null>(defaultValue ?? null);
   const [pendingMinus, setPendingMinus] = useState(false);
+  const selectAllOnMouseUpRef = useRef(false);
+  const startedWithZeroRef = useRef(false);
 
   const currentNumber = isControlled ? (value ?? null) : uncontrolledValue;
   const displayValue = pendingMinus && currentNumber === null ? '-' : formatNumericDisplay(currentNumber, formatThousands);
@@ -121,9 +123,36 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
     applyRawValue(e.target.value);
   };
 
+  const handleFocus = (e: FocusEvent<HTMLInputElement>) => {
+    onFocus?.(e);
+    const isZero = currentNumber === 0 && !pendingMinus;
+    startedWithZeroRef.current = isZero;
+    if (isZero) {
+      e.currentTarget.select();
+      selectAllOnMouseUpRef.current = true;
+    }
+  };
+
+  const handleMouseUp = (e: MouseEvent<HTMLInputElement>) => {
+    onMouseUp?.(e);
+    if (selectAllOnMouseUpRef.current) {
+      e.preventDefault();
+      selectAllOnMouseUpRef.current = false;
+    }
+  };
+
   const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+    selectAllOnMouseUpRef.current = false;
+    const shouldRestoreZero = startedWithZeroRef.current && currentNumber === null;
+    startedWithZeroRef.current = false;
     if (pendingMinus) {
       setPendingMinus(false);
+    }
+    if (shouldRestoreZero) {
+      if (!isControlled) {
+        setUncontrolledValue(0);
+      }
+      onValueChange?.(0);
     }
     onBlur?.(e);
   };
@@ -137,6 +166,8 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
       onBeforeInput={handleBeforeInput}
       onPaste={handlePaste}
       onChange={handleChange}
+      onFocus={handleFocus}
+      onMouseUp={handleMouseUp}
       onBlur={handleBlur}
       className={cn('text-right tabular-nums', className)}
       {...props}
