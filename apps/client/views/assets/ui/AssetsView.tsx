@@ -486,6 +486,8 @@ export const AssetsView = ({
             const GroupIcon = visual.icon;
             const isLiquid = meta.key === 'cash_account';
             const showExpectedFlow = isLiquid || meta.key === 'savings_deposit';
+            const isInvestmentGroup = meta.key === 'investment';
+            const showCounterpartyColumn = meta.key === 'receivable_deposit' || meta.key === 'liability';
             const isDebtGroup = meta.key === 'liability';
             const groupCurrentTotal = items.reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0);
             const groupHasExpected = showExpectedFlow && items.some((item) => item.expectedFlows.length > 0);
@@ -650,9 +652,9 @@ export const AssetsView = ({
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
                               <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
-                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">보유량</th>
+                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">현재 잔액</th>
                               <th className="w-24 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-28">입출금 예정</th>
-                              <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-44">예상 잔액(평가액)</th>
+                              <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-44">예상 잔액</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
@@ -737,19 +739,100 @@ export const AssetsView = ({
                             })}
                           </tbody>
                         </table>
+                      ) : isInvestmentGroup ? (
+                        <table className="w-full table-fixed border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                              <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
+                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
+                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">원금 / 보유량</th>
+                              <th className="w-32 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">평가액</th>
+                              <th className="w-36 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-40">평가손익</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/80">
+                            {items.map((item) => {
+                              const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = computeAssetReturn(currentVal, item.principal);
+                              const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
+                              const isFxAsset = item.marketQuote?.assetKind === 'fx';
+                              return (
+                                <tr
+                                  key={item.id}
+                                  tabIndex={0}
+                                  onClick={() => handleOpenAssetDetail(item)}
+                                  onKeyDown={(event) => handleRowKeyDown(event, item)}
+                                  className="cursor-pointer transition-colors hover:bg-muted/25"
+                                >
+                                  <td className="min-w-0 py-3 pl-4 pr-2">
+                                    <div className="flex min-w-0 flex-col gap-0.5">
+                                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                        <span className="truncate text-left font-bold text-foreground">{item.name}</span>
+                                      </div>
+                                      <AssetOwnerDescription
+                                        ledgerId={activeLedgerId}
+                                        assetName={item.name}
+                                        member={memberById.get(item.ownerMemberId)}
+                                        institution={item.institution}
+                                        typeLabel={typeLabel}
+                                        memo={item.memo}
+                                        className="text-xs"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
+                                  <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
+                                    {item.marketQuote ? (
+                                      <span className="flex flex-col items-end gap-0.5">
+                                        <span className="font-semibold text-foreground">{formatQuantityWithUnit(item.marketQuote)}</span>
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {item.marketQuote.ratePerUnit !== null
+                                            ? isFxAsset
+                                              ? `1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
+                                              : `1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
+                                            : '참고 시세 미등록'}
+                                        </span>
+                                      </span>
+                                    ) : item.principal !== null ? (
+                                      <span className="font-medium text-muted-foreground">{formatWon(item.principal)}</span>
+                                    ) : (
+                                      <span className="text-muted-foreground">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-2 py-3 text-right text-sm font-bold tabular-nums whitespace-nowrap">
+                                    <span className={item.marketQuote ? 'text-primary' : 'text-foreground'}>
+                                      {currentVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(currentVal)}` : '—'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 pl-2 pr-4 text-right text-xs tabular-nums whitespace-nowrap">
+                                    {assetReturn ? (
+                                      <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                        {formatSignedWon(assetReturn.profit)}
+                                        {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="text-muted-foreground">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       ) : (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
                               <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
-                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th>
+                              {showCounterpartyColumn ? <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th> : null}
                               <th className="w-60 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-[272px]">{isDebtGroup ? '남은 원금' : '평가액'}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
                             {items.map((item) => {
                               const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = !showCounterpartyColumn ? computeAssetReturn(currentVal, item.principal) : null;
                               const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                               return (
                                 <tr
@@ -776,11 +859,24 @@ export const AssetsView = ({
                                     </div>
                                   </td>
                                   <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
-                                  <td className="min-w-0 px-2 py-3 text-right text-xs text-muted-foreground">
-                                    {getCounterpartyName(item) ? <span className="font-medium text-foreground break-keep">{getCounterpartyName(item)}</span> : null}
-                                  </td>
+                                  {showCounterpartyColumn ? (
+                                    <td className="min-w-0 px-2 py-3 text-right text-xs text-muted-foreground">
+                                      {getCounterpartyName(item) ? <span className="font-medium text-foreground break-keep">{getCounterpartyName(item)}</span> : null}
+                                    </td>
+                                  ) : null}
                                   <td className={cn('py-3 pl-2 pr-4 text-right text-sm font-bold tabular-nums whitespace-nowrap', isDebtGroup ? 'text-destructive' : 'text-foreground')}>
-                                    {currentVal !== null ? formatWon(currentVal) : '—'}
+                                    <span className="flex flex-col items-end gap-0.5">
+                                      <span>{currentVal !== null ? formatWon(currentVal) : '—'}</span>
+                                      {assetReturn ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
+                                        </span>
+                                      ) : null}
+                                    </span>
                                   </td>
                                 </tr>
                               );
