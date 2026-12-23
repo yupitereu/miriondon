@@ -731,17 +731,12 @@ export const AiDraftReviewModal = ({
                   {row.memberId && memberNamesById.has(row.memberId) ? (
                     <>
                       <MemberAvatar ledgerId={ledgerId} memberId={row.memberId} size="xs" variant="avatar" />
-                      <span>{memberNamesById.get(row.memberId)}</span>
+                      <span className="shrink-0 whitespace-nowrap">{memberNamesById.get(row.memberId)}</span>
                     </>
                   ) : row.memberName ? (
-                    <span className="shrink-0">{row.memberName}</span>
+                    <span className="shrink-0 whitespace-nowrap">{row.memberName}</span>
                   ) : null}
-                  {(row.cardId || row.assetId) && row.paymentMethodName ? (
-                    <span className="truncate">
-                      {row.paymentOwnerName ? row.paymentOwnerName + ' · ' : ''}
-                      {row.paymentMethodName}
-                    </span>
-                  ) : null}
+                  {(row.cardId || row.assetId) && row.paymentMethodName ? <span className="min-w-0 truncate">{row.paymentMethodName}</span> : null}
                   {missing.includes('paymentMethod') ? <Badge variant="destructive">{row.recurring ? '결제 수단 확인' : '결제수단 확인'}</Badge> : null}
                   {row.recurring &&
                     missing
