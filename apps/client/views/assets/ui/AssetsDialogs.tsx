@@ -1,7 +1,6 @@
 'use client';
 
 import { metalCentigrams, metalValue, supportsAssetPrincipal, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
-import { ProfileAvatar } from '@repo/ui-composition';
 import {
   Button,
   Dialog,
@@ -38,7 +37,7 @@ import {
 
 import { MemberAvatar, useLedgerMemberProfile } from '@/entities/ledger';
 import { formatSignedWon, formatWon } from '@/shared/lib';
-import type { AssetOverviewItemDto, AssetReceivablePersonSummaryDto, GoldReferenceRateDto, LedgerMemberProfileDto } from '@/shared/types';
+import type { AssetOverviewItemDto, GoldReferenceRateDto, LedgerMemberProfileDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 
 export type AssetBalanceEditSubmitPayload = {
@@ -647,71 +646,6 @@ export const LivingBudgetDiffDialog = ({
         <DialogFooter>
           <Button type="button" variant="primary" onClick={() => onOpenChange(false)}>
             확인
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-export const AssetReceivablesDialog = ({
-  open,
-  onOpenChange,
-  receivablesByPerson,
-  totalUncollected,
-  ledgerId,
-  memberProfiles
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  receivablesByPerson: AssetReceivablePersonSummaryDto[];
-  totalUncollected: number;
-  ledgerId: string;
-  memberProfiles: readonly LedgerMemberProfileDto[];
-}) => {
-  const memberMap = new Map(memberProfiles.map((member) => [member.id, member]));
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>1/N 정산 미회수 요약</DialogTitle>
-          <DialogDescription>전체 기간 기준으로 아직 정산받지 못한 금액이에요.</DialogDescription>
-        </DialogHeader>
-
-        <DialogBody className="flex flex-col gap-3 py-3">
-          <div className="flex items-center justify-between rounded-xl border border-positive/30 bg-positive-tint/30 px-list-x py-list-y text-sm tabular-nums">
-            <span className="font-semibold text-foreground">총 미회수 금액</span>
-            <strong className="text-base font-extrabold text-positive">{formatWon(totalUncollected)}</strong>
-          </div>
-
-          <div className="divide-y divide-border rounded-xl border border-border bg-card">
-            {receivablesByPerson.map((item) => {
-              const member = item.personMemberId ? memberMap.get(item.personMemberId) : undefined;
-              const personName = member?.name ?? item.personName ?? '구성원';
-              return (
-                <div key={item.key} className="flex items-center justify-between gap-2 px-list-x py-list-y text-sm">
-                  <div className="flex min-w-0 items-center gap-2">
-                    {item.personMemberId ? (
-                      <MemberAvatar ledgerId={ledgerId} memberId={item.personMemberId} size="xs" variant="avatar" />
-                    ) : (
-                      <ProfileAvatar name={personName} variant="non-member" className="size-5 cursor-default text-[10px]" />
-                    )}
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate font-semibold text-foreground">{personName}</span>
-                      <span className="text-[11px] text-muted-foreground">{item.count}건 미회수</span>
-                    </div>
-                  </div>
-                  <strong className="font-bold text-positive tabular-nums">{formatWon(item.amount)}</strong>
-                </div>
-              );
-            })}
-          </div>
-        </DialogBody>
-
-        <DialogFooter>
-          <Button type="button" variant="primary" onClick={() => onOpenChange(false)}>
-            닫기
           </Button>
         </DialogFooter>
       </DialogContent>

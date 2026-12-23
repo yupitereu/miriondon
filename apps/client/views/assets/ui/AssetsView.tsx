@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Calculator, ChevronDown, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -37,7 +37,7 @@ import {
   getCounterpartyRoleLabel
 } from '../model/assets-data';
 
-import { AssetDetailDialog, AssetReceivablesDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
+import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
 import { formatSignedWon, formatWon } from '@/shared/lib';
@@ -171,7 +171,6 @@ export const AssetsView = ({
     nonce: 0
   });
   const [diffDialogOpen, setDiffDialogOpen] = useState(false);
-  const [receivablesDialogOpen, setReceivablesDialogOpen] = useState(false);
 
   const memberById = useMemo(() => new Map(memberProfiles.map((member) => [member.id, member])), [memberProfiles]);
   const ownerOptions = useMemo(() => memberProfiles.map((member) => member.name), [memberProfiles]);
@@ -411,34 +410,6 @@ export const AssetsView = ({
           ) : null}
         </SummaryHeroCard>
       </section>
-
-      {data.totalUncollected > 0 ? (
-        <>
-          <section aria-label="미회수 현황">
-            <button
-              type="button"
-              onClick={() => setReceivablesDialogOpen(true)}
-              className="group flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border-strong bg-card px-list-x py-list-y text-left transition-colors hover:border-positive/50 hover:bg-positive-tint/25"
-            >
-              <div className="flex min-w-0 items-center gap-section-gap">
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive">
-                  <HandCoins className="size-4" />
-                </span>
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-xs font-bold text-foreground">미회수 금액</span>
-                  <span className="text-[13px] font-extrabold text-positive tabular-nums min-[360px]:text-sm">{formatWon(data.totalUncollected)}</span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">상대 {data.receivablesByPerson.length}명</span>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-muted-foreground transition-colors group-hover:text-positive">
-                <span className="hidden min-[360px]:inline">상대별 보기</span>
-                <ChevronRight className="size-4" />
-              </span>
-            </button>
-          </section>
-          <hr className="border-0 border-t border-border" />
-        </>
-      ) : null}
 
       <SearchFilterToolbar
         ariaLabel="자산 검색 및 필터"
@@ -899,15 +870,6 @@ export const AssetsView = ({
         livingAssets={livingAssets}
         livingBudgetBaseline={data.livingBudgetBaseline}
         currentMonthLabel={currentMonthLabel}
-      />
-
-      <AssetReceivablesDialog
-        open={receivablesDialogOpen}
-        onOpenChange={setReceivablesDialogOpen}
-        receivablesByPerson={data.receivablesByPerson}
-        totalUncollected={data.totalUncollected}
-        ledgerId={activeLedgerId}
-        memberProfiles={memberProfiles}
       />
 
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>

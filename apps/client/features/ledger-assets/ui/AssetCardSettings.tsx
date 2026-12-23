@@ -266,9 +266,6 @@ export const AssetCardSettings = ({
           <div className="flex items-center gap-1.5">
             <CreditCard aria-hidden="true" className="size-4 text-primary" />
             <h2 className="text-base font-bold">카드</h2>
-            <Badge variant="count" className="tabular-nums">
-              {filteredCards.length}
-            </Badge>
           </div>
           {isReorderingCards ? (
             <div className="flex items-center gap-1.5">

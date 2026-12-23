@@ -125,9 +125,6 @@ export const AssetListSection = ({
         <div className="flex items-center gap-1.5">
           <Landmark aria-hidden="true" className="size-4 text-primary" />
           <h2 className="text-base font-bold">자산</h2>
-          <Badge variant="count" className="tabular-nums">
-            {visibleAssets.length}
-          </Badge>
         </div>
         {isReordering ? (
           <div className="flex items-center gap-1.5">

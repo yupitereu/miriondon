@@ -905,7 +905,7 @@ export const FundsView = ({
                 }, new Map<string, typeof visibleItems>())
               ).map(([dateLabel, dateItems]) => (
                 <section key={dateLabel} aria-label={`${dateLabel} 납부 내역`} className="border-t border-border-strong/60 first:border-t-0">
-                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground tabular-nums">{dateLabel}</div>
+                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground/75 tabular-nums">{dateLabel}</div>
                   <div className="divide-y divide-border">
                     {dateItems.map((item) => {
                       const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
@@ -975,7 +975,7 @@ export const FundsView = ({
                         <td className="py-1 pl-1 pr-0" onClick={(e) => e.stopPropagation()}>
                           <Checkbox checked={checked} aria-label={`${item.merchant} 선택`} onCheckedChange={() => handleToggleItem(item.id)} />
                         </td>
-                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/85 tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                         <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{item.merchant}</span>

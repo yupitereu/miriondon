@@ -1,7 +1,7 @@
 'use client';
 
-import { Button, Card, CardContent, Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
-import { useQuery } from '@tanstack/react-query';
+import { Button, Card, CardContent } from '@repo/ui-core';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
@@ -28,19 +28,18 @@ export const useSettlementLedgerShell = () => {
   return { profile, activeLedgerId, shellLedgers, setSelectedLedgerId };
 };
 
-/** 월별/연간 결산 라우트 전환용 세그먼트 탭. */
-export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => (
-  <Tabs variant="segment" value={mode} className="w-auto">
-    <TabsList className="w-auto">
-      <TabsTrigger value="monthly" asChild className="px-list-x md:px-4">
-        <Link href="/settlement/monthly">월별</Link>
-      </TabsTrigger>
-      <TabsTrigger value="annual" asChild className="px-list-x md:px-4">
-        <Link href="/settlement/annual">연간</Link>
-      </TabsTrigger>
-    </TabsList>
-  </Tabs>
-);
+/** 월별/연간 결산 라우트 전환 버튼. */
+export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => {
+  const isMonthly = mode === 'monthly';
+  return (
+    <Button asChild variant="outline" size="sm" className="shrink-0 gap-1">
+      <Link href={isMonthly ? '/settlement/annual' : '/settlement/monthly'}>
+        <span>{isMonthly ? '연간 보기' : '월별 보기'}</span>
+        <ArrowRight aria-hidden="true" className="size-3.5" />
+      </Link>
+    </Button>
+  );
+};
 
 /** 결산 데이터 로딩 중 AppShell 레이아웃과 스피너를 표시한다. */
 export const SettlementLoadingShell = ({

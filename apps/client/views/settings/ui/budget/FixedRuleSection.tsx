@@ -274,9 +274,6 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
         <div className="flex items-center gap-1.5">
           <Icon aria-hidden="true" className={cn('size-4', config.amountTextClass)} />
           <h2 className="text-base font-bold">{config.title}</h2>
-          <Badge variant="count" className="tabular-nums">
-            {filteredRules.length}
-          </Badge>
           <Popover>
             <PopoverTrigger asChild>
               <button
