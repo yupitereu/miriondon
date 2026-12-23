@@ -123,11 +123,9 @@ const SelectContent = ({ className, children, position = 'popper', collisionPadd
         }}
         {...props}
       >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport className={cn('min-h-0 flex-1 overflow-y-auto p-1', position === 'popper' && 'w-full min-w-[var(--radix-select-trigger-width)]')}>
+        <SelectPrimitive.Viewport className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain p-1', position === 'popper' && 'w-full min-w-[var(--radix-select-trigger-width)]')}>
           {children}
         </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );
@@ -141,7 +139,7 @@ const SelectItem = ({ className, children, ...props }: ComponentProps<typeof Sel
   return (
     <SelectPrimitive.Item
       className={cn(
-        'relative flex min-h-9 w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none',
+        'relative flex min-h-9 w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none',
         'focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className
       )}

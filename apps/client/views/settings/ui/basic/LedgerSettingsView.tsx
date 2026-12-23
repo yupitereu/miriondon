@@ -228,6 +228,17 @@ export const LedgerSettingsView = () => {
     }
   });
 
+  const reorderMembers = useMutation({
+    mutationFn: (memberIds: string[]) => apiClient.patch(`/ledgers/${activeLedgerId}/members/reorder`, { memberIds }),
+    onSuccess: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
+    },
+    onError: (error: unknown) => {
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '잠시 후 다시 시도해 주세요.';
+      void dialog.alert({ title: '구성원 순서를 저장하지 못했어요', description: message });
+    }
+  });
+
   const resendInvitation = useMutation({
     mutationFn: (payload: { memberId: string; email: string }) => apiClient.post<InvitationSendResult>('/invitations/resend', { ledgerId: activeLedgerId, ...payload }),
     onSuccess: async ({ data }) => {
@@ -581,6 +592,10 @@ export const LedgerSettingsView = () => {
             setOutsiderName(person.name);
             setOutsiderAvatarColor(parseProfileAvatarColor(person.avatarColor));
           }}
+          onReorderMembers={async (memberIds) => {
+            await reorderMembers.mutateAsync(memberIds);
+          }}
+          reorderingMembers={reorderMembers.isPending}
         />
         {isOwner ? (
           <section className="rounded-xl border border-border bg-card p-4 sm:p-5">

@@ -149,7 +149,7 @@ export const AssetListSection = ({
             {canReorder ? (
               <Button type="button" variant="outline" size="sm" aria-label="자산 순서 변경" onClick={startReorder}>
                 <ArrowUpDown className="size-3.5" />
-                <span className="hidden min-[380px]:inline">순서 변경</span>
+                <span className="hidden sm:inline">순서 변경</span>
               </Button>
             ) : null}
             <Button type="button" variant="primary" size="sm" onClick={onAddAsset}>
@@ -236,61 +236,78 @@ export const AssetListSection = ({
                       <th scope="col" className="w-28 px-2 py-2 text-left font-medium lg:w-36">
                         {value === 'cash_account' ? '유형 · 기관' : '유형'}
                       </th>
-                      <th scope="col" className="w-[126px] px-2 py-2 text-left font-medium lg:w-40">
+                      <th scope="col" className="w-[146px] py-2 pl-2 pr-4 text-left font-medium lg:w-44">
                         {column}
-                      </th>
-                      <th scope="col" className="w-16 py-2 pl-2 pr-4 text-right font-medium lg:w-[74px]">
-                        관리
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/80">
-                    {assets.map((asset) => (
-                      <tr key={asset.id} className={cn('hover:bg-muted/25', asset.inactive && 'bg-muted/25 opacity-75')}>
-                        <td className="py-2.5 pl-4 pr-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
-                              {asset.name}
-                            </span>
-                            {asset.isPrivate ? (
-                              <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
-                                <Lock aria-hidden="true" className="size-2.5" />
-                                비공개
-                              </Badge>
-                            ) : null}
-                            {asset.inactive ? (
-                              <Badge variant="neutral" className="shrink-0">
-                                사용 중지
-                              </Badge>
-                            ) : null}
-                          </div>
-                          {asset.memo ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{asset.memo}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5 text-xs font-medium">
-                          <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
-                        </td>
-                        <td className="px-2 py-2.5">
-                          <p className="truncate text-xs font-medium">{getSubtypeName(asset)}</p>
-                          {value === 'cash_account' && asset.institution ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{asset.institution}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5">
-                          {value === 'cash_account' ? (
-                            <AssetConnections asset={asset} settings={settings} />
-                          ) : (
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {value === 'receivable_deposit' ? '—' : value === 'savings_deposit' || value === 'investment' || value === 'real_estate' || value === 'liability' ? asset.institution || '—' : '—'}
-                            </span>
+                    {assets.map((asset) => {
+                      const editable = canEdit(asset.ownerMemberId);
+                      return (
+                        <tr
+                          key={asset.id}
+                          role={editable ? 'button' : undefined}
+                          tabIndex={editable ? 0 : undefined}
+                          aria-label={editable ? `${asset.name} 관리` : undefined}
+                          onClick={editable ? () => onEditAsset(asset) : undefined}
+                          onKeyDown={
+                            editable
+                              ? (event) => {
+                                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                                  event.preventDefault();
+                                  onEditAsset(asset);
+                                }
+                              : undefined
+                          }
+                          className={cn(
+                            'transition-colors',
+                            editable && 'cursor-pointer hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                            asset.inactive && 'bg-muted/25 opacity-75'
                           )}
-                        </td>
-                        <td className="py-2.5 pl-2 pr-4 text-right">
-                          {canEdit(asset.ownerMemberId) ? (
-                            <Button type="button" size="sm" variant="outline" aria-label={`${asset.name} 수정`} onClick={() => onEditAsset(asset)}>
-                              수정
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
+                        >
+                          <td className="py-2.5 pl-4 pr-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
+                                {asset.name}
+                              </span>
+                              {asset.isPrivate ? (
+                                <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
+                                  <Lock aria-hidden="true" className="size-2.5" />
+                                  비공개
+                                </Badge>
+                              ) : null}
+                              {asset.inactive ? (
+                                <Badge variant="neutral" className="shrink-0">
+                                  사용 중지
+                                </Badge>
+                              ) : null}
+                            </div>
+                            {asset.memo ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{asset.memo}</p> : null}
+                          </td>
+                          <td className="px-2 py-2.5 text-xs font-medium">
+                            <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
+                          </td>
+                          <td className="px-2 py-2.5">
+                            <p className="truncate text-xs font-medium">{getSubtypeName(asset)}</p>
+                            {value === 'cash_account' && asset.institution ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{asset.institution}</p> : null}
+                          </td>
+                          <td className="py-2.5 pl-2 pr-4">
+                            {value === 'cash_account' ? (
+                              <AssetConnections asset={asset} settings={settings} />
+                            ) : (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {value === 'receivable_deposit'
+                                  ? '—'
+                                  : value === 'savings_deposit' || value === 'investment' || value === 'real_estate' || value === 'liability'
+                                    ? asset.institution || '—'
+                                    : '—'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -28,9 +28,23 @@ import {
   type ReceivableTabKey
 } from '@/features/ledger-receivables';
 import { apiAssetUrl } from '@/shared/api';
-import { useAssistantReview, formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon, useStoredJson } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableEntryDto, ReceivableRecordDto, ReceivablesResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
+
+const DEFAULT_RECEIVABLES_SUMMARY_OPEN: Record<ReceivableTabKey, boolean> = {
+  waiting: true,
+  completed: false
+};
+
+const parseReceivablesSummaryOpen = (parsed: unknown): Record<ReceivableTabKey, boolean> | null => {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  return {
+    waiting: typeof record.waiting === 'boolean' ? record.waiting : DEFAULT_RECEIVABLES_SUMMARY_OPEN.waiting,
+    completed: typeof record.completed === 'boolean' ? record.completed : DEFAULT_RECEIVABLES_SUMMARY_OPEN.completed
+  };
+};
 
 const TAB_ITEMS: ReadonlyArray<{ key: ReceivableTabKey; label: string }> = [
   { key: 'waiting', label: '정산 대기' },
@@ -124,7 +138,11 @@ export const ReceivablesView = ({
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [summaryOpenByTab, setSummaryOpenByTab] = useState<Record<ReceivableTabKey, boolean>>({ waiting: true, completed: false });
+  const [summaryOpenByTab, setSummaryOpenByTab] = useStoredJson<Record<ReceivableTabKey, boolean>>(
+    activeLedgerId ? `miriondon:receivables:summary-open:${activeLedgerId}` : '',
+    DEFAULT_RECEIVABLES_SUMMARY_OPEN,
+    parseReceivablesSummaryOpen
+  );
   const [bulkDialogState, setBulkDialogState] = useState<{ open: boolean; nonce: number }>({ open: false, nonce: 0 });
 
   const isCompletedTab = activeTab === 'completed';
@@ -428,8 +446,15 @@ export const ReceivablesView = ({
             </button>
           </div>
 
-          {isSummaryOpen ? (
-            <div className="border-t border-border">
+          <div
+            aria-hidden={!isSummaryOpen}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+              isSummaryOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            )}
+          >
+            <div className="min-h-0 overflow-hidden" inert={!isSummaryOpen || undefined}>
+              <div className="border-t border-border">
               {personSummary.length === 0 ? (
                 <p className="px-4 py-5 text-center text-xs text-muted-foreground">선택된 내역 없음</p>
               ) : activeTab === 'waiting' ? (
@@ -531,7 +556,8 @@ export const ReceivablesView = ({
                 </>
               )}
             </div>
-          ) : null}
+            </div>
+          </div>
         </Card>
       ) : null}
 

@@ -313,7 +313,7 @@ export const AssetRegistrationDialog = ({
                   {supportsPrincipal ? (
                     <div className={fieldClass}>
                       <label htmlFor={principalId} className={labelClass}>
-                        투자 원금 (선택)
+                        투자 원금 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
                       </label>
                       <NumberInput
                         id={principalId}

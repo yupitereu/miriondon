@@ -290,7 +290,7 @@ export const AssetCardSettings = ({
               {canReorderCards ? (
                 <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={startCardReorder}>
                   <ArrowUpDown className="size-3.5" />
-                  <span className="hidden min-[380px]:inline">순서 변경</span>
+                  <span className="hidden sm:inline">순서 변경</span>
                 </Button>
               ) : null}
               <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setRegistering(true)}>
@@ -383,11 +383,8 @@ export const AssetCardSettings = ({
                         <th scope="col" className="w-32 px-2 py-2 text-left font-medium lg:w-40">
                           {value === 'credit' ? '결제일 · 이용기간' : '유형'}
                         </th>
-                        <th scope="col" className="w-[126px] px-2 py-2 text-left font-medium lg:w-40">
+                        <th scope="col" className="w-[150px] py-2 pl-2 pr-4 text-left font-medium lg:w-48">
                           {value === 'credit' ? '결제 계좌' : '출금 계좌'}
-                        </th>
-                        <th scope="col" className="w-[92px] py-2 pl-2 pr-4 text-right font-medium lg:w-24">
-                          관리
                         </th>
                       </tr>
                     </thead>
@@ -398,7 +395,22 @@ export const AssetCardSettings = ({
                         const paymentDayText = item.paymentDay ? (item.paymentDay === 31 ? '매월 말일' : `매월 ${item.paymentDay}일`) : '미설정';
                         const billingPeriod = value === 'credit' ? getCardBillingPeriod(item.issuer, item.paymentDay, settings.cardBillingPeriodsByIssuer) : undefined;
                         return (
-                          <tr key={item.id} className={cn('hover:bg-muted/25', item.status === 'inactive' && 'bg-muted/25 opacity-75')}>
+                          <tr
+                            key={item.id}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`${item.name} 카드 정보`}
+                            onClick={() => setCardId(item.id)}
+                            onKeyDown={(event) => {
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              setCardId(item.id);
+                            }}
+                            className={cn(
+                              'cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                              item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                            )}
+                          >
                             <td className="py-2.5 pl-4 pr-2">
                               <div className="flex min-w-0 items-center gap-3">
                                 <CardPlate card={item} />
@@ -438,15 +450,10 @@ export const AssetCardSettings = ({
                                 <p className="truncate text-xs font-medium">체크카드</p>
                               )}
                             </td>
-                            <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                            <td className="py-2.5 pl-2 pr-4 text-xs text-muted-foreground">
                               <span className="block truncate" title={paymentAssetName}>
                                 {paymentAssetName}
                               </span>
-                            </td>
-                            <td className="py-2.5 pl-2 pr-4 text-right">
-                              <Button type="button" size="sm" variant="outline" aria-label={`${item.name} 카드 정보`} onClick={() => setCardId(item.id)}>
-                                카드 정보
-                              </Button>
                             </td>
                           </tr>
                         );

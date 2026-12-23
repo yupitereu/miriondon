@@ -39,7 +39,7 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { CategoryIcon, FundingAccountSelect, MemberAvatar, MemberSelect, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIcon, FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodSelect, type CategoryIconKey } from '@/entities/ledger';
 import { getCategoryChipToneClass, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
@@ -383,7 +383,7 @@ export const ExpenseFormFields = ({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${idPrefix}-memo`} className="text-xs font-semibold text-foreground">
-              상세내역 (선택)
+              상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
             </label>
             <Input id={`${idPrefix}-memo`} value={draft.memo} onChange={(event) => onChange({ ...draft, memo: event.target.value })} placeholder="예: 팀 점심 회식 · 2인 정산" />
           </div>
@@ -414,29 +414,22 @@ export const ExpenseFormFields = ({
 
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-foreground">결제 수단</span>
-            <Select value={draft.paymentMethodKey} disabled={baseFieldsLocked} onValueChange={handlePaymentMethodChange}>
-              <SelectTrigger aria-label="결제 수단" invalid={Boolean(invalidFields?.paymentMethod)}>
-                <SelectValue placeholder="결제 수단 선택" />
-              </SelectTrigger>
-              <SelectContent>
-                {paymentOptions.map((method) => (
-                  <SelectItem key={method.key} value={method.key}>
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      {method.ownerMemberId ? <MemberAvatar ledgerId={ledgerId} memberId={method.ownerMemberId} size="xs" variant="avatar" /> : null}
-                      <span className="truncate">
-                        {paymentOptions.some((other) => other.key !== method.key && other.label === method.label) ? memberNamesById.get(method.ownerMemberId) + ' · ' : ''}
-                        {method.label}
-                      </span>
-                      {isRecommended(method) ? (
-                        <Badge variant="wine" size="sm" className="shrink-0">
-                          추천
-                        </Badge>
-                      ) : null}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PaymentMethodSelect
+              ledgerId={ledgerId}
+              value={draft.paymentMethodKey}
+              disabled={baseFieldsLocked}
+              invalid={Boolean(invalidFields?.paymentMethod)}
+              memberNamesById={memberNamesById}
+              preferredOwnerMemberId={draft.userMemberId}
+              onValueChange={handlePaymentMethodChange}
+              options={paymentOptions.map((method) => ({
+                value: method.key,
+                label: method.label,
+                ownerMemberId: method.ownerMemberId,
+                kind: method.kind,
+                recommended: isRecommended(method)
+              }))}
+            />
           </div>
         </div>
 

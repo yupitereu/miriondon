@@ -56,10 +56,26 @@ import {
   type FundAccountGroupSummary,
   type FundPeriodScope
 } from '@/features/ledger-funds';
-import { useAssistantReview, formatSignedWon, formatWon } from '@/shared/lib';
+import { useAssistantReview, formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { FundAccountMetaDto, FundTransactionItemDto, FundsMonthlyResponseDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 import { AppShell } from '@/widgets/app-shell';
+
+const DEFAULT_FUNDS_SUMMARY_OPEN: Record<ExpensePaymentStatusLabel, boolean> = {
+  '납부 준비': true,
+  '납부 대기': false,
+  '납부 완료': false
+};
+
+const parseFundsSummaryOpen = (parsed: unknown): Record<ExpensePaymentStatusLabel, boolean> | null => {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  return {
+    '납부 준비': typeof record['납부 준비'] === 'boolean' ? record['납부 준비'] : DEFAULT_FUNDS_SUMMARY_OPEN['납부 준비'],
+    '납부 대기': typeof record['납부 대기'] === 'boolean' ? record['납부 대기'] : DEFAULT_FUNDS_SUMMARY_OPEN['납부 대기'],
+    '납부 완료': typeof record['납부 완료'] === 'boolean' ? record['납부 완료'] : DEFAULT_FUNDS_SUMMARY_OPEN['납부 완료']
+  };
+};
 
 const getAdjustmentTextClass = (adjustment: number) => (adjustment !== 0 ? 'font-semibold text-foreground' : 'text-muted-foreground');
 
@@ -158,11 +174,11 @@ export const FundsView = ({
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const [activeStatus, setActiveStatus] = useState<ExpensePaymentStatusLabel>('납부 준비');
-  const [summaryOpenByTab, setSummaryOpenByTab] = useState<Record<ExpensePaymentStatusLabel, boolean>>({
-    '납부 준비': true,
-    '납부 대기': false,
-    '납부 완료': false
-  });
+  const [summaryOpenByTab, setSummaryOpenByTab] = useStoredJson<Record<ExpensePaymentStatusLabel, boolean>>(
+    activeLedgerId ? `miriondon:funds:summary-open:${activeLedgerId}` : '',
+    DEFAULT_FUNDS_SUMMARY_OPEN,
+    parseFundsSummaryOpen
+  );
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
   // 확인 도중 새로 조회된 거래가 일괄 처리에 포함되지 않도록 요청한 회차를 고정한다.
@@ -675,8 +691,15 @@ export const FundsView = ({
             </button>
           </div>
 
-          {isSummaryOpen ? (
-            <div className="border-t border-border">
+          <div
+            aria-hidden={!isSummaryOpen}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+              isSummaryOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            )}
+          >
+            <div className="min-h-0 overflow-hidden" inert={!isSummaryOpen || undefined}>
+              <div className="border-t border-border">
               {summaryGroups.length === 0 ? (
                 <p className="px-4 py-5 text-center text-xs text-muted-foreground">{selectedItems.length === 0 ? '선택된 내역 없음' : '계좌 이동이 필요한 내역 없음'}</p>
               ) : activeStatus === '납부 준비' ? (
@@ -792,7 +815,8 @@ export const FundsView = ({
                 </>
               )}
             </div>
-          ) : null}
+            </div>
+          </div>
         </Card>
       ) : null}
 

@@ -714,8 +714,15 @@ export const InstallmentsView = ({
                       </span>
                     </button>
 
-                    {isOpen ? (
-                      <div className="divide-y divide-border border-t border-border bg-card">
+                    <div
+                      aria-hidden={!isOpen}
+                      className={cn(
+                        'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                        isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                      )}
+                    >
+                      <div className="min-h-0 overflow-hidden" inert={!isOpen || undefined}>
+                        <div className="divide-y divide-border border-t border-border bg-card">
                         {row.entries.map(({ round, plan }) => {
                           const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[round.status];
                           return (
@@ -745,8 +752,9 @@ export const InstallmentsView = ({
                             </button>
                           );
                         })}
+                        </div>
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 );
               })}

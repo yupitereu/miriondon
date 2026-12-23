@@ -17,7 +17,7 @@ const SheetOverlay = ({ className, ...props }: ComponentProps<typeof DialogPrimi
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] data-[state=open]:animate-sheet-overlay-in data-[state=closed]:animate-sheet-overlay-out motion-reduce:animate-none',
+        'fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-sheet-overlay-in data-[state=closed]:animate-sheet-overlay-out motion-reduce:animate-none',
         className
       )}
       {...props}

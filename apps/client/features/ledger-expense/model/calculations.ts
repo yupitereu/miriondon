@@ -77,7 +77,7 @@ export const buildPaymentMethodOptions = (
       ownerMemberId: account.ownerMemberId,
       paymentAssetId: account.id,
       defaultFundingAssetId: account.id,
-      label: isCash ? account.name : `${account.name} (직접 이체)`
+      label: account.name
     };
   });
 

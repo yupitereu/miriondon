@@ -463,6 +463,13 @@
       "when": 1797994000000,
       "tag": "0065_split_asset_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798004000000,
+      "tag": "0066_ledger_member_sort_order",
+      "breakpoints": true
     }
   ]
 }

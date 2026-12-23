@@ -18,7 +18,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { CategoryIcon, MemberAvatar, type CategoryIconKey } from '@/entities/ledger';
@@ -430,20 +430,33 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                   <th scope="col" className="w-36 px-2 py-list-y text-left font-medium whitespace-nowrap lg:w-44">
                     {config.partyColumnLabel}
                   </th>
-                  <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                  <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-36">
                     {config.amountColumnLabel}
-                  </th>
-                  <th scope="col" className="w-12 px-1 py-list-y text-center font-medium whitespace-nowrap">
-                    수정
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
                   const isPaused = rule.status === 'paused';
+                  const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
                   const { net, discount } = getRuleDisplayAmount(kind, rule);
                   return (
-                    <tr key={rule.id} className={cn('hover:bg-muted/20', isPaused && 'opacity-70')}>
+                    <tr
+                      key={rule.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${displayTitle} 수정`}
+                      onClick={() => onEdit(rule)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        onEdit(rule);
+                      }}
+                      className={cn(
+                        'cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                        isPaused && 'opacity-70'
+                      )}
+                    >
                       <td className="px-2 py-list-y text-center text-xs">
                         <p className="font-semibold text-foreground tabular-nums">매월 {rule.day}일</p>
                         {isPaused ? <p className="mt-0.5 text-[11px] font-medium text-warning">일시중지</p> : null}
@@ -465,21 +478,9 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
                         </div>
                       </td>
-                      <td className="px-2 py-list-y text-right whitespace-nowrap tabular-nums">
+                      <td className="px-3 py-list-y text-right whitespace-nowrap tabular-nums">
                         <p className={cn('font-bold', config.amountTextClass)}>{net === null ? '금액 미입력' : formatWon(net)}</p>
                         {discount > 0 ? <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">할인 -{formatWon(discount)}</p> : null}
-                      </td>
-                      <td className="px-1 py-list-y text-center">
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="outline"
-                          aria-label={`${rule.title || rule.payer || '고정 거래'} 수정`}
-                          title={`${rule.title || rule.payer || '고정 거래'} 수정`}
-                          onClick={() => onEdit(rule)}
-                        >
-                          <Pencil aria-hidden="true" className="size-3.5" />
-                        </Button>
                       </td>
                     </tr>
                   );

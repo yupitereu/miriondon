@@ -514,7 +514,7 @@ export const AssetDetailDialog = ({
               <div className="flex flex-col gap-2">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="asset-principal-amount" className="text-xs font-semibold text-foreground">
-                    투자 원금 (선택)
+                    투자 원금 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
                   </label>
                   <NumberInput
                     id="asset-principal-amount"

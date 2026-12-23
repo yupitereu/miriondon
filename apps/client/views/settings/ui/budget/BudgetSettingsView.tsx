@@ -5,7 +5,7 @@ import { TransactionListHeader, dialog } from '@repo/ui-composition';
 import { Badge, Button, Card, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowRight, ArrowUpDown, CircleHelp, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, ChevronRight, CircleHelp, Plus, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -468,12 +468,12 @@ export const BudgetSettingsView = () => {
                     variant="outline"
                     size="sm"
                     aria-label="분류 순서 변경"
-                    className="shrink-0 px-3 min-[380px]:px-3"
+                    className="shrink-0 px-2.5 sm:px-3"
                     disabled={!canConfigure}
                     onClick={() => handleStartReorder()}
                   >
                     <ArrowUpDown className="size-3.5" />
-                    <span className="hidden min-[380px]:inline">순서 변경</span>
+                    <span className="hidden sm:inline">순서 변경</span>
                   </Button>
                 ) : null}
                 <Button
@@ -534,29 +534,28 @@ export const BudgetSettingsView = () => {
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
                   <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-section-gap p-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
-                        style={{ backgroundColor: colorValue }}
-                      >
-                        <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
+                    <button
+                      type="button"
+                      disabled={!canConfigure}
+                      aria-label={`${category.name} 수정`}
+                      onClick={() => setEditingCategory(category)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
+                          style={{ backgroundColor: colorValue }}
+                        >
+                          <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
+                        </span>
+                        <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
+                        <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
+                          {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                        </Badge>
                       </span>
-                      <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
-                      <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
-                        {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
-                      </Badge>
-                      <button
-                        type="button"
-                        disabled={!canConfigure}
-                        aria-label={`${category.name} 수정`}
-                        title={`${category.name} 수정`}
-                        onClick={() => setEditingCategory(category)}
-                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                    </div>
+                      {canConfigure ? <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : null}
+                    </button>
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
@@ -674,9 +673,24 @@ export const BudgetSettingsView = () => {
                     const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
-                      <tr key={category.id} data-budget-id={category.id} className="hover:bg-muted/20">
+                      <tr
+                        key={category.id}
+                        data-budget-id={category.id}
+                        onClick={(event) => {
+                          if (!canConfigure) return;
+                          if ((event.target as HTMLElement).closest('input, button, label, a')) return;
+                          setEditingCategory(category);
+                        }}
+                        className={cn('transition-colors', canConfigure && 'cursor-pointer hover:bg-muted/35')}
+                      >
                         <td className="px-3 py-list-y">
-                          <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!canConfigure}
+                            aria-label={`${category.name} 수정`}
+                            onClick={() => setEditingCategory(category)}
+                            className="flex cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
+                          >
                             <span
                               aria-hidden="true"
                               className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))}
@@ -688,17 +702,7 @@ export const BudgetSettingsView = () => {
                             <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
                               {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                             </Badge>
-                            <button
-                              type="button"
-                              disabled={!canConfigure}
-                              aria-label={`${category.name} 수정`}
-                              title={`${category.name} 수정`}
-                              onClick={() => setEditingCategory(category)}
-                              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <Pencil className="size-3.5" />
-                            </button>
-                          </div>
+                          </button>
                         </td>
                         <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>

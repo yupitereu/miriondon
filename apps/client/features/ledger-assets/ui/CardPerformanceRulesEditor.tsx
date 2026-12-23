@@ -236,7 +236,7 @@ export const CardPerformanceRulesEditor = ({
                         ) : null}
                       </label>
                       <label className="flex flex-col gap-1 text-xs font-semibold text-foreground">
-                        혜택 요약 (선택)
+                        혜택 요약 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
                         <textarea
                           rows={2}
                           maxLength={2000}

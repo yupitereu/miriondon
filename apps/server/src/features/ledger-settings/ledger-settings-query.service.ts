@@ -50,7 +50,8 @@ export class LedgerSettingsQueryService {
             hiddenAt: ledgerMembers.hiddenAt
           })
           .from(ledgerMembers)
-          .where(eq(ledgerMembers.ledgerId, ledgerId)),
+          .where(eq(ledgerMembers.ledgerId, ledgerId))
+          .orderBy(asc(ledgerMembers.sortOrder), asc(ledgerMembers.createdAt)),
         this.db.orm
           .select()
           .from(assets)

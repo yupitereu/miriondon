@@ -306,4 +306,31 @@ export class LedgerMemberSettingsService {
       key.fill(0);
     }
   }
+
+  async reorderMembers(auth: AuthenticatedRequest['authenticated'], ledgerId: string, memberIds: string[], secret: string) {
+    const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role !== 'owner' && access.role !== 'admin') throw new ForbiddenException('구성원 순서는 소유자 또는 관리자만 변경할 수 있습니다.');
+      const uniqueIds = [...new Set(memberIds)];
+      await this.db.orm.transaction(async (tx) => {
+        const rows = await tx
+          .select({ id: ledgerMembers.id, status: ledgerMembers.status })
+          .from(ledgerMembers)
+          .where(eq(ledgerMembers.ledgerId, ledgerId));
+        const statusById = new Map(rows.map((item) => [item.id, item.status]));
+        const joinedIds = uniqueIds.filter((id) => statusById.get(id) === 'joined');
+        const unjoinedIds = uniqueIds.filter((id) => statusById.get(id) === 'unjoined');
+        const orderedIds = [...joinedIds, ...unjoinedIds];
+        for (let index = 0; index < orderedIds.length; index += 1) {
+          await tx
+            .update(ledgerMembers)
+            .set({ sortOrder: index, updatedAt: new Date() })
+            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, orderedIds[index]!)));
+        }
+      });
+      return { ok: true };
+    } finally {
+      key.fill(0);
+    }
+  }
 }

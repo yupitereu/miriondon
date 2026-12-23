@@ -147,7 +147,7 @@ export const OnboardingAssetsView = () => {
 
             <div className={cn('flex flex-col gap-1.5', assetKind === '현금' && 'sm:col-span-2')}>
               <label htmlFor="quick-asset-memo" className="flex min-h-5 items-center text-xs font-semibold text-foreground">
-                용도 · 메모 (선택)
+                용도 · 메모 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
               </label>
               <Input id="quick-asset-memo" maxLength={80} placeholder="예: 급여 입금 · 생활비 주 계좌" value={assetMemo} onChange={(event) => setAssetMemo(event.target.value)} />
             </div>

@@ -2,7 +2,7 @@
 
 import { CARD_DISCOUNT_PERFORMANCE_RULES, CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, type CardDiscountPerformanceRule } from '@repo/domain';
 import { PeriodPicker } from '@repo/ui-composition';
-import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -12,7 +12,7 @@ import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recu
 
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
-import { CategoryIcon, FundingAccountSelect, MemberSelect, type CategoryIconKey, type MemberTaxProfile } from '@/entities/ledger';
+import { CategoryIcon, FundingAccountSelect, MemberSelect, PaymentMethodSelect, type CategoryIconKey, type MemberTaxProfile, type PaymentMethodSelectOption } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type OwnerOption = { id: string };
@@ -99,7 +99,7 @@ export const RecurringExpenseFields = ({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-            상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+            상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
           </label>
           <Input
             id="recurring-title"
@@ -122,10 +122,9 @@ export const RecurringExpenseFields = ({
             }}
           >
             <SelectTrigger invalid={invalid.includes('categoryId')}>
-              <SelectValue />
+              <SelectValue placeholder="분류 선택" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">선택 안 함</SelectItem>
               {activeCategories.map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   <span className="inline-flex items-center gap-1.5">
@@ -199,8 +198,34 @@ export const RecurringExpenseFields = ({
           <label htmlFor="recurring-payment-method" className="text-xs font-semibold text-foreground">
             결제 수단
           </label>
-          <Select
+          <PaymentMethodSelect
+            id="recurring-payment-method"
+            ledgerId={ledgerId}
             value={form.paymentMethod}
+            invalid={invalid.includes('paymentMethod')}
+            includeNoneOption
+            memberNamesById={ownerNameMap}
+            preferredOwnerMemberId={form.ownerMemberId}
+            options={[
+              ...activeCards.map((card): PaymentMethodSelectOption => ({
+                value: `card:${card.id}`,
+                label: `${card.name}${card.lastFour ? `(${card.lastFour})` : ''}`,
+                ownerMemberId: card.ownerMemberId,
+                kind: 'card'
+              })),
+              ...activeBankAccounts.map((asset): PaymentMethodSelectOption => ({
+                value: `asset:${asset.id}`,
+                label: asset.name,
+                ownerMemberId: asset.ownerMemberId,
+                kind: 'account'
+              })),
+              ...activeCashAssets.map((asset): PaymentMethodSelectOption => ({
+                value: `asset:${asset.id}`,
+                label: asset.name,
+                ownerMemberId: asset.ownerMemberId,
+                kind: 'cash'
+              }))
+            ]}
             onValueChange={(value) => {
               // 결제 수단을 바꾸면 카드·계좌 소유자를 실사용자로 기본 동기화하고, 카드는 실적 반영 기본값을 켠다.
               const nextOwnerId = value.startsWith('card:')
@@ -220,52 +245,7 @@ export const RecurringExpenseFields = ({
               clearInvalid('paymentMethod');
               clearInvalid('discountPerformanceRule');
             }}
-          >
-            <SelectTrigger id="recurring-payment-method" invalid={invalid.includes('paymentMethod')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">선택 안 함</SelectItem>
-              {activeCards.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>카드</SelectLabel>
-                  {activeCards.map((card) => {
-                    const ownerName = ownerNameMap.get(card.ownerMemberId);
-                    return (
-                      <SelectItem key={card.id} value={`card:${card.id}`}>
-                        {card.name} · {card.lastFour}
-                        {ownerName ? ` (${ownerName})` : ''}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              ) : null}
-              {activeBankAccounts.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>계좌 이체</SelectLabel>
-                  {activeBankAccounts.map((asset) => {
-                    const ownerName = ownerNameMap.get(asset.ownerMemberId);
-                    return (
-                      <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                        {asset.name}
-                        {ownerName ? ` (${ownerName})` : ''}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              ) : null}
-              {activeCashAssets.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>현금</SelectLabel>
-                  {activeCashAssets.map((asset) => (
-                    <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                      {asset.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ) : null}
-            </SelectContent>
-          </Select>
+          />
         </div>
 
         {expenseMethodKind === 'account' ? (

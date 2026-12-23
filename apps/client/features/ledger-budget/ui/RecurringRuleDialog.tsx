@@ -102,7 +102,12 @@ export const RecurringRuleDialog = ({
     if (review) return review.form;
     const initial = createInitialRecurringRuleForm({ kind, memberId, rule });
     const latestMonth = createdMonthKeys.at(-1);
-    return !rule && latestMonth ? { ...initial, startMonth: parseYearMonth(latestMonth) } : initial;
+    const defaultCategoryId = !rule && kind === 'expense' ? settings.categories.find((category) => category.status === 'active')?.id : undefined;
+    return {
+      ...initial,
+      ...(!rule && latestMonth ? { startMonth: parseYearMonth(latestMonth) } : {}),
+      ...(defaultCategoryId ? { categoryId: defaultCategoryId } : {})
+    };
   });
   // 바뀐 값으로 바로 열어도 변경 여부는 저장된 원본과 비교한다.
   const [form, setForm] = useState(() => {

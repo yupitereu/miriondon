@@ -12,6 +12,7 @@ import {
   DialogTitle,
   FormField,
   Input,
+  NoticeBox,
   Select,
   SelectContent,
   SelectItem,
@@ -79,11 +80,9 @@ const MemberInviteDialogInner = ({
                 invalid={duplicateName}
                 onChange={(event) => setName(event.target.value)}
               />
-              {existingPerson ? null : (
-                <p className="mt-1.5 text-xs text-muted-foreground break-keep">
-                  {duplicateName ? '같은 이름의 미참여 구성원을 선택해 초대해 주세요.' : '초대 수락 전에도 이 이름으로 자산·카드를 미리 설정할 수 있어요.'}
-                </p>
-              )}
+              {!existingPerson && duplicateName ? (
+                <p className="mt-1.5 text-xs text-muted-foreground break-keep">같은 이름의 미참여 구성원을 선택해 초대해 주세요.</p>
+              ) : null}
             </>
           )}
         </FormField>
@@ -103,6 +102,7 @@ const MemberInviteDialogInner = ({
             </Select>
           )}
         </FormField>
+        {existingPerson ? null : <NoticeBox variant="info">초대 수락 전에는 미참여 구성원으로 등록돼요.</NoticeBox>}
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" disabled={pending} onClick={onClose}>

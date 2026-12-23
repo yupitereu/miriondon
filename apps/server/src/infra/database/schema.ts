@@ -198,6 +198,8 @@ export const ledgerMembers = app.table(
     role: text('role'),
     /** 참여 상태 (joined: 참여, unjoined: 미참여) */
     status: text('status').notNull(),
+    /** 구성원 표시 순서 */
+    sortOrder: integer('sort_order').notNull().default(0),
     /** 암호화된 가계부 내 공유 세무 정보 사본 */
     taxProfileCipher: bytea('tax_profile_cipher'),
     /** 가계부 참여 완료 시각 */

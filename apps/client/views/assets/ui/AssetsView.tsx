@@ -40,9 +40,14 @@ import {
 import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
+
+const VALID_ASSET_KINDS = new Set<string>(ASSET_GROUP_ORDER.map((g) => g.key));
+const EMPTY_COLLAPSED_GROUPS: AssetKind[] = [];
+const parseCollapsedKindList = (parsed: unknown): AssetKind[] | null =>
+  Array.isArray(parsed) ? parsed.filter((item): item is AssetKind => typeof item === 'string' && VALID_ASSET_KINDS.has(item)) : null;
 
 const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: string; memo?: string | null; compact?: boolean }) => {
   if (!memo) return null;
@@ -163,7 +168,13 @@ export const AssetsView = ({
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [selectedKinds, setSelectedKinds] = useState<Set<string>>(() => new Set());
   const [filterOpen, setFilterOpen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<AssetKind>>(() => new Set());
+  const [hasToggledGroup, setHasToggledGroup] = useState(false);
+  const [collapsedGroupList, setCollapsedGroupList] = useStoredJson<AssetKind[]>(
+    activeLedgerId ? `miriondon:assets:collapsed:${activeLedgerId}` : '',
+    EMPTY_COLLAPSED_GROUPS,
+    parseCollapsedKindList
+  );
+  const collapsedGroups = useMemo(() => new Set(collapsedGroupList), [collapsedGroupList]);
 
   const [detailAssetState, setDetailAssetState] = useState<{ open: boolean; assetId: string | null; nonce: number }>({
     open: false,
@@ -177,12 +188,8 @@ export const AssetsView = ({
   const memberByName = useMemo(() => new Map(memberProfiles.map((member) => [member.name, member])), [memberProfiles]);
 
   const toggleGroupCollapsed = (key: AssetKind) => {
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setHasToggledGroup(true);
+    setCollapsedGroupList((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
   };
 
   const selectedOwnerIds = useMemo(() => {
@@ -521,7 +528,8 @@ export const AssetsView = ({
                 <div
                   aria-hidden={isCollapsed}
                   className={cn(
-                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                    'grid motion-reduce:transition-none',
+                    hasToggledGroup && 'transition-[grid-template-rows,opacity] duration-200 ease-out',
                     isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
                   )}
                 >

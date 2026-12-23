@@ -2,13 +2,14 @@
 
 import { ProfileAvatar, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn, useIsMobileView } from '@repo/ui-core';
-import { ChevronRight, CircleHelp, Plus, UserPlus } from 'lucide-react';
-import type { ReactNode, RefObject } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, CircleHelp, GripVertical, Plus, UserPlus } from 'lucide-react';
+import { useState, type ReactNode, type RefObject } from 'react';
 
 import { MemberTaxBadges } from './MemberTaxFields';
 
 import { MemberAvatar, type LedgerMember, type LedgerOutsider, type MemberTaxProfile } from '@/entities/ledger';
 import { apiAssetUrl } from '@/shared/api';
+import { getReorderShiftY, usePointerReorder } from '@/shared/lib';
 
 type LedgerMembersSectionProps = {
   ledgerId?: string;
@@ -22,6 +23,8 @@ type LedgerMembersSectionProps = {
   onOpenAddOutsider: () => void;
   onManageMember: (member: LedgerMember) => void;
   onManageOutsider: (person: LedgerOutsider) => void;
+  onReorderMembers?: (memberIds: string[]) => Promise<void> | void;
+  reorderingMembers?: boolean;
   sectionRef?: RefObject<HTMLElement | null>;
   showHeading?: boolean;
   inviteHint?: string;
@@ -95,6 +98,8 @@ export const LedgerMembersSection = ({
   onOpenAddOutsider,
   onManageMember,
   onManageOutsider,
+  onReorderMembers,
+  reorderingMembers = false,
   sectionRef,
   showHeading = true,
   inviteHint,
@@ -105,6 +110,116 @@ export const LedgerMembersSection = ({
   const participants = members.filter((member) => !member.pending);
   const pending = members.filter((member) => member.pending);
   const orderedMembers = participants;
+  const participantIds = orderedMembers.map((m) => m.id);
+  const outsiderIds = outsiders.map((o) => o.id);
+  const [editingGroup, setEditingGroup] = useState<'participants' | 'outsiders' | null>(null);
+  const [draftByGroup, setDraftByGroup] = useState<{ participants: string[]; outsiders: string[] }>({ participants: [], outsiders: [] });
+
+  const itemMetaById = new Map<string, { id: string; name: string; avatarColor?: ProfileAvatarColor; isNonMember?: boolean }>();
+  for (const member of orderedMembers) {
+    itemMetaById.set(member.id, { id: member.id, name: member.name, avatarColor: member.avatarColor ?? undefined, isNonMember: false });
+  }
+  for (const person of outsiders) {
+    itemMetaById.set(person.id, { id: person.id, name: person.name, avatarColor: person.avatarColor ?? undefined, isNonMember: true });
+  }
+
+  const moveDraft = (groupKey: 'participants' | 'outsiders', fromIndex: number, toIndex: number) => {
+    setDraftByGroup((prev) => {
+      const list = prev[groupKey];
+      if (toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return prev;
+      const next = [...list];
+      const [moved] = next.splice(fromIndex, 1);
+      if (!moved) return prev;
+      next.splice(toIndex, 0, moved);
+      return { ...prev, [groupKey]: next };
+    });
+  };
+
+  const { dragging, dropTarget, setListRef, startDrag } = usePointerReorder({
+    draftIdsByGroup: draftByGroup,
+    onMove: (groupKey, fromIndex, toIndex) => moveDraft(groupKey as 'participants' | 'outsiders', fromIndex, toIndex)
+  });
+
+  const canReorderParticipants = Boolean(onReorderMembers && canManageSettings && participantIds.length > 1);
+  const canReorderOutsiders = Boolean(onReorderMembers && canManageSettings && outsiderIds.length > 1);
+
+  const startReorder = (groupKey: 'participants' | 'outsiders') => {
+    setDraftByGroup({ participants: participantIds, outsiders: outsiderIds });
+    setEditingGroup(groupKey);
+  };
+
+  const finishReorder = async () => {
+    if (!onReorderMembers) return;
+    await onReorderMembers([...draftByGroup.participants, ...draftByGroup.outsiders]);
+    setEditingGroup(null);
+  };
+
+  const renderReorderGroup = (groupKey: 'participants' | 'outsiders', label: string) => {
+    const ids = draftByGroup[groupKey];
+    if (ids.length === 0) return null;
+    const canReorderGroup = ids.length > 1;
+    const isGroupDragging = dragging?.groupKey === groupKey;
+    const dragSourceIndex = isGroupDragging ? ids.indexOf(dragging.id) : -1;
+    const effectiveDropGap =
+      dropTarget && dropTarget.groupKey === groupKey && dragSourceIndex >= 0 && dropTarget.gapIndex !== dragSourceIndex && dropTarget.gapIndex !== dragSourceIndex + 1 ? dropTarget.gapIndex : null;
+
+    return (
+      <div>
+        <p className="mb-2 text-xs text-muted-foreground break-keep">드래그하거나 위·아래 버튼으로 순서를 정한 뒤 완료를 눌러 주세요.</p>
+        <ul ref={setListRef(groupKey)} className="divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label={`${label} 순서 편집 목록`}>
+          {ids.map((id, index) => {
+            const meta = itemMetaById.get(id);
+            if (!meta) return null;
+            const isDragging = isGroupDragging && dragging.id === id;
+            const shiftY = isGroupDragging && !isDragging ? getReorderShiftY(index, dragSourceIndex, effectiveDropGap, dragging.height) : 0;
+            return (
+              <li
+                key={id}
+                data-reorder-id={id}
+                style={
+                  isDragging
+                    ? { transform: `translate3d(0, ${dragging.offsetY}px, 0) scale(1.01)` }
+                    : shiftY !== 0
+                      ? { transform: `translate3d(0, ${shiftY}px, 0)` }
+                      : undefined
+                }
+                onPointerDown={canReorderGroup ? (event) => startDrag(groupKey, id, event) : undefined}
+                className={cn(
+                  'relative flex min-h-11 items-center justify-between gap-2 bg-card px-3 py-2.5 select-none',
+                  canReorderGroup && 'cursor-grab active:cursor-grabbing',
+                  isGroupDragging && !isDragging && 'transition-transform duration-150 ease-out motion-reduce:transition-none',
+                  isDragging && 'z-20 rounded-lg bg-card shadow-md ring-1 ring-primary/25'
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {canReorderGroup ? (
+                    <span
+                      aria-hidden="true"
+                      onPointerDown={(event) => startDrag(groupKey, id, event, { handleOnly: true })}
+                      className="-ml-1 inline-flex touch-none items-center justify-center rounded p-1 text-muted-foreground"
+                    >
+                      <GripVertical className="size-4 shrink-0" />
+                    </span>
+                  ) : null}
+                  <MemberIdentity ledgerId={ledgerId} memberId={meta.id} name={meta.name} avatarColor={meta.avatarColor} isNonMember={meta.isNonMember} size="sm" variant="default" />
+                </div>
+                {canReorderGroup ? (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button type="button" size="icon" variant="outline" disabled={index === 0} aria-label={`${meta.name} 위로 이동`} className="size-9 min-h-9 min-w-9" onClick={() => moveDraft(groupKey, index, index - 1)}>
+                      <ArrowUp className="size-4" />
+                    </Button>
+                    <Button type="button" size="icon" variant="outline" disabled={index === ids.length - 1} aria-label={`${meta.name} 아래로 이동`} className="size-9 min-h-9 min-w-9" onClick={() => moveDraft(groupKey, index, index + 1)}>
+                      <ArrowDown className="size-4" />
+                    </Button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
 
   const renderManageRow = ({
     rowKey,
@@ -121,17 +236,9 @@ export const LedgerMembersSection = ({
     className: string;
     children: (action: ReactNode) => ReactNode;
   }) => {
-    const action = canManage ? (
-      isMobile ? (
-        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-      ) : (
-        <Button type="button" size="sm" variant="outline" onClick={onManage}>
-          관리
-        </Button>
-      )
-    ) : null;
+    const action = canManage && isMobile ? <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" /> : null;
 
-    if (isMobile && canManage) {
+    if (canManage) {
       return (
         <button
           key={rowKey}
@@ -162,7 +269,7 @@ export const LedgerMembersSection = ({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <h3 className="text-sm font-semibold whitespace-nowrap">
-              참여 구성원 <span className="text-primary tabular-nums">{orderedMembers.length}</span>
+              참여 구성원 <span className="text-primary tabular-nums">{orderedMembers.length}명</span>
             </h3>
             <Popover>
               <PopoverTrigger asChild>
@@ -179,24 +286,45 @@ export const LedgerMembersSection = ({
               </PopoverContent>
             </Popover>
           </div>
-          {canManageSettings && onOpenInvite ? (
-            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
-              <Plus /> 초대
-            </Button>
-          ) : null}
+          {editingGroup === 'participants' ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button type="button" variant="outline" size="sm" disabled={reorderingMembers} onClick={() => setEditingGroup(null)}>
+                취소
+              </Button>
+              <Button type="button" variant="primary" size="sm" disabled={reorderingMembers} onClick={() => void finishReorder()}>
+                {reorderingMembers ? '저장 중…' : '완료'}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {canReorderParticipants ? (
+                <Button type="button" variant="outline" size="sm" aria-label="참여 구성원 순서 변경" onClick={() => startReorder('participants')}>
+                  <ArrowUpDown aria-hidden="true" className="size-3.5" />
+                  <span className="hidden sm:inline">순서 변경</span>
+                </Button>
+              ) : null}
+              {canManageSettings && onOpenInvite ? (
+                <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenInvite}>
+                  <Plus /> 초대
+                </Button>
+              ) : null}
+            </div>
+          )}
         </div>
 
+        {editingGroup === 'participants' ? (
+          renderReorderGroup('participants', '참여 구성원')
+        ) : (
         <div className="overflow-hidden rounded-lg border border-border">
           <div
             className={cn(
               'hidden items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-muted-foreground md:grid',
-              taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem_4.25rem]' : 'md:grid-cols-[minmax(0,1fr)_5rem_4.25rem]'
+              taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem]' : 'md:grid-cols-[minmax(0,1fr)_5rem]'
             )}
           >
             <span>구성원</span>
             <span className="text-center">권한</span>
             {taxEnabled ? <span className="text-center">세무 설정</span> : null}
-            <span className="sr-only">관리</span>
           </div>
           <div className="divide-y divide-border">
             {orderedMembers.map((member) =>
@@ -207,7 +335,7 @@ export const LedgerMembersSection = ({
                 onManage: () => onManageMember(member),
                 className: cn(
                   'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
-                  taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_5rem_4.25rem] md:gap-x-3'
+                  taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_5rem_10.5rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_5rem] md:gap-x-3'
                 ),
                 children: (action) => (
                   <>
@@ -244,7 +372,7 @@ export const LedgerMembersSection = ({
                         </>
                       ) : null}
                     </span>
-                    <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
+                    <span className="col-start-2 row-start-1 justify-self-end md:hidden">{action}</span>
                   </>
                 )
               })
@@ -257,13 +385,14 @@ export const LedgerMembersSection = ({
             ) : null}
           </div>
         </div>
+        )}
       </div>
 
       <div className="mt-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <h3 className="text-sm font-semibold whitespace-nowrap">
-              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length + pending.length}</span>
+              미참여 구성원 <span className="text-muted-foreground tabular-nums">{outsiders.length + pending.length}명</span>
             </h3>
             <Popover>
               <PopoverTrigger asChild>
@@ -276,30 +405,50 @@ export const LedgerMembersSection = ({
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                가계부에 로그인하지 않는 가족·지인이에요. 지출의 실사용자나 받을 돈 상대로 기록할 수 있고, 나중에 초대해 참여 구성원으로 연결할 수도 있어요.
+                가계부에 직접 참여하지 않거나 초대 대기 중인 구성원이에요. 자산·카드, 실사용자, 받을 돈 상대로 연결할 수 있어요.
               </PopoverContent>
             </Popover>
           </div>
-          {canManageSettings ? (
-            <Button type="button" variant="outline" size="sm" onClick={onOpenAddOutsider}>
-              <Plus /> 추가
-            </Button>
-          ) : null}
+          {editingGroup === 'outsiders' ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button type="button" variant="outline" size="sm" disabled={reorderingMembers} onClick={() => setEditingGroup(null)}>
+                취소
+              </Button>
+              <Button type="button" variant="primary" size="sm" disabled={reorderingMembers} onClick={() => void finishReorder()}>
+                {reorderingMembers ? '저장 중…' : '완료'}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {canReorderOutsiders ? (
+                <Button type="button" variant="outline" size="sm" aria-label="미참여 구성원 순서 변경" onClick={() => startReorder('outsiders')}>
+                  <ArrowUpDown aria-hidden="true" className="size-3.5" />
+                  <span className="hidden sm:inline">순서 변경</span>
+                </Button>
+              ) : null}
+              {canManageSettings ? (
+                <Button type="button" variant="outline" size="sm" onClick={onOpenAddOutsider}>
+                  <Plus /> 추가
+                </Button>
+              ) : null}
+            </div>
+          )}
         </div>
 
-        {outsiders.length + pending.length === 0 ? (
+        {editingGroup === 'outsiders' ? (
+          renderReorderGroup('outsiders', '미참여 구성원')
+        ) : outsiders.length + pending.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-5 text-center text-xs text-muted-foreground break-keep">{emptyOutsiderText}</p>
         ) : (
           <div className="overflow-hidden rounded-lg border border-border">
             <div
               className={cn(
                 'hidden items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-muted-foreground md:grid',
-                taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem]' : 'md:grid-cols-[minmax(0,1fr)_4.25rem]'
+                taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem]' : 'md:grid-cols-[minmax(0,1fr)]'
               )}
             >
               <span>구성원</span>
               {taxEnabled ? <span className="text-center">세무 설정</span> : null}
-              <span className="sr-only">관리</span>
             </div>
             <div className="divide-y divide-border">
               {[
@@ -316,7 +465,7 @@ export const LedgerMembersSection = ({
                   onManage: () => (member ? onManageMember(member) : onManageOutsider(person)),
                   className: cn(
                     'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-3',
-                    taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem_4.25rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)_4.25rem] md:gap-x-3'
+                    taxEnabled ? 'md:grid-cols-[minmax(0,1fr)_10.5rem] md:gap-x-3' : 'md:grid-cols-[minmax(0,1fr)] md:gap-x-3'
                   ),
                   children: (action) => (
                     <>
@@ -348,7 +497,7 @@ export const LedgerMembersSection = ({
                           </span>
                         </span>
                       ) : null}
-                      <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">{action}</span>
+                      <span className="col-start-2 row-start-1 justify-self-end md:hidden">{action}</span>
                     </>
                   )
                 });

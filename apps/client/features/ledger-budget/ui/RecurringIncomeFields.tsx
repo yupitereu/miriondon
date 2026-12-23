@@ -12,6 +12,7 @@ import { IncomeLineItemsEditor } from './IncomeLineItemsEditor';
 import { IncomeTaxSection, getEligibleRelatedAssets } from './IncomeTaxSection';
 
 import { MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
+import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
@@ -85,8 +86,11 @@ export const RecurringIncomeFields = ({
               >
                 <dl className="divide-y divide-border">
                   {INCOME_KINDS.map((type) => (
-                    <div key={type} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
-                      <dt className="font-semibold text-foreground">{type}</dt>
+                    <div key={type} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
+                      <dt className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <IncomeKindIcon kind={type} size="xs" withChip decorative />
+                        <span>{type}</span>
+                      </dt>
                       <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[type]}</dd>
                     </div>
                   ))}
@@ -120,7 +124,10 @@ export const RecurringIncomeFields = ({
             <SelectContent>
               {INCOME_KINDS.map((type) => (
                 <SelectItem key={type} value={type}>
-                  {type}
+                  <span className="inline-flex items-center gap-2">
+                    <IncomeKindIcon kind={type} size="xs" withChip decorative />
+                    <span>{type}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -160,7 +167,7 @@ export const RecurringIncomeFields = ({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-            상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+            상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
           </label>
           <Input
             id="recurring-title"

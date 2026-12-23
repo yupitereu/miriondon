@@ -11,7 +11,7 @@ import { MonthlyCardPayments } from './MonthlyCardPayments';
 
 import { CardPerformanceCard } from '@/entities/card';
 import { MemberAvatar } from '@/entities/ledger';
-import { formatWon } from '@/shared/lib';
+import { formatWon, useStoredJson } from '@/shared/lib';
 
 const isUnusedCard = (card: SettlementCardItem): boolean => {
   if (card.needsReview) return false;
@@ -164,6 +164,8 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
   );
 };
 
+const parseBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
+
 export const MonthlyCardStatusSection = ({
   ledgerId,
   visibleCards,
@@ -181,7 +183,11 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
-  const [unusedOpen, setUnusedOpen] = useState(false);
+  const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(
+    ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '',
+    false,
+    parseBoolean
+  );
 
   const renderCard = (card: SettlementCardItem) => {
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
@@ -264,10 +270,19 @@ export const MonthlyCardStatusSection = ({
                   className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-semibold text-primary"
                 >
                   <span>미사용 카드 ({unusedCards.length}장)</span>
-                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', unusedOpen && 'rotate-180')} />
+                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-200', unusedOpen && 'rotate-180')} />
                 </button>
-                <div id="monthly-unused-cards" className={cn('pt-1', !unusedOpen && 'hidden')}>
-                  {renderCardGrid(unusedCards)}
+                <div
+                  id="monthly-unused-cards"
+                  aria-hidden={!unusedOpen}
+                  className={cn(
+                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                    unusedOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden" inert={!unusedOpen || undefined}>
+                    <div className="pt-1">{renderCardGrid(unusedCards)}</div>
+                  </div>
                 </div>
               </div>
             ) : null}

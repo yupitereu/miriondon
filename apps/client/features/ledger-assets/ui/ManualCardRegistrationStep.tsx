@@ -309,7 +309,7 @@ export const ManualCardRegistrationStep = ({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="manual-card-exclusion" className="text-xs font-semibold text-foreground">
-          실적 제외 조건 (선택)
+          실적 제외 조건 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
         </label>
         <textarea
           id="manual-card-exclusion"
@@ -323,7 +323,7 @@ export const ManualCardRegistrationStep = ({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="manual-card-benefit" className="text-xs font-semibold text-foreground">
-          혜택 안내 (선택)
+          혜택 안내 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
         </label>
         <textarea
           id="manual-card-benefit"
