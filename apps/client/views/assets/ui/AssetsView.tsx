@@ -544,7 +544,6 @@ export const AssetsView = ({
                         const { inflow, outflow } = getAssetExpectedTotals(item);
                         const hasExpected = showExpectedFlow && (inflow > 0 || outflow > 0);
                         const projectedVal = getAssetProjectedBalance(item);
-                        const isFxAsset = item.marketQuote?.assetKind === 'fx';
                         const isQuoteAsset = Boolean(item.marketQuote);
                         const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                         const isNegativeCurrent = !isDebtGroup && currentVal !== null && currentVal < 0;
@@ -611,15 +610,6 @@ export const AssetsView = ({
                                   </span>
                                 ) : null}
                               </div>
-                              {item.marketQuote ? (
-                                <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
-                                  {item.marketQuote.ratePerUnit !== null
-                                    ? isFxAsset
-                                      ? `시세 1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
-                                      : `시세 1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
-                                    : '참고 시세 미등록'}
-                                </span>
-                              ) : null}
                               {isQuoteAsset && assetReturn ? (
                                 <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
                                   손익{' '}
@@ -651,7 +641,7 @@ export const AssetsView = ({
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
-                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">현재 잔액</th>
                               <th className="w-24 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-28">입출금 예정</th>
                               <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-44">예상 잔액</th>
@@ -744,10 +734,9 @@ export const AssetsView = ({
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
-                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">원금 / 보유량</th>
-                              <th className="w-32 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">평가액</th>
-                              <th className="w-36 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-40">평가손익</th>
+                              <th className="w-44 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-52">평가액</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
@@ -799,20 +788,21 @@ export const AssetsView = ({
                                       <span className="text-muted-foreground">—</span>
                                     )}
                                   </td>
-                                  <td className="px-2 py-3 text-right text-sm font-bold tabular-nums whitespace-nowrap">
-                                    <span className={item.marketQuote ? 'text-primary' : 'text-foreground'}>
-                                      {currentVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(currentVal)}` : '—'}
-                                    </span>
-                                  </td>
-                                  <td className="py-3 pl-2 pr-4 text-right text-xs tabular-nums whitespace-nowrap">
-                                    {assetReturn ? (
-                                      <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                        {formatSignedWon(assetReturn.profit)}
-                                        {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                  <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
+                                    <span className="flex flex-col items-end gap-0.5">
+                                      <span className={cn('text-sm font-bold', item.marketQuote ? 'text-primary' : 'text-foreground')}>
+                                        {currentVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(currentVal)}` : '—'}
                                       </span>
-                                    ) : (
-                                      <span className="text-muted-foreground">—</span>
-                                    )}
+                                      {assetReturn ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
+                                        </span>
+                                      ) : null}
+                                    </span>
                                   </td>
                                 </tr>
                               );
@@ -824,7 +814,7 @@ export const AssetsView = ({
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
-                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               {showCounterpartyColumn ? <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th> : null}
                               <th className="w-60 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-[272px]">{isDebtGroup ? '남은 원금' : '평가액'}</th>
                             </tr>
