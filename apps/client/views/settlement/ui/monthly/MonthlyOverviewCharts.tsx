@@ -6,7 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
 import type { CategoryBudgetItem } from '../../model/monthly-settlement-data';
-import { ExpenseRatioModeToggle, ExpenseStructureBreakdown, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
+import { ExpenseNatureBreakdown, ExpenseRatioModeToggle, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
 
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from './MonthlySpendingChart';
 
@@ -15,32 +15,41 @@ import { formatSignedWon, formatWon } from '@/shared/lib';
 export const MonthlyOverviewCharts = ({
   hasMonthIncome,
   budgetIncome,
+  fixedIncome,
+  variableIncome,
   totalSpent,
   savingSpent,
   totalConsumptionSpent,
   fixedSpent,
   variableSpent,
-  installmentSpent,
   categoryBudgets
 }: {
   hasMonthIncome: boolean;
   budgetIncome: number;
+  fixedIncome: number;
+  variableIncome: number;
   totalSpent: number;
   savingSpent: number;
   totalConsumptionSpent: number;
   fixedSpent: number;
   variableSpent: number;
-  installmentSpent: number;
   categoryBudgets: CategoryBudgetItem[];
 }) => {
   const [ratioMode, setRatioMode] = useState<ExpenseRatioMode>('category');
   const incomeAmount = hasMonthIncome ? budgetIncome : 0;
+  const safeFixedIncome = hasMonthIncome ? Math.max(0, fixedIncome) : 0;
+  const safeVariableIncome = hasMonthIncome ? Math.max(0, variableIncome) : 0;
   const expenseAmount = totalSpent;
   const maxFlow = Math.max(incomeAmount, expenseAmount, 1);
   const incomePct = Math.round((incomeAmount / maxFlow) * 100);
+  const fixedIncomePct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, Math.round((safeFixedIncome / maxFlow) * 100)) : 0;
+  const variableIncomePct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, incomePct - fixedIncomePct) : 0;
+  const safeFixedSpent = Math.max(0, fixedSpent);
+  const safeVariableSpent = Math.max(0, variableSpent);
+  const structureTotal = safeFixedSpent + safeVariableSpent;
   const expensePct = Math.max(0, Math.round((expenseAmount / maxFlow) * 100));
-  const consumptionPct = Math.max(0, Math.round((totalConsumptionSpent / maxFlow) * 100));
-  const savingPct = Math.max(0, expensePct - consumptionPct);
+  const fixedSpentPct = structureTotal > 0 ? Math.max(0, Math.round((safeFixedSpent / structureTotal) * expensePct)) : 0;
+  const variableSpentPct = structureTotal > 0 ? Math.max(0, expensePct - fixedSpentPct) : 0;
   const spendToIncomePct = incomeAmount > 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
   const savingToIncomePct = incomeAmount > 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
   const netBalance = incomeAmount - expenseAmount;
@@ -96,9 +105,28 @@ export const MonthlyOverviewCharts = ({
               <span className="font-medium text-muted-foreground">수입</span>
               <span className="font-bold text-income">{formatWon(incomeAmount)}</span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-income transition-all" style={{ width: `${incomePct}%` }} />
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              {safeFixedIncome > 0 && safeVariableIncome > 0 ? (
+                <>
+                  <div className="h-full bg-income transition-all" style={{ width: `${fixedIncomePct}%` }} />
+                  <div className="h-full bg-positive transition-all" style={{ width: `${variableIncomePct}%` }} />
+                </>
+              ) : (
+                <div className={cn('h-full rounded-full transition-all', safeVariableIncome > 0 && safeFixedIncome === 0 ? 'bg-positive' : 'bg-income')} style={{ width: `${incomePct}%` }} />
+              )}
             </div>
+            {safeFixedIncome > 0 || safeVariableIncome > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
+                  <span>고정 수입 {formatWon(safeFixedIncome)}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-positive" />
+                  <span>변동 수입 {formatWon(safeVariableIncome)}</span>
+                </span>
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-1">
@@ -107,29 +135,29 @@ export const MonthlyOverviewCharts = ({
               <span className="font-bold text-expense">{formatWon(expenseAmount)}</span>
             </div>
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-              {savingSpent > 0 ? (
+              {structureTotal > 0 ? (
                 <>
-                  <div className="h-full bg-expense transition-all" style={{ width: `${consumptionPct}%` }} />
-                  <div className="h-full bg-income transition-all" style={{ width: `${savingPct}%` }} />
+                  {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all" style={{ width: `${fixedSpentPct}%` }} /> : null}
+                  {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all" style={{ width: `${variableSpentPct}%` }} /> : null}
                 </>
               ) : (
                 <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expensePct}%` }} />
               )}
             </div>
-            {savingSpent > 0 ? (
+            {structureTotal > 0 ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
-                  <span>
-                    {CATEGORY_NATURE_LABELS.consumption} {formatWon(totalConsumptionSpent)}
+                {safeFixedSpent > 0 ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-secondary" />
+                    <span>고정 지출 {formatWon(safeFixedSpent)}</span>
                   </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
-                  <span>
-                    {CATEGORY_NATURE_LABELS.saving_investment} {formatWon(savingSpent)}
+                ) : null}
+                {safeVariableSpent > 0 ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
+                    <span>변동 지출 {formatWon(safeVariableSpent)}</span>
                   </span>
-                </span>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -137,7 +165,7 @@ export const MonthlyOverviewCharts = ({
 
         {hasMonthIncome ? (
           <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-            <span className="text-muted-foreground">수입 − 지출</span>
+            <span className="text-muted-foreground">월 수입·지출 차액</span>
             <span className={cn('font-bold', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</span>
           </div>
         ) : null}
@@ -149,7 +177,7 @@ export const MonthlyOverviewCharts = ({
             <h3 className="text-sm font-bold text-foreground">지출 비율</h3>
             <ExpenseRatioModeToggle value={ratioMode} onChange={setRatioMode} />
           </div>
-          {ratioMode === 'category' && totalCategorySpent > 0 ? (
+          {(ratioMode === 'category' ? totalCategorySpent > 0 : totalConsumptionSpent + savingSpent > 0) ? (
             <Dialog>
               <DialogTrigger asChild>
                 <button type="button" className="-my-1 inline-flex cursor-pointer items-center gap-0.5 text-xs font-semibold text-primary hover:underline">
@@ -165,22 +193,27 @@ export const MonthlyOverviewCharts = ({
                 }}
               >
                 <DialogHeader>
-                  <DialogTitle>분류별 지출 비율</DialogTitle>
+                  <DialogTitle>{ratioMode === 'category' ? '분류별 지출 비율' : '소비·저축 지출 비율'}</DialogTitle>
                 </DialogHeader>
                 <DialogBody>
-                  <MonthlySpendingChart categories={categoryBudgets.map((item) => ({ id: item.id, name: item.name, spent: item.filteredSpent }))} />
+                  {ratioMode === 'category' ? (
+                    <MonthlySpendingChart categories={categoryBudgets.map((item) => ({ id: item.id, name: item.name, spent: item.filteredSpent }))} />
+                  ) : (
+                    <MonthlySpendingChart
+                      categories={[
+                        { id: 'consumption', name: CATEGORY_NATURE_LABELS.consumption, spent: totalConsumptionSpent },
+                        { id: 'saving', name: CATEGORY_NATURE_LABELS.saving_investment, spent: savingSpent }
+                      ]}
+                    />
+                  )}
                 </DialogBody>
               </DialogContent>
             </Dialog>
-          ) : ratioMode === 'structure' ? (
-            <Badge variant="neutral" className="font-semibold">
-              저축성 지출 제외
-            </Badge>
           ) : null}
         </div>
 
-        {ratioMode === 'structure' ? (
-          <ExpenseStructureBreakdown fixedSpent={fixedSpent} variableSpent={variableSpent} installmentSpent={installmentSpent} emptyText="이번 달 소비성 지출 내역이 없어요." />
+        {ratioMode === 'nature' ? (
+          <ExpenseNatureBreakdown consumptionSpent={totalConsumptionSpent} savingSpent={savingSpent} emptyText="이번 달 지출 내역이 없어요." />
         ) : totalCategorySpent > 0 ? (
           <div className="flex flex-1 flex-col gap-3 pt-5">
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">

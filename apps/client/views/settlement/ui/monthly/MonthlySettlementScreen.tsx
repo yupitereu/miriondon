@@ -207,6 +207,15 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
   const budgetIncome = Object.values(data.incomeByMemberId).reduce((total, income) => total + income.net, 0);
   const monthIncomes = incomesQuery.data.incomes.map(toSettlementIncomeEntry);
+  const { fixedIncome, variableIncome } = monthIncomes.reduce(
+    (acc, income) => {
+      const net = income.payments.reduce((total, item) => total + item.amount, 0) - income.deductions.reduce((total, item) => total + item.amount, 0);
+      if (income.isFixed) acc.fixedIncome += net;
+      else acc.variableIncome += net;
+      return acc;
+    },
+    { fixedIncome: 0, variableIncome: 0 }
+  );
   const filteredMonthIncomes = monthIncomes.filter((income) => isAllOwners || selectedOwnerIds.has(income.ownerMemberId));
   const filteredIncomeTotal = Object.entries(data.incomeByMemberId)
     .filter(([memberId]) => isAllOwners || selectedOwnerIds.has(memberId))
@@ -358,6 +367,8 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         activeCategoryCount={data.activeCategoryCount}
         hasMonthIncome={monthIncomes.length > 0}
         budgetIncome={budgetIncome}
+        fixedIncome={fixedIncome}
+        variableIncome={variableIncome}
         categoryBudgets={categoryBudgets}
         totals={totals}
         plannedSpent={data.plannedSpent}

@@ -1,8 +1,8 @@
 'use client';
 
-import { getKstYearMonth } from '@repo/domain';
+import { CATEGORY_NATURE_LABELS, getKstYearMonth } from '@repo/domain';
 import { EmptyState, PeriodPicker, SummaryHeroCard, TransactionListHeader, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
-import { Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
+import { Badge, Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
@@ -126,6 +126,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
       (settlementQuery.data?.categories ?? []).map((item) => ({
         id: item.id,
         name: item.name,
+        nature: item.nature,
         color: item.color,
         iconKey: item.iconKey,
         budget: Number(item.budget) || 0,
@@ -395,17 +396,28 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
           ]}
         />
 
-        <form id={formId} onSubmit={(e) => void handleSave(e)} className="flex flex-col gap-section-gap">
+        <form id={formId} onSubmit={(e) => void handleSave(e)} className="flex w-full flex-col gap-section-gap">
           <Card padding="none" className="gap-0 overflow-hidden" aria-label="분류별 월 예산">
             <TransactionListHeader
               title="분류별 예산"
               count={categories.length}
               trailing={
-                hasDefaultBudgets ? (
-                  <Button type="button" variant="outline" size="sm" disabled={!canApplyDefaultBudgets} onClick={handleApplyDefaultBudgets}>
-                    기본 예산 적용
+                <div className="flex items-center gap-1.5">
+                  {hasDefaultBudgets ? (
+                    <Button type="button" variant="outline" size="sm" disabled={!canApplyDefaultBudgets} onClick={handleApplyDefaultBudgets}>
+                      기본 예산 적용
+                    </Button>
+                  ) : null}
+                  {hasChanges ? (
+                    <Button type="button" variant="outline" size="sm" aria-label="원래대로" title="원래대로" onClick={handleResetDraft} className="shrink-0 gap-1 px-2 text-muted-foreground sm:px-3">
+                      <RotateCcw aria-hidden="true" className="size-3.5" />
+                      <span className="hidden sm:inline">원래대로</span>
+                    </Button>
+                  ) : null}
+                  <Button type="submit" form={formId} variant="income" size="sm" className="shrink-0" disabled={confirming || saveBudgetsMutation.isPending || !hasChanges}>
+                    {saveBudgetsMutation.isPending ? '저장 중…' : '저장'}
                   </Button>
-                ) : undefined
+                </div>
               }
             />
 
@@ -420,7 +432,9 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                 className="p-6"
               />
             ) : (
-              <div className="divide-y divide-border">
+              <>
+                {/* 모바일 목록 */}
+                <div className="divide-y divide-border md:hidden">
                 {categories.map((item) => {
                   const draftValue = draft[item.id] ?? null;
                   const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
@@ -428,42 +442,54 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                   const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
                   const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
                   const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
+                  const colorValue = getCategoryColorValue(item.color);
 
                   return (
-                    <div key={item.id} className="flex flex-col gap-2 px-list-x py-list-y md:px-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {(() => {
-                            const colorValue = getCategoryColorValue(item.color);
-                            return colorValue ? (
-                              <span
-                                aria-hidden="true"
-                                className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))}
-                                style={{ backgroundColor: colorValue }}
-                              >
-                                <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
-                              </span>
-                            ) : (
-                              <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="sm" withChip />
-                            );
-                          })()}
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <label htmlFor={`monthly-budget-${item.id}`} className="truncate text-sm font-bold text-foreground">
-                              {item.name}
-                            </label>
-                            {delta !== 0 ? (
-                              <span className={cn('text-[11px] font-semibold whitespace-nowrap tabular-nums', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>기존 대비 {formatSignedWon(delta)}</span>
-                            ) : (
-                              <span className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">기존 {formatWon(item.budget)}</span>
-                            )}
-                          </div>
-                        </div>
+                    <div key={item.id} className="flex flex-col gap-section-gap p-3">
+                      <div className="flex items-center gap-2">
+                        {colorValue ? (
+                          <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
+                            <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
+                          </span>
+                        ) : (
+                          <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" withChip />
+                        )}
+                        <strong className="truncate text-sm font-bold text-foreground">{item.name}</strong>
+                        <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="shrink-0">
+                          {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                        </Badge>
+                      </div>
 
+                      <div className="flex flex-col gap-1 text-xs tabular-nums">
+                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                          <span>기존 월 예산</span>
+                          <span className={cn('font-semibold', delta !== 0 ? 'text-primary' : 'text-foreground')}>
+                            {delta !== 0 ? `${formatWon(item.budget)} (${formatSignedWon(delta)})` : formatWon(item.budget)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                          <span>당월 지출</span>
+                          <span className={cn('font-semibold', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(item.spent)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                          <span>예상 잔액</span>
+                          <span className={cn('font-semibold', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
+                            {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`mobile-monthly-budget-${item.id}`} className="shrink-0 text-xs text-muted-foreground">
+                          월 예산
+                        </label>
                         <NumberInput
-                          id={`monthly-budget-${item.id}`}
-                          wrapperClassName="w-32 shrink-0 sm:w-40"
-                          allowNegative={false}
+                          id={`mobile-monthly-budget-${item.id}`}
+                          size="md"
+                          placeholder="0"
                           suffix="원"
+                          allowNegative={false}
+                          wrapperClassName="flex-1"
                           value={draftValue}
                           onValueChange={(value) => {
                             setDraft((current) => ({ ...current, [item.id]: value }));
@@ -472,32 +498,123 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="text-muted-foreground">
-                          예상 잔액{' '}
-                          <strong className={cn('font-bold', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
-                            {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
-                          </strong>
-                        </span>
-
-                        {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                      {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                        <div className="flex justify-end">
                           <button
                             type="button"
                             onClick={() => {
                               setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
                               setError('');
                             }}
-                            className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary-tint/50"
+                            className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
                           >
                             {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
                           </button>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
               </div>
-            )}
+
+              {/* 태블릿/PC 테이블 */}
+              <div className="hidden md:block">
+                <table className="w-full border-collapse text-sm">
+                  <thead className="bg-muted/40 text-xs text-muted-foreground">
+                    <tr className="border-b border-border">
+                      <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
+                        분류
+                      </th>
+                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                        기존 예산
+                      </th>
+                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
+                        당월 지출
+                      </th>
+                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                        예상 잔액
+                      </th>
+                      <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-40">
+                        월 예산
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {categories.map((item) => {
+                      const draftValue = draft[item.id] ?? null;
+                      const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
+                      const delta = isValidInt ? draftValue - item.budget : 0;
+                      const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
+                      const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
+                      const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
+                      const colorValue = getCategoryColorValue(item.color);
+
+                      return (
+                        <tr key={item.id}>
+                          <td className="px-3 py-list-y">
+                            <div className="flex min-w-0 items-center gap-2">
+                              {colorValue ? (
+                                <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
+                                  <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
+                                </span>
+                              ) : (
+                                <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" withChip />
+                              )}
+                              <label htmlFor={`monthly-budget-${item.id}`} className="font-semibold whitespace-nowrap text-foreground">
+                                {item.name}
+                              </label>
+                              <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
+                                {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td className="px-2 py-list-y text-right tabular-nums">
+                            <div className="flex flex-col items-end">
+                              <span className="font-medium text-foreground whitespace-nowrap">{formatWon(item.budget)}</span>
+                              {delta !== 0 ? <span className={cn('text-[11px] font-semibold whitespace-nowrap', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>{formatSignedWon(delta)}</span> : null}
+                            </div>
+                          </td>
+                          <td className={cn('px-2 py-list-y text-right font-medium whitespace-nowrap tabular-nums', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(item.spent)}</td>
+                          <td className={cn('px-2 py-list-y text-right font-semibold whitespace-nowrap tabular-nums', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
+                            {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
+                          </td>
+                          <td className="px-3 py-list-y">
+                            <div className="flex flex-col items-end gap-1">
+                              <NumberInput
+                                id={`monthly-budget-${item.id}`}
+                                size="md"
+                                placeholder="0"
+                                suffix="원"
+                                allowNegative={false}
+                                wrapperClassName="w-full"
+                                value={draftValue}
+                                onValueChange={(value) => {
+                                  setDraft((current) => ({ ...current, [item.id]: value }));
+                                  setError('');
+                                }}
+                              />
+                              {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                                    setError('');
+                                  }}
+                                  className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                                >
+                                  {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
           </Card>
 
           {error ? (
@@ -507,25 +624,10 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href="/settings/budget"
-              className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary"
-            >
+            <Link href="/settings/budget" className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary">
               분류 · 기본 예산 관리
               <ChevronRight aria-hidden="true" className="size-3.5" />
             </Link>
-
-            <div className="ml-auto flex items-center gap-2">
-              {hasChanges ? (
-                <Button type="button" variant="ghost" size="sm" onClick={handleResetDraft} className="gap-1 text-muted-foreground">
-                  <RotateCcw aria-hidden="true" className="size-3.5" />
-                  원래대로
-                </Button>
-              ) : null}
-              <Button type="submit" form={formId} variant="income" size="md" disabled={confirming || saveBudgetsMutation.isPending || !hasChanges}>
-                {saveBudgetsMutation.isPending ? '저장 중…' : '저장'}
-              </Button>
-            </div>
           </div>
         </form>
       </div>

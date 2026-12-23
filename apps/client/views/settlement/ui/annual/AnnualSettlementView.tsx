@@ -1,13 +1,14 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { SummaryHeroCard } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
+import { Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
 import { type AnnualSettlementData, type AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '../monthly/MonthlySpendingChart';
-import { ExpenseRatioModeToggle, ExpenseStructureBreakdown, resolveExpenseStructure, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
+import { ExpenseNatureBreakdown, ExpenseRatioModeToggle, resolveExpenseStructure, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
 
 import { AnnualBudgetExpenseCard } from './AnnualBudgetExpenseCard';
 import { AnnualChart, type AnnualChartPoint } from './AnnualChart';
@@ -73,8 +74,6 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   const safeFixedIncome = Math.max(0, fixedIncome);
   const safeVariableIncome = Math.max(0, variableIncome);
   const incomeSplitTotal = safeFixedIncome + safeVariableIncome;
-  const fixedIncomePct = incomeSplitTotal > 0 ? Math.round((safeFixedIncome / incomeSplitTotal) * 100) : 0;
-  const variableIncomePct = incomeSplitTotal > 0 ? 100 - fixedIncomePct : 0;
 
   const incomeTotal = incomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'net') : null;
   const paymentTotal = incomes.length && incomes.some((income) => income.payments.length > 0) ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'payments') : null;
@@ -143,10 +142,20 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   const totalExpenseVal = expenseTotal ?? 0;
   const avgIncome = Math.round(totalIncomeVal / activeMonthCount);
   const avgExpense = Math.round(totalExpenseVal / activeMonthCount);
-  const maxAvgFlow = Math.max(avgIncome, avgExpense, 1);
-  const avgIncomePct = totalIncomeVal > 0 ? Math.round((avgIncome / maxAvgFlow) * 100) : 0;
-  const avgExpensePct = totalExpenseVal > 0 ? Math.round((avgExpense / maxAvgFlow) * 100) : 0;
   const spendToIncomePct = totalIncomeVal > 0 ? Math.round((totalExpenseVal / totalIncomeVal) * 100) : null;
+  const categoryNatureById = new Map(data.categories.map((category) => [category.id, category.nature]));
+  const savingSpentTotal = expenses.reduce((total, expense) => total + (categoryNatureById.get(expense.categoryId) === 'saving' ? expense.amount : 0), 0);
+  const consumptionSpentTotal = Math.max(0, totalExpenseVal - savingSpentTotal);
+  const safeFixedSpent = Math.max(0, annualExpenseStructure.fixedSpent);
+  const safeVariableSpent = Math.max(0, annualExpenseStructure.variableSpent);
+  const expenseStructureTotal = safeFixedSpent + safeVariableSpent;
+  const maxFlow = Math.max(totalIncomeVal, totalExpenseVal, 1);
+  const incomeBarPct = Math.round((totalIncomeVal / maxFlow) * 100);
+  const fixedIncomeBarPct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, Math.round((safeFixedIncome / maxFlow) * 100)) : 0;
+  const variableIncomeBarPct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, incomeBarPct - fixedIncomeBarPct) : 0;
+  const expenseBarPct = Math.max(0, Math.round((totalExpenseVal / maxFlow) * 100));
+  const fixedSpentBarPct = expenseStructureTotal > 0 ? Math.max(0, Math.round((safeFixedSpent / expenseStructureTotal) * expenseBarPct)) : 0;
+  const variableSpentBarPct = expenseStructureTotal > 0 ? Math.max(0, expenseBarPct - fixedSpentBarPct) : 0;
 
   const expenseMonths = monthlyPoints.filter((pt): pt is AnnualChartPoint & { second: number } => pt.second !== null && pt.second !== undefined && pt.second > 0);
   const peakMonth = expenseMonths.length > 0 ? expenseMonths.reduce((max, pt) => (pt.second > max.second ? pt : max), expenseMonths[0]!) : null;
@@ -208,29 +217,58 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           title="연간 잔액"
           titleAs="span"
           helpLabel="연간 잔액 계산 기준 안내"
-          helpText={data.remainingAsOfMonth === null ? '기록된 내역 없음' : `1~${data.remainingAsOfMonth}월 수입 − 지출`}
+          helpText={
+            data.remainingAsOfMonth === null ? (
+              '기록된 내역 없음'
+            ) : (
+              <div className="space-y-3">
+                <p className="font-bold text-foreground">연간 잔액은 어떻게 계산되나요?</p>
+                <p className="text-muted-foreground">
+                  1~{data.remainingAsOfMonth}월에 기록된 <strong className="font-bold text-foreground">실제 수입에서 지출을 뺀 누적 차액</strong>이에요.
+                </p>
+                <dl className="space-y-1 rounded-lg bg-muted/50 p-2.5 text-[11px] tabular-nums">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">연간 수입</dt>
+                    <dd className="font-semibold text-foreground">{amountText(currComparableIncome)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">연간 지출</dt>
+                    <dd className="font-semibold text-expense">{currComparableExpense === null ? '—' : `-${formatWon(currComparableExpense)}`}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2 border-t border-border pt-1.5 font-bold">
+                    <dt className="text-foreground">연간 잔액</dt>
+                    <dd className="text-primary">{amountText(annualBalance)}</dd>
+                  </div>
+                </dl>
+              </div>
+            )
+          }
           value={amountText(annualBalance)}
           mobileSummary={[
-            { label: '연간 수입액', value: amountText(incomeTotal) },
-            { label: '연간 지출액', value: amountText(expenseTotal) }
+            { label: '수입', value: amountText(incomeTotal) },
+            { label: '지출', value: amountText(expenseTotal) }
           ]}
           groups={[
             {
-              key: 'annual-income',
-              hideOnMobileDetails: true,
-              items: [{ label: '연간 수입액', value: amountText(incomeTotal) }]
+              key: 'budget-pace',
+              items: [
+                { label: '연간 예산', value: amountText(totalBudget) },
+                { label: '지출률', value: spendToIncomePct === null ? '—' : `${spendToIncomePct}%` }
+              ]
             },
             {
-              key: 'annual-income-breakdown',
+              key: 'annual-income',
               items: [
-                { label: '지급액', value: amountText(paymentTotal) },
-                { label: '공제액', value: amountText(deductionTotal) }
+                { label: '연간 수입', value: amountText(incomeTotal) },
+                { label: '월평균 수입', value: incomeTotal === null ? '—' : amountText(avgIncome) }
               ]
             },
             {
               key: 'annual-expense',
-              hideOnMobileDetails: true,
-              items: [{ label: '연간 지출액', value: amountText(expenseTotal) }]
+              items: [
+                { label: '연간 지출', value: amountText(expenseTotal) },
+                { label: '월평균 지출', value: expenseTotal === null ? '—' : amountText(avgExpense) }
+              ]
             }
           ]}
         />
@@ -238,45 +276,71 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
 
       <section aria-label="연간 핵심 통계" className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card className="flex flex-col gap-3">
-          <div className="flex min-h-6 items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-foreground">월평균 수입 · 지출</h3>
-            {spendToIncomePct !== null ? (
-              <Badge variant={spendToIncomePct > 100 ? 'expense' : 'income'} className="font-bold tabular-nums">
-                수입의 {spendToIncomePct}% 지출
-              </Badge>
-            ) : null}
+          <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-foreground">연간 수입 대비 지출</h3>
           </div>
 
           <div className="flex flex-col gap-section-gap text-xs tabular-nums">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">월평균 수입</span>
-                <span className="font-bold text-income">{totalIncomeVal > 0 ? formatWon(avgIncome) : '—'}</span>
+                <span className="font-medium text-muted-foreground">수입</span>
+                <span className="font-bold text-income">{amountText(incomeTotal)}</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-income transition-all" style={{ width: `${avgIncomePct}%` }} />
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                {safeFixedIncome > 0 && safeVariableIncome > 0 ? (
+                  <>
+                    <div className="h-full bg-income transition-all" style={{ width: `${fixedIncomeBarPct}%` }} />
+                    <div className="h-full bg-positive transition-all" style={{ width: `${variableIncomeBarPct}%` }} />
+                  </>
+                ) : (
+                  <div className={cn('h-full rounded-full transition-all', safeVariableIncome > 0 && safeFixedIncome === 0 ? 'bg-positive' : 'bg-income')} style={{ width: `${incomeBarPct}%` }} />
+                )}
               </div>
               {incomeSplitTotal > 0 ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
-                    <span>고정 수입 {fixedIncomePct}%</span>
+                    <span>고정 수입 {formatWon(safeFixedIncome)}</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-positive" />
-                    <span>변동 수입 {variableIncomePct}%</span>
+                    <span>변동 수입 {formatWon(safeVariableIncome)}</span>
                   </span>
                 </div>
               ) : null}
             </div>
+
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">월평균 지출</span>
-                <span className="font-bold text-expense">{totalExpenseVal > 0 ? formatWon(avgExpense) : '—'}</span>
+                <span className="font-medium text-muted-foreground">지출</span>
+                <span className="font-bold text-expense">{amountText(expenseTotal)}</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${avgExpensePct}%` }} />
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                {expenseStructureTotal > 0 ? (
+                  <>
+                    {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all" style={{ width: `${fixedSpentBarPct}%` }} /> : null}
+                    {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all" style={{ width: `${variableSpentBarPct}%` }} /> : null}
+                  </>
+                ) : (
+                  <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expenseBarPct}%` }} />
+                )}
               </div>
+              {expenseStructureTotal > 0 ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                  {safeFixedSpent > 0 ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-secondary" />
+                      <span>고정 지출 {formatWon(safeFixedSpent)}</span>
+                    </span>
+                  ) : null}
+                  {safeVariableSpent > 0 ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
+                      <span>변동 지출 {formatWon(safeVariableSpent)}</span>
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -322,7 +386,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
               <h3 className="text-sm font-bold text-foreground">연간 지출 비율</h3>
               <ExpenseRatioModeToggle value={ratioMode} onChange={setRatioMode} />
             </div>
-            {ratioMode === 'category' && totalAnnualCatSpent > 0 ? (
+            {(ratioMode === 'category' ? totalAnnualCatSpent > 0 : consumptionSpentTotal + savingSpentTotal > 0) ? (
               <Dialog>
                 <DialogTrigger asChild>
                   <button type="button" className="-my-1 inline-flex cursor-pointer items-center gap-0.5 text-xs font-semibold text-primary hover:underline">
@@ -338,27 +402,27 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                   }}
                 >
                   <DialogHeader>
-                    <DialogTitle>{year}년 분류별 지출 비율</DialogTitle>
+                    <DialogTitle>{ratioMode === 'category' ? `${year}년 분류별 지출 비율` : `${year}년 소비·저축 지출 비율`}</DialogTitle>
                   </DialogHeader>
                   <DialogBody>
-                    <MonthlySpendingChart categories={annualCategoryTotals.map((item) => ({ id: item.id, name: item.name, spent: item.spent }))} />
+                    {ratioMode === 'category' ? (
+                      <MonthlySpendingChart categories={annualCategoryTotals.map((item) => ({ id: item.id, name: item.name, spent: item.spent }))} />
+                    ) : (
+                      <MonthlySpendingChart
+                        categories={[
+                          { id: 'consumption', name: CATEGORY_NATURE_LABELS.consumption, spent: consumptionSpentTotal },
+                          { id: 'saving', name: CATEGORY_NATURE_LABELS.saving_investment, spent: savingSpentTotal }
+                        ]}
+                      />
+                    )}
                   </DialogBody>
                 </DialogContent>
               </Dialog>
-            ) : ratioMode === 'structure' ? (
-              <Badge variant="neutral" className="font-semibold">
-                저축성 지출 제외
-              </Badge>
             ) : null}
           </div>
 
-          {ratioMode === 'structure' ? (
-            <ExpenseStructureBreakdown
-              fixedSpent={annualExpenseStructure.fixedSpent}
-              variableSpent={annualExpenseStructure.variableSpent}
-              installmentSpent={annualExpenseStructure.installmentSpent}
-              emptyText="기록된 연간 소비성 지출 내역이 없어요."
-            />
+          {ratioMode === 'nature' ? (
+            <ExpenseNatureBreakdown consumptionSpent={consumptionSpentTotal} savingSpent={savingSpentTotal} emptyText="기록된 연간 지출 내역이 없어요." />
           ) : totalAnnualCatSpent > 0 ? (
             <div className="flex flex-1 flex-col gap-3 pt-5">
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">

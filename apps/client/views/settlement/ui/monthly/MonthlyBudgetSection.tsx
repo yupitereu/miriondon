@@ -490,16 +490,16 @@ export const MonthlyBudgetSection = ({
                   })}
                 </div>
 
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden md:block">
                   <table className="w-full border-collapse text-sm">
                     <thead>
                       <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                        <th className="py-2 pr-3 text-left font-medium">분류</th>
-                        {isAllOwners ? <th className="px-3 py-2 text-right font-medium">월 예산</th> : null}
-                        {isAllOwners ? <th className="px-3 py-2 text-right font-medium">전월 이월</th> : null}
-                        <th className="px-3 py-2 text-right font-medium">{hasSelectedOwners ? `${selectedOwnerSummary} 지출` : '지출'}</th>
-                        {isAllOwners ? <th className="w-40 px-3 py-2 text-left font-medium">소진율</th> : null}
-                        {isAllOwners ? <th className="py-2 pl-3 text-right font-medium">남은 예산</th> : null}
+                        <th className="py-2 pr-3 text-left font-medium whitespace-nowrap">분류</th>
+                        {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">월 예산</th> : null}
+                        {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">전월 이월</th> : null}
+                        <th className="px-2 py-2 text-right font-medium whitespace-nowrap">{hasSelectedOwners ? `${selectedOwnerSummary} 지출` : '지출'}</th>
+                        {isAllOwners ? <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">소진율</th> : null}
+                        {isAllOwners ? <th className="py-2 pl-2 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -512,28 +512,28 @@ export const MonthlyBudgetSection = ({
 
                         return (
                           <tr key={item.id}>
-                            <td className="py-3 pr-3 font-semibold text-foreground">
+                            <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
                               <span className="inline-flex items-center gap-2">
                                 <span aria-hidden="true" className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full', getCategoryChipToneClass(colorValue))} style={{ backgroundColor: colorValue }}>
                                   <CategoryIcon name={item.name} iconKey={item.iconKey as CategoryIconKey | undefined} size="xs" />
                                 </span>
-                                <span>{item.name}</span>
+                                <span className="whitespace-nowrap">{item.name}</span>
                                 {item.nature === 'saving' ? (
-                                  <Badge size="sm" variant="income" className="shrink-0">
+                                  <Badge size="sm" variant="income" className="hidden shrink-0 lg:inline-flex">
                                     {CATEGORY_NATURE_LABELS.saving_investment}
                                   </Badge>
                                 ) : null}
                               </span>
                             </td>
-                            {isAllOwners ? <td className="px-3 py-3 text-right tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
-                            {isAllOwners ? <td className="px-3 py-3 text-right font-medium tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
-                            <td className="px-3 py-3 text-right tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
+                            {isAllOwners ? <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
+                            {isAllOwners ? <td className="px-2 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
+                            <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
                             {isAllOwners ? (
-                              <td className="px-3 py-3">
+                              <td className="px-2 py-3">
                                 <ProgressBar value={pct} className="[&>div]:bg-[var(--category-color)]" style={{ '--category-color': colorValue } as CSSProperties} />
                               </td>
                             ) : null}
-                            {isAllOwners ? <td className={cn('py-3 pl-3 text-right font-bold tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td> : null}
+                            {isAllOwners ? <td className={cn('py-3 pl-2 text-right font-bold whitespace-nowrap tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td> : null}
                           </tr>
                         );
                       })}

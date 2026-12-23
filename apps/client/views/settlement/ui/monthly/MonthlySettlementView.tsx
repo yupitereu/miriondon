@@ -28,6 +28,8 @@ export const MonthlySettlementView = ({
   activeCategoryCount,
   hasMonthIncome,
   budgetIncome,
+  fixedIncome,
+  variableIncome,
   categoryBudgets,
   totals,
   plannedSpent,
@@ -63,6 +65,8 @@ export const MonthlySettlementView = ({
   activeCategoryCount: number;
   hasMonthIncome: boolean;
   budgetIncome: number;
+  fixedIncome: number;
+  variableIncome: number;
   categoryBudgets: CategoryBudgetItem[];
   totals: { budget: number; carryOver: number; spent: number; filteredSpent: number; savingSpent: number };
   plannedSpent: number;
@@ -105,35 +109,39 @@ export const MonthlySettlementView = ({
   const dailyAverageBudget = showDailyAverage ? Math.floor(remainingTotal / remainingDays) : 0;
   const heroGroups: SummaryHeroGroup[] = [
     {
-      key: 'budget-income',
+      key: 'budget-pace',
       items: [
         { label: '예산', value: formatWon(totalAvailable), helpLabel: '예산 기준 안내', helpText: '전월 이월금과 이번 달 예산을 합산한 금액이에요.' },
-        { label: '수입', value: formatWon(budgetIncome) }
+        ...(showDailyAverage
+          ? [
+              {
+                label: '일일 권장 예산',
+                value: formatWon(dailyAverageBudget),
+                helpLabel: '일일 권장 예산 안내',
+                helpText: `남은 예산을 오늘 포함 남은 ${remainingDays}일로 나눈 하루 사용 가능 금액이에요.`
+              }
+            ]
+          : [])
+      ]
+    },
+    {
+      key: 'carryover-income',
+      items: [
+        { label: '전월 이월', value: formatWon(totals.carryOver) },
+        { label: '월 수입', value: formatWon(budgetIncome) }
       ]
     },
     {
       key: 'expenses',
       items: [
-        { label: '확정 지출', value: formatWon(confirmedSpent), helpLabel: '확정 지출 안내', helpText: '오늘까지 발생한 소비·저축 지출 합계예요.' },
-        { label: '예정 지출', value: formatWon(plannedSpent), helpLabel: '예정 지출 안내', helpText: '내일 이후 예정된 고정·할부 지출 합계예요.' }
+        { label: '확정 지출', value: formatWon(confirmedSpent) },
+        { label: '예정 지출', value: formatWon(plannedSpent) }
       ]
-    },
-    ...(showDailyAverage
-      ? [
-          {
-            key: 'daily-pace',
-            items: [
-              { label: '남은 기간', value: `${remainingDays}일` },
-              { label: '하루 평균', value: formatWon(dailyAverageBudget), helpLabel: '하루 평균 안내', helpText: '오늘을 포함한 남은 기간 동안 쓸 수 있는 하루 평균 예산이에요.' }
-            ]
-          }
-        ]
-      : [])
+    }
   ];
   const mobileSummary: SummaryHeroMetric[] = [
     { label: '예산', value: formatWon(totalAvailable) },
-    { label: '지출', value: formatWon(totals.spent) },
-    ...(showDailyAverage ? [{ label: `하루 평균 (${remainingDays}일)`, value: formatWon(dailyAverageBudget) }] : [])
+    { label: '지출', value: formatWon(totals.spent) }
   ];
   const incomeSection = (
     <MonthlyIncomeSection
@@ -229,12 +237,13 @@ export const MonthlySettlementView = ({
           <MonthlyOverviewCharts
             hasMonthIncome={hasMonthIncome}
             budgetIncome={budgetIncome}
+            fixedIncome={fixedIncome}
+            variableIncome={variableIncome}
             totalSpent={totals.spent}
             savingSpent={totals.savingSpent}
             totalConsumptionSpent={totalConsumptionSpent}
             fixedSpent={filteredExpenseStructure.fixedSpent}
             variableSpent={filteredExpenseStructure.variableSpent}
-            installmentSpent={filteredExpenseStructure.installmentSpent}
             categoryBudgets={categoryBudgets}
           />
 
