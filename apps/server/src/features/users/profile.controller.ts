@@ -15,6 +15,7 @@ class ProfileLedgerDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() icon!: string;
+  @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: 'owner' | 'admin' | 'member';
 }
 class ProfilePassDto {
   @ApiProperty({ format: 'uuid' }) id!: string;

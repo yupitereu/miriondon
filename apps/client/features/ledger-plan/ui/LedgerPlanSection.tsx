@@ -15,6 +15,7 @@ import { CreditTrack } from './CreditTrack';
 import { EventCreditsDialog } from './EventCreditsDialog';
 import { KeepMemberDialog } from './KeepMemberDialog';
 import { PlanChangeDialog } from './PlanChangeDialog';
+import { PlusTrialModal } from './PlusTrialModal';
 
 import type { LedgerMember } from '@/entities/ledger';
 import { PROFILE_QUERY_KEY } from '@/features/auth-session';
@@ -45,6 +46,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   });
 
   const [eventDetailsOpen, setEventDetailsOpen] = useState(false);
+  const [trialModalOpen, setTrialModalOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PlanCode>('plus');
   const [keepMemberId, setKeepMemberId] = useState<string>('');
@@ -66,6 +68,7 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   const startTrial = useMutation({
     mutationFn: async () => (await apiClient.post(`/ledgers/${ledgerId}/plan/trial`)).data,
     onSuccess: async () => {
+      setTrialModalOpen(false);
       await invalidatePlan();
       void dialog.alert({ title: '플러스 무료 체험을 시작했어요', description: '참여 구성원 2명과 월간 1,500C가 바로 적용됐어요.' });
     },
@@ -124,16 +127,8 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
   const activeMembers = members.filter((member) => !member.pending);
   const nonOwnerParticipants = activeMembers.filter((member) => member.role !== '소유자');
   const keptMember = planQuery.data?.scheduledChange?.retainMemberId ? nonOwnerParticipants.find((member) => member.id === planQuery.data?.scheduledChange?.retainMemberId) : undefined;
-  const confirmTrial = async () => {
-    if (
-      await dialog.confirm({
-        title: `플러스를 ${planQuery.data?.trialMonths}개월 체험할까요?`,
-        description: '체험 기간에는 참여 구성원 2명과 월간 1,500C를 사용할 수 있어요.',
-        confirmText: '체험 시작'
-      })
-    ) {
-      startTrial.mutate();
-    }
+  const confirmTrial = () => {
+    setTrialModalOpen(true);
   };
   const openPlanModal = (defaultTarget?: PlanCode) => {
     const candidate = defaultTarget ?? 'plus';
@@ -261,9 +256,9 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       </div>
 
       <div className="mt-4 space-y-3">
-        {BETA_FREE_MODE ? (
-          <NoticeBox variant="info">현재 베타 테스트 기간으로 무료 운영 중이며, 유료 결제·크레딧 충전은 정식 출시 후 열려요.</NoticeBox>
-        ) : null}
+        <NoticeBox variant="info">
+          무료 플랜에서도 가계부·예산·지출·수입·카드 실적·자산 관리와 수동 입력, 카드 상품 AI 탐색을 횟수 제한 없이 계속 무료로 이용할 수 있어요.
+        </NoticeBox>
         <div className="space-y-3 rounded-lg border border-border bg-background/60 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
@@ -424,6 +419,17 @@ export const LedgerPlanSection = ({ ledgerId, members, isOwner }: { ledgerId: st
       </div>
 
       <EventCreditsDialog open={eventDetailsOpen} onOpenChange={setEventDetailsOpen} credits={data.credits} />
+      {data.trialMonths ? (
+        <PlusTrialModal
+          variant="confirm"
+          open={trialModalOpen}
+          durationMonths={data.trialMonths}
+          confirming={startTrial.isPending}
+          onClose={() => setTrialModalOpen(false)}
+          onConfirm={() => startTrial.mutate()}
+        />
+      ) : null}
+
       <PlanChangeDialog
         open={planModalOpen}
         ledgerId={ledgerId}

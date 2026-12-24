@@ -297,6 +297,9 @@ describe('onboarding draft cleanup', () => {
     );
 
     await waitFor(() => expect(get).toHaveBeenCalledWith('/profile'));
+    expect(await screen.findByRole('region', { name: '무료 체험 이용권 안내' })).toBeTruthy();
+    expect(screen.getByText('플러스 6개월 무료 체험 이용권이 있어요')).toBeTruthy();
+    expect(screen.queryByText('2099.01.20까지')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '가계부 시작하기' }));
 
     await waitFor(() =>

@@ -401,6 +401,38 @@ describe('AppShell', () => {
     expect(screen.getByRole('region', { name: '앱 설치 안내' })).toBeTruthy();
   });
 
+  it('초대받아 소유자가 아닌 가계부에서는 이용권 안내 배너를 노출하지 않는다', () => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: true,
+      ledgers: [{ id: 'ledger-invited', name: '초대받은 가계부', icon: 'home', role: 'member' }],
+      passes: [
+        {
+          id: 'pass-1',
+          name: '베타 플러스 6개월 체험',
+          benefitKind: 'signup_trial',
+          targetPlan: 'plus',
+          durationMonths: 6,
+          status: 'available',
+          expiresAt: '2099-01-20T01:00:00.000Z'
+        }
+      ]
+    });
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={[{ id: 'ledger-invited', name: '초대받은 가계부', iconKey: 'home', role: '구성원' }]} ledgerId="ledger-invited">
+        <div>결산 본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(screen.queryByRole('region', { name: '이용권 안내' })).toBeNull();
+  });
+
   it('suppresses confirmation auto-open on loading shell and does not reopen across AppShell remounts', async () => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,

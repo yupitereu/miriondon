@@ -177,7 +177,12 @@ export const AppShell = ({
   const onOpenConfirmations = suppliedOpen ?? confirmations.open;
   const assistantIndicator = useAssistantIndicator(currentLedger?.id, assistantOpen, openAssistant);
   const canCreateLedger = ledgerProfile.data?.canCreateLedger ?? true;
-  const signupPassNotice = useSignupPassNotice({ passes: ledgerProfile.data?.passes, pathname });
+  const currentProfileLedger = currentLedger ? ledgerProfile.data?.ledgers.find((item) => item.id === currentLedger.id) : undefined;
+  const isNonOwnerLedger = currentProfileLedger?.role !== undefined && currentProfileLedger.role !== 'owner';
+  const signupPassNotice = useSignupPassNotice({
+    passes: isNonOwnerLedger ? undefined : ledgerProfile.data?.passes,
+    pathname
+  });
 
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;

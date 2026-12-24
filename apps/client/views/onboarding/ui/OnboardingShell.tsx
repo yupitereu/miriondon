@@ -4,14 +4,14 @@ import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useOnboardingDraft, useOnboardingDraftStore } from '../model/useOnboardingDraftStore';
 
-import { findAvailableSignupPass, formatSignupPassExpiryDate } from '@/features/ledger-plan';
+import { findAvailableSignupPass, formatSignupPassExpiryDate, PlusTrialModal } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
 import { trackEvent } from '@/shared/lib';
@@ -72,7 +72,7 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
   });
   const ledgerProfile = useQuery({
     queryKey: ['profile'],
-    enabled: hydrated && stepIndex > 0,
+    enabled: hydrated,
     staleTime: Infinity,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
@@ -122,6 +122,22 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
   const isLastStep = stepIndex === ONBOARDING_STEPS.length - 1;
   const isAddingFromExistingLedger = searchParams.get('entry') === 'add';
   const showHeaderBack = stepIndex > 0 || isAddingFromExistingLedger;
+  const [dismissedPassId, setDismissedPassId] = useState<string | null>(null);
+  const availablePass = findAvailableSignupPass(ledgerProfile.data?.passes);
+  const availablePassExpiry = availablePass?.expiresAt ? formatSignupPassExpiryDate(availablePass.expiresAt) : null;
+  const passModalOpen = Boolean(
+    hydrated &&
+      stepIndex === 0 &&
+      account.isSuccess &&
+      account.data.termsAccepted !== false &&
+      availablePass &&
+      !saving &&
+      dismissedPassId !== availablePass.id
+  );
+  const closePassModal = () => {
+    if (!availablePass) return;
+    setDismissedPassId(availablePass.id);
+  };
 
   const profileReady = stepIndex === 0 || !taxEnabled || (hydrated && taxProfile.isSuccess && !taxProfile.isFetching);
   const canProceedCurrentStep = profileReady && (stepIndex === 0 ? canProceedBasic : stepIndex === 1 ? canProceedMembers : hasLivingAsset);
@@ -309,6 +325,26 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
 
       {/* 단계 본문 */}
       <main inert={saving} aria-busy={saving} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-28">
+        {availablePass ? (
+          <section
+            role="region"
+            aria-label="무료 체험 이용권 안내"
+            className="flex items-start gap-3.5 rounded-2xl border-2 border-primary/35 bg-primary-tint/90 p-4 shadow-sm sm:items-center sm:p-5"
+          >
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm sm:size-11">
+              <Sparkles aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm leading-snug font-extrabold text-foreground break-keep sm:text-base">
+                플러스 {availablePass.durationMonths}개월 무료 체험 이용권이 있어요
+              </p>
+              <p className="text-xs leading-relaxed text-foreground/85 break-keep sm:text-sm">
+                <strong className="font-extrabold text-primary">가계부 설정 → 플랜</strong>에서 바로 사용할 수 있어요.
+              </p>
+            </div>
+          </section>
+        ) : null}
+
         <div className="space-y-1">
           <h1 className="text-lg font-extrabold tracking-tight text-foreground break-keep sm:text-xl">{currentStep.title}</h1>
           <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{currentStep.description}</p>
@@ -327,6 +363,16 @@ const OnboardingShellInner = ({ children }: { children: ReactNode }) => {
           </Button>
         </div>
       </footer>
+
+      {availablePass ? (
+        <PlusTrialModal
+          variant="onboarding"
+          open={passModalOpen}
+          durationMonths={availablePass.durationMonths}
+          expiryText={availablePassExpiry}
+          onClose={closePassModal}
+        />
+      ) : null}
     </div>
   );
 };

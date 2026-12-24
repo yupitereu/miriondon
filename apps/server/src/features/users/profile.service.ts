@@ -91,7 +91,7 @@ export class ProfileService {
     const [settings, rows, existingFreeOrTrialRows, passRows] = await Promise.all([
       this.readSettings(auth, secret, auth.user.profileSettingsCipher),
       this.db.orm
-        .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon })
+        .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon, role: ledgerMembers.role })
         .from(ledgerMembers)
         .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
         .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt))),
@@ -140,7 +140,7 @@ export class ProfileService {
           ? await this.keyCache.getKey({ scope, sessionKey: auth.key, userRef: auth.userRef, version, secret, kmsKeyRef: record.kmsKeyRef, wrappedKey: record.wrappedKey })
           : await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, scope);
         try {
-          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon };
+          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon, role: row.role };
         } finally {
           key.fill(0);
         }

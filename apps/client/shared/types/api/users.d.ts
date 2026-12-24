@@ -7,6 +7,7 @@ export interface ProfileLedgerDto {
   id: string;
   name: string;
   icon: string;
+  role?: 'owner' | 'admin' | 'member';
 }
 
 export interface ProfilePassDto {

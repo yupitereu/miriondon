@@ -1,4 +1,6 @@
 export { LedgerPlanSection } from './ui/LedgerPlanSection';
+export { PlusPlanComparison } from './ui/PlusPlanComparison';
+export { PlusTrialModal } from './ui/PlusTrialModal';
 export { SignupPassBanner } from './ui/SignupPassBanner';
 export { fetchLedgerPlan, ledgerPlanQueryKey } from './api/planQueries';
 export {
