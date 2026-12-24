@@ -21,8 +21,8 @@ export const FaqAccordion = ({ items, className }: FaqAccordionProps) => {
           <AccordionTrigger className="w-full gap-4 py-0 text-sm font-bold text-foreground hover:no-underline sm:text-[15px]">
             <span className="break-keep">{item.question}</span>
           </AccordionTrigger>
-          <AccordionContent forceMount className="group pb-0 data-[state=closed]:hidden [&>div]:pb-0">
-            <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-200 ease-out group-data-[state=open]:grid-rows-[1fr] group-data-[state=open]:opacity-100 motion-reduce:transition-none">
+          <AccordionContent forceMount className="group pb-0 data-[state=closed]:animate-none data-[state=open]:animate-none [&>div]:pb-0">
+            <div className="invisible grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity,visibility] duration-200 ease-out group-data-[state=open]:visible group-data-[state=open]:grid-rows-[1fr] group-data-[state=open]:opacity-100 motion-reduce:transition-none">
               <div className="min-h-0 overflow-hidden">
                 <p className="mt-3 pr-6 text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{item.answer}</p>
               </div>
