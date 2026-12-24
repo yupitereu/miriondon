@@ -962,11 +962,11 @@ export const ExpenseFormFields = ({
           const hasMultiSplits = draft.splits.length > 1;
           const splitGridColsClass = hasSplitAdjColumn
             ? hasMultiSplits
-              ? 'grid-cols-[minmax(60px,0.75fr)_minmax(0,1.25fr)_minmax(0,1fr)_22px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_28px]'
-              : 'grid-cols-[minmax(60px,0.75fr)_minmax(0,1.25fr)_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]'
+              ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_22px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_28px]'
+              : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]'
             : hasMultiSplits
-              ? 'grid-cols-[minmax(76px,0.9fr)_minmax(0,1.3fr)_22px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_28px]'
-              : 'grid-cols-[minmax(76px,0.9fr)_minmax(0,1.3fr)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]';
+              ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px]'
+              : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
 
           return (
             <div className="mt-0.5 flex flex-col gap-2 border-t border-border pt-3.5">
@@ -1058,7 +1058,7 @@ export const ExpenseFormFields = ({
                       }
                       suffix="원"
                       placeholder="0"
-                      className="text-xs md:text-sm"
+                      className="w-[calc(100%/0.75)] scale-75 text-base md:w-full md:scale-100 md:text-sm"
                     />
 
                     {hasSplitAdjColumn ? (
@@ -1076,7 +1076,7 @@ export const ExpenseFormFields = ({
                         }
                         suffix="원"
                         placeholder="0"
-                        className="text-xs md:text-sm"
+                        className="w-[calc(100%/0.75)] scale-75 text-base md:w-full md:scale-100 md:text-sm"
                       />
                     ) : null}
 
