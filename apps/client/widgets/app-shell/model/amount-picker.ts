@@ -1,4 +1,5 @@
 const AMOUNT_PATTERN = /^(?:(?:예상\s*)?(?:적립(?:\s*포인트)?|할인|실결제|합계)\s*[:·]?\s*)?(?:₩\s*)?[+−-]?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?\s*(?:원|P|포인트)$/i;
+const BARE_AMOUNT_PATTERN = /^[+−-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
 const IGNORED_SELECTOR = 'input, textarea, select, [contenteditable="true"], [data-calculator]';
 
 const getAmount = (element: Element): number | null => {
@@ -8,9 +9,10 @@ const getAmount = (element: Element): number | null => {
     return Number.isFinite(amount) ? amount : null;
   }
 
-  const match = (element.textContent ?? '').replace(/\s+/g, ' ').trim().match(AMOUNT_PATTERN);
-  if (!match) return null;
-  const digits = match[0].replace('−', '-').replace(/[^\d.-]/g, '');
+  const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const match = text.match(AMOUNT_PATTERN);
+  if (!match && !BARE_AMOUNT_PATTERN.test(text)) return null;
+  const digits = (match?.[0] ?? text).replace('−', '-').replace(/[^\d.-]/g, '');
   const amount = Number(digits);
   return Number.isFinite(amount) ? amount : null;
 };
