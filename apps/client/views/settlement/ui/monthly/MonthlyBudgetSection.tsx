@@ -365,7 +365,7 @@ export const MonthlyBudgetSection = ({
                 <span className="shrink-0 whitespace-nowrap">{budgetNatureFilter === 'consumption' ? '소비성 지출 합계' : budgetNatureFilter === 'saving' ? '저축성 지출 합계' : '지출 합계'}</span>
                 {hasSelectedOwners ? <span className="truncate text-xs font-medium text-muted-foreground">({selectedOwnerSummary})</span> : null}
               </span>
-              <span className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(sectionTotals.filteredSpent)}</span>
+              <span data-calculator-value={sectionTotals.filteredSpent} className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">{tableWon(sectionTotals.filteredSpent)}</span>
             </div>
 
             {isAllOwners ? (
@@ -382,15 +382,15 @@ export const MonthlyBudgetSection = ({
                 <div className="mt-3 space-y-1.5 text-sm tabular-nums">
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">월 예산</span>
-                    <span className="font-semibold">{tableWon(sectionTotals.budget)}</span>
+                    <span data-calculator-value={sectionTotals.budget} className="font-semibold">{tableWon(sectionTotals.budget)}</span>
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">전월 이월</span>
-                    <span className="font-semibold">{tableWon(sectionTotals.carryOver)}</span>
+                    <span data-calculator-value={sectionTotals.carryOver} className="font-semibold">{tableWon(sectionTotals.carryOver)}</span>
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="font-semibold text-foreground">{sectionRemainingTotal < 0 ? '초과 금액' : '남은 예산'}</span>
-                    <span className={cn('font-bold', sectionRemainingTotal < 0 && 'text-destructive')}>{tableWon(Math.abs(sectionRemainingTotal))}</span>
+                    <span data-calculator-value={Math.abs(sectionRemainingTotal)} className={cn('font-bold', sectionRemainingTotal < 0 && 'text-destructive')}>{tableWon(Math.abs(sectionRemainingTotal))}</span>
                   </div>
                 </div>
               </>
@@ -435,7 +435,7 @@ export const MonthlyBudgetSection = ({
                                     </Badge>
                                   ) : null}
                                 </span>
-                                <span className="text-sm font-bold tabular-nums text-expense">{tableWon(item.filteredSpent)}</span>
+                                <span data-calculator-value={item.filteredSpent} className="text-sm font-bold tabular-nums text-expense">{tableWon(item.filteredSpent)}</span>
                               </div>
                               {isAllOwners ? (
                                 <div className="space-y-1.5">
@@ -457,15 +457,15 @@ export const MonthlyBudgetSection = ({
                                 <dl className="space-y-1.5 text-xs tabular-nums">
                                   <div className="flex justify-between gap-3">
                                     <dt className="text-muted-foreground">예산</dt>
-                                    <dd>{tableWon(item.budget)}</dd>
+                                    <dd data-calculator-value={item.budget}>{tableWon(item.budget)}</dd>
                                   </div>
                                   <div className="flex justify-between gap-3">
                                     <dt className="text-muted-foreground">전월 이월</dt>
-                                    <dd>{tableWon(item.carryOver)}</dd>
+                                    <dd data-calculator-value={item.carryOver}>{tableWon(item.carryOver)}</dd>
                                   </div>
                                   <div className="flex justify-between gap-3">
                                     <dt className="font-semibold text-foreground">{isOver ? '초과 금액' : '남은 예산'}</dt>
-                                    <dd className={cn('text-[13px] font-semibold text-foreground', isOver && 'text-destructive')}>{tableWon(Math.abs(remaining))}</dd>
+                                    <dd data-calculator-value={Math.abs(remaining)} className={cn('text-[13px] font-semibold text-foreground', isOver && 'text-destructive')}>{tableWon(Math.abs(remaining))}</dd>
                                   </div>
                                 </dl>
                               ) : null}
@@ -507,16 +507,16 @@ export const MonthlyBudgetSection = ({
                                       ) : null}
                                     </span>
                                   </td>
-                                  {isAllOwners ? <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
-                                  {isAllOwners ? <td className="px-2 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
-                                  <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
+                                  {isAllOwners ? <td data-calculator-value={item.budget} className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
+                                  {isAllOwners ? <td data-calculator-value={item.carryOver} className="px-2 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
+                                  <td data-calculator-value={item.filteredSpent} className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
                                   {isAllOwners ? (
                                     <td className="px-2 py-3">
                                       <ProgressBar value={pct} className="[&>div]:bg-[var(--category-color)]" style={{ '--category-color': colorValue } as CSSProperties} />
                                     </td>
                                   ) : null}
                                   {isAllOwners ? (
-                                    <td className={cn('py-3 pl-2 text-right font-bold whitespace-nowrap tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td>
+                                    <td data-calculator-value={remaining} className={cn('py-3 pl-2 text-right font-bold whitespace-nowrap tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td>
                                   ) : null}
                                 </tr>
                               );

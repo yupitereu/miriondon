@@ -22,14 +22,14 @@ const IncomeDetails = ({ records }: { records: SettlementIncomeEntry[] }) => (
         <div key={field}>
           <div className="mb-2 flex justify-between gap-3 border-b border-border pb-2 font-semibold">
             <span>{field === 'payments' ? '지급' : '공제'}</span>
-            <span>{cellWon(total)}</span>
+            <span data-calculator-value={total ?? undefined}>{cellWon(total)}</span>
           </div>
           {sums.size ? (
             <dl className="space-y-2">
               {[...sums].map(([name, value]) => (
                 <div key={name} className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">{name}</dt>
-                  <dd>{cellWon(value)}</dd>
+                  <dd data-calculator-value={value}>{cellWon(value)}</dd>
                 </div>
               ))}
             </dl>
@@ -106,16 +106,16 @@ export const MonthlyIncomeSection = ({
               ) : null}
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
                 <span className="text-sm font-bold text-foreground">수입 합계</span>
-                <span className="text-lg font-extrabold text-income">{tableWon(filteredIncomeTotal)}</span>
+                <span data-calculator-value={filteredIncomeTotal} className="text-lg font-extrabold text-income">{tableWon(filteredIncomeTotal)}</span>
               </div>
               <dl className="mt-3 space-y-1.5 text-sm tabular-nums">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">지급액</dt>
-                  <dd className="font-semibold">{totalPayments.length ? tableWon(totalPaymentAmount) : '—'}</dd>
+                  <dd data-calculator-value={totalPayments.length ? totalPaymentAmount : undefined} className="font-semibold">{totalPayments.length ? tableWon(totalPaymentAmount) : '—'}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">공제액</dt>
-                  <dd className="font-semibold">{totalDeductions.length ? tableWon(totalDeductionAmount) : '—'}</dd>
+                  <dd data-calculator-value={totalDeductions.length ? totalDeductionAmount : undefined} className="font-semibold">{totalDeductions.length ? tableWon(totalDeductionAmount) : '—'}</dd>
                 </div>
               </dl>
               <Accordion type="single" collapsible className="mt-3 border-t border-border">
@@ -127,6 +127,7 @@ export const MonthlyIncomeSection = ({
                     <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
                       {[...new Set(filteredMonthIncomes.map((income) => income.kind))].map((kind) => {
                         const records = filteredMonthIncomes.filter((income) => income.kind === kind);
+                        const total = records.reduce((sum, income) => sum + settlementIncomeNet(income), 0);
                         return (
                           <div key={kind} className="px-3.5 py-3">
                             <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold tabular-nums">
@@ -134,7 +135,7 @@ export const MonthlyIncomeSection = ({
                                 <IncomeKindIcon kind={kind as IncomeKind} size="xs" withChip decorative />
                                 <span>{kind}</span>
                               </span>
-                              <span className="text-income">{tableWon(records.reduce((total, income) => total + settlementIncomeNet(income), 0))}</span>
+                              <span data-calculator-value={total} className="text-income">{tableWon(total)}</span>
                             </div>
                             <IncomeDetails records={records} />
                           </div>
