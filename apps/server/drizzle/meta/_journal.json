@@ -477,6 +477,13 @@
       "when": 1798080000000,
       "tag": "0067_update_trial_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798081200000,
+      "tag": "0068_signup_pass_end_of_day_expiry",
+      "breakpoints": true
     }
   ]
 }
