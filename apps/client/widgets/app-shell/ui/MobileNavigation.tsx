@@ -414,7 +414,7 @@ export const MobileBottomNav = ({
           }
         }}
       >
-        <SheetContent side="bottom" aria-describedby={undefined}>
+        <SheetContent side="bottom" aria-describedby={undefined} data-dialog="">
           <SheetHeader>
             <SheetTitle className="flex items-center">
               <BrandWordmark size="md" />
