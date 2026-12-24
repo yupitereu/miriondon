@@ -8,6 +8,15 @@
   border-radius: 4px;
   background: var(--color-primary-tint);
 }
+input[data-amount-picker-active] {
+  outline: none;
+  background: transparent;
+}
+span:has(> input[data-amount-picker-active]) {
+  border-radius: 4px;
+  background: var(--color-primary-tint);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
 .calc-size-slider {
   -webkit-appearance: none;
   appearance: none;
