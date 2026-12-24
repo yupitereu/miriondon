@@ -252,7 +252,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
             {
               key: 'budget-pace',
               items: [
-                { label: '연간 예산', value: amountText(totalBudget) },
+                { label: isAll ? '연간 예산' : '연간 예산 (가계부 전체)', value: amountText(totalBudget) },
                 { label: '지출률', value: spendToIncomePct === null ? '—' : `${spendToIncomePct}%` }
               ]
             },

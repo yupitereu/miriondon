@@ -10,10 +10,65 @@ declare module 'axios' {
 }
 
 const apiServerUrl = process.env.NEXT_PUBLIC_API_SERVER_URL ?? 'http://localhost:8000';
+const DEMO_SESSION_STORAGE_KEY = 'miriondon:demo-session';
+
+export type DemoSessionState = {
+  sessionId: string;
+  keySecret: string;
+  ledgerId: string;
+  expiresAt: string;
+};
+
+export const getDemoSession = (): DemoSessionState | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DemoSessionState>;
+    if (!parsed || typeof parsed.sessionId !== 'string' || typeof parsed.keySecret !== 'string' || typeof parsed.ledgerId !== 'string' || typeof parsed.expiresAt !== 'string') {
+      window.sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed as DemoSessionState;
+  } catch {
+    return null;
+  }
+};
+
+export const isDemoMode = () => Boolean(getDemoSession());
+
+export const setDemoSession = (session: DemoSessionState) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(DEMO_SESSION_STORAGE_KEY, JSON.stringify(session));
+    window.dispatchEvent(new Event('miriondon:demo-session-change'));
+  } catch {
+    // sessionStorage가 차단된 환경에서는 저장을 건너뛴다.
+  }
+};
+
+export const clearDemoSession = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+    window.dispatchEvent(new Event('miriondon:demo-session-change'));
+  } catch {
+    // 무시한다.
+  }
+};
 
 export const apiClient = axios.create({
   baseURL: apiServerUrl,
   withCredentials: true
+});
+
+apiClient.interceptors.request.use((config) => {
+  const demo = getDemoSession();
+  if (demo) {
+    config.headers.set('X-Demo-Session', demo.sessionId);
+    config.headers.set('X-Demo-Key', demo.keySecret);
+  }
+  return config;
 });
 
 /** API 응답에서 받은 내부 경로를 프로필 이미지 요청에 사용할 절대 URL로 바꾼다. */
@@ -49,6 +104,16 @@ apiClient.interceptors.response.use(undefined, async (error: unknown) => {
     return apiClient.request(config);
   }
   if (status === 401 && sessionTransition === 'active' && error.config?.session !== 'optional' && window.location.pathname !== '/auth') {
+    if (isDemoMode()) {
+      if (!sessionNoticeOpen) {
+        sessionNoticeOpen = true;
+        clearDemoSession();
+        void dialog.alert({ title: '체험 세션이 만료되었어요', description: '홈으로 돌아가 다시 체험하거나 무료로 가입해 이용해 보세요.' }).then(() => {
+          window.location.assign('/');
+        });
+      }
+      return Promise.reject(error);
+    }
     if (!sessionNoticeOpen) {
       sessionNoticeOpen = true;
       void dialog.alert({ title: '로그인이 필요해요', description: '로그인 상태가 만료되었거나 확인되지 않았어요. 다시 로그인해 주세요.' }).then(async () => {

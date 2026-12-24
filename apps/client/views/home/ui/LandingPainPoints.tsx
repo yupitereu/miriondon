@@ -1,5 +1,7 @@
 import { Badge } from '@repo/ui-core';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 const PAIN_POINTS = [
   {
     tag: '잔액 착시',
@@ -25,7 +27,8 @@ export const LandingPainPoints = () => (
         <p className="text-xs font-bold tracking-wide text-primary">자동 연동 가계부로도 왜 돈이 안 맞을까요?</p>
         <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">
           기록만으로는 풀리지 않는
-          <br className="sm:hidden" /> 3가지 정산 문제
+          <br className="sm:hidden" />
+          {renderLandingNumbers(' 3가지 정산 문제')}
         </h2>
       </div>
 
@@ -36,9 +39,9 @@ export const LandingPainPoints = () => (
               <Badge variant="wine" className="font-bold">
                 {point.tag}
               </Badge>
-              <p className="text-[15px] font-bold leading-snug text-foreground break-keep">“{point.problem}”</p>
+              <p className="text-[15px] font-bold leading-snug text-foreground break-keep">“{renderLandingNumbers(point.problem)}”</p>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{point.solution}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{renderLandingNumbers(point.solution)}</p>
           </article>
         ))}
       </div>

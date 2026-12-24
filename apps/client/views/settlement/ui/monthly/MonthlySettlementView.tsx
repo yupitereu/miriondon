@@ -214,7 +214,7 @@ export const MonthlySettlementView = ({
                         예산 초과
                       </span>
                     ) : null}
-                    {!isAllOwners ? <span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">구성원 전체 기준</span> : null}
+                    {!isAllOwners ? <span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">가계부 전체</span> : null}
                   </>
                 ) : null
               }

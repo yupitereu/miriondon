@@ -7,7 +7,6 @@ import {
   FilterMultiSelect,
   FilterResetButton,
   PaymentStatusChip,
-  PeriodPicker,
   type PaymentStatusChipTone,
   SearchFilterToolbar,
   SummaryHeroCard,
@@ -23,6 +22,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
+import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
@@ -352,8 +352,7 @@ export const ExpensesView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
-      mobilePeriodInTitle
+      periodControl={<LedgerMonthPicker value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       overlays={overlays}
     >
       <SummaryHeroCard

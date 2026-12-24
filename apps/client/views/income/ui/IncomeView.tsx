@@ -7,7 +7,6 @@ import {
   FilterMultiSelect,
   FilterResetButton,
   PaymentStatusChip,
-  PeriodPicker,
   SearchFilterToolbar,
   SummaryHeroCard,
   TransactionListHeader,
@@ -21,6 +20,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
 import { INCOME_STATUS_LABELS, INCOME_STATUS_OPTIONS, IncomeKindIcon, getIncomeKindLabel, netIncomeRecord, sumIncomeItemDtos } from '@/features/ledger-income';
+import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
 import type { IncomeRecordDto, IncomesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
@@ -154,8 +154,7 @@ export const IncomeView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
-      mobilePeriodInTitle
+      periodControl={<LedgerMonthPicker value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       overlays={overlays}
     >
       <SummaryHeroCard

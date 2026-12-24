@@ -12,6 +12,9 @@ export class AuthMeResponseDto {
 
   @ApiProperty({ example: true })
   termsAccepted!: boolean;
+
+  @ApiProperty({ example: false, required: false })
+  isDemo?: boolean;
 }
 
 export class AuthConsentRequestDto {
@@ -28,6 +31,9 @@ export class AuthConsentResponseDto {
 
   @ApiProperty({ example: true })
   termsAccepted!: boolean;
+
+  @ApiProperty({ example: false, required: false })
+  isDemo?: boolean;
 }
 
 export class AuthErrorResponseDto {

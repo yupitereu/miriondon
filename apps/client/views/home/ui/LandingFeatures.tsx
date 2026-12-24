@@ -3,6 +3,9 @@ import { ArrowRight, BarChart3, Calculator, CalendarClock, Gift, HandCoins, Land
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { LandingCalculatorButton } from './LandingCalculatorButton';
+import { renderLandingNumbers } from './landing-numbers';
+
 type FeatureCardProps = {
   icon: LucideIcon;
   title: string;
@@ -27,8 +30,8 @@ const FeatureCard = ({ icon: Icon, title, description, guideHref, tone, classNam
           </Link>
         ) : null}
       </div>
-      <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">{title}</h3>
-      <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{description}</p>
+      <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">{renderLandingNumbers(title)}</h3>
+      <p className="max-w-md text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">{renderLandingNumbers(description)}</p>
     </div>
     {children}
   </article>
@@ -63,34 +66,34 @@ export const LandingFeatures = () => (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold text-foreground">KB국민ONE 통장 · 카드 결제 계좌</p>
-                  <p className="mt-1 text-muted-foreground tabular-nums">다음 출금일 · 12.14 (공휴일 반영)</p>
+                  <p className="mt-1 text-muted-foreground tabular-nums">{renderLandingNumbers('다음 출금일 · 12.14 (공휴일 반영)')}</p>
                 </div>
                 <span className="text-[11px] text-muted-foreground">납부 대기 = 확보 완료</span>
               </div>
               <div className="space-y-2 border-t border-border/70 pt-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.20 통신요금</span>
+                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.20 통신요금')}</span>
                   <Badge size="sm" variant="positive">
                     납부 대기
                   </Badge>
                   <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">55,000원</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.21 병원 진료</span>
+                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.21 병원 진료')}</span>
                   <Badge size="sm" variant="positive">
                     납부 대기
                   </Badge>
                   <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">64,000원</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.24 마트 장보기</span>
+                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.24 마트 장보기')}</span>
                   <Badge size="sm" variant="wine">
                     납부 준비
                   </Badge>
                   <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">32,000원</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">11.25 주유</span>
+                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.25 주유')}</span>
                   <Badge size="sm" variant="wine">
                     납부 준비
                   </Badge>
@@ -117,7 +120,7 @@ export const LandingFeatures = () => (
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-bold text-foreground">노트북 구매</span>
                   <Badge size="sm" variant="neutral">
-                    4/6회차
+                    {renderLandingNumbers('4/6회차')}
                   </Badge>
                 </div>
                 <Badge size="sm" variant="wine">
@@ -130,18 +133,18 @@ export const LandingFeatures = () => (
               </div>
               <div className="space-y-1.5 border-t border-border/70 pt-2.5 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">12월 청구 (4/6)</span>
+                  <span className="text-muted-foreground">{renderLandingNumbers('12월 청구 (4/6)')}</span>
                   <span className="font-semibold text-foreground">
                     <span className="mr-1.5 text-[11px] font-normal text-muted-foreground line-through">200,000원</span>
                     150,000원
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">01월 청구 (5/6)</span>
+                  <span className="text-muted-foreground">{renderLandingNumbers('01월 청구 (5/6)')}</span>
                   <span className="font-semibold text-foreground">150,000원</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">02월 청구 (6/6)</span>
+                  <span className="text-muted-foreground">{renderLandingNumbers('02월 청구 (6/6)')}</span>
                   <span className="font-semibold text-foreground">150,000원</span>
                 </div>
               </div>
@@ -193,7 +196,7 @@ export const LandingFeatures = () => (
               <div className="space-y-1.5 rounded-xl bg-muted/45 p-3 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">전월 실적 구간</span>
-                  <span className="font-bold text-foreground">30만 · 50만 · 100만원</span>
+                  <span className="font-bold text-foreground">{renderLandingNumbers('30만 · 50만 · 100만원')}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">할인 거래 실적</span>
@@ -214,11 +217,11 @@ export const LandingFeatures = () => (
             <div className="space-y-3 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-foreground">11월 실적</span>
+                  <span className="font-bold text-foreground">{renderLandingNumbers('11월 실적')}</span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="font-semibold text-foreground tabular-nums">740,000원</span>
                     <Badge size="sm" variant="positive">
-                      1단계 달성
+                      {renderLandingNumbers('1단계 달성')}
                     </Badge>
                   </span>
                 </div>
@@ -238,7 +241,7 @@ export const LandingFeatures = () => (
                 <div className="flex w-full text-[10px] tabular-nums">
                   {PERFORMANCE_STEPS.map((step) => (
                     <span key={step.amount} className={`flex-1 text-right ${step.achieved ? 'font-semibold text-positive' : 'text-muted-foreground'}`}>
-                      {step.amount}
+                      {renderLandingNumbers(step.amount)}
                     </span>
                   ))}
                 </div>
@@ -246,7 +249,7 @@ export const LandingFeatures = () => (
               <div className="space-y-1.5 border-t border-border/70 pt-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-foreground">연간 실적</span>
-                  <span className="font-semibold text-foreground tabular-nums">4,250,000 / 6,000,000원</span>
+                  <span className="font-semibold text-foreground tabular-nums">{renderLandingNumbers('4,250,000 / 6,000,000원')}</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                   <div className="h-full w-[71%] rounded-full bg-primary" />
@@ -286,7 +289,7 @@ export const LandingFeatures = () => (
               </div>
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-primary-tint/60 p-4 ring-1 ring-inset ring-primary/20">
                 <span className="font-semibold text-foreground">이번 달 총 혜택</span>
-                <span className="text-sm font-extrabold text-primary">27,800원 상당</span>
+                <span className="text-sm font-extrabold text-primary">{renderLandingNumbers('27,800원 상당')}</span>
               </div>
             </div>
           </FeatureCard>
@@ -313,7 +316,7 @@ export const LandingFeatures = () => (
           >
             <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-foreground">11.22 모임 저녁 결제</span>
+                <span className="font-bold text-foreground">{renderLandingNumbers('11.22 모임 저녁 결제')}</span>
                 <span className="font-bold text-foreground tabular-nums">120,000원</span>
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
@@ -365,8 +368,8 @@ export const LandingFeatures = () => (
             </div>
           </FeatureCard>
 
-          <article className="grid grid-cols-1 items-center gap-6 rounded-3xl bg-linear-to-br from-income-tint/45 via-card to-card p-6 ring-1 ring-inset ring-income/20 sm:p-7 md:col-span-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-            <div className="space-y-2.5">
+          <article className="flex flex-col gap-6 rounded-3xl bg-linear-to-br from-income-tint/45 via-card to-card p-6 ring-1 ring-inset ring-income/20 sm:p-7 md:col-span-12">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-card text-income shadow-xs ring-1 ring-inset ring-income/15">
                   <Calculator aria-hidden="true" className="size-5" />
@@ -375,29 +378,35 @@ export const LandingFeatures = () => (
                   내장 플로팅 계산기
                 </Badge>
               </div>
-              <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">화면 위 금액을 클릭해 바로 합산하는 계산기</h3>
-              <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-                따로 계산기 앱을 열 필요 없이 가계부 화면의 숫자를 톡톡 찍어 바로 더해요. 드래그 이동·크기 조절과 최근 20건 기록으로 메뉴를 옮겨도 계산이 끊기지 않아요.
-              </p>
+              <LandingCalculatorButton />
             </div>
 
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70 tabular-nums">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
-                  <MousePointerClick aria-hidden="true" className="size-3.5 text-primary" />
-                  화면 금액 선택 중
-                </span>
-                <Badge size="sm" variant="wine">
-                  3건 선택
-                </Badge>
+            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
+              <div className="space-y-2.5">
+                <h3 className="text-xl font-extrabold tracking-tight text-foreground break-keep">화면 위 금액을 클릭해 바로 합산하는 계산기</h3>
+                <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
+                  {renderLandingNumbers('따로 계산기 앱을 열 필요 없이 가계부 화면의 숫자를 톡톡 찍어 바로 더해요. 드래그 이동·크기 조절과 최근 20건 기록으로 메뉴를 옮겨도 계산이 끊기지 않아요.')}
+                </p>
               </div>
-              <div className="rounded-xl bg-muted/55 px-3.5 py-2.5 text-right">
-                <p className="text-[11px] text-muted-foreground">32,000 + 18,000 + 55,000</p>
-                <p className="mt-1 text-base font-extrabold text-foreground">105,000원</p>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>드래그·크기 조절 · 메뉴 이동 유지</span>
-                <span className="font-semibold text-primary">결과 복사</span>
+
+              <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70 tabular-nums">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                    <MousePointerClick aria-hidden="true" className="size-3.5 text-primary" />
+                    화면 금액 선택 중
+                  </span>
+                  <Badge size="sm" variant="wine">
+                    {renderLandingNumbers('3건 선택')}
+                  </Badge>
+                </div>
+                <div className="rounded-xl bg-muted/55 px-3.5 py-2.5 text-right">
+                  <p className="text-[11px] text-muted-foreground">{renderLandingNumbers('32,000 + 18,000 + 55,000')}</p>
+                  <p className="mt-1 text-base font-extrabold text-foreground">105,000원</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span>드래그·크기 조절 · 메뉴 이동 유지</span>
+                  <span className="font-semibold text-primary">결과 복사</span>
+                </div>
               </div>
             </div>
           </article>
@@ -409,20 +418,20 @@ export const LandingFeatures = () => (
 
 const AccountBalanceCard = ({ name, balance, status, remaining, isShort = false }: { name: string; balance: string; status: string; remaining: string; isShort?: boolean }) => (
   <div className={`space-y-2 rounded-2xl border bg-card p-3.5 shadow-xs tabular-nums ${isShort ? 'border-destructive/35' : 'border-border'}`}>
-    <p className="font-bold text-foreground">{name}</p>
+    <p className="font-bold text-foreground">{renderLandingNumbers(name)}</p>
     <div className="space-y-1 border-t border-border/70 pt-2">
       <div className="flex items-center justify-between gap-1.5">
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           <span>현재 잔액</span>
           <Badge size="sm" variant={isShort ? 'destructive' : 'positive'} className="font-bold">
-            {status}
+            {renderLandingNumbers(status)}
           </Badge>
         </span>
-        <span className="font-semibold text-foreground">{balance}</span>
+        <span className="font-semibold text-foreground">{renderLandingNumbers(balance)}</span>
       </div>
       <div className="flex items-baseline justify-between gap-1.5">
-        <span className="text-muted-foreground">11월 남은 납부액</span>
-        <span className={`font-extrabold ${isShort ? 'text-destructive' : 'text-primary'}`}>{remaining}</span>
+        <span className="text-muted-foreground">{renderLandingNumbers('11월 남은 납부액')}</span>
+        <span className={`font-extrabold ${isShort ? 'text-destructive' : 'text-primary'}`}>{renderLandingNumbers(remaining)}</span>
       </div>
     </div>
   </div>

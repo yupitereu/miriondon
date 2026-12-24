@@ -75,6 +75,7 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
       callback(null, false);
     },
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Demo-Session', 'X-Demo-Key'],
     optionsSuccessStatus: 200
   });
 

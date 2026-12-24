@@ -19,7 +19,7 @@ import { z } from 'zod';
 
 import { AuthConsentRequestDto, AuthConsentResponseDto, AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
 import { AuthFinishError, AuthService, SESSION_IDLE_SECONDS } from './auth.service';
-import { cookie, Public, resolveClientIp, type AuthenticatedRequest } from './session.guard';
+import { cookie, Public, resolveClientIp, resolveKeyCache, type AuthenticatedRequest } from './session.guard';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -92,11 +92,11 @@ export class AuthController {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const sessionId = req.authenticated.id;
-      const existing = cookie(req, 'key_cache');
+      const existing = resolveKeyCache(req);
       const keySecretValid = Boolean(this.auth.keySecretDetails(sessionId, existing));
       const keySecret = keySecretValid ? existing : sessionId ? this.auth.newKeySecret(sessionId) : undefined;
       const profile = await this.auth.me(req.authenticated, keySecret);
-      if (keySecret) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
+      if (keySecret && !req.authenticated.isDemo) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
       return res.json(profile);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;

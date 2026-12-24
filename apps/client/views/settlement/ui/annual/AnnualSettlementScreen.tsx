@@ -1,6 +1,6 @@
 'use client';
 
-import { FilterMultiSelect, PeriodPicker } from '@repo/ui-composition';
+import { PeriodPicker } from '@repo/ui-composition';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -8,12 +8,12 @@ import { useEffect, useState } from 'react';
 import { annualSettlementQueryKey, fetchAnnualSettlement } from '../../model/annual-settlement-data';
 import { getSeoulCurrentPeriod } from '../../model/monthly-settlement-data';
 import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
-import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, useSettlementLedgerShell } from '../shared/SettlementShell';
+import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, getSettlementOwnerFilters, useSettlementLedgerShell } from '../shared/SettlementShell';
 
 import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 import { AnnualSettlementView } from './AnnualSettlementView';
 
-import { MemberAvatar, useLedgerMemberProfiles } from '@/entities/ledger';
+import { useLedgerMemberProfiles, useLedgerSelection } from '@/entities/ledger';
 import { AppShell } from '@/widgets/app-shell';
 
 /** 연간 결산 페이지 엔트리 스크린: 가계부·연도·구성원 필터 상태와 API 조회를 조합한다. */
@@ -21,7 +21,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
   const router = useRouter();
   const { profile, activeLedgerId, shellLedgers, setSelectedLedgerId } = useSettlementLedgerShell();
   const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
-  const [periodYear, setPeriodYear] = useState(() => initialYear ?? getSeoulCurrentPeriod().year);
+  const [periodYear, setPeriodYear] = useState(() => initialYear ?? useLedgerSelection.getState().selectedPeriod?.year ?? getSeoulCurrentPeriod().year);
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -54,8 +54,19 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
     }
   });
 
+  const fallbackYearControl = <PeriodPicker mode="year" value={periodYear} onChange={handlePeriodYearChange} disabled valueWeight="semibold" />;
+
   if (profile.isPending || (Boolean(activeLedgerId) && (annualQuery.isPending || memberProfiles.isPending))) {
-    return <SettlementLoadingShell title="연간 결산" mode="annual" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} />;
+    return (
+      <SettlementLoadingShell
+        title="연간 결산"
+        mode="annual"
+        ledgers={shellLedgers}
+        ledgerId={activeLedgerId}
+        onLedgerChange={setSelectedLedgerId}
+        periodControl={fallbackYearControl}
+      />
+    );
   }
 
   if (profile.isError || (Boolean(activeLedgerId) && (annualQuery.isError || memberProfiles.isError))) {
@@ -66,6 +77,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
         ledgers={shellLedgers}
         ledgerId={activeLedgerId}
         onLedgerChange={setSelectedLedgerId}
+        periodControl={fallbackYearControl}
         message="연간 결산을 불러오지 못했어요."
         onRetry={() => {
           if (profile.isError) void profile.refetch();
@@ -86,30 +98,20 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
   const minAvailableYear = availableYears[0] ?? currentYear;
   const maxAvailableYear = availableYears[availableYears.length - 1] ?? currentYear;
   const members = memberProfiles.data.profiles;
-  const annualOwnerOptions = members.map((member) => member.name).filter(Boolean);
-  const annualSelectedOwners = members.filter((member) => selectedOwners.has(member.name));
+  const annualOwnerOptions = members.map((member) => member.id);
+  const annualSelectedOwners = members.filter((member) => selectedOwners.has(member.id));
   const isAllAnnualOwners = annualSelectedOwners.length === 0 || annualSelectedOwners.length === members.length;
   const annualOwnerFilterIds = isAllAnnualOwners ? null : new Set(annualSelectedOwners.map((member) => member.id));
 
-  const ownerFilter = (mobile: boolean) =>
-    annualOwnerOptions.length > 1 ? (
-      <FilterMultiSelect
-        label="구성원"
-        allLabel="전체 구성원"
-        selected={selectedOwners}
-        onChange={setSelectedOwners}
-        options={annualOwnerOptions}
-        renderOption={(name) => {
-          const member = members.find((item) => item.name === name);
-          return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{name}</span>;
-        }}
-        align="end"
-        variant="ghost"
-        className={mobile ? '-mr-2 min-h-9 max-w-none' : undefined}
-      />
-    ) : null;
+  const ownerFilters = getSettlementOwnerFilters(activeLedgerId, annualOwnerOptions, selectedOwners, setSelectedOwners);
 
   const tabs = <SettlementModeTabs mode="annual" />;
+  const settlementActions = (
+    <>
+      {ownerFilters.desktop}
+      {tabs}
+    </>
+  );
 
   return (
     <AppShell
@@ -121,8 +123,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
         setSelectedLedgerId(id);
         setSelectedOwners(new Set());
       }}
-      topNotice={isAllAnnualOwners ? <AnnualSettlementNotice data={annualData} /> : null}
-      beforePeriodRow={<SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={annualData.hasCards} onboarding={annualData.onboarding} />}
+      topNotice={<AnnualSettlementNotice data={annualData} />}
       periodControl={
         <PeriodPicker
           mode="year"
@@ -135,25 +136,11 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
           valueWeight="semibold"
         />
       }
-      desktopPeriodRow={
-        <>
-          <PeriodPicker
-            mode="year"
-            value={annualData.year}
-            onChange={handlePeriodYearChange}
-            minYear={minAvailableYear}
-            maxYear={maxAvailableYear}
-            availableYears={availableYears}
-            disabled={!availableYears.length}
-            valueWeight="semibold"
-          />
-          {ownerFilter(false)}
-        </>
-      }
-      mobileActions={tabs}
-      mobilePeriodRight={ownerFilter(true)}
-      desktopActions={tabs}
+      mobileTitleAction={tabs}
+      mobileActions={ownerFilters.mobile}
+      desktopActions={settlementActions}
     >
+      <SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={annualData.hasCards} onboarding={annualData.onboarding} />
       <AnnualSettlementView data={annualData} selectedOwnerMemberIds={annualOwnerFilterIds} />
     </AppShell>
   );

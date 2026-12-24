@@ -171,14 +171,14 @@ export const useAssistantIndicator = (ledgerId: string | undefined, open: boolea
 };
 
 const SUGGESTIONS_BY_SOURCE: Record<AiChatEntrySource, readonly string[]> = {
-  expense: ['이번 달 지출 알려줘', '예산 대비 지출 현황 알려줘', '지출 등록 화면 열어줘'],
-  income: ['이번 달 수입 알려줘', '수입 등록 화면 열어줘', '사용법 알려줘'],
-  'fixed-expense': ['최근 3개월 반복 지출에서 고정 지출 후보 찾아줘', '고정 지출 설정 화면 열어줘', '사용법 알려줘'],
-  'fixed-income': ['최근 3개월 반복 수입에서 고정 수입 후보 찾아줘', '고정 수입 설정 화면 열어줘', '사용법 알려줘'],
-  asset: ['생활비 통장을 자산으로 등록하고 싶어', '내 자산 현황 알려줘', '카드 결제 계좌는 어떻게 설정해?']
+  expense: ['이번 달 지출을 요약해줘', '예산보다 많이 쓴 분류가 있어?', '카드 내역 파일을 정리해줘'],
+  income: ['이번 달 수입을 요약해줘', '이번 달 수입과 예산을 비교해줘', '급여명세서를 정리해줘'],
+  'fixed-expense': ['최근 지출에서 고정 지출 후보를 찾아줘', '고정 지출 설정 방법을 알려줘'],
+  'fixed-income': ['최근 수입에서 고정 수입 후보를 찾아줘', '고정 수입 설정 방법을 알려줘'],
+  asset: ['내 자산 현황을 요약해줘', '카드 결제 계좌 설정 방법을 알려줘', '자산을 추가하는 방법을 알려줘']
 };
 
-const DEFAULT_SUGGESTIONS = ['이번 달 지출 알려줘', '내 자산 현황 알려줘', '생활비 통장을 자산으로 등록하고 싶어', '식비 예산은 어떻게 설정해?', '가계부에 가족을 초대하고 싶어'] as const;
+const DEFAULT_SUGGESTIONS = ['이번 달 지출과 예산을 요약해줘', '이번 달 수입과 지출을 비교해줘', '카드 내역 파일을 정리해줘'] as const;
 
 // 대화 응답과 직접 선택 모두 결제수단에 딸린 정보만 교체한다.
 const applyPayment = (row: AiDraftReviewItem, method: Partial<AiDraftReviewItem>): AiDraftReviewItem => ({
@@ -901,7 +901,7 @@ export const AiChatPanel = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        'fixed inset-x-0 top-0 bottom-0 z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(48rem,calc(100dvh-2rem))] md:w-[min(27rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]',
+        'fixed inset-x-0 top-[var(--demo-banner-height,0px)] bottom-0 z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-[calc(var(--demo-banner-height,0px)+1rem)] md:left-[calc(4.75rem+1rem)] md:h-[min(48rem,calc(100dvh-2rem-var(--demo-banner-height,0px)))] md:w-[min(27rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]',
         interacting && 'select-none'
       )}
     >
@@ -952,9 +952,9 @@ export const AiChatPanel = ({
             <div>
               <p className="font-bold">안녕하세요, AI 비서 꿀이예요!</p>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                영수증 정리부터 월별 지출 비교까지,
+                수입·지출·예산을 조회하거나
                 <br />
-                가계부 일은 뭐든 맡겨 보세요!
+                거래 내역 파일을 정리할 수 있어요.
               </p>
             </div>
             <div className="mt-2 flex flex-wrap justify-center gap-2">

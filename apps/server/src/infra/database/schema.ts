@@ -38,12 +38,22 @@ export const users = app.table(
     privacyAgreedAt: timestamp('privacy_agreed_at', { withTimezone: true }),
     /** 동의한 이용약관·개인정보처리방침 버전 */
     termsVersion: text('terms_version'),
+    /** 비로그인 체험용 일회성 데모 계정 여부 */
+    isDemo: boolean('is_demo').notNull().default(false),
+    /** 체험용 데모 계정 만료 시각(만료 시 자동 정리) */
+    demoExpiresAt: timestamp('demo_expires_at', { withTimezone: true }),
     /** 계정 생성 시각 */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     /** 계정 최종 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },
-  (t) => [check('users_auth_version_check', sql`${t.authVersion} > 0`), check('users_account_status_check', sql`${t.accountStatus} IN ('active', 'locked', 'withdrawn')`)]
+  (t) => [
+    check('users_auth_version_check', sql`${t.authVersion} > 0`),
+    check('users_account_status_check', sql`${t.accountStatus} IN ('active', 'locked', 'withdrawn')`),
+    index('users_demo_expires_at_idx')
+      .on(t.demoExpiresAt)
+      .where(sql`${t.isDemo} = true`)
+  ]
 );
 
 /** 사용자 계정 데이터 암호화 키(ADK) */

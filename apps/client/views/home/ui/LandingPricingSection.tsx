@@ -1,6 +1,8 @@
 import { Badge } from '@repo/ui-core';
 import { Check, Gift, Sparkles } from 'lucide-react';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 const FREE_PLAN_ITEMS = [
   '가계부 · 예산 · 이월금 · 지출 · 수입 횟수 제한 없음',
   '카드값 3단계 준비 · 할부 선결제 · 1/N 정산 기본 제공',
@@ -40,12 +42,12 @@ export const LandingPricingSection = () => (
                   <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-positive-tint text-positive">
                     <Check aria-hidden="true" className="size-2.5" />
                   </span>
-                  <span className="leading-relaxed break-keep">{item}</span>
+                  <span className="leading-relaxed break-keep">{renderLandingNumbers(item)}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">공동 가계부(2인 이상)와 AI 비서 꿀이 사용량만 플랜·크레딧으로 구분돼요.</p>
+          <p className="text-[11px] leading-relaxed text-muted-foreground break-keep">{renderLandingNumbers('공동 가계부(2인 이상)와 AI 비서 꿀이 사용량만 플랜·크레딧으로 구분돼요.')}</p>
         </article>
 
         <article className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-primary-tint/70 via-primary-tint/25 to-card p-6 ring-1 ring-inset ring-primary/20 shadow-xs sm:p-7">
@@ -59,9 +61,11 @@ export const LandingPricingSection = () => (
             </div>
             <div className="space-y-1">
               <p className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[28px]">
-                플러스 <span className="text-primary">6개월 무료 이용권</span>
+                플러스 <span className="text-primary">{renderLandingNumbers('6개월 무료 이용권')}</span>
               </p>
-              <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">베타 기간에 가입하면 부부·가족 공동 관리와 AI 비서 꿀이까지 6개월간 무료로 체험할 수 있어요.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
+                {renderLandingNumbers('베타 기간에 가입하면 부부·가족 공동 관리와 AI 비서 꿀이까지 6개월간 무료로 체험할 수 있어요.')}
+              </p>
             </div>
             <ul className="space-y-2.5 border-t border-primary/15 pt-4 text-xs text-foreground sm:text-[13px]">
               {BETA_BENEFIT_ITEMS.map((item) => (
@@ -69,7 +73,7 @@ export const LandingPricingSection = () => (
                   <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
                     <Sparkles aria-hidden="true" className="size-2.5" />
                   </span>
-                  <span className="leading-relaxed break-keep">{item}</span>
+                  <span className="leading-relaxed break-keep">{renderLandingNumbers(item)}</span>
                 </li>
               ))}
             </ul>

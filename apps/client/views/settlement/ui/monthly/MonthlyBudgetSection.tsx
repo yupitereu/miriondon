@@ -2,9 +2,8 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, ProgressBar, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
-import { ChevronDown } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Card, CardContent, CardHeader, CardTitle, ProgressBar, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
+import type { CSSProperties, ReactNode } from 'react';
 
 import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/monthly-settlement-data';
 
@@ -42,8 +41,6 @@ export const MonthlyBudgetSection = ({
   referenceDay: number;
   initialCarryoverAction?: ReactNode;
 }) => {
-  const [budgetDetailsOpen, setBudgetDetailsOpen] = useState(false);
-
   const sectionTotals = sectionCategoryBudgets.reduce(
     (acc, item) => ({
       budget: acc.budget + item.budget,
@@ -157,7 +154,11 @@ export const MonthlyBudgetSection = ({
           <CardTitle className="order-1">예산 · 지출</CardTitle>
           <div className="order-3 w-full sm:order-2 sm:w-auto">
             <Tabs variant="segment" value={budgetNatureFilter} onValueChange={(value) => onChangeBudgetNatureFilter(value as 'all' | 'consumption' | 'saving')} className="w-full sm:w-auto">
-              <TabsList aria-label="분류 유형 필터" indicatorClassName="rounded-full" className="grid min-h-0 w-full grid-cols-3 gap-0 rounded-full bg-muted p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:items-center sm:text-[11px]">
+              <TabsList
+                aria-label="분류 유형 필터"
+                indicatorClassName="rounded-full"
+                className="grid min-h-0 w-full grid-cols-3 gap-0 rounded-full bg-muted p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:items-center sm:text-[11px]"
+              >
                 {(
                   [
                     { id: 'all', label: '전체' },
@@ -396,141 +397,139 @@ export const MonthlyBudgetSection = ({
             ) : null}
           </div>
 
-          <div className="mt-3 border-t border-border">
-            <button
-              type="button"
-              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-semibold text-primary"
-              aria-expanded={budgetDetailsOpen}
-              aria-controls="monthly-budget-details"
-              onClick={() => setBudgetDetailsOpen((open) => !open)}
-            >
-              <span className="inline-flex items-center gap-2">
-                <span>분류별 내역</span>
-                {isAllOwners && sectionExceededCategories > 0 ? (
-                  <Badge size="sm" variant="destructive" className="tabular-nums">
-                    예산 초과 {sectionExceededCategories}개
-                  </Badge>
-                ) : null}
-              </span>
-              <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', budgetDetailsOpen && 'rotate-180')} />
-            </button>
-          </div>
+          <Accordion type="single" collapsible className="mt-3 border-t border-border">
+            <AccordionItem value="categories" className="border-b-0">
+              <AccordionTrigger className="min-h-11 gap-2 py-2 text-sm font-semibold text-primary hover:no-underline">
+                <span className="inline-flex items-center gap-2">
+                  <span>분류별 내역</span>
+                  {isAllOwners && sectionExceededCategories > 0 ? (
+                    <Badge size="sm" variant="destructive" className="tabular-nums">
+                      예산 초과 {sectionExceededCategories}개
+                    </Badge>
+                  ) : null}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="[&>div]:pb-0">
+                <div className="pt-2">
+                  {sectionCategoryBudgets.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">해당 조건의 분류가 없어요.</p>
+                  ) : (
+                    <>
+                      <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
+                        {sectionCategoryBudgets.map((item, index) => {
+                          const available = item.budget + item.carryOver;
+                          const remaining = available - item.spent;
+                          const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
+                          const isOver = remaining < 0;
+                          const colorValue = getCategoryColorValue(item.color, index);
 
-          <div id="monthly-budget-details" className={cn('pt-2', !budgetDetailsOpen && 'hidden')}>
-            {sectionCategoryBudgets.length === 0 ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">해당 조건의 분류가 없어요.</p>
-            ) : (
-              <>
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
-                  {sectionCategoryBudgets.map((item, index) => {
-                    const available = item.budget + item.carryOver;
-                    const remaining = available - item.spent;
-                    const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
-                    const isOver = remaining < 0;
-                    const colorValue = getCategoryColorValue(item.color, index);
-
-                    return (
-                      <div key={item.id} className="flex flex-col gap-section-gap py-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                            <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                            <span className="truncate">{item.name}</span>
-                            {item.nature === 'saving' ? (
-                              <Badge size="sm" variant="income" className="shrink-0">
-                                {CATEGORY_NATURE_LABELS.saving_investment}
-                              </Badge>
-                            ) : null}
-                          </span>
-                          <span className="text-sm font-bold tabular-nums text-expense">{tableWon(item.filteredSpent)}</span>
-                        </div>
-                        {isAllOwners ? (
-                          <div className="space-y-1.5">
-                            <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-                              <span>소진율 (예산 + 이월 대비 지출)</span>
-                              <span className="tabular-nums">{pct === null ? '—' : `${pct}%`}</span>
+                          return (
+                            <div key={item.id} className="flex flex-col gap-section-gap py-4">
+                              <div className="flex items-start justify-between gap-3">
+                                <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
+                                  <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                                  <span className="truncate">{item.name}</span>
+                                  {item.nature === 'saving' ? (
+                                    <Badge size="sm" variant="income" className="shrink-0">
+                                      {CATEGORY_NATURE_LABELS.saving_investment}
+                                    </Badge>
+                                  ) : null}
+                                </span>
+                                <span className="text-sm font-bold tabular-nums text-expense">{tableWon(item.filteredSpent)}</span>
+                              </div>
+                              {isAllOwners ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                                    <span>소진율 (예산 + 이월 대비 지출)</span>
+                                    <span className="tabular-nums">{pct === null ? '—' : `${pct}%`}</span>
+                                  </div>
+                                  {pct !== null ? (
+                                    <ProgressBar
+                                      aria-label={`${item.name} 예산과 이월 대비 지출 소진율`}
+                                      value={pct}
+                                      className="[&>div]:bg-[var(--category-color)]"
+                                      style={{ '--category-color': colorValue } as CSSProperties}
+                                    />
+                                  ) : null}
+                                </div>
+                              ) : null}
+                              {isAllOwners ? (
+                                <dl className="space-y-1.5 text-xs tabular-nums">
+                                  <div className="flex justify-between gap-3">
+                                    <dt className="text-muted-foreground">예산</dt>
+                                    <dd>{tableWon(item.budget)}</dd>
+                                  </div>
+                                  <div className="flex justify-between gap-3">
+                                    <dt className="text-muted-foreground">전월 이월</dt>
+                                    <dd>{tableWon(item.carryOver)}</dd>
+                                  </div>
+                                  <div className="flex justify-between gap-3">
+                                    <dt className="font-semibold text-foreground">{isOver ? '초과 금액' : '남은 예산'}</dt>
+                                    <dd className={cn('text-[13px] font-semibold text-foreground', isOver && 'text-destructive')}>{tableWon(Math.abs(remaining))}</dd>
+                                  </div>
+                                </dl>
+                              ) : null}
                             </div>
-                            {pct !== null ? (
-                              <ProgressBar
-                                aria-label={`${item.name} 예산과 이월 대비 지출 소진율`}
-                                value={pct}
-                                className="[&>div]:bg-[var(--category-color)]"
-                                style={{ '--category-color': colorValue } as CSSProperties}
-                              />
-                            ) : null}
-                          </div>
-                        ) : null}
-                        {isAllOwners ? (
-                          <dl className="space-y-1.5 text-xs tabular-nums">
-                            <div className="flex justify-between gap-3">
-                              <dt className="text-muted-foreground">예산</dt>
-                              <dd>{tableWon(item.budget)}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                              <dt className="text-muted-foreground">전월 이월</dt>
-                              <dd>{tableWon(item.carryOver)}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                              <dt className="font-semibold text-foreground">{isOver ? '초과 금액' : '남은 예산'}</dt>
-                              <dd className={cn('text-[13px] font-semibold text-foreground', isOver && 'text-destructive')}>{tableWon(Math.abs(remaining))}</dd>
-                            </div>
-                          </dl>
-                        ) : null}
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
 
-                <div className="hidden md:block">
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                        <th className="py-2 pr-3 text-left font-medium whitespace-nowrap">분류</th>
-                        {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">월 예산</th> : null}
-                        {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">전월 이월</th> : null}
-                        <th className="px-2 py-2 text-right font-medium whitespace-nowrap">{hasSelectedOwners ? `${selectedOwnerSummary} 지출` : '지출'}</th>
-                        {isAllOwners ? <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">소진율</th> : null}
-                        {isAllOwners ? <th className="py-2 pl-2 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {sectionCategoryBudgets.map((item, index) => {
-                        const available = item.budget + item.carryOver;
-                        const remaining = available - item.spent;
-                        const pct = available > 0 ? Math.round((item.spent / available) * 100) : 0;
-                        const isOver = remaining < 0;
-                        const colorValue = getCategoryColorValue(item.color, index);
+                      <div className="hidden md:block">
+                        <table className="w-full border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                              <th className="py-2 pr-3 text-left font-medium whitespace-nowrap">분류</th>
+                              {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">월 예산</th> : null}
+                              {isAllOwners ? <th className="px-2 py-2 text-right font-medium whitespace-nowrap">전월 이월</th> : null}
+                              <th className="px-2 py-2 text-right font-medium whitespace-nowrap">{hasSelectedOwners ? `${selectedOwnerSummary} 지출` : '지출'}</th>
+                              {isAllOwners ? <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">소진율</th> : null}
+                              {isAllOwners ? <th className="py-2 pl-2 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {sectionCategoryBudgets.map((item, index) => {
+                              const available = item.budget + item.carryOver;
+                              const remaining = available - item.spent;
+                              const pct = available > 0 ? Math.round((item.spent / available) * 100) : 0;
+                              const isOver = remaining < 0;
+                              const colorValue = getCategoryColorValue(item.color, index);
 
-                        return (
-                          <tr key={item.id}>
-                            <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
-                              <span className="inline-flex items-center gap-2">
-                                <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                                <span className="whitespace-nowrap">{item.name}</span>
-                                {item.nature === 'saving' ? (
-                                  <Badge size="sm" variant="income" className="hidden shrink-0 lg:inline-flex">
-                                    {CATEGORY_NATURE_LABELS.saving_investment}
-                                  </Badge>
-                                ) : null}
-                              </span>
-                            </td>
-                            {isAllOwners ? <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
-                            {isAllOwners ? <td className="px-2 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
-                            <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
-                            {isAllOwners ? (
-                              <td className="px-2 py-3">
-                                <ProgressBar value={pct} className="[&>div]:bg-[var(--category-color)]" style={{ '--category-color': colorValue } as CSSProperties} />
-                              </td>
-                            ) : null}
-                            {isAllOwners ? <td className={cn('py-3 pl-2 text-right font-bold whitespace-nowrap tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td> : null}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              return (
+                                <tr key={item.id}>
+                                  <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
+                                    <span className="inline-flex items-center gap-2">
+                                      <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                                      <span className="whitespace-nowrap">{item.name}</span>
+                                      {item.nature === 'saving' ? (
+                                        <Badge size="sm" variant="income" className="hidden shrink-0 lg:inline-flex">
+                                          {CATEGORY_NATURE_LABELS.saving_investment}
+                                        </Badge>
+                                      ) : null}
+                                    </span>
+                                  </td>
+                                  {isAllOwners ? <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(item.budget)}</td> : null}
+                                  {isAllOwners ? <td className="px-2 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">{tableWon(item.carryOver)}</td> : null}
+                                  <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(item.filteredSpent)}</td>
+                                  {isAllOwners ? (
+                                    <td className="px-2 py-3">
+                                      <ProgressBar value={pct} className="[&>div]:bg-[var(--category-color)]" style={{ '--category-color': colorValue } as CSSProperties} />
+                                    </td>
+                                  ) : null}
+                                  {isAllOwners ? (
+                                    <td className={cn('py-3 pl-2 text-right font-bold whitespace-nowrap tabular-nums', isOver ? 'text-destructive' : 'text-foreground')}>{tableWon(remaining)}</td>
+                                  ) : null}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </div>
-              </>
-            )}
-          </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </div>
       </CardContent>
     </Card>

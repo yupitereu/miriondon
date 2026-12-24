@@ -116,18 +116,45 @@ export const setProfileHint = (avatarSrc: string | null, color: string, name?: s
   });
 };
 
+const DEMO_SESSION_STORAGE_KEY = 'miriondon:demo-session';
+
+const hasActiveDemoSession = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+};
+
+const clearStoredDemoSession = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+    window.dispatchEvent(new Event('miriondon:demo-session-change'));
+  } catch {
+    // 무시한다.
+  }
+};
+
 const fetchSession = async () => {
   try {
     const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
-    markSessionPresent();
-    setProfileIdentityHint(data.displayName, data.email);
-    identifyAnalyticsUser(data.id);
+    if (!hasActiveDemoSession()) {
+      markSessionPresent();
+      setProfileIdentityHint(data.displayName, data.email);
+      identifyAnalyticsUser(data.id);
+    }
     return data;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      clearChatFiles();
-      clearSessionHint();
-      clearProfileHint();
+      if (hasActiveDemoSession()) {
+        clearStoredDemoSession();
+      } else {
+        clearChatFiles();
+        clearSessionHint();
+        clearProfileHint();
+      }
     }
     throw error;
   }
@@ -135,7 +162,7 @@ const fetchSession = async () => {
 
 const fetchLedgerProfile = async () => {
   const { data } = await apiClient.get<ProfileSettingsDto>('/profile', { session: 'optional' });
-  setProfileHint(data.avatarSrc, data.avatarColor);
+  if (!hasActiveDemoSession()) setProfileHint(data.avatarSrc, data.avatarColor);
   return data;
 };
 
@@ -163,7 +190,7 @@ export const useCachedSession = (enabled = true) =>
 
 const fetchRequiredLedgerProfile = async () => {
   const { data } = await apiClient.get<ProfileSettingsDto>('/profile');
-  setProfileHint(data.avatarSrc, data.avatarColor);
+  if (!hasActiveDemoSession()) setProfileHint(data.avatarSrc, data.avatarColor);
   return data;
 };
 

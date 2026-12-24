@@ -308,6 +308,7 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const headerDrag = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target instanceof Node && sizePanel.current?.contains(e.target)) return;
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (button && !button.hasAttribute('data-calculator-restore')) return;
       dragCleanup.current?.();

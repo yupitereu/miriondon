@@ -133,6 +133,8 @@ it('크기를 바꿔도 커서와 위치를 유지하고 선택 크기를 복원
   const resize = (width: number) => {
     click('계산기 크기 조절');
     const slider = screen.getByRole('slider', { name: '계산기 너비' });
+    fireEvent.pointerDown(slider);
+    expect(screen.getByRole('slider', { name: '계산기 너비' })).toBe(slider);
     fireEvent.change(slider, { target: { value: String(width) } });
     fireEvent.keyDown(slider, { key: 'Escape' });
     expect(screen.queryByRole('slider')).toBeNull();

@@ -2,6 +2,12 @@ const AMOUNT_PATTERN = /^(?:(?:예상\s*)?(?:적립(?:\s*포인트)?|할인|실�
 const IGNORED_SELECTOR = 'input, textarea, select, [contenteditable="true"], [data-calculator]';
 
 const getAmount = (element: Element): number | null => {
+  const explicitValue = element.getAttribute('data-calculator-value');
+  if (explicitValue?.trim()) {
+    const amount = Number(explicitValue);
+    return Number.isFinite(amount) ? amount : null;
+  }
+
   const match = (element.textContent ?? '').replace(/\s+/g, ' ').trim().match(AMOUNT_PATTERN);
   if (!match) return null;
   const digits = match[0].replace('−', '-').replace(/[^\d.-]/g, '');

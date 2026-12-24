@@ -2,6 +2,8 @@ import { SummaryHeroCard } from '@repo/ui-composition';
 import { Badge } from '@repo/ui-core';
 import { Check, CreditCard } from 'lucide-react';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 const HERO_PROMISES = ['금융 연동·인증서 없이 시작', '카드사별 이용기간·선결제 계산', '혼자 무료로 시작'];
 
 const SUMMARY_ITEMS = [
@@ -60,19 +62,19 @@ export const LandingHero = () => (
                 </Badge>
               </div>
               <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">482,300원</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">KB국민ONE 통장 · 12.14 출금</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{renderLandingNumbers('KB국민ONE 통장 · 12.14 출금')}</p>
             </div>
 
             <div className="rounded-2xl bg-muted/55 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-muted-foreground">이번 달 카드 실적</span>
-                <span className="text-[11px] font-bold text-primary tabular-nums">96%</span>
+                <span className="text-[11px] font-bold text-primary tabular-nums">{renderLandingNumbers('96%')}</span>
               </div>
               <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">480,000원</p>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-background">
                 <div className="h-full w-[96%] rounded-full bg-primary" />
               </div>
-              <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">1단계까지 20,000원 남음</p>
+              <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{renderLandingNumbers('1단계까지 20,000원 남음')}</p>
             </div>
           </div>
         </div>

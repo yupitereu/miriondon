@@ -2,6 +2,8 @@ import { Badge } from '@repo/ui-core';
 import { ArrowRight, ArrowUp, CheckCircle2, FileSpreadsheet, Paperclip, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 const AI_HIGHLIGHTS = [
   {
     icon: FileSpreadsheet,
@@ -54,7 +56,7 @@ export const LandingAiSection = () => (
                   </span>
                   <h3 className="text-xs font-bold leading-snug text-foreground break-keep sm:text-[13px]">{title}</h3>
                 </div>
-                <p className="text-xs leading-relaxed text-muted-foreground break-keep">{description}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground break-keep">{renderLandingNumbers(description)}</p>
               </li>
             ))}
           </ul>
@@ -85,29 +87,29 @@ export const LandingAiSection = () => (
             <div className="ml-auto max-w-[92%] space-y-2 rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-primary-foreground">
               <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium">
                 <FileSpreadsheet aria-hidden="true" className="size-3.5" />
-                11월_카드이용내역.csv
+                {renderLandingNumbers('11월_카드이용내역.csv')}
               </div>
               <p className="leading-relaxed break-keep">중복 빼고 지출 정리해 주고, KB국민ONE 통장 납부 준비 건은 납부 대기로 바꿀 준비해 줘.</p>
             </div>
 
             <div className="space-y-3 rounded-2xl rounded-tl-sm bg-muted/65 p-3.5 ring-1 ring-inset ring-border/70">
-              <p className="font-semibold text-foreground break-keep">2건의 검토 카드를 준비했어요. 아직 장부에 반영되지 않았어요.</p>
+              <p className="font-semibold text-foreground break-keep">{renderLandingNumbers('2건의 검토 카드를 준비했어요. 아직 장부에 반영되지 않았어요.')}</p>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-card px-3 py-2.5 ring-1 ring-inset ring-border/70">
                   <div className="min-w-0">
                     <p className="font-bold text-foreground">지출 초안 일괄 등록</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">기존 거래와 겹치는 1건 자동 제외</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{renderLandingNumbers('기존 거래와 겹치는 1건 자동 제외')}</p>
                   </div>
                   <Badge size="sm" variant="positive" className="shrink-0 tabular-nums">
-                    14건 준비
+                    {renderLandingNumbers('14건 준비')}
                   </Badge>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-card px-3 py-2.5 ring-1 ring-inset ring-border/70">
                   <div className="min-w-0">
                     <p className="font-bold text-foreground">납부 상태 전환 · KB국민ONE</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">납부 준비 → 납부 대기 · 50,000원</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{renderLandingNumbers('납부 준비 → 납부 대기 · 50,000원')}</p>
                   </div>
                   <Badge size="sm" variant="wine" className="shrink-0">
                     변경 전후 확인

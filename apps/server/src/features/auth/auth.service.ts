@@ -12,7 +12,7 @@ import { RedisService } from '../../infra/redis/redis.service';
 
 import { KakaoService } from './kakao.service';
 
-type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean };
+type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean; isDemo?: boolean };
 export type AuthFinishStage = 'oauth-state' | 'kakao-profile' | 'account-lookup' | 'account-key' | 'account-persist' | 'account-reload' | 'session-store';
 
 export class AuthFinishError extends Error {
@@ -26,6 +26,7 @@ export class AuthFinishError extends Error {
 }
 
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
+export const DEMO_SESSION_SECONDS = 60 * 60;
 export const CURRENT_TERMS_VERSION = '2026-12-22';
 
 @Injectable()
@@ -191,6 +192,23 @@ export class AuthService {
     }
   }
 
+  async createDemoSession(account: typeof users.$inferSelect) {
+    const id = randomBytes(32).toString('base64url');
+    const keySecret = this.newKeySecret(id);
+    const now = Date.now();
+    const session: Session = {
+      userRef: account.sessionUserRef.toString('hex'),
+      authVersion: String(account.authVersion),
+      issuedAt: now,
+      lastSeenAt: now,
+      isDemo: true
+    };
+    const sessionKey = this.sessionKey(id);
+    await this.redis.setWithExpiry(sessionKey, session, DEMO_SESSION_SECONDS);
+    await this.redis.registerUserSession(session.userRef, sessionKey, DEMO_SESSION_SECONDS);
+    return { id, keySecret, sessionKey };
+  }
+
   async authenticate(id: string | undefined) {
     if (!this.validRandom(id)) throw new UnauthorizedException();
     const key = this.sessionKey(id);
@@ -213,11 +231,13 @@ export class AuthService {
       .where(and(eq(users.sessionUserRef, Buffer.from(session.userRef, 'hex')), eq(users.accountStatus, 'active'), eq(users.authVersion, BigInt(session.authVersion))))
       .limit(1);
     if (!user) throw new UnauthorizedException();
-    const touched = await this.redis.touchSession(key, Date.now(), SESSION_IDLE_SECONDS);
+    if (user.isDemo && user.demoExpiresAt && user.demoExpiresAt.getTime() <= Date.now()) throw new UnauthorizedException();
+    const ttl = user.isDemo || session.isDemo ? DEMO_SESSION_SECONDS : SESSION_IDLE_SECONDS;
+    const touched = await this.redis.touchSession(key, Date.now(), ttl);
     if (!touched) throw new UnauthorizedException();
     const refreshed = typeof touched === 'string' ? (JSON.parse(touched) as Session) : (touched as Session);
     if (!refreshed || refreshed.userRef !== session.userRef || refreshed.authVersion !== session.authVersion || refreshed.issuedAt !== session.issuedAt) throw new UnauthorizedException();
-    return { id, key, user, userRef: session.userRef, newAccount: session.newAccount === true };
+    return { id, key, user, userRef: session.userRef, newAccount: session.newAccount === true, isDemo: Boolean(user.isDemo) };
   }
 
   async me(authenticated: Awaited<ReturnType<AuthService['authenticate']>>, keySecret: string | undefined) {
@@ -255,7 +275,8 @@ export class AuthService {
         id: user.id,
         displayName: await readField(user.displayNameCipher, 'display_name'),
         email: await readField(user.emailCipher, 'email'),
-        termsAccepted
+        termsAccepted,
+        isDemo: Boolean(user.isDemo)
       };
     } finally {
       decryptedKeys.forEach((accountKey) => accountKey.fill(0));

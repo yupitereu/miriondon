@@ -2,6 +2,8 @@ import { FaqAccordion } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
 import { Lock, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 const START_STEPS = [
   { number: '01', title: '가계부 이름 · 아이콘', description: '우리집 가계부, 개인 생활비 등 원하는 이름과 아이콘만 골라요.' },
   { number: '02', title: '가족 정보 등록 · 혼자 시작', description: '가계부를 시작한 뒤 가족을 초대해 함께 관리할 수 있어요.' },
@@ -51,7 +53,7 @@ export const LandingTrustSections = () => (
         <div className="mx-auto max-w-xl space-y-2 text-center">
           <p className="text-xs font-bold tracking-wide text-primary">시작 방법</p>
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">처음부터 다 입력하지 않아도 괜찮아요</h2>
-          <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드·할부·예산은 쓰면서 차근차근 맞출 수 있어요.</p>
+          <p className="text-sm text-muted-foreground break-keep">{renderLandingNumbers('생활비 계좌 1개만 등록하면 바로 시작하고, 카드·할부·예산은 쓰면서 차근차근 맞출 수 있어요.')}</p>
         </div>
 
         <ol className="relative grid grid-cols-1 md:grid-cols-3 md:gap-6">
@@ -63,11 +65,11 @@ export const LandingTrustSections = () => (
               <li key={step.number} className={cn('relative flex flex-row items-start gap-3.5 md:flex-col md:items-center md:gap-3 md:text-center', hasNext && 'pb-6 md:pb-0')}>
                 {hasNext ? <span aria-hidden="true" className="pointer-events-none absolute top-10 bottom-0 left-5 border-l border-dashed border-primary/25 md:hidden" /> : null}
                 <span className="relative z-10 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-extrabold text-primary shadow-sm ring-1 ring-inset ring-primary/20 tabular-nums">
-                  {step.number}
+                  {renderLandingNumbers(step.number)}
                 </span>
                 <div className={cn('space-y-1 pt-0.5 md:pt-0', hasNext && 'min-h-[3.75rem] md:min-h-0')}>
-                  <h3 className="text-base font-bold text-foreground break-keep">{step.title}</h3>
-                  <p className="max-w-xs text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{step.description}</p>
+                  <h3 className="text-base font-bold text-foreground break-keep">{renderLandingNumbers(step.title)}</h3>
+                  <p className="max-w-xs text-xs leading-relaxed text-muted-foreground break-keep sm:text-[13px]">{renderLandingNumbers(step.description)}</p>
                 </div>
               </li>
             );
@@ -108,7 +110,7 @@ export const LandingTrustSections = () => (
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">자주 묻는 질문</h2>
         </div>
 
-        <FaqAccordion items={FAQ_ITEMS} />
+        <FaqAccordion items={FAQ_ITEMS.map((item) => ({ ...item, answer: renderLandingNumbers(item.answer) }))} />
       </div>
     </section>
   </>

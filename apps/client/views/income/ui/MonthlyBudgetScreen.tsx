@@ -1,29 +1,19 @@
 'use client';
 
-import { CATEGORY_NATURE_LABELS, getKstYearMonth } from '@repo/domain';
-import { EmptyState, PeriodPicker, SummaryHeroCard, TransactionListHeader, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
+import { EmptyState, SummaryHeroCard, TransactionListHeader, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 
-import { LEDGER_ICON_OPTIONS, useLedgerMonthKeys, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { monthlyIncomesQueryOptions, netIncomeRecord } from '@/features/ledger-income';
-import {
-  START_MONTH_CHANGED_NOTICE,
-  canSelectLedgerMonth,
-  confirmMonthCreation,
-  createLedgerMonth,
-  getLedgerMonthCellStatus,
-  refreshCreatedMonth,
-  resolveAccessibleLedgerPeriod,
-  showMonthCreationError
-} from '@/features/settlement-budget';
+import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { AnnualSettlementResponseDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
@@ -31,7 +21,6 @@ import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 import { useUnsavedChanges } from '@/shared/ui';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
-const formatMonthKey = (period: PeriodMonthValue) => `${period.year}-${String(period.month).padStart(2, '0')}`;
 const budgetDifferenceSummary = (difference: number) => (difference > 0 ? `월 예산이 수입보다 ${formatWon(difference)} 적어요.` : `월 예산이 수입보다 ${formatWon(-difference)} 많아요.`);
 
 const fetchMonthlySettlement = async (ledgerId: string, year: number, month: number): Promise<MonthlySettlementResponseDto> => {
@@ -64,13 +53,12 @@ const computeMismatchMonthsForYear = (data: AnnualSettlementResponseDto): Array<
 /** 선택한 월의 수입 합계에 맞춰 분류별 월 예산을 조회·수정하는 전용 화면. */
 export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const formId = useId();
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getKstYearMonth());
   const [draft, setDraft] = useState<Record<string, number | null | undefined>>({});
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const hasChangesRef = useRef(false);
 
   const profile = useRequiredLedgerProfile();
   const ledgers = profile.data?.ledgers ?? [];
@@ -82,6 +70,20 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     role: '구성원'
   }));
 
+  const { periodMonth, handlePeriodChange, getMonthCellStatus, ledgerMonthKeysQuery, isPeriodPickerDisabled } = useLedgerMonthPeriod({
+    ledgerId: activeLedgerId,
+    initialPeriod,
+    confirmBeforeChange: async () => {
+      if (!hasChangesRef.current) return true;
+      return dialog.confirm({
+        title: '저장하지 않은 변경사항이 있어요',
+        description: '월을 변경하면 입력 중인 예산 변경사항이 사라져요.',
+        confirmText: '이동',
+        cancelText: '계속 수정'
+      });
+    }
+  });
+
   const settlementQuery = useQuery({
     queryKey: ['ledgers', activeLedgerId, 'settlement', 'monthly', periodMonth.year, periodMonth.month] as const,
     queryFn: () => fetchMonthlySettlement(activeLedgerId, periodMonth.year, periodMonth.month),
@@ -92,8 +94,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     ...monthlyIncomesQueryOptions(activeLedgerId, periodMonth.year, periodMonth.month),
     enabled: Boolean(activeLedgerId)
   });
-
-  const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
 
   const createdYears = useMemo(() => {
     const years = new Set((ledgerMonthKeysQuery.data?.createdMonthKeys ?? []).map((key) => Number(key.slice(0, 4))).filter((y) => Number.isFinite(y)));
@@ -108,18 +108,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     },
     enabled: Boolean(activeLedgerId) && createdYears.length > 0
   });
-
-  useEffect(() => {
-    const keys = ledgerMonthKeysQuery.data?.createdMonthKeys;
-    if (!keys?.length) return;
-    const fallback = resolveAccessibleLedgerPeriod(periodMonth, new Set(keys));
-    if (!fallback) return;
-    toast({ title: `${periodMonth.year}년 ${periodMonth.month}월 장부가 아직 생성되지 않았어요`, description: `${fallback.year}년 ${fallback.month}월로 이동했어요.` });
-    setPeriodMonth(fallback);
-    const params = new URLSearchParams(window.location.search);
-    params.set('month', formatMonthKey(fallback));
-    router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  }, [ledgerMonthKeysQuery.data?.createdMonthKeys, periodMonth, router]);
 
   const categories = useMemo(
     () =>
@@ -150,24 +138,10 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
   const difference = hasMonthIncome && draftTotal !== null ? budgetIncome - draftTotal : null;
   const hasChanges = categories.some((item) => (draft[item.id] ?? item.budget) !== item.budget);
+  hasChangesRef.current = hasChanges;
   const hasDefaultBudgets = categories.some((item) => item.defaultBudget !== undefined);
   const canApplyDefaultBudgets = categories.some((item) => item.defaultBudget !== undefined && draft[item.id] !== item.defaultBudget);
   useUnsavedChanges(hasChanges);
-
-  const createMonthMutation = useMutation({
-    mutationFn: createLedgerMonth,
-    onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      await refreshCreatedMonth(queryClient, ledgerId);
-      if (activeLedgerId === ledgerId) {
-        setPeriodMonth(period);
-        const params = new URLSearchParams(window.location.search);
-        params.set('month', formatMonthKey(period));
-        router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-      }
-      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
-    },
-    onError: showMonthCreationError
-  });
 
   const saveBudgetsMutation = useMutation({
     mutationFn: async (input: { ledgerId: string; period: PeriodMonthValue; budgets: { categoryId: string; amount: number }[] }) => {
@@ -190,31 +164,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
       setError(message);
     }
   });
-
-  const createdMonthKeys = useMemo(() => new Set(ledgerMonthKeysQuery.data?.createdMonthKeys ?? []), [ledgerMonthKeysQuery.data?.createdMonthKeys]);
-  const getMonthCellStatus = (target: { year: number; month?: number }) => getLedgerMonthCellStatus(target, createdMonthKeys);
-
-  const handlePeriodChange = async (next: PeriodMonthValue) => {
-    if (hasChanges) {
-      const confirmed = await dialog.confirm({
-        title: '저장하지 않은 변경사항이 있어요',
-        description: '월을 변경하면 입력 중인 예산 변경사항이 사라져요.',
-        confirmText: '이동',
-        cancelText: '계속 수정'
-      });
-      if (!confirmed) return;
-    }
-    if (!createdMonthKeys.has(formatMonthKey(next))) {
-      if (!canSelectLedgerMonth(next, createdMonthKeys)) return;
-      const previewToken = await confirmMonthCreation(activeLedgerId, next);
-      if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next, previewToken });
-      return;
-    }
-    setPeriodMonth(next);
-    const params = new URLSearchParams(window.location.search);
-    params.set('month', formatMonthKey(next));
-    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  };
 
   const handleResetDraft = () => {
     setDraft(Object.fromEntries(categories.map((item) => [item.id, item.budget])));
@@ -260,7 +209,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     });
   };
 
-  const periodControl = <PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={(next) => void handlePeriodChange(next)} getCellStatus={getMonthCellStatus} />;
+  const periodControl = <LedgerMonthPicker value={periodMonth} onChange={(next) => void handlePeriodChange(next)} getCellStatus={getMonthCellStatus} disabled={isPeriodPickerDisabled} />;
 
   if (profile.isPending || (!activeLedgerId && profile.isFetching) || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || ledgerMonthKeysQuery.isPending))) {
     return (
@@ -272,7 +221,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
         ledgerId={activeLedgerId}
         onLedgerChange={selectLedger}
         periodControl={periodControl}
-        mobilePeriodInTitle
       >
         <AppShellSpinner />
       </AppShell>
@@ -289,7 +237,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
         ledgerId={activeLedgerId}
         onLedgerChange={selectLedger}
         periodControl={periodControl}
-        mobilePeriodInTitle
       >
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
@@ -366,7 +313,6 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
       onLedgerChange={selectLedger}
       topNotice={topNotice}
       periodControl={periodControl}
-      mobilePeriodInTitle
     >
       <div className="flex w-full flex-col gap-section-gap">
         <SummaryHeroCard

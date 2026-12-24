@@ -1,10 +1,12 @@
 'use client';
 
+import { FilterChipGroup, FilterMultiSelect } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
-import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, MemberAvatar, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
@@ -28,14 +30,34 @@ export const useSettlementLedgerShell = () => {
   return { profile, activeLedgerId, shellLedgers, setSelectedLedgerId };
 };
 
+export const getSettlementOwnerFilters = (ledgerId: string, options: string[], selected: Set<string>, onChange: (ids: Set<string>) => void) => {
+  if (options.length < 2) return { mobile: null, desktop: null };
+
+  const filter = {
+    options,
+    selected: new Set(options.filter((id) => selected.has(id))),
+    onChange,
+    renderOption: (id: string) => <MemberAvatar ledgerId={ledgerId} memberId={id} size="xs" variant="compact" />
+  };
+
+  return {
+    mobile: (
+      <div role="group" aria-label="구성원" className="w-full min-w-0 overflow-x-auto">
+        <FilterChipGroup {...filter} className="w-max [&>div]:flex-nowrap [&_button]:max-w-48" />
+      </div>
+    ),
+    desktop: <FilterMultiSelect {...filter} label="구성원" allLabel="전체 구성원" align="end" variant="ghost" className="min-h-8" />
+  };
+};
+
 /** 월별/연간 결산 라우트 전환 버튼. */
 export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => {
   const isMonthly = mode === 'monthly';
   return (
-    <Button asChild variant="outline" size="sm" className="shrink-0 gap-1">
+    <Button asChild variant="outline" size="sm" className="shrink-0 gap-1 max-md:border-transparent max-md:bg-transparent max-md:px-1 max-md:text-primary max-md:shadow-none">
       <Link href={isMonthly ? '/settlement/annual' : '/settlement/monthly'}>
         <span>{isMonthly ? '연간 보기' : '월별 보기'}</span>
-        <ArrowRight aria-hidden="true" className="size-3.5" />
+        <ArrowRight aria-hidden="true" className="size-3.5 max-[350px]:hidden" />
       </Link>
     </Button>
   );
@@ -47,17 +69,30 @@ export const SettlementLoadingShell = ({
   mode,
   ledgers,
   ledgerId,
-  onLedgerChange
+  onLedgerChange,
+  periodControl
 }: {
   title: string;
   mode: 'monthly' | 'annual';
   ledgers: LedgerSummary[];
   ledgerId: string;
   onLedgerChange: (id: string) => void;
+  periodControl?: ReactNode;
 }) => {
   const tabs = <SettlementModeTabs mode={mode} />;
   return (
-    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs} disableConfirmationAutoOpen>
+    <AppShell
+      activeNav="settlement"
+      title={title}
+      ledgers={ledgers}
+      ledgerId={ledgerId}
+      onLedgerChange={onLedgerChange}
+      periodControl={periodControl}
+      mobileTitleAction={tabs}
+      mobileActions={periodControl ? null : tabs}
+      desktopActions={tabs}
+      disableConfirmationAutoOpen
+    >
       <AppShellSpinner />
     </AppShell>
   );
@@ -70,6 +105,7 @@ export const SettlementErrorShell = ({
   ledgers,
   ledgerId,
   onLedgerChange,
+  periodControl,
   message,
   onRetry
 }: {
@@ -78,12 +114,13 @@ export const SettlementErrorShell = ({
   ledgers: LedgerSummary[];
   ledgerId: string;
   onLedgerChange: (id: string) => void;
+  periodControl?: ReactNode;
   message: string;
   onRetry: () => void;
 }) => {
   const tabs = <SettlementModeTabs mode={mode} />;
   return (
-    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs}>
+    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} periodControl={periodControl} mobileTitleAction={tabs} mobileActions={periodControl ? null : tabs} desktopActions={tabs}>
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
           <p className="text-sm text-muted-foreground">{message}</p>

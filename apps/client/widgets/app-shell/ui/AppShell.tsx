@@ -84,12 +84,9 @@ export const AppShell = ({
   title,
   back,
   topNotice,
-  beforePeriodRow,
   periodControl,
-  desktopPeriodRow,
-  mobilePeriodInTitle = false,
-  mobilePeriodRight,
   actions,
+  mobileTitleAction,
   mobileActions,
   desktopActions,
   onAddExpense,
@@ -206,14 +203,6 @@ export const AppShell = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [assistantOpen]);
 
-  const mobilePeriodRow =
-    periodControl || mobilePeriodRight ? (
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <div className="-ml-1.5 flex min-w-0 items-center">{periodControl}</div>
-        {mobilePeriodRight ? <div className="flex shrink-0 items-center gap-1.5">{mobilePeriodRight}</div> : null}
-      </div>
-    ) : null;
-
   return (
     <div className="flex min-h-dvh bg-background text-foreground">
       <DesktopSidebar
@@ -241,7 +230,6 @@ export const AppShell = ({
           title={title}
           back={back}
           periodControl={periodControl}
-          mobilePeriodInTitle={mobilePeriodInTitle}
           calculatorButton={calculatorButton}
           mobileActions={resolvedMobileActions}
           ledgers={ledgers}
@@ -273,8 +261,8 @@ export const AppShell = ({
                     </Button>
                   )
                 ) : null}
-                <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl && !desktopPeriodRow ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
-                {!desktopPeriodRow ? periodControl : null}
+                <h1 className={cn('text-lg font-bold tracking-tight text-foreground', periodControl ? 'shrink-0 whitespace-nowrap' : 'truncate')}>{title}</h1>
+                {periodControl}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -297,41 +285,25 @@ export const AppShell = ({
             <PwaInstallBanner />
           )}
           {topNotice}
-          {beforePeriodRow ? (
-            <>
-              {!isSubPage && !mobilePeriodInTitle ? (
-                <div className="-mb-1.5 md:hidden">
-                  <div className="flex min-h-9 items-center justify-between gap-2">
-                    <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
-                    {resolvedMobileActions ? <div className="flex shrink-0 items-center gap-1.5">{resolvedMobileActions}</div> : null}
+          {!isSubPage ? (
+            periodControl ? (
+              <div className="-mb-1 flex flex-col gap-1.5 md:hidden">
+                <div className="flex min-h-9 items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <h1 className="truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
+                    {mobileTitleAction}
                   </div>
+                  <div className="-mr-1.5 flex shrink-0 items-center">{periodControl}</div>
                 </div>
-              ) : null}
-              {beforePeriodRow}
-              {!mobilePeriodInTitle && mobilePeriodRow ? <div className="md:hidden">{mobilePeriodRow}</div> : null}
-            </>
-          ) : isSubPage ? (
-            !mobilePeriodInTitle && mobilePeriodRow ? (
-              <div className="-mb-1.5 md:hidden">{mobilePeriodRow}</div>
-            ) : null
-          ) : mobilePeriodInTitle ? (
-            <div className="-mb-1 flex flex-col gap-2 md:hidden">
-              <div className="flex min-h-9 items-center justify-between gap-2">
-                <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
-                {periodControl ? <div className="-mr-1.5 flex shrink-0 items-center">{periodControl}</div> : null}
+                {resolvedMobileActions ? <div className="flex flex-wrap items-center justify-end gap-1.5">{resolvedMobileActions}</div> : null}
               </div>
-              {resolvedMobileActions ? <div className="flex flex-wrap items-center justify-end gap-2">{resolvedMobileActions}</div> : null}
-            </div>
-          ) : (
-            <div className="-mb-1.5 flex flex-col gap-1 md:hidden">
-              <div className="flex min-h-9 items-center justify-between gap-2">
+            ) : (
+              <div className="-mb-1.5 flex min-h-9 items-center justify-between gap-2 md:hidden">
                 <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground">{title}</h1>
                 {resolvedMobileActions ? <div className="flex shrink-0 items-center gap-1.5">{resolvedMobileActions}</div> : null}
               </div>
-              {mobilePeriodRow}
-            </div>
-          )}
-          {desktopPeriodRow ? <div className="hidden items-center justify-between gap-3 md:flex">{desktopPeriodRow}</div> : null}
+            )
+          ) : null}
           <OpenAssistantContext value={openAssistant}>{children}</OpenAssistantContext>
         </main>
         <footer className="w-full shrink-0 border-t border-border bg-muted/45 text-xs text-muted-foreground">
@@ -352,6 +324,9 @@ export const AppShell = ({
               <span>통신판매업 신고번호 제2026-서울강남-0001호</span>
             </div>
             <nav aria-label="푸터 링크" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+              <Link href="/" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                서비스 소개
+              </Link>
               <Link href="/terms" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 이용약관
               </Link>

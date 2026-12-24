@@ -7,19 +7,19 @@ import '@repo/ui-core/globals.css';
 
 import { Providers } from './providers';
 import { APPLE_STARTUP_IMAGES } from './pwa-startup-images';
-import { siteUrl } from './route-metadata';
+import { siteDescription, siteName, siteTitle, siteUrl } from './route-metadata';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   verification: { other: { 'naver-site-verification': 'f538100fd258bf5a474a2cdc426f82707e5f2f8e' } },
   title: {
-    default: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
-    template: '%s | 미리온돈'
+    default: siteTitle,
+    template: `%s | ${siteName}`
   },
-  description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+  description: siteDescription,
   appleWebApp: {
     capable: true,
-    title: '미리온돈',
+    title: siteName,
     statusBarStyle: 'default',
     startupImage: APPLE_STARTUP_IMAGES
   },
@@ -37,17 +37,17 @@ export const metadata: Metadata = {
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }]
   },
   openGraph: {
-    siteName: '미리온돈',
+    siteName,
     locale: 'ko_KR',
     type: 'website',
-    title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
-    description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
-    images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: '미리온돈 - 나갈 돈 미리 뺀 온전한 내 돈' }]
+    title: siteTitle,
+    description: siteDescription,
+    images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: siteTitle }]
   },
   twitter: {
     card: 'summary_large_image',
-    title: '미리온돈 | 나갈 돈 미리 뺀 온전한 내 돈',
-    description: '쓴 카드값과 할부, 고정 지출을 미리 반영해 마음 편히 쓸 수 있는 남은 예산을 확인하세요.',
+    title: siteTitle,
+    description: siteDescription,
     images: ['/opengraph-image.png']
   }
 };

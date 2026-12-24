@@ -135,12 +135,9 @@ export type AppShellProps = {
   title: string;
   back?: AppShellBackAction;
   topNotice?: ReactNode;
-  beforePeriodRow?: ReactNode;
   periodControl?: ReactNode;
-  desktopPeriodRow?: ReactNode;
-  mobilePeriodInTitle?: boolean;
-  mobilePeriodRight?: ReactNode;
   actions?: ReactNode;
+  mobileTitleAction?: ReactNode;
   mobileActions?: ReactNode;
   desktopActions?: ReactNode;
   onAddExpense?: () => void;

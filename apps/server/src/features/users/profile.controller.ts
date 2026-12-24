@@ -6,7 +6,7 @@ import 'multer';
 import { z } from 'zod';
 
 import { AuthService } from '../auth/auth.service';
-import { cookie, type AuthenticatedRequest } from '../auth/session.guard';
+import { cookie, resolveKeyCache, type AuthenticatedRequest } from '../auth/session.guard';
 import { OnboardingTaxProfileResponseDto } from '../onboarding/onboarding.dto';
 
 import { profileInput, profileTaxInput, ProfileService, settingsInput } from './profile.service';
@@ -62,12 +62,13 @@ export class ProfileController {
   ) {}
 
   private secret(req: AuthenticatedRequest, res: Response) {
-    const secret = this.auth.ensureKeySecret(req.authenticated.id, cookie(req, 'key_cache'));
-    if (secret.issued) res.cookie('key_cache', secret.token, this.auth.cookieOptions());
+    const secret = this.auth.ensureKeySecret(req.authenticated.id, resolveKeyCache(req));
+    if (secret.issued && !req.authenticated.isDemo) res.cookie('key_cache', secret.token, this.auth.cookieOptions());
     return secret.raw;
   }
 
   private cachedAvatarUrl(req: AuthenticatedRequest) {
+    if (req.authenticated.isDemo) return undefined;
     const value = cookie(req, 'profile_hint');
     if (!value) return undefined;
     try {

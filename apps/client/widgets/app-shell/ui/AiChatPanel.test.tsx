@@ -276,7 +276,7 @@ describe('AiChatPanel', () => {
       </QueryClientProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '이번 달 지출 알려줘' }));
+    fireEvent.click(screen.getByRole('button', { name: '이번 달 지출과 예산을 요약해줘' }));
 
     const strong = await screen.findByText('생활');
     expect(strong.tagName).toBe('STRONG');
@@ -296,7 +296,7 @@ describe('AiChatPanel', () => {
       </QueryClientProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '이번 달 지출 알려줘' }));
+    fireEvent.click(screen.getByRole('button', { name: '이번 달 지출과 예산을 요약해줘' }));
     expect(await screen.findByText('유지되는 응답이에요.')).toBeTruthy();
 
     first.unmount();

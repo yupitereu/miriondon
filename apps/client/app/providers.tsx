@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AnalyticsTracker } from './AnalyticsTracker';
 
 import { TermsConsentDialog } from '@/features/auth-session';
+import { DemoModeBanner } from '@/features/demo-session';
 import { InvitationDialog } from '@/features/ledger-invitation';
 import { initPwaInstall } from '@/features/pwa-install';
 import { apiClient, createQueryClient, extractMutatedLedgerId, setupLedgerTabSync } from '@/shared/api';
@@ -42,6 +43,7 @@ export const Providers = ({ children }: { children: ReactNode }) => {
     <QueryClientProvider client={queryClient}>
       <AnalyticsTracker />
       <UnsavedChangesProvider>
+        <DemoModeBanner />
         {children}
         <InvitationDialog />
         <TermsConsentDialog />

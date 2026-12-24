@@ -8,7 +8,6 @@ import {
   FilterResetButton,
   FilterSingleSelect,
   PaymentStatusChip,
-  PeriodPicker,
   type PaymentStatusChipTone,
   SearchFilterToolbar,
   SummaryHeroCard,
@@ -56,6 +55,7 @@ import {
   type FundAccountGroupSummary,
   type FundPeriodScope
 } from '@/features/ledger-funds';
+import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { useAssistantReview, formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { FundAccountMetaDto, FundTransactionItemDto, FundsMonthlyResponseDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
@@ -549,8 +549,7 @@ export const FundsView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      periodControl={<PeriodPicker mode="month" valueWeight="semibold" value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
-      mobilePeriodInTitle
+      periodControl={<LedgerMonthPicker value={periodMonth} onChange={onChangePeriodMonth} getCellStatus={getMonthCellStatus} />}
       overlays={overlays}
     >
       {/* Top Hero Summary */}

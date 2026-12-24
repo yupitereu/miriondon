@@ -142,7 +142,7 @@ describe('IncomeView', () => {
       />
     );
 
-    expect(screen.getAllByLabelText('고정 수입').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('고정 수입').length).toBeGreaterThan(0);
     expect(screen.getByText('3,700,000원')).toBeTruthy();
     expect(screen.getByText('300,000원')).toBeTruthy();
   });

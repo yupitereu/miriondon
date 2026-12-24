@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LandingFooter } from './LandingFooter';
 
 const { get, setSessionTransition } = vi.hoisted(() => ({ get: vi.fn(), setSessionTransition: vi.fn() }));
-vi.mock('@/shared/api', () => ({ apiClient: { get }, setSessionTransition }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/shared/api', () => ({
+  apiClient: { get, post: vi.fn(), delete: vi.fn() },
+  setSessionTransition,
+  getDemoSession: () => null,
+  setDemoSession: vi.fn(),
+  clearDemoSession: vi.fn(),
+  isDemoMode: () => false
+}));
 vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
 const renderFooter = () =>
   render(

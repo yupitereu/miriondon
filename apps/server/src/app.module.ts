@@ -9,6 +9,7 @@ import { AiModule } from './features/ai/ai.module';
 import { AssetsModule } from './features/assets/assets.module';
 import { AuthModule } from './features/auth/auth.module';
 import { SessionGuard } from './features/auth/session.guard';
+import { DemoModule } from './features/demo/demo.module';
 import { ExpensesModule } from './features/expenses/expenses.module';
 import { FeedbackModule } from './features/feedback/feedback.module';
 import { FundsModule } from './features/funds/funds.module';
@@ -38,6 +39,7 @@ const envFilePath = [path.resolve(appRoot, '.env.local'), path.resolve(appRoot, 
     AiModule,
     AuthModule,
     AssetsModule,
+    DemoModule,
     ExpensesModule,
     FeedbackModule,
     FundsModule,

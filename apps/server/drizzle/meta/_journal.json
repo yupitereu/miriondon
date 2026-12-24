@@ -484,6 +484,13 @@
       "when": 1798081200000,
       "tag": "0068_signup_pass_end_of_day_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798086000000,
+      "tag": "0069_demo_users",
+      "breakpoints": true
     }
   ]
 }
