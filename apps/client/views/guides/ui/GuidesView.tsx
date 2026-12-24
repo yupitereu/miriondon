@@ -24,57 +24,57 @@ const GUIDE_CARD_VISUALS: Record<
     icon: Calculator,
     gradientClass: 'from-primary-tint/65 via-primary-tint/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
-    kpiLabel: '이번 달 카드값 8만원 − 이미 옮긴 3만원',
-    kpiValue: '남은 2건만 5만원 옮기기'
+    kpiLabel: '이용기간·공휴일 출금일 · 3단계 납부',
+    kpiValue: '남은 2건만 50,000원 옮기기'
   },
   installments: {
     icon: ListChecks,
     gradientClass: 'from-warning-tint/50 via-warning-tint/15 to-card border-warning/25',
     iconToneClass: 'bg-warning-tint text-warning',
-    kpiLabel: '60만원 · 3개월 무이자',
-    kpiValue: '매달 20만원씩 3회'
+    kpiLabel: '카드사별 4가지 선결제 · 확보금 차감',
+    kpiValue: '선결제 후 회차 자동 재계산'
   },
   'fixed-expenses': {
     icon: CalendarDays,
     gradientClass: 'from-positive-tint/55 via-positive-tint/15 to-card border-positive/20',
     iconToneClass: 'bg-positive-tint text-positive',
-    kpiLabel: '할인 · 실적 · 준비금 계좌 지정',
-    kpiValue: '남은 생활비 103만원 선차감'
+    kpiLabel: '할인 · 실적 · 준비금 계좌 · 월 선생성',
+    kpiValue: '남은 생활비 1,030,000원 선차감'
   },
   'card-performance': {
     icon: ShieldCheck,
     gradientClass: 'from-income-tint/65 via-income-tint/20 to-card border-income/20',
     iconToneClass: 'bg-income-tint text-income',
-    kpiLabel: '통신비까지 포함하면 27만원',
-    kpiValue: '목표 30만원까지 3만원'
+    kpiLabel: '다중 기간·할인 기준 · 받은 혜택 집계',
+    kpiValue: '할인 12,000원 · 적립 3,200P'
   },
   'shared-ledger': {
     icon: Users,
     gradientClass: 'from-primary-tint/65 via-primary-tint/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
-    kpiLabel: '장보기 8만원 + 외식 4만원',
-    kpiValue: '우리 집 생활비 12만원'
+    kpiLabel: '비공개 개인 자산 · 구성원별 결산',
+    kpiValue: '우리 집 생활비 120,000원'
   },
   'split-bill': {
     icon: Split,
     gradientClass: 'from-positive-tint/55 via-positive-tint/15 to-card border-positive/20',
     iconToneClass: 'bg-positive-tint text-positive',
-    kpiLabel: '4명 식사비 12만원',
-    kpiValue: '내 몫 3만원 · 받을 돈 9만원'
+    kpiLabel: '다중 카테고리 1원 단위 차감 정산',
+    kpiValue: '내 순생활비 30,000원 · 받을 돈 90,000원'
   },
   'ai-assistant': {
     icon: Sparkles,
     gradientClass: 'from-income-tint/65 via-income-tint/20 to-card border-income/20',
     iconToneClass: 'bg-income-tint text-income',
-    kpiLabel: '“이번 달에 얼마 썼어?”',
-    kpiValue: '꿀이에게 물어보기'
+    kpiLabel: '파일 파싱 · 50여 종 작업 · 개인/공통 규칙',
+    kpiValue: '서버 검증·검토 후 한 번에 실행'
   },
   'no-bank-link-budget': {
     icon: ShieldCheck,
     gradientClass: 'from-primary-tint/55 via-muted/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
     kpiLabel: '비밀번호 무수집 · KMS 키 분리',
-    kpiValue: 'AES-256-GCM 필드 암호화'
+    kpiValue: '민감 항목 개별 암호화'
   },
   'data-integrity-vs-auto-input': {
     icon: ListChecks,
@@ -150,12 +150,12 @@ export const GuidesHubView = () => (
             <span className="text-xs font-medium text-muted-foreground tabular-nums">업데이트 {GUIDES_TRUST_META.updatedAt}</span>
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">
-            숫자로 이해하는 미리온돈,
+            카드값·할부·순생활비 정산 규칙,
             <br />
             <span className="text-primary">{GUIDE_ARTICLES.length}가지 핵심 가이드</span>
           </h1>
           <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-            오늘 쓸 수 있는 돈을 계산하거나, 카드값을 준비하거나, 친구에게 받을 돈을 정리할 때 필요한 글을 골라 보세요.
+            랜딩에서 축약된 카드사별 선결제 계산, 공휴일 반영 출금일, 다중 카테고리 1/N 차감, 비공개 자산 분리, 필드 암호화 구조까지 실제 금액 예시로 확인하세요.
           </p>
         </div>
       </section>
@@ -196,7 +196,7 @@ export const GuidesHubView = () => (
               </div>
 
               <div className="flex items-center justify-between pt-1 text-xs font-bold text-primary">
-                <span>{article.slug === 'ai-assistant' ? '대화 예시 보기' : '사용 방법 보기'}</span>
+                <span>{article.slug === 'ai-assistant' ? '파일·대화 활용 보기' : '정산 방법 보기'}</span>
                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
               </div>
             </Link>

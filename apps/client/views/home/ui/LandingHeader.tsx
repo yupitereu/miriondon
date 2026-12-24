@@ -13,10 +13,11 @@ import { trackEvent, type ProfileHint } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const NAV_ITEMS = [
-  { href: '#features', label: '핵심 기능' },
-  { href: '#how-to-start', label: '시작 방법' },
-  { href: '#security', label: '보안' },
-  { href: '#faq', label: '자주 묻는 질문' }
+  { href: '#features', label: '자금 준비' },
+  { href: '#cards', label: '카드·혜택' },
+  { href: '#settlement', label: '정산·도구' },
+  { href: '#ai-assistant', label: 'AI 비서' },
+  { href: '#pricing', label: '요금·혜택' }
 ];
 
 export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessionHint?: boolean; profileHint?: ProfileHint }) => {

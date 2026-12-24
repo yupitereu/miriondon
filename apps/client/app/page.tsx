@@ -5,10 +5,11 @@ import { createRouteMetadata, siteUrl } from './route-metadata';
 import { readProfileHint, readSessionHint } from '@/shared/lib';
 import { HomeView } from '@/views/home';
 
-const homeDescription = '통장 잔액에 속지 마세요. 미리온돈은 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여주는 가계부예요.';
+const homeDescription =
+  '자동 연동 없이도 1원 오차 없이 맞추는 가계부. 카드값·할부 선결제·대납 미수금·고정지출을 미리 떼어 두고, 출금 전 계좌 잔액과 진짜 남은 예산만 정확히 계산해요.';
 
 export const metadata = createRouteMetadata({
-  title: '미리온돈 | 카드값·할부를 미리 빼는 가계부',
+  title: '미리온돈 | 카드값·할부·순생활비 정산 가계부',
   description: homeDescription,
   path: '/',
   absoluteTitle: true

@@ -1,6 +1,6 @@
 import { ProfileAvatar } from '@repo/ui-composition';
 import { Badge, Button, Checkbox } from '@repo/ui-core';
-import { Landmark, Mail } from 'lucide-react';
+import { Landmark, Lock, Mail } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { GuideSlug } from '../model/guides-content';
@@ -153,8 +153,16 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="space-y-2">
-              <ReadonlyField label="선결제 원금" value="400,000" suffix="원" />
-              <ReadonlyField label="선결제 수수료" value="0" suffix="원" />
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">카드사별 선결제 방식</span>
+                <Badge size="sm" variant="wine">
+                  균등 분할 · 기간 단축 등 4종
+                </Badge>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <ReadonlyField label="선결제 원금" value="200,000" suffix="원" />
+                <ReadonlyField label="선결제 수수료" value="0" suffix="원" />
+              </div>
             </div>
           </PreviewFrame>
         );
@@ -250,15 +258,23 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
       case '04':
         return (
           <PreviewFrame>
-            <div className="space-y-1.5 rounded-lg border border-border bg-card p-2.5 tabular-nums">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-foreground">270,000원</span>
-                <span className="font-semibold text-positive">30,000원 부족</span>
+            <div className="space-y-2 rounded-lg border border-border bg-card p-2.5 tabular-nums">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-foreground">270,000원</span>
+                  <span className="font-semibold text-positive">30,000원 부족</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full w-[90%] rounded-full bg-primary" />
+                </div>
+                <p className="text-[10px] text-muted-foreground">12월 예상 실적 · 통신비 55,000원 포함</p>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div className="h-full w-[90%] rounded-full bg-primary" />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border pt-2 text-[11px]">
+                <span className="font-semibold text-muted-foreground">이번 달 받은 혜택</span>
+                <span className="font-bold text-foreground">
+                  할인 <span className="text-positive">12,000원</span> · 적립 <span className="text-primary">3,200P</span>
+                </span>
               </div>
-              <p className="text-[10px] text-muted-foreground">12월 예상 실적 · 통신비 55,000원 포함</p>
             </div>
           </PreviewFrame>
         );
@@ -311,8 +327,16 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="space-y-2">
-              <ReadonlyField label="민지 · 장보기 카드" value="민지 생활비 계좌" />
-              <ReadonlyField label="준호 · 외식 카드" value="준호 결제 계좌" />
+              <ReadonlyField label="공동 생활비 계좌" value="우리집 생활비 통장" suffix="함께 관리" />
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                  <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                  개인 투자 계좌
+                </span>
+                <Badge size="sm" variant="neutral">
+                  비공개 · 본인만
+                </Badge>
+              </div>
             </div>
           </PreviewFrame>
         );
@@ -400,7 +424,7 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
               <span className="font-semibold text-foreground">가맹점 · 금액 · 메모 · 잔액</span>
               <Badge size="sm" variant="wine">
-                AES-256-GCM
+                개별 암호화
               </Badge>
             </div>
           </PreviewFrame>

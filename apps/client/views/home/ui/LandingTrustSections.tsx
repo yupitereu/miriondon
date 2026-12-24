@@ -10,31 +10,37 @@ const START_STEPS = [
 
 const SECURITY_ITEMS: { icon: LucideIcon; title: string; description: string }[] = [
   { icon: ShieldCheck, title: '은행·카드 비밀번호 요구 없음', description: '공동인증서나 계좌 스크래핑 없이, 내가 올린 기록만으로 안전하게 관리해요.' },
-  { icon: Lock, title: '금융 기록 암호화 보관', description: '계좌·거래 등 민감한 정보는 전송 구간과 저장소 모두 암호화해 보호해요.' },
+  { icon: Lock, title: '민감 항목 개별 암호화 보관', description: '거래명·입금자명 등 민감한 정보는 전송 구간과 저장소 모두 가계부별 키로 암호화해 보호해요.' },
   { icon: Trash2, title: '업로드 파일 보관 최소화', description: 'AI 정리에 사용한 원본 파일은 작업 처리와 확인에 필요한 동안만 사용해요.' }
 ];
 
 const FAQ_ITEMS = [
   {
+    question: '무료 버전에서도 기능 제한이 없나요? 베타 혜택은 무엇인가요?',
+    answer:
+      '네. 무료 플랜에서도 가계부·예산·지출·수입·카드 실적·자산 관리·플로팅 계산기와 카드 상품 AI 탐색을 횟수 제한 없이 계속 무료로 이용할 수 있어요. 베타 테스트 기간에는 2인 공동 관리와 월 1,500C AI 크레딧이 포함된 플러스 6개월 무료 이용권이 제공되며, 베타 테스터에게는 추후에도 별도 혜택을 제공할 예정이에요.'
+  },
+  {
     question: '은행이나 카드사를 직접 연동해야 시작할 수 있나요?',
     answer:
-      '아니요. 금융 인증서나 계좌 비밀번호 연동 없이, 생활비 계좌 이름과 잔액만 가볍게 입력해 1분 만에 시작할 수 있어요. 거래 내역은 영수증·급여명세서 파일 업로드, 결제 문자, 카드사 이용내역 가져오기 중 편한 방식을 쓰시면 돼요.'
+      '아니요. 금융 인증서나 계좌 비밀번호 연동 없이, 생활비 계좌 이름과 잔액만 입력해 바로 시작할 수 있어요. 거래 내역은 카드사 이용내역 파일·급여명세서·영수증 업로드와 고정 수입·지출 규칙으로 정확하게 관리해요.'
   },
   {
     question: '혼자 써도 되나요? 가족이나 부부만 쓰는 서비스인가요?',
-    answer: '혼자서도 사용할 수 있어요. 함께 쓰고 싶다면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족이나 배우자를 초대하면 돼요.'
+    answer: '혼자서도 사용할 수 있어요. 함께 쓰고 싶다면 가계부를 시작한 뒤 설정에서 플랜을 확인하고 가족이나 배우자를 초대하면 내역과 정산을 함께 볼 수 있어요.'
   },
   {
     question: '월 중간에 시작하면 기존 잔액 맞추기가 복잡하지 않나요?',
     answer: '월 중간에도 시작할 수 있어요. 생활비 계좌나 현금의 현재 잔액을 등록해 가계부를 시작한 뒤, 최초 월의 시작 이월금은 결산에서 직접 입력할 수 있어요. 카드와 고정지출은 시작 후 등록하면 돼요.'
   },
   {
-    question: '신용카드가 여러 장이고 실적 기준도 제각각인데 관리되나요?',
-    answer: '네. 전월 1일~말일은 물론 직전 3·6·12개월 합산, 월평균, 발급일·기준월·연간 실적까지 지원하며 한 카드에 여러 실적 기준이 있어도 함께 추적할 수 있어요.'
+    question: '신용카드가 여러 장이고 실적·할부 기준도 제각각인데 관리되나요?',
+    answer:
+      '네. 카드사별 이용기간·공휴일 반영 출금일과 할부 선결제 방식(균등 분할·기간 단축·당월+마지막 회차 등)을 지원하며, 전월·직전 3·6·12개월·연간 실적까지 한 카드에 여러 조건이 있어도 함께 추적할 수 있어요.'
   },
   {
     question: '외화 계좌나 금·투자 자산도 함께 관리할 수 있나요?',
-    answer: '네. 현금·예적금·투자·대출은 물론 외화 계좌·외화 현금·금 자산도 기준 환율과 시세로 환산해 순자산 현황에서 한눈에 볼 수 있어요.'
+    answer: '네. 현금·예적금·투자·대출은 물론 외화 계좌·외화 현금·금·은 자산도 기준 환율과 시세로 환산해 순자산 현황에서 한눈에 볼 수 있어요.'
   }
 ];
 
@@ -43,9 +49,9 @@ export const LandingTrustSections = () => (
     <section id="how-to-start" className="scroll-mt-16 bg-muted/35 py-20 sm:py-24">
       <div className="mx-auto w-full max-w-5xl space-y-12 px-4 sm:px-6">
         <div className="mx-auto max-w-xl space-y-2 text-center">
-          <p className="text-xs font-bold tracking-wide text-primary">1분 시작</p>
+          <p className="text-xs font-bold tracking-wide text-primary">시작 방법</p>
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">처음부터 다 입력하지 않아도 괜찮아요</h2>
-          <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드와 예산은 쓰면서 천천히 추가할 수 있어요.</p>
+          <p className="text-sm text-muted-foreground break-keep">생활비 계좌 1개만 등록하면 바로 시작하고, 카드·할부·예산은 쓰면서 차근차근 맞출 수 있어요.</p>
         </div>
 
         <ol className="relative grid grid-cols-1 md:grid-cols-3 md:gap-6">

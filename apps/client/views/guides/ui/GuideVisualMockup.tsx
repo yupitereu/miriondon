@@ -1,6 +1,6 @@
 import { ProfileAvatar, SummaryHeroCard } from '@repo/ui-composition';
 import { Badge, Button } from '@repo/ui-core';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lock, Paperclip } from 'lucide-react';
 
 import type { GuideSlug } from '../model/guides-content';
 
@@ -91,6 +91,9 @@ const InstallmentsVisual = () => (
             <Badge size="sm" variant="wine">
               2/3회차
             </Badge>
+            <Badge size="sm" variant="neutral">
+              균등 분할
+            </Badge>
           </div>
           <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">생활비 카드 예시 · 총 600,000원 (무이자)</p>
         </div>
@@ -101,7 +104,7 @@ const InstallmentsVisual = () => (
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-        <span className="text-[11px] text-muted-foreground tabular-nums">남은 원금 400,000원</span>
+        <span className="text-[11px] text-muted-foreground tabular-nums">남은 원금 400,000원 · 4가지 선결제 방식 지원</span>
         <Button type="button" size="sm" variant="outline" tabIndex={-1} className="pointer-events-none h-7 px-2.5 text-[11px]">
           선결제
         </Button>
@@ -110,13 +113,13 @@ const InstallmentsVisual = () => (
 
     <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
       <div className="rounded-lg bg-muted p-2">
-        1월 · 납부 완료<p className="mt-1 font-bold">20만원</p>
+        1월 · 납부 완료<p className="mt-1 font-bold">200,000원</p>
       </div>
       <div className="rounded-lg bg-primary-tint p-2 text-primary">
-        2월 · 이번 달<p className="mt-1 font-bold">20만원</p>
+        2월 · 이번 달<p className="mt-1 font-bold">200,000원</p>
       </div>
       <div className="rounded-lg bg-muted p-2">
-        3월 · 마지막<p className="mt-1 font-bold">20만원</p>
+        3월 · 마지막<p className="mt-1 font-bold">200,000원</p>
       </div>
     </div>
   </div>
@@ -148,8 +151,24 @@ const FixedExpensesVisual = () => (
   </div>
 );
 const CardPerformanceVisual = () => (
-  <div className="rounded-2xl border border-border bg-card/95 p-3.5 shadow-xs sm:p-4">
+  <div className="space-y-2.5 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xs sm:p-4">
     <CardPerformanceCard card={DEMO_PERFORMANCE_CARD} />
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-muted/35 px-3 py-2 text-xs tabular-nums">
+      <span className="font-semibold text-muted-foreground">이번 달 받은 혜택</span>
+      <span className="inline-flex items-center gap-2">
+        <span className="inline-flex items-baseline gap-1">
+          <span className="text-[11px] text-muted-foreground">할인</span>
+          <strong className="font-bold text-positive">12,000원</strong>
+        </span>
+        <span aria-hidden="true" className="text-border-strong">
+          ·
+        </span>
+        <span className="inline-flex items-baseline gap-1">
+          <span className="text-[11px] text-muted-foreground">적립</span>
+          <strong className="font-bold text-primary">3,200P</strong>
+        </span>
+      </span>
+    </div>
   </div>
 );
 
@@ -185,6 +204,16 @@ const SharedLedgerVisual = () => (
         <dd>120,000원</dd>
       </div>
     </dl>
+
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+      <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+        <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        민지 개인 투자 계좌
+      </span>
+      <Badge size="sm" variant="neutral">
+        비공개 · 본인만 열람
+      </Badge>
+    </div>
   </div>
 );
 const SplitBillVisual = () => (
@@ -238,14 +267,41 @@ const SplitBillVisual = () => (
 
 const AiAssistantVisual = () => (
   <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm leading-relaxed shadow-xs">
-    <div className="flex items-center gap-2 font-bold">
-      <img src="/kkuli.webp" alt="" className="size-8 object-contain" />
-      AI 비서 꿀이 · 대화 예시
+    <div className="flex items-center justify-between gap-2 font-bold">
+      <span className="flex items-center gap-2">
+        <img src="/kkuli.webp" alt="" className="size-8 object-contain" />
+        AI 비서 꿀이 · 실행·검토 예시
+      </span>
+      <Badge size="sm" variant="warning">
+        승인 전 미반영
+      </Badge>
     </div>
-    <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-primary-foreground">이번 달에 식비로 얼마 썼어?</p>
-    <p className="w-fit rounded-2xl rounded-tl-sm bg-muted px-3 py-2">지금까지 식비로 15만원을 썼어요.</p>
-    <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-primary-foreground">아, 오늘 점심값도 적어 줘.</p>
-    <p className="w-fit rounded-2xl rounded-tl-sm bg-muted px-3 py-2">어디에서 얼마를 쓰셨나요? 결제수단도 알려 주세요.</p>
+    <p className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-xs text-primary-foreground sm:text-sm">
+      11월_카드이용내역.csv 정리해 주고, 최근 3개월 내역에서 빠진 고정 지출 후보도 찾아 줘.
+    </p>
+    <div className="space-y-2 rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2.5 text-xs sm:text-sm">
+      <p className="font-semibold text-foreground">지출 14건(중복 1건 제외)과 고정 지출 후보 2건을 준비했어요. 검토 화면에서 확인 후 한 번에 반영하세요.</p>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <Badge size="sm" variant="neutral">
+          CSV · 급여명세서 · 영수증
+        </Badge>
+        <Badge size="sm" variant="neutral">
+          납부·선결제·1/N 회수
+        </Badge>
+        <Badge size="sm" variant="positive">
+          개인·공통 규칙 기억
+        </Badge>
+      </div>
+    </div>
+    <div aria-hidden="true" className="flex items-center gap-2 rounded-xl border border-border/80 bg-background px-3 py-2 text-xs">
+      <span className="truncate text-muted-foreground">대화하듯 요청하거나 파일을 첨부하세요</span>
+      <span className="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <Paperclip aria-hidden="true" className="size-3.5" />
+      </span>
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <ArrowUp aria-hidden="true" className="size-3.5" />
+      </span>
+    </div>
   </div>
 );
 const NoBankLinkBudgetVisual = () => (
@@ -253,7 +309,7 @@ const NoBankLinkBudgetVisual = () => (
     <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2.5">
       <span className="font-bold text-foreground">미리온돈 보안·암호화</span>
       <Badge size="sm" variant="wine">
-        AES-256-GCM
+        필드 암호화
       </Badge>
     </div>
 
