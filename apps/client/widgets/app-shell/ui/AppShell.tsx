@@ -5,7 +5,7 @@ import { Button, cn } from '@repo/ui-core';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import {
   DEFAULT_CREATE_LEDGER_HREF,
@@ -21,6 +21,7 @@ import { useTransactionConfirmations } from '../model/useTransactionConfirmation
 import { AiChatPanel, useAssistantIndicator } from './AiChatPanel';
 import { DesktopSidebar } from './DesktopSidebar';
 import { FeedbackOverlay } from './FeedbackOverlay';
+import { CalculatorButton, FloatingCalculator } from './FloatingCalculator';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
@@ -180,6 +181,9 @@ export const AppShell = ({
 
   const isSubPage = Boolean(back);
   const resolvedMobileActions = mobileActions ?? actions;
+  const calculatorScope = currentLedger && session.data?.id ? session.data.id + ':' + currentLedger.id : undefined;
+  const calculator = useRef<(() => void) | null>(null);
+  const calculatorButton = <CalculatorButton onClick={() => calculator.current?.()} />;
   const resolvedDesktopActions = desktopActions ?? actions;
   const primaryAction = resolveMobilePrimaryAction({
     activeNav,
@@ -233,6 +237,7 @@ export const AppShell = ({
           back={back}
           periodControl={periodControl}
           mobilePeriodInTitle={mobilePeriodInTitle}
+          calculatorButton={calculatorButton}
           mobileActions={resolvedMobileActions}
           ledgers={ledgers}
           currentLedger={currentLedger}
@@ -267,7 +272,10 @@ export const AppShell = ({
                 {!desktopPeriodRow ? periodControl : null}
               </div>
             </div>
-            {resolvedDesktopActions ? <div className="flex shrink-0 items-center gap-2">{resolvedDesktopActions}</div> : null}
+            <div className="flex shrink-0 items-center gap-2">
+              {calculatorButton}
+              {resolvedDesktopActions}
+            </div>
           </div>
         </header>
 
@@ -386,6 +394,7 @@ export const AppShell = ({
           onSave={confirmations.save}
         />
       ) : null}
+      <FloatingCalculator key={'calculator-' + calculatorScope} scope={calculatorScope} trigger={calculator} />
       <FeedbackOverlay open={feedbackOpen} pathname={pathname} onOpenChange={setFeedbackOpen} />
       <AiChatPanel key={currentLedger?.id} open={assistantOpen} entrySource={assistantSource} onClose={() => setAssistantOpen(false)} ledgerId={currentLedger?.id} ledgerName={currentLedger?.name} />
     </div>

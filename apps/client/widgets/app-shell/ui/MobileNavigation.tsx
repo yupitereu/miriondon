@@ -41,6 +41,7 @@ type MobileHeaderProps = {
   periodControl?: ReactNode;
   mobilePeriodInTitle: boolean;
   mobileActions?: ReactNode;
+  calculatorButton?: ReactNode;
   ledgers: readonly LedgerSummary[];
   currentLedger: LedgerSummary | null;
   onSelectLedger?: (ledgerId: string) => void;
@@ -57,6 +58,7 @@ export const MobileHeader = ({
   periodControl,
   mobilePeriodInTitle,
   mobileActions,
+  calculatorButton,
   ledgers,
   currentLedger,
   onSelectLedger,
@@ -90,9 +92,10 @@ export const MobileHeader = ({
               <h1 className="truncate text-base font-bold tracking-tight text-foreground">{title}</h1>
             </div>
           </div>
-          {(mobilePeriodInTitle && periodControl) || mobileActions ? (
+          {(mobilePeriodInTitle && periodControl) || mobileActions || calculatorButton ? (
             <div className="flex shrink-0 items-center gap-1.5">
               {mobilePeriodInTitle && periodControl ? <div className={cn(!mobileActions && '-mr-1.5')}>{periodControl}</div> : null}
+              {calculatorButton}
               {mobileActions}
             </div>
           ) : null}
@@ -130,6 +133,7 @@ export const MobileHeader = ({
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {calculatorButton}
             {showConfirmations ? (
               <button
                 type="button"
@@ -265,6 +269,7 @@ export const MobileBottomNav = ({
 
       {/* Mobile Bottom Navigation (< 768px): 결산 · 지출 · AI 비서 · 수입 · 전체 */}
       <nav
+        data-calculator-boundary=""
         aria-label="하단 탭바"
         className="fixed inset-x-0 bottom-0 z-40 flex h-bottom-nav items-center justify-around gap-0.5 border-t border-border bg-card/95 px-1.5 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
       >
@@ -339,7 +344,7 @@ export const MobileBottomNav = ({
       </nav>
 
       {!assistantOpen && primaryAction ? (
-        <div className="fixed right-4 bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-40 md:hidden">
+        <div data-calculator-boundary="" className="fixed right-4 bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-40 md:hidden">
           {primaryAction.kind === 'radial' ? (
             <>
               {addMenuOpen ? (

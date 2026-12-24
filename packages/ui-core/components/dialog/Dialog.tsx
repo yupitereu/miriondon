@@ -78,7 +78,7 @@ const DialogContent = ({ className, size = 'md', children, showCloseButton = tru
 };
 
 const DialogHeader = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex flex-col gap-1.5 pr-6 text-left', className)} {...props} />;
+  return <div data-overlay-header="" className={cn('flex flex-col gap-1.5 pr-6 text-left', className)} {...props} />;
 };
 
 const DialogTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
@@ -102,7 +102,7 @@ const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => {
 };
 
 const DialogFooter = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex items-center justify-end gap-2 pt-1', className)} {...props} />;
+  return <div data-overlay-footer="" className={cn('flex items-center justify-end gap-2 pt-1', className)} {...props} />;
 };
 
 export { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger };

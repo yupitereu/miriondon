@@ -84,7 +84,7 @@ const SheetContent = ({ side = 'bottom', className, children, showCloseButton = 
 };
 
 const SheetHeader = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex shrink-0 flex-col gap-1.5 pr-7 text-left', className)} {...props} />;
+  return <div data-overlay-header="" className={cn('flex shrink-0 flex-col gap-1.5 pr-7 text-left', className)} {...props} />;
 };
 
 const SheetTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
@@ -100,7 +100,7 @@ const SheetBody = ({ className, ...props }: ComponentProps<'div'>) => {
 };
 
 const SheetFooter = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-border pt-3', className)} {...props} />;
+  return <div data-overlay-footer="" className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-border pt-3', className)} {...props} />;
 };
 
 export { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetOverlay, SheetPortal, SheetTitle, SheetTrigger };
