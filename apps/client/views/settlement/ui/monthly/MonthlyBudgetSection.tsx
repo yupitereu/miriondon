@@ -10,7 +10,7 @@ import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/month
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
-const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
+const tableWon = (amount: number) => formatWon(amount);
 
 export const MonthlyBudgetSection = ({
   periodMonth,

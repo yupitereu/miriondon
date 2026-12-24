@@ -9,7 +9,7 @@ import { settlementIncomeNet, type SettlementIncomeEntry } from '../../model/mon
 import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
-const tableWon = (amount: number) => formatWon(amount).replace(/원$/, '');
+const tableWon = (amount: number) => formatWon(amount);
 const cellWon = (value: number | null) => (value === null ? '—' : tableWon(value));
 
 const IncomeDetails = ({ records }: { records: SettlementIncomeEntry[] }) => (
