@@ -467,7 +467,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
           ledgerId={ledgerId}
           items={editDrafts}
           onChangeItems={(nextDrafts) => {
-            setEditDrafts(nextDrafts);
+            setEditDrafts(nextDrafts.every((d) => d.saved || d.skippedAtSave) ? null : nextDrafts);
             const savedIndices = new Set(
               nextDrafts
                 .filter((d) => d.saved && d.id.startsWith('action-edit:'))
