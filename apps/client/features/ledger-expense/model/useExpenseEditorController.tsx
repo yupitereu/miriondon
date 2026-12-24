@@ -78,6 +78,7 @@ export const useExpenseEditorController = ({
   const runInvalidate = invalidateAfterMutation ?? ((ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId));
   const [formOpen, setFormOpen] = useState(Boolean(initialDraft));
   const [formDraft, setFormDraft] = useState<ExpenseFormDraft | null>(initialDraft ?? null);
+  const [formBaselineDraft, setFormBaselineDraft] = useState<ExpenseFormDraft | undefined>(undefined);
   const [pendingBalance, setPendingBalance] = useState<PendingBalanceState | null>(null);
   const balanceResolverRef = useRef<((selected: PendingBalanceSelection | null) => void) | null>(null);
 
@@ -93,6 +94,7 @@ export const useExpenseEditorController = ({
   const resetEditor = () => {
     setFormOpen(false);
     setFormDraft(null);
+    setFormBaselineDraft(undefined);
     onResetEditingContext?.();
   };
 
@@ -167,6 +169,7 @@ export const useExpenseEditorController = ({
   const openCreate = () => {
     onResetEditingContext?.();
     const empty = createEmptyExpenseDraft(periodMonth, { cards, accounts, categories, members, memberNamesById }, myMemberId);
+    setFormBaselineDraft(undefined);
     setFormDraft(defaultPaymentPlanOnCreate === 'installment' ? { ...empty, paymentPlan: 'installment' } : empty);
     setFormOpen(true);
   };
@@ -174,11 +177,13 @@ export const useExpenseEditorController = ({
   const openEdit = (
     record: ExpenseOccurrenceRecordDto,
     viewedPeriod: PeriodMonthValue = periodMonth,
-    proposal?: Partial<Pick<ExpenseFormDraft, 'merchant' | 'memo' | 'paymentMethodKey' | 'splits' | 'paymentAmount'>>
+    proposal?: Partial<Pick<ExpenseFormDraft, 'merchant' | 'memo' | 'paymentMethodKey' | 'splits' | 'paymentAmount' | 'cardPoints'>>
   ) => {
     const pending = review?.draft;
     const original = toExpenseFormDraft(record, viewedPeriod);
-    setFormDraft(pending?.id === record.id && pending.version === record.version ? pending : { ...original, ...proposal });
+    const isPending = pending?.id === record.id && pending.version === record.version;
+    setFormBaselineDraft(!isPending && proposal ? original : undefined);
+    setFormDraft(isPending ? pending : { ...original, ...proposal });
     setFormOpen(true);
   };
 
@@ -349,6 +354,7 @@ export const useExpenseEditorController = ({
           }}
           ledgerId={activeLedgerId}
           draft={formDraft}
+          baselineDraft={formBaselineDraft}
           onDraftChange={setFormDraft}
           cards={cards}
           accounts={accounts}

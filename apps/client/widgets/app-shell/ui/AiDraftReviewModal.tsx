@@ -130,6 +130,9 @@ export const getDraftMissingFields = (item: AiDraftReviewItem): string[] => {
     if (!d.userMemberId) missing.push('member');
     if (!d.paymentMethodKey) missing.push('paymentMethod');
     if (d.splits.length === 0 || d.splits.some((s) => !s.categoryId)) missing.push('category');
+    if (d.paymentMethodKey.startsWith('card:') && d.needsPerformanceChoice && item.hasPerformanceCondition !== false) {
+      missing.push('performance');
+    }
     if (d.paymentMethodKey.startsWith('card:') && (d.cardDiscount ?? 0) > 0 && d.includeInCardPerformance && !d.discountPerformanceRule && item.hasPerformanceCondition !== false) {
       missing.push('discount');
     }
@@ -400,7 +403,7 @@ export const AiDraftReviewModal = ({
   };
 
   // 결제수단 조회보다 먼저 누른 행도 기억하고, 조회가 끝나면 최신 초안으로 편집창을 연다.
-  const selectedExpense = pendingItems.find((item) => item.id === expenseSelection?.itemId);
+  const selectedExpense = expenseSelection && items.find((item) => item.id === expenseSelection.itemId && !item.saved && !item.skippedAtSave);
   const editingExpense = useMemo(() => {
     if (!selectedExpense || !expenseContext) return null;
     return { itemId: selectedExpense.id, draft: expenseSelection?.draft ?? toExpenseDraftFromAiItem(selectedExpense, { ...expenseContext, memberNamesById }) };
@@ -487,6 +490,7 @@ export const AiDraftReviewModal = ({
               payload = toExpenseMutationPayload(target.expenseDraft, paymentMethods, [], []) as CreateExpenseRequest;
             } else {
               if (target.recoveries?.length || target.installmentRound || target.installmentMonths) throw new Error('할부·정산 정보를 검토해 주세요.');
+              if (target.cardId && target.hasPerformanceCondition !== false && target.includeInCardPerformance == null) throw new Error('카드 실적 포함 여부를 선택해 주세요.');
               const amountStr = String(target.amount!);
               const budgetMonth = target.date.slice(0, 7);
               payload = {

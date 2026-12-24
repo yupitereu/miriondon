@@ -31,6 +31,7 @@ export type ExpenseFormOverlayProps = {
   onOpenChange: (open: boolean) => void;
   ledgerId: string;
   draft: ExpenseFormDraft;
+  baselineDraft?: ExpenseFormDraft;
   onDraftChange: (next: ExpenseFormDraft) => void;
   cards: readonly ExpenseCardOptionDto[];
   accounts: readonly ExpenseAccountOptionDto[];
@@ -63,6 +64,7 @@ export const ExpenseFormOverlay = ({
   onOpenChange,
   ledgerId,
   draft,
+  baselineDraft,
   onDraftChange,
   cards,
   accounts,
@@ -91,7 +93,8 @@ export const ExpenseFormOverlay = ({
 
   const sessionKey = open ? `${draft.mode}:${draft.id ?? 'new'}` : null;
   if (sessionKey && baselineSession?.key !== sessionKey) {
-    setBaselineSession({ key: sessionKey, json: JSON.stringify(draft), recurringJson: serializeRecurringRelevantDraft(draft) });
+    const baseline = baselineDraft ?? draft;
+    setBaselineSession({ key: sessionKey, json: JSON.stringify(baseline), recurringJson: serializeRecurringRelevantDraft(baseline) });
     setEntryMode('manual');
     setSelectedFixedIds(new Set());
     setShowFieldErrors(false);
