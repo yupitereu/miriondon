@@ -1195,6 +1195,7 @@ export const AiChatPanel = ({
           <textarea
             aria-label="AI 비서 꿀이 메시지 입력"
             aria-describedby={reviewNoticeId}
+            enterKeyHint={isDesktop ? 'send' : 'enter'}
             value={draft}
             disabled={!canSend}
             onChange={(event) => {
@@ -1218,7 +1219,8 @@ export const AiChatPanel = ({
               }
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              // 모바일에서는 키보드 Enter를 개행으로 두고, 화면의 전송 버튼으로 보낸다.
+              if (isDesktop && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 submitMessage(draft);
               }

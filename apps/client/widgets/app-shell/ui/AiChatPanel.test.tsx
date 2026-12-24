@@ -1463,4 +1463,34 @@ describe('AiChatPanel', () => {
     Object.defineProperty(window, 'scrollY', { value: originalScrollY, configurable: true });
     Object.defineProperty(window, 'scrollTo', { value: originalScrollTo, configurable: true });
   });
+
+  it('모바일에서는 Enter 키가 개행으로 동작하고 전송하지 않는다', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }));
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <AiChatPanel open onClose={vi.fn()} ledgerId="mobile-enter" ledgerName="테스트" />
+      </QueryClientProvider>
+    );
+
+    const textarea = screen.getByRole('textbox', { name: 'AI 비서 꿀이 메시지 입력' });
+    expect(textarea.getAttribute('enterKeyHint')).toBe('enter');
+    fireEvent.change(textarea, { target: { value: '첫 줄' } });
+    const notPrevented = fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(notPrevented).toBe(true);
+    expect(post).not.toHaveBeenCalled();
+
+    unmount();
+    window.matchMedia = originalMatchMedia;
+  });
 });
