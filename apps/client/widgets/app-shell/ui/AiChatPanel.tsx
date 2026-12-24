@@ -345,6 +345,78 @@ export const AiChatPanel = ({
     }
     prevOpenRef.current = open;
   }, [entrySource, open, pathname]);
+
+  // 모바일에서는 커스텀 fixed 패널 뒤에 본문이 비치거나 iOS 키보드 상승 시 배경이 스크롤되지 않도록 잠근다.
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 48rem)') : null;
+    if (media?.matches) return;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      htmlOverscrollBehavior: html.style.overscrollBehavior,
+      bodyOverflow: body.style.overflow,
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyLeft: body.style.left,
+      bodyRight: body.style.right,
+      bodyWidth: body.style.width,
+      bodyOverscrollBehavior: body.style.overscrollBehavior
+    };
+
+    const lock = () => {
+      html.style.overflow = 'hidden';
+      html.style.overscrollBehavior = 'none';
+      body.style.overflow = 'hidden';
+      body.style.position = 'fixed';
+      body.style.top = `-${scrollY}px`;
+      body.style.left = '0';
+      body.style.right = '0';
+      body.style.width = '100%';
+      body.style.overscrollBehavior = 'none';
+    };
+
+    const unlock = () => {
+      html.style.overflow = prev.htmlOverflow;
+      html.style.overscrollBehavior = prev.htmlOverscrollBehavior;
+      body.style.overflow = prev.bodyOverflow;
+      body.style.position = prev.bodyPosition;
+      body.style.top = prev.bodyTop;
+      body.style.left = prev.bodyLeft;
+      body.style.right = prev.bodyRight;
+      body.style.width = prev.bodyWidth;
+      body.style.overscrollBehavior = prev.bodyOverscrollBehavior;
+      if (scrollY > 0) {
+        try {
+          window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior });
+        } catch {
+          // jsdom 등 scrollTo 미구현 환경 무시
+        }
+      }
+    };
+
+    let locked = true;
+    lock();
+
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches && locked) {
+        locked = false;
+        unlock();
+      } else if (!event.matches && !locked) {
+        locked = true;
+        lock();
+      }
+    };
+
+    media?.addEventListener('change', handleMediaChange);
+    return () => {
+      media?.removeEventListener('change', handleMediaChange);
+      if (locked) unlock();
+    };
+  }, [open]);
   const messages = useSyncExternalStore(
     subscribeChatStore,
     () => (ledgerId ? readStoredMessages(ledgerId) : EMPTY_MESSAGES),
@@ -829,7 +901,7 @@ export const AiChatPanel = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        'fixed inset-x-0 top-0 bottom-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(48rem,calc(100dvh-2rem))] md:w-[min(27rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]',
+        'fixed inset-x-0 top-0 bottom-0 z-30 flex min-h-0 flex-col border border-border bg-surface-elevated text-foreground shadow-xl max-md:pb-[calc(var(--spacing-bottom-nav)+env(safe-area-inset-bottom))] max-md:motion-safe:data-[state=open]:animate-sheet-in-bottom max-md:motion-safe:data-[state=closed]:animate-sheet-out-bottom md:inset-auto md:top-4 md:left-[calc(4.75rem+1rem)] md:h-[min(48rem,calc(100dvh-2rem))] md:w-[min(27rem,calc(100vw-2rem))] md:overflow-hidden md:rounded-xl lg:left-[calc(14.75rem+1rem)]',
         interacting && 'select-none'
       )}
     >
@@ -873,7 +945,7 @@ export const AiChatPanel = ({
         </Button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4" aria-live="polite">
         {messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center gap-3 text-center">
             <Image src="/kkuli.webp" alt="" width={48} height={48} unoptimized className="size-12 shrink-0 object-contain" />

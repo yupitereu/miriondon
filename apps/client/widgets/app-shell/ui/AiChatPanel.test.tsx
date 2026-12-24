@@ -1417,4 +1417,50 @@ describe('AiChatPanel', () => {
     await screen.findByText('저장 완료 2건');
     expect(post.mock.calls.map(([url]) => url)).toEqual(['/ledgers/singles/expenses', '/ledgers/singles/incomes']);
   });
+
+  it('모바일에서 패널이 열리면 배경 스크롤을 잠그고 닫으면 원래 위치와 스타일을 복원한다', () => {
+    const originalMatchMedia = window.matchMedia;
+    const originalScrollY = window.scrollY;
+    const originalScrollTo = window.scrollTo;
+    const scrollToMock = vi.fn();
+
+    Object.defineProperty(window, 'scrollY', { value: 240, configurable: true });
+    Object.defineProperty(window, 'scrollTo', { value: scrollToMock, configurable: true });
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }));
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const renderPanel = (open: boolean) => (
+      <QueryClientProvider client={queryClient}>
+        <AiChatPanel open={open} onClose={vi.fn()} ledgerId="mobile-lock" ledgerName="테스트" />
+      </QueryClientProvider>
+    );
+
+    const { rerender, unmount } = render(renderPanel(true));
+
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.top).toBe('-240px');
+
+    rerender(renderPanel(false));
+
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('');
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.top).toBe('');
+    expect(scrollToMock).toHaveBeenCalledWith({ top: 240, behavior: 'instant' });
+
+    unmount();
+    window.matchMedia = originalMatchMedia;
+    Object.defineProperty(window, 'scrollY', { value: originalScrollY, configurable: true });
+    Object.defineProperty(window, 'scrollTo', { value: originalScrollTo, configurable: true });
+  });
 });
