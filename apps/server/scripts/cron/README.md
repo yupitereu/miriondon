@@ -19,7 +19,8 @@
 ## 삭제 사건과 영구 삭제
 
 - 서울 리전의 독립 Supabase 프로젝트 `miriondon-bak`에는 PRD 삭제 사건만 기록한다. PRD 서버에만 `DELETION_JOURNAL_URL`, service_role JWT인 `DELETION_JOURNAL_KEY`, `LEDGER_PURGE_TARGET=prd`를 설정한다. PRD DB에서 사건 저장소 연결을 검증한 뒤 Vault에 `deletion_journal_ready`를 등록하고 SQL을 다시 실행해 재처리와 삭제 Cron을 추가한다. 업무 DB와 독립 저장소를 동시에 과거 상태로 복원하지 않는다.
-- DEV·LOC는 복구용 DB 백업과 삭제 사건 저널을 사용하지 않는다. 해당 서버에는 `LEDGER_PURGE_TARGET=dev|loc`, `LEDGER_PURGE_ENABLED=true`를 설정하고, 해당 업무 DB Vault에 `ledger_purge_enabled=true`를 저장한 뒤 `jobs.sql`을 실행하면 매일 01:00 KST 영구 삭제만 등록된다. journal URL·키가 없으면 삭제 사건은 백업 프로젝트에 전송하지 않고 업무 DB만 정리한다. LOC의 Supabase Cron은 localhost에 요청할 수 없으므로, Cron 실행에는 LOC DB에 연결된 공개 서버 주소가 필요하다.
+- DEV·LOC는 복구용 DB 백업과 삭제 사건 저널을 사용하지 않는다. 해당 서버에는 `LEDGER_PURGE_TARGET=dev|loc`, `LEDGER_PURGE_ENABLED=true`를 설정하고, 해당 업무 DB Vault에 `ledger_purge_enabled=true`를 저장한 뒤 `jobs.sql`을 실행하면 매일 01:00 KST 장부 영구 삭제 작업이 등록된다. journal URL·키가 없으면 삭제 사건은 백업 프로젝트에 전송하지 않고 업무 DB만 정리한다. LOC의 Supabase Cron은 localhost에 요청할 수 없으므로, Cron 실행에는 LOC DB에 연결된 공개 서버 주소가 필요하다.
+- `demo-purge` 작업은 매시 정각에 실행해 생성 후 1시간이 지난 데모 계정을 삭제한다. `jobs_origin`과 `jobs_secret` 설정 후 `jobs.sql`을 실행하면 환경별로 등록되며, 기존 정리 작업과 별도 주기로 동작한다.
 - PRD에서 삭제 사건 재처리는 매시간 20분에 수행한다. PRD의 30일 경과 가계부 삭제는 전체 DB 백업, 저널 재생 검증, 격리 복원 검증을 마친 뒤 `LEDGER_PURGE_ENABLED=true`로 별도 활성화한다. 독립 저장소에만 pending이 있으면 DB 롤백을 확인한 경우에만 운영자가 aborted 처리한다. 기존 미전달 기록과 복구 사건은 운영 전 대조한다.
 - 삭제 작업은 환경별 `LEDGER_PURGE_TARGET`이 필수다. PRD는 저널 URL·키가 없으면 삭제를 거부하고, DEV·LOC는 저널 연결 없이 테스트 DB만 직접 정리한다.
 - `jobs.sql`은 재실행 시 기존 작업을 먼저 제거하고 준비된 작업만 등록한다. Cron 실행 성공은 요청 등록만 의미한다. `cron.job_run_details`, `net._http_response`의 상태 코드·시간 초과, 서버 로그와 DB 반영 상태를 함께 확인한다. 401은 작업 비밀값, 503은 처리 실패·외부 의존성·미확정 사건을 점검한다.

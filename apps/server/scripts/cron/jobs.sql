@@ -7,7 +7,7 @@ create or replace function app.dispatch_job(route text) returns bigint
 language plpgsql security invoker set search_path='' as $$
 declare origin text; token text; local_now timestamp := now() at time zone 'Asia/Seoul';
 begin
- if route not in ('months','purge','purge/reconcile','prices','prices/retry') then raise exception 'invalid job'; end if;
+ if route not in ('months','purge','purge/reconcile','demos','prices','prices/retry') then raise exception 'invalid job'; end if;
  if route='months' and not (
    (extract(day from local_now + interval '1 day')=1 and local_now::time >= time '23:50')
    or (extract(day from local_now)=1 and local_now::time < time '00:11')
@@ -25,7 +25,7 @@ declare
  has_purge_config boolean;
 begin
  perform cron.schedule('plus-trial-periods','0,5 15 * * *',$trial$select app.advance_trial_periods()$trial$);
- perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-deletion-journal-reconcile','ledger-purge','daily-prices','retry-prices');
+ perform cron.unschedule(jobid) from cron.job where jobname in ('ledger-month-end','ledger-month-start','ledger-deletion-journal-reconcile','ledger-purge','demo-purge','daily-prices','retry-prices');
  select count(*)=2 into has_job_config from vault.decrypted_secrets where name in ('jobs_origin','jobs_secret');
  select exists(select 1 from vault.decrypted_secrets where name='deletion_journal_ready') into has_journal_config;
  select exists(select 1 from vault.decrypted_secrets where name='ledger_purge_enabled' and decrypted_secret='true') into has_purge_config;
@@ -38,6 +38,7 @@ begin
   if has_journal_config or has_purge_config then
    perform cron.schedule('ledger-purge','0 16 * * *',$purge$select app.dispatch_job('purge')$purge$);
   end if;
+  perform cron.schedule('demo-purge','0 * * * *',$demo_purge$select app.dispatch_job('demos')$demo_purge$);
  end if;
  if exists(select 1 from vault.decrypted_secrets where name='price_collect_secret') then
  perform cron.schedule('daily-prices','0 3 * * *',$job$select app.dispatch_job('prices')$job$);

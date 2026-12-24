@@ -47,6 +47,13 @@ export class CronJobsController {
     authorize(auth);
     return this.purge.run();
   }
+  /** 한 시간 이상 지난 데모 계정을 정리한다. */
+  @Post('demos')
+  @ApiOperation({ summary: '만료 데모 계정 정리' })
+  cleanupDemos(@Headers('authorization') auth: string) {
+    authorize(auth);
+    return this.purge.purgeExpiredDemos();
+  }
   /** 중앙 환경에서 수집을 시작한다. */
   @Post('prices')
   @ApiOperation({ summary: '공통 시세 수집' })
