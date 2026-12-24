@@ -1,8 +1,8 @@
 'use client';
 
 import { Button, cn } from '@repo/ui-core';
-import { ArrowLeft, Calculator, Check, Copy, Delete, GripHorizontal, History, Maximize2, Minus, MousePointerClick, Scaling, Trash2, X } from 'lucide-react';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Scaling, Trash2, X } from 'lucide-react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { startAmountPicker } from '../model/amount-picker';
@@ -44,8 +44,9 @@ const sizeKey = 'miriondon:calculator:size';
 const minWidth = 240;
 const defaultWidth = 288;
 const maxWidth = 384;
+const minHeight = 296;
 // 기존 세 크기의 비율을 유지해 저장된 너비를 그대로 사용한다.
-const heightFor = (width: number) => 332 + Math.round(((width - minWidth) * 7) / 6);
+const heightFor = (width: number) => minHeight + Math.round(((width - minWidth) * 7) / 6);
 const readSize = () => {
   try {
     const saved = Number(window.localStorage.getItem(sizeKey));
@@ -86,12 +87,27 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const tapX = useRef<number | null>(null);
   const pendingCaret = useRef<number | null>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const drag = useRef<Point | null>(null);
+  const drag = useRef<{ offsetX: number; offsetY: number; startX: number; startY: number; pointerId: number; moved: boolean } | null>(null);
+  const dragCleanup = useRef<(() => void) | null>(null);
+  const suppressClick = useRef(false);
+  useEffect(() => () => dragCleanup.current?.(), []);
   const cornerResize = useRef<{ startX: number; startY: number; startWidth: number } | null>(null);
   const [resizing, setResizing] = useState(false);
   const surface = useCalculatorSurface(mode !== 'closed');
   const [expandedIn, setExpandedIn] = useState<typeof surface>(null);
   const host = surface?.host;
+  const prevHost = useRef<HTMLElement | undefined>(undefined);
+  useLayoutEffect(() => {
+    const previous = prevHost.current;
+    prevHost.current = host;
+    if (!previous || !host || previous === host || host === document.body || mode === 'closed') return;
+    setSizeMenu(null);
+    setPicked(null);
+    setPast(false);
+    setMessage('');
+    setExpandedIn(null);
+    setState((prev) => (prev.mode === 'closed' ? prev : { ...prev, mode: 'closed' }));
+  }, [host, mode]);
   const picking = picked !== null;
   const sum = picked ? Array.from(picked.values()).reduce((a, b) => a + b, 0) : 0;
   // 선택 중에는 원래 식을 보존하고, 적용할 식과 같은 값으로 누적 합계를 미리 보여준다.
@@ -110,7 +126,9 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const changeMode = (next: Session['mode']) => {
     if (next === 'mini' && panel.current && !picking) {
       const rect = panel.current.getBoundingClientRect();
-      patch({ position: { x: rect.left, y: rect.top } });
+      const x = rect.width ? rect.left : Number.parseFloat(panel.current.style.left);
+      const y = rect.height ? rect.top : Number.parseFloat(panel.current.style.top);
+      if (Number.isFinite(x) && Number.isFinite(y)) patch({ position: { x, y } });
     }
     setSizeMenu(null);
     setPicked(null);
@@ -120,7 +138,7 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
     patch({ mode: next });
   };
   const available = surface ? surface.bottom - surface.top : 0;
-  const limit = Math.max(minWidth, Math.floor(Math.min(maxWidth, surface ? surface.right - surface.left : maxWidth, minWidth + ((available - 332) * 6) / 7)));
+  const limit = Math.max(minWidth, Math.floor(Math.min(maxWidth, surface ? surface.right - surface.left : maxWidth, minWidth + ((available - minHeight) * 6) / 7)));
   const size = Math.min(preferredWidth, limit);
   const compact = available < heightFor(minWidth) || surface?.keyboard;
   const mini = !picking && (mode === 'mini' || (compact && expandedIn !== surface));
@@ -175,7 +193,7 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   };
 
   const height = picking ? Math.min(52, Math.max(44, available)) : mini ? 44 : Math.max(44, Math.min(heightFor(size), available));
-  const visible = mode !== 'closed' && available >= height;
+  const visible = mode !== 'closed' && !surface?.suppressed && available >= height;
   useLayoutEffect(() => {
     const field = formula.current;
     if (!field) return;
@@ -261,10 +279,9 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   });
   if (!surface || !host) return null;
   const width = Math.min(surface.right - surface.left, picking ? 290 : mini ? 236 : size);
-  // 선택 막대는 누른 버튼을 중심으로 펼치고, 원래 계산기의 위치와 따로 이동한다.
-  const startPicking = (button: HTMLButtonElement) => {
-    const rect = button.getBoundingClientRect();
-    setPickerPosition({ x: rect.left + (rect.width - width) / 2, y: rect.top + (rect.height - 52) / 2 });
+  // 선택 막대는 계산기 헤더 위치에 맞춰 펼치고, 원래 계산기의 위치와 따로 이동한다.
+  const startPicking = () => {
+    setPickerPosition({ x: left, y: top });
     setMessage('');
     setPicked(new Map());
   };
@@ -273,10 +290,10 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const baseWidth = Math.min(size, surface.right - surface.left);
   const baseHeight = Math.min(heightFor(size), available);
   const left = clamp(anchor?.x ?? surface.right - baseWidth, surface.left, surface.right - width);
-  const top = clamp(anchor?.y ?? surface.bottom - baseHeight, surface.top, surface.bottom - height);
+  const top = clamp(anchor?.y ?? surface.bottom - baseHeight, surface.dragTop, surface.dragBottom - height);
   const resize = (next: number) => {
     const clamped = clamp(Math.round(next), minWidth, limit);
-    patch({ position: { x: clamp(left, surface.left, surface.right - clamped), y: clamp(top, surface.top, surface.bottom - heightFor(clamped)) } });
+    patch({ position: { x: clamp(left, surface.left, surface.right - clamped), y: clamp(top, surface.dragTop, surface.dragBottom - heightFor(clamped)) } });
     setSize(clamped);
     try {
       window.localStorage.setItem(sizeKey, String(clamped));
@@ -288,28 +305,46 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const sliderPct = limit > minWidth ? Math.round(((size - minWidth) / (limit - minWidth)) * 100) : 0;
   const sizeMenuWidth = 232;
   const sizeMenuHeight = 88;
-  const handle = (
-    <span
-      aria-label="계산기 이동"
-      className="flex h-9 w-8 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground active:cursor-grabbing"
-      onPointerDown={(e) => {
-        setSizeMenu(null);
-        drag.current = { x: e.clientX - left, y: e.clientY - top };
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-        const point = { x: e.clientX - drag.current.x, y: e.clientY - drag.current.y };
-        if (picking) setPickerPosition(point);
+  const headerDrag = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (button && !button.hasAttribute('data-calculator-restore')) return;
+      dragCleanup.current?.();
+      suppressClick.current = false;
+      const current = { offsetX: e.clientX - left, offsetY: e.clientY - top, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, moved: false };
+      drag.current = current;
+      if (!button) setSizeMenu(null);
+      const isPicking = picking;
+      const stop = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+        if (drag.current === current) drag.current = null;
+        if (dragCleanup.current === stop) dragCleanup.current = null;
+      };
+      const onMove = (move: PointerEvent) => {
+        if (drag.current !== current || move.pointerId !== current.pointerId) return;
+        if (!current.moved) {
+          if (Math.hypot(move.clientX - current.startX, move.clientY - current.startY) < 5) return;
+          current.moved = true;
+          suppressClick.current = true;
+          setSizeMenu(null);
+        }
+        const point = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
+        if (isPicking) setPickerPosition(point);
         else patch({ position: point });
-      }}
-      onLostPointerCapture={() => {
-        drag.current = null;
-      }}
-    >
-      <GripHorizontal className="size-5" />
-    </span>
-  );
+      };
+      const onEnd = (end: PointerEvent) => {
+        if (end.pointerId !== current.pointerId) return;
+        stop();
+      };
+      dragCleanup.current = stop;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    }
+  };
   return (
     <>
       {surface.header &&
@@ -334,9 +369,12 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
             )}
           >
             {picking ? (
-              <div className="flex h-full items-center gap-1 rounded-2xl bg-primary/10 px-1 ring-2 ring-primary ring-inset">
-                {handle}
-                <div className="min-w-0 flex-1 truncate text-xs font-semibold" aria-live="polite">
+              <div
+                aria-label="계산기 이동"
+                className="flex h-full cursor-grab touch-none items-center gap-1 rounded-2xl bg-primary/10 pr-1 pl-3 ring-2 ring-primary ring-inset active:cursor-grabbing"
+                {...headerDrag}
+              >
+                <div className="min-w-0 flex-1 truncate text-xs font-semibold select-none" aria-live="polite">
                   {picked.size ? (
                     <>
                       {picked.size}건 · 합계 {combined === null ? '…' : formatCalculation(combined)}
@@ -365,12 +403,25 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
                 </button>
               </div>
             ) : mini ? (
-              <div className="flex h-full items-center px-1">
-                {handle}
-                <button type="button" aria-label="화면에서 금액 선택" className={icon} onClick={(e) => startPicking(e.currentTarget)}>
+              <div className="flex h-full touch-none items-center px-1" {...headerDrag}>
+                <button type="button" aria-label="화면에서 금액 선택" className={icon} onClick={startPicking}>
                   <MousePointerClick className="size-4" />
                 </button>
-                <button type="button" aria-label="계산기 복원" className="flex min-w-0 flex-1 items-center justify-end gap-2 font-bold text-primary" onClick={() => changeMode('full')}>
+                <button
+                  type="button"
+                  draggable={false}
+                  data-calculator-restore=""
+                  aria-label="계산기 복원"
+                  className="flex min-w-0 flex-1 cursor-grab touch-none items-center justify-end gap-2 font-bold text-primary select-none active:cursor-grabbing"
+                  onClick={(e) => {
+                    if (suppressClick.current) {
+                      suppressClick.current = false;
+                      e.preventDefault();
+                      return;
+                    }
+                    changeMode('full');
+                  }}
+                >
                   <span className="truncate">{result}</span>
                   <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                     <Maximize2 aria-hidden="true" className="size-4" />
@@ -382,9 +433,8 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
               </div>
             ) : (
               <div className="h-full overflow-y-auto overscroll-contain">
-                <div className="flex h-full min-h-[330px] flex-col gap-1 px-3 pt-1 pb-3">
-                  <div className="flex items-center">
-                    {handle}
+                <div className="flex h-full min-h-[294px] flex-col gap-1 px-3 pt-1 pb-3">
+                  <div className="flex h-9 cursor-grab touch-none items-center select-none active:cursor-grabbing" {...headerDrag}>
                     {past ? (
                       <strong className={cn('flex-1 whitespace-nowrap', size < defaultWidth && 'text-xs')}>{size < defaultWidth ? '기록' : '계산 기록'}</strong>
                     ) : (
@@ -565,14 +615,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
                           <output className={cn('flex-1 overflow-x-auto text-right font-bold', size >= 312 ? 'text-2xl' : 'text-xl')}>{result}</output>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className={cn('flex items-center justify-center gap-1 rounded-lg bg-primary/10 text-xs font-bold text-primary', size >= 312 ? 'h-9' : 'h-8')}
-                        onClick={(e) => startPicking(e.currentTarget)}
-                      >
-                        <MousePointerClick className="size-4" />
-                        화면에서 금액 선택
-                      </button>
                       <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-5 gap-1">
                         {keys.map((k) => (
                           <button
@@ -589,14 +631,27 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
                           </button>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        aria-label="계산 결과"
-                        className={cn('rounded-lg bg-primary text-lg font-bold text-primary-foreground', size >= 312 ? 'h-10' : 'h-9')}
-                        onClick={() => press('=')}
-                      >
-                        =
-                      </button>
+                      <div className="grid shrink-0 grid-cols-4 gap-1">
+                        <button
+                          type="button"
+                          className={cn(
+                            'col-span-3 flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary/10 px-1 text-xs font-bold text-primary hover:bg-primary/15',
+                            size >= 312 ? 'h-10' : 'h-9'
+                          )}
+                          onClick={startPicking}
+                        >
+                          <MousePointerClick className="size-3.5 shrink-0" />
+                          화면에서 금액 선택
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="계산 결과"
+                          className={cn('col-span-1 rounded-lg bg-primary text-lg font-bold text-primary-foreground', size >= 312 ? 'h-10' : 'h-9')}
+                          onClick={() => press('=')}
+                        >
+                          =
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>

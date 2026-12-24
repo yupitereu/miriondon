@@ -43,6 +43,7 @@ const DialogContent = ({ className, size = 'md', children, showCloseButton = tru
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        data-dialog=""
         data-size={size ?? 'md'}
         className={cn(dialogContentVariants({ size }), className)}
         onOpenAutoFocus={(event) => {

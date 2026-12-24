@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef } from 'react';
 import { expect, it, vi } from 'vitest';
 
@@ -152,11 +152,84 @@ it('크기를 바꿔도 커서와 위치를 유지하고 선택 크기를 복원
   expect(field.value).toBe('1+2');
   click('계산기 최소화');
   click('계산기 복원');
-  expect(panel.style.height).toBe('332px');
+  expect(panel.style.height).toBe('296px');
   view.unmount();
   const restored = mount('other-size');
   click('계산기 열기');
   expect(screen.getByRole('region', { name: '계산기' }).style.width).toBe('240px');
   restored.unmount();
   localStorage.removeItem('miriondon:calculator:size');
+});
+
+it('금액 선택·최소화·복원 시 계산기 헤더 위치를 기준으로 정렬하고 하단을 넘으면 bottom에 맞춘다', () => {
+  const trigger = createRef<() => void>();
+  const view = render(
+    <>
+      <CalculatorButton onClick={() => trigger.current?.()} />
+      <FloatingCalculator scope="align" trigger={trigger} />
+    </>
+  );
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('계산기 열기');
+  const panel = screen.getByRole('region', { name: '계산기' });
+  const initialTop = panel.style.top;
+  const initialLeft = panel.style.left;
+  click('화면에서 금액 선택');
+  expect(panel.style.top).toBe(initialTop);
+  click('금액 선택 취소');
+  expect(panel.style.top).toBe(initialTop);
+  expect(panel.style.left).toBe(initialLeft);
+  click('계산기 최소화');
+  expect(panel.style.top).toBe(initialTop);
+  expect(panel.style.left).toBe(initialLeft);
+  click('계산기 복원');
+  expect(panel.style.top).toBe(initialTop);
+  view.unmount();
+});
+
+it('새 모달이나 다이얼로그가 열리면 계산기를 닫고, 다이얼로그 헤더에는 계산기 버튼을 노출하지 않는다', async () => {
+  const trigger = createRef<() => void>();
+  const view = render(
+    <>
+      <CalculatorButton onClick={() => trigger.current?.()} />
+      <FloatingCalculator scope="dialog" trigger={trigger} />
+    </>
+  );
+  fireEvent.click(screen.getByRole('button', { name: '계산기 열기' }));
+  expect(screen.getByRole('region', { name: '계산기' })).toBeTruthy();
+
+  const sheet = document.createElement('div');
+  sheet.setAttribute('role', 'dialog');
+  const sheetHeader = document.createElement('div');
+  sheetHeader.setAttribute('data-overlay-header', '');
+  sheet.appendChild(sheetHeader);
+  document.body.appendChild(sheet);
+
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: '계산기' })).toBeNull();
+    expect(sheetHeader.querySelector('[data-calculator]')).not.toBeNull();
+  });
+
+  fireEvent.click(sheetHeader.querySelector('button[aria-label="계산기 열기"]')!);
+  expect(screen.getByRole('region', { name: '계산기' })).toBeTruthy();
+
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('data-dialog', '');
+  const dialogHeader = document.createElement('div');
+  dialogHeader.setAttribute('data-overlay-header', '');
+  dialog.appendChild(dialogHeader);
+  document.body.appendChild(dialog);
+
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: '계산기' })).toBeNull();
+    expect(dialogHeader.querySelector('[data-calculator]')).toBeNull();
+  });
+
+  dialog.remove();
+  sheet.remove();
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: '계산기' })).toBeNull();
+  });
+  view.unmount();
 });
