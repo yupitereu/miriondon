@@ -95,8 +95,8 @@ export const TermsConsentDialog = () => {
             </div>
           </div>
         </DialogBody>
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center justify-center gap-1 sm:justify-start">
+        <DialogFooter className="flex flex-row items-center justify-between gap-2">
+          <div className="flex shrink-0 items-center justify-start gap-1">
             <Button
               type="button"
               variant="ghost"
@@ -117,7 +117,7 @@ export const TermsConsentDialog = () => {
               회원 탈퇴
             </Button>
           </div>
-          <Button type="button" disabled={!allAgreed || logout.isPending || withdraw.isPending || acceptMutation.isPending} onClick={() => acceptMutation.mutate()}>
+          <Button type="button" className="shrink-0 whitespace-nowrap" disabled={!allAgreed || logout.isPending || withdraw.isPending || acceptMutation.isPending} onClick={() => acceptMutation.mutate()}>
             {acceptMutation.isPending ? '저장 중...' : '동의하고 시작하기'}
           </Button>
         </DialogFooter>

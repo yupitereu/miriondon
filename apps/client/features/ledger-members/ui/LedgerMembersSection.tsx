@@ -367,7 +367,7 @@ export const LedgerMembersSection = ({
                         <>
                           <span className="text-[11px] font-medium whitespace-nowrap text-muted-foreground md:hidden">세무</span>
                           <span className="flex flex-wrap items-center gap-1.5 md:justify-center">
-                            <MemberTaxBadges profile={taxProfilesByKey[member.id]} enabled={taxEnabled} emptyLabel="본인 관리" />
+                            <MemberTaxBadges profile={taxProfilesByKey[member.id]} enabled={taxEnabled} />
                           </span>
                         </>
                       ) : null}

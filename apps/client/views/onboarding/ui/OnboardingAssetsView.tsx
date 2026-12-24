@@ -64,12 +64,17 @@ export const OnboardingAssetsView = () => {
       {!hasLivingAsset ? <NoticeBox variant="warning">생활비로 사용하는 계좌나 현금을 1개 이상 등록하면 바로 가계부를 시작할 수 있어요.</NoticeBox> : null}
 
       <section className={cn(sectionClass, 'space-y-4')}>
-        <div className="flex items-center gap-1.5">
-          <Landmark aria-hidden="true" className="size-4 text-primary" />
-          <h2 className="text-sm font-bold text-foreground">생활비 계좌 · 현금 빠른 추가</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Landmark aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <h2 className="truncate text-sm font-bold text-foreground">생활비 계좌 · 현금 빠른 추가</h2>
+          </div>
+          <Button type="submit" form="quick-asset-form" variant={hasLivingAsset ? 'secondary' : 'primary'} size="sm" className="shrink-0">
+            <Plus className="size-4" /> 추가
+          </Button>
         </div>
 
-        <form onSubmit={handleAddQuickAsset} className="space-y-3">
+        <form id="quick-asset-form" onSubmit={handleAddQuickAsset} className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-foreground">구분</span>
@@ -151,12 +156,6 @@ export const OnboardingAssetsView = () => {
               </label>
               <Input id="quick-asset-memo" maxLength={80} placeholder="예: 급여 입금 · 생활비 주 계좌" value={assetMemo} onChange={(event) => setAssetMemo(event.target.value)} />
             </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button type="submit" variant={hasLivingAsset ? 'secondary' : 'primary'} size="md">
-              <Plus className="size-4" /> 추가
-            </Button>
           </div>
         </form>
       </section>

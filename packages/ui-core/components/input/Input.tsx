@@ -34,15 +34,20 @@ const Input = ({ className, wrapperClassName, size = 'md', type = 'text', error,
         )}
       >
         {prefix ? <span className="shrink-0 text-[13px] text-muted-foreground">{prefix}</span> : null}
-        <input
-          id={inputId}
-          type={type}
-          disabled={disabled}
-          aria-invalid={isInvalid ? true : undefined}
-          aria-describedby={describedBy || undefined}
-          className={cn('w-full min-w-0 flex-1 bg-transparent text-base md:text-sm font-normal text-foreground placeholder:text-xs placeholder:text-muted-foreground/60 focus:outline-none disabled:cursor-not-allowed', className)}
-          {...props}
-        />
+        <span className="relative block h-full min-w-0 flex-1 overflow-hidden">
+          <input
+            id={inputId}
+            type={type}
+            disabled={disabled}
+            aria-invalid={isInvalid ? true : undefined}
+            aria-describedby={describedBy || undefined}
+            className={cn(
+              'absolute inset-y-0 left-0 h-full w-[calc(100%/0.875)] origin-left scale-[0.875] bg-transparent text-base font-normal text-foreground placeholder:text-sm placeholder:text-muted-foreground/60 focus:outline-none disabled:cursor-not-allowed md:static md:w-full md:scale-100 md:text-sm md:placeholder:text-xs',
+              className
+            )}
+            {...props}
+          />
+        </span>
         {suffix ? <span className="shrink-0 text-[13px] text-muted-foreground">{suffix}</span> : null}
       </div>
       {error ? (
