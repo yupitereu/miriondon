@@ -296,7 +296,7 @@ const AiAssistantVisual = () => (
       <p className="font-semibold text-foreground">지출 14건(중복 1건 제외)과 고정 지출 후보 2건을 준비했어요. 검토 화면에서 확인 후 한 번에 반영하세요.</p>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <Badge size="sm" variant="neutral">
-          CSV · 급여명세서 · 영수증
+          결제 캡처 · CSV · 영수증 · 급여명세서
         </Badge>
         <Badge size="sm" variant="neutral">
           납부·선결제·1/N 회수
