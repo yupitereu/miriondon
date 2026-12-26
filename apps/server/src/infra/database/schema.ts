@@ -1107,7 +1107,7 @@ export const cards = app.table(
     check('cards_plate_orientation_check', sql`plate_orientation IN ('vertical', 'horizontal')`),
     check(
       'cards_plate_color_check',
-      sql`plate_color IS NULL OR plate_color IN ('obsidian', 'charcoal', 'slate', 'silver', 'pearl', 'sand', 'espresso', 'bronze', 'champagne', 'amber', 'lemon', 'tangerine', 'coral', 'crimson', 'rose', 'wine', 'blush', 'plum', 'violet', 'lavender', 'indigo', 'navy', 'ocean', 'sky', 'aqua', 'mint', 'teal', 'emerald', 'olive', 'sage')`
+      sql`plate_color IS NULL OR plate_color IN ('obsidian', 'charcoal', 'slate', 'ash', 'cloud', 'silver', 'pearl', 'espresso', 'bronze', 'tangerine', 'amber', 'mustard', 'lemon', 'champagne', 'sand', 'wine', 'rose', 'crimson', 'scarlet', 'coral', 'blush', 'plum', 'violet', 'lavender', 'navy', 'indigo', 'ocean', 'sky', 'aqua', 'forest', 'olive', 'emerald', 'teal', 'lime', 'mint', 'sage')`
     ),
     unique('cards_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'cards_ledger_owner_member_id_fk', columns: [t.ledgerId, t.ownerMemberId], foreignColumns: [ledgerMembers.ledgerId, ledgerMembers.id] })

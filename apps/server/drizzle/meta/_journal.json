@@ -533,6 +533,20 @@
       "when": 1798319100000,
       "tag": "0075_card_plate_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798319300000,
+      "tag": "0076_card_plate_neutral_grays",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798319500000,
+      "tag": "0077_card_plate_more_colors",
+      "breakpoints": true
     }
   ]
 }

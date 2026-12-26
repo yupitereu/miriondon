@@ -89,14 +89,14 @@ export const CardPlateStylePicker = ({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-muted-foreground">색상</span>
-        <div role="group" aria-label="카드 플레이트 색상" className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-muted-foreground">색상</span>
           <button
             type="button"
-            aria-label="카드사 기본 색상"
+            aria-label="카드사 컬러"
             aria-pressed={color === null}
-            title="카드사 기본"
+            title="카드사 컬러"
             onClick={() => onColorChange(null)}
             className={cn(
               'relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border bg-card px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
@@ -104,9 +104,20 @@ export const CardPlateStylePicker = ({
             )}
           >
             <span className={cn('size-3.5 rounded-full bg-linear-to-br ring-1 ring-inset', issuerDefault.isLight ? 'ring-slate-900/15' : 'ring-white/25', issuerDefault.gradientClass)} />
-            <span>기본</span>
+            <span>카드사 컬러</span>
           </button>
-          {CARD_PLATE_COLOR_OPTIONS.map((option) => {
+        </div>
+        <div role="group" aria-label="카드 플레이트 색상" className="grid w-full grid-cols-6 justify-items-center gap-y-2.5 sm:grid-cols-9 md:grid-cols-12">
+          {(
+            [
+              'obsidian', 'charcoal', 'slate', 'ash', 'cloud', 'silver', 'pearl', 'sand', 'champagne',
+              'espresso', 'bronze', 'tangerine', 'amber', 'mustard', 'lemon', 'lime', 'olive', 'forest',
+              'wine', 'rose', 'crimson', 'scarlet', 'coral', 'blush', 'plum', 'violet', 'lavender',
+              'navy', 'indigo', 'ocean', 'sky', 'aqua', 'teal', 'emerald', 'mint', 'sage'
+            ] as const
+          ).map((value) => {
+            const option = CARD_PLATE_COLOR_OPTIONS.find((item) => item.value === value);
+            if (!option) return null;
             const preset = CARD_PLATE_PRESETS[option.value];
             const active = color === option.value;
             return (
