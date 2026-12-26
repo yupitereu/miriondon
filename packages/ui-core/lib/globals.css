@@ -411,3 +411,9 @@ html,
 body {
   overscroll-behavior: none;
 }
+
+a,
+button,
+[role='button'] {
+  touch-action: manipulation;
+}

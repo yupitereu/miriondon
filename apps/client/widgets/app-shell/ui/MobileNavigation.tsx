@@ -261,6 +261,35 @@ export const MobileBottomNav = ({
   const mobileRightItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(2).includes(item.key));
 
   const [expandedMenuKey, setExpandedMenuKey] = useState<AppNavKey | null>(activeNav);
+  const [pendingNav, setPendingNav] = useState<{ key: AppNavKey; fromPathname: string | null } | null>(null);
+  const displayActiveNav = pendingNav && pendingNav.fromPathname === pathname ? pendingNav.key : activeNav;
+
+  const renderBottomNavLink = (item: (typeof APP_NAV_ITEMS)[number]) => {
+    const NavIcon = item.icon;
+    const active = displayActiveNav === item.key;
+    const isPending = pendingNav?.key === item.key && pendingNav.fromPathname === pathname;
+    return (
+      <Link
+        key={item.key}
+        href={item.href}
+        prefetch
+        aria-current={active ? 'page' : undefined}
+        onClick={() => {
+          if (pathname !== item.href) {
+            setPendingNav({ key: item.key, fromPathname: pathname });
+          }
+        }}
+        className={cn(
+          'flex h-full min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-[color,transform,opacity] duration-100 active:scale-95 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+          getMobileNavTextClass(item.key, active),
+          isPending && 'opacity-80'
+        )}
+      >
+        <NavIcon aria-hidden="true" className="size-5" />
+        <span>{item.compactLabel}</span>
+      </Link>
+    );
+  };
 
   const closeSheet = () => {
     onMoreOpenChange(false);
@@ -286,24 +315,7 @@ export const MobileBottomNav = ({
         aria-label="하단 탭바"
         className="fixed inset-x-0 bottom-0 z-40 flex h-bottom-nav items-center justify-around gap-0.5 border-t border-border bg-card/95 px-1.5 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
       >
-        {mobileLeftItems.map((item) => {
-          const NavIcon = item.icon;
-          const active = activeNav === item.key;
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                getMobileNavTextClass(item.key, active)
-              )}
-            >
-              <NavIcon aria-hidden="true" className="size-5" />
-              <span>{item.compactLabel}</span>
-            </Link>
-          );
-        })}
+        {mobileLeftItems.map(renderBottomNavLink)}
 
         <button
           type="button"
@@ -327,24 +339,7 @@ export const MobileBottomNav = ({
           <span className="translate-y-0.5 whitespace-nowrap">{assistantOpen ? '닫기' : 'AI 비서'}</span>
         </button>
 
-        {mobileRightItems.map((item) => {
-          const NavIcon = item.icon;
-          const active = activeNav === item.key;
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                getMobileNavTextClass(item.key, active)
-              )}
-            >
-              <NavIcon aria-hidden="true" className="size-5" />
-              <span>{item.compactLabel}</span>
-            </Link>
-          );
-        })}
+        {mobileRightItems.map(renderBottomNavLink)}
       </nav>
 
       {!assistantOpen && primaryAction ? (
