@@ -38,12 +38,13 @@ import {
   TabsTrigger,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, HelpCircle, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { toPaymentStatusCode } from '@/features/ledger-expense';
 import {
+  AdjustmentCreateDialog,
   AdjustmentEditDialog,
   FUND_STATUS_ORDER,
   buildFundsReflectionDialogConfig,
@@ -190,6 +191,7 @@ export const FundsView = ({
     accountId: '',
     sourceAssetId: null
   });
+  const [createAdjustOpen, setCreateAdjustOpen] = useState(false);
   const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
@@ -726,7 +728,14 @@ export const FundsView = ({
                           className="flex w-full cursor-pointer flex-col gap-1.5 px-list-x py-list-y text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           <span className="flex items-center justify-between gap-2">
-                            <span className="min-w-0 font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 font-bold leading-relaxed text-foreground break-words">
+                              <span>{getAccountFlowLabel(group)}</span>
+                              {group.count === 0 && group.adjustment !== 0 ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  조정 잔액
+                                </Badge>
+                              ) : null}
+                            </span>
                             <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-primary">
                               {formatWon(group.needed)}
                               <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -743,7 +752,7 @@ export const FundsView = ({
 
                   {/* Tablet/PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
@@ -774,7 +783,16 @@ export const FundsView = ({
                           }}
                           className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
+                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                              <span>{getAccountFlowLabel(group)}</span>
+                              {group.count === 0 && group.adjustment !== 0 ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  조정 잔액
+                                </Badge>
+                              ) : null}
+                            </span>
+                          </td>
                           <td className="px-3 py-list-y text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                           <td className={cn('px-3 py-list-y text-right whitespace-nowrap', getAdjustmentTextClass(group.adjustment))}>{formatSignedWon(group.adjustment)}</td>
                           <td className="px-4 py-list-y text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
@@ -800,7 +818,7 @@ export const FundsView = ({
 
                   {/* Tablet/PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
@@ -825,6 +843,14 @@ export const FundsView = ({
                   </table>
                 </>
               )}
+              {activeStatus === '납부 준비' && data.sourceAccounts.some((acc) => !acc.isCash) && data.accounts.length > 1 ? (
+                <div className="flex justify-end border-t border-border/70 bg-muted/20 px-4 py-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setCreateAdjustOpen(true)} className="gap-1 bg-card">
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    <span>조정 추가</span>
+                  </Button>
+                </div>
+              ) : null}
             </div>
             </div>
           </div>
@@ -853,7 +879,7 @@ export const FundsView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -981,7 +1007,7 @@ export const FundsView = ({
             {/* Tablet/PC Table (>= 768px) */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     <th className="w-10 py-0 pl-1 pr-0 text-left">
                       <Checkbox
@@ -1100,6 +1126,20 @@ export const FundsView = ({
         isPending={isAdjustmentPending}
         onSave={(assetId, sourceAssetId, nextAdj, memo) => void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo)}
       />
+
+      {createAdjustOpen ? (
+        <AdjustmentCreateDialog
+          open={createAdjustOpen}
+          onOpenChange={setCreateAdjustOpen}
+          sourceAccounts={data.sourceAccounts}
+          paymentAccounts={data.accounts}
+          adjustments={data.adjustments}
+          isPending={isAdjustmentPending}
+          onSave={(assetId, sourceAssetId, nextAdj, memo) => {
+            void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo).then(() => setCreateAdjustOpen(false));
+          }}
+        />
+      ) : null}
 
       {activeReflectionConfig ? (
         <BalanceReflectionDialog

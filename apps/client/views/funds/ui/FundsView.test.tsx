@@ -59,7 +59,6 @@ const makeFundsData = (): FundsMonthlyResponseDto => ({
       id: 'acc-shinhan',
       name: '신한 주거래 통장',
       isCash: false,
-      sameAsLivingBudget: false,
       balance: '120000',
       version: '1',
       adjustment: '0'
@@ -68,7 +67,6 @@ const makeFundsData = (): FundsMonthlyResponseDto => ({
       id: 'acc-kb',
       name: 'KB 국민ONE 통장',
       isCash: false,
-      sameAsLivingBudget: false,
       balance: '85000',
       version: '2',
       adjustment: '-15000'
@@ -77,7 +75,6 @@ const makeFundsData = (): FundsMonthlyResponseDto => ({
       id: 'acc-living',
       name: '신한 쏠편한 입출금',
       isCash: false,
-      sameAsLivingBudget: true,
       balance: '2400000',
       version: '3',
       adjustment: '0'
@@ -86,7 +83,6 @@ const makeFundsData = (): FundsMonthlyResponseDto => ({
       id: 'acc-cash',
       name: '현금',
       isCash: true,
-      sameAsLivingBudget: true,
       balance: '50000',
       version: '1',
       adjustment: '0'

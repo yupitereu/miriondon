@@ -912,7 +912,6 @@ export class AiToolsService {
       accounts: funds.accounts.map((acc) => ({
         name: sanitize(acc.name, 60),
         isCash: acc.isCash,
-        sameAsLivingBudget: acc.sameAsLivingBudget,
         balance: Number(acc.balance) || 0,
         adjustment: Number(acc.adjustment) || 0,
         ...(acc.adjustmentMemo ? { adjustmentMemo: sanitize(acc.adjustmentMemo, 80) } : {})

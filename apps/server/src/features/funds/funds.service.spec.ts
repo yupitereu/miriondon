@@ -24,7 +24,7 @@ const makeTotalsMock = () => ({
 const auth = { userId: 'user-1', sessionId: 'session-1' } as never;
 
 describe('FundsService', () => {
-  it('loads monthly funds items, net adjustments, sameAsLivingBudget flags, and source accounts', async () => {
+  it('loads monthly funds items, net adjustments, and source accounts', async () => {
     const db = {
       orm: {
         selectDistinctOn: jest.fn().mockReturnValue({
@@ -167,9 +167,9 @@ describe('FundsService', () => {
     const livingAccount = result.accounts.find((a) => a.id === 'asset-living');
     const cashAccount = result.accounts.find((a) => a.id === 'asset-cash');
 
-    expect(cardAccount).toMatchObject({ sameAsLivingBudget: false, isCash: false, adjustment: '-15000' });
-    expect(livingAccount).toMatchObject({ sameAsLivingBudget: true, isCash: false, adjustment: '0' });
-    expect(cashAccount).toMatchObject({ sameAsLivingBudget: true, isCash: true, adjustment: '0' });
+    expect(cardAccount).toMatchObject({ isCash: false, adjustment: '-15000' });
+    expect(livingAccount).toMatchObject({ isCash: false, adjustment: '0' });
+    expect(cashAccount).toMatchObject({ isCash: true, adjustment: '0' });
     expect(result.sourceAccounts.map((a) => a.id)).toEqual(['asset-living', 'asset-card-pay', 'asset-cash']);
   });
 

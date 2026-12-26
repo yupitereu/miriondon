@@ -118,9 +118,6 @@ export class FundAccountMetaDto {
   isCash!: boolean;
 
   @ApiProperty()
-  sameAsLivingBudget!: boolean;
-
-  @ApiProperty()
   balance!: string;
 
   @ApiProperty()

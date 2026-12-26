@@ -36,8 +36,8 @@ export type FundAdjustmentReflection = {
 
 export const FUND_STATUS_ORDER: readonly ExpensePaymentStatusLabel[] = ['납부 준비', '납부 대기', '납부 완료'] as const;
 
-export const requiresAccountTransfer = (account: Pick<FundAccountMetaDto, 'isCash' | 'sameAsLivingBudget'>): boolean => Boolean(account.isCash || !account.sameAsLivingBudget);
-export const requiresGroupTransfer = (group: Pick<FundAccountGroupSummary, 'account' | 'sourceAssetId'>): boolean => requiresAccountTransfer(group.account) && group.sourceAssetId !== group.account.id;
+export const requiresGroupTransfer = (group: Pick<FundAccountGroupSummary, 'account' | 'sourceAssetId'> & Partial<Pick<FundAccountGroupSummary, 'count' | 'adjustment'>>): boolean =>
+  group.sourceAssetId !== null && group.sourceAssetId !== group.account.id && ((group.count ?? 0) > 0 || Boolean(group.adjustment));
 export const getFundAccountGroupKey = (group: Pick<FundAccountGroupSummary, 'account' | 'sourceAssetId'>): string => `${group.sourceAssetId ?? 'none'}:${group.account.id}`;
 
 export const computeFundAccountGroups = (
@@ -86,6 +86,7 @@ export const computeFundAccountGroups = (
 
   const accountName = (id: string) => sourceAccountById.get(id)?.name ?? accountById.get(id)?.name ?? '계좌 정보 없음';
   return Array.from(byPair.values())
+    .filter((bucket) => bucket.count > 0 || bucket.adjustment !== 0)
     .sort((left, right) => {
       const sourceSort = (left.sourceAssetId ? accountName(left.sourceAssetId) : '미지정').localeCompare(right.sourceAssetId ? accountName(right.sourceAssetId) : '미지정', 'ko');
       return sourceSort || accountName(left.accountId).localeCompare(accountName(right.accountId), 'ko');
@@ -96,7 +97,6 @@ export const computeFundAccountGroups = (
         id: accountId,
         name: '결제 계좌',
         isCash: false,
-        sameAsLivingBudget: true,
         balance: '0',
         version: '1',
         adjustment: '0'

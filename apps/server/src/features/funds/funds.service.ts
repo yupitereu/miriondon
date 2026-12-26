@@ -182,7 +182,6 @@ export class FundsService {
       const installmentByExpenseId = new Map(installmentRows.map((row) => [row.expenseId, row]));
 
       const cardById = new Map<string, { displayName: string; paymentAssetId: string; fundingAssetId: string; status: string }>();
-      const transferRequiredByPaymentAsset = new Set<string>();
       for (const card of cardRows) {
         const displayName = decrypt(card.displayNameCipher, 'cards', card.id, 'display_name') ?? '카드';
         cardById.set(card.id, {
@@ -191,9 +190,6 @@ export class FundsService {
           fundingAssetId: card.fundingAssetId,
           status: card.status
         });
-        if (card.fundingAssetId !== card.paymentAssetId) {
-          transferRequiredByPaymentAsset.add(card.paymentAssetId);
-        }
       }
 
       const assetNameById = new Map<string, string>();
@@ -232,9 +228,6 @@ export class FundsService {
       const referencedPaymentAssetIds = new Set<string>();
       const items: FundTransactionItemDto[] = occurrenceJoinRows.map(({ occurrence, expense }) => {
         referencedPaymentAssetIds.add(occurrence.paymentAssetId);
-        if (occurrence.fundingAssetId && occurrence.fundingAssetId !== occurrence.paymentAssetId) {
-          transferRequiredByPaymentAsset.add(occurrence.paymentAssetId);
-        }
 
         const cardInfo = expense.cardId ? cardById.get(expense.cardId) : undefined;
         const paymentMethod = expense.cardId ? (cardInfo?.displayName ?? assetNameById.get(occurrence.paymentAssetId) ?? '카드') : (assetNameById.get(occurrence.paymentAssetId) ?? '계좌');
@@ -275,7 +268,6 @@ export class FundsService {
             id: asset.id,
             name,
             isCash,
-            sameAsLivingBudget: isCash ? true : !transferRequiredByPaymentAsset.has(asset.id),
             balance,
             version,
             adjustment: String(netAdjustmentByAssetId.get(asset.id) ?? 0),

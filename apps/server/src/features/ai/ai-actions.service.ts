@@ -246,7 +246,7 @@ export class AiActionsService {
     if (item.kind === 'fundAdjustment') {
       const data = await this.funds.getFunds(auth, ledgerId, period, secret);
       const account = data.accounts.find((a) => a.id === item.targetId);
-      if (!account || (!account.isCash && account.sameAsLivingBudget)) return '별도 납부 준비가 필요한 계좌만 보정할 수 있어요.';
+      if (!account) return '별도 납부 준비가 필요한 계좌만 보정할 수 있어요.';
       // 보정액의 실제 식별자는 출금 계좌와 납부 계좌의 조합이다.
       const sources = new Set(data.items.filter((r) => r.status === 'needs_preparation' && r.paymentAssetId === item.targetId).map((r) => r.fundingAssetId));
       for (const row of data.adjustments) if (row.assetId === item.targetId) sources.add(row.sourceAssetId);

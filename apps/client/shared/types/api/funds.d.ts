@@ -76,7 +76,6 @@ export interface FundAccountMetaDto {
   id: string;
   name: string;
   isCash: boolean;
-  sameAsLivingBudget: boolean;
   balance: string;
   version: string;
   adjustment: string;
