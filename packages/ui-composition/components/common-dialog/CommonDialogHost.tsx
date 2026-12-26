@@ -11,7 +11,6 @@ type CommonDialogViewProps = {
 
 const CommonDialogView = ({ request }: CommonDialogViewProps) => {
   const inputId = useId();
-  const descriptionId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
@@ -64,17 +63,19 @@ const CommonDialogView = ({ request }: CommonDialogViewProps) => {
 
   const confirmVariant = request.kind === 'confirm' && request.variant === 'destructive' ? 'destructive' : request.kind === 'confirm' && request.primaryAction === 'cancel' ? 'outline' : 'primary';
 
+  const hasDescription = request.description != null && typeof request.description !== 'boolean' && request.description !== '';
   const contentBody = (
     <>
       <DialogHeader className="pr-0">
         <DialogTitle className="break-keep">{request.title}</DialogTitle>
       </DialogHeader>
 
-      {request.description || request.kind === 'prompt' || request.notice ? (
+      {hasDescription || request.kind === 'prompt' || request.notice ? (
         <DialogBody>
-          {request.description ? (
-            <DialogDescription id={descriptionId} className="text-sm leading-relaxed whitespace-pre-wrap">
-              {request.description}
+          {hasDescription ? (
+            // 구조화된 설명에 표나 목록이 들어와도 기본 p 요소 안에 블록이 중첩되지 않도록 한다.
+            <DialogDescription asChild className="text-[15px] leading-relaxed font-semibold md:text-[15px]">
+              {typeof request.description === 'string' ? <p className="whitespace-pre-wrap">{request.description}</p> : <div>{request.description}</div>}
             </DialogDescription>
           ) : null}
 
@@ -102,7 +103,15 @@ const CommonDialogView = ({ request }: CommonDialogViewProps) => {
 
           {request.notice ? (
             <NoticeBox variant="info" icon={null}>
-              {request.notice}
+              {Array.isArray(request.notice) ? (
+                <ul className="list-disc space-y-1 pl-4">
+                  {request.notice.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : (
+                request.notice
+              )}
             </NoticeBox>
           ) : null}
         </DialogBody>
@@ -148,7 +157,6 @@ const CommonDialogView = ({ request }: CommonDialogViewProps) => {
       <DialogContent
         role={request.kind === 'alert' ? 'alertdialog' : 'dialog'}
         showCloseButton={false}
-        aria-describedby={request.description ? descriptionId : undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (request.kind === 'prompt') {

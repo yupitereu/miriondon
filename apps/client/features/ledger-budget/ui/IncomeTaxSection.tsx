@@ -9,23 +9,24 @@ import { EMPLOYMENT_OPTIONS, INCOME_DETAIL_FIELDS, type IncomeDetailKey, type In
 
 import type { MemberTaxProfile } from '@/entities/ledger';
 
-const INTEREST_ASSET_SUBTYPES = new Set(['bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'loan_receivable']);
+const INTEREST_ASSET_SUBTYPES = new Set(['bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'loan_receivable']);
 const DIVIDEND_ASSET_SUBTYPES = new Set(['digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'bank_account', 'savings']);
-const DISPOSAL_ASSET_SUBTYPES = new Set(['digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'gold_account', 'physical_gold', 'real_estate', 'savings']);
+const DISPOSAL_ASSET_SUBTYPES = new Set([
+  'digital_asset',
+  'stock_bond_fund',
+  'pension',
+  'insurance',
+  'foreign_currency_account',
+  'gold_account',
+  'physical_gold',
+  'silver_account',
+  'physical_silver',
+  'real_estate',
+  'savings'
+]);
 
-export const getEligibleRelatedAssets = <T extends { id: string; subtype?: string }>(
-  kind: IncomeKind,
-  assets: readonly T[],
-  retainedAssetId?: string | null
-): T[] => {
-  const allowed =
-    kind === '이자소득'
-      ? INTEREST_ASSET_SUBTYPES
-      : kind === '배당소득'
-        ? DIVIDEND_ASSET_SUBTYPES
-        : kind === '자산 처분'
-          ? DISPOSAL_ASSET_SUBTYPES
-          : null;
+export const getEligibleRelatedAssets = <T extends { id: string; subtype?: string }>(kind: IncomeKind, assets: readonly T[], retainedAssetId?: string | null): T[] => {
+  const allowed = kind === '이자소득' ? INTEREST_ASSET_SUBTYPES : kind === '배당소득' ? DIVIDEND_ASSET_SUBTYPES : kind === '자산 처분' ? DISPOSAL_ASSET_SUBTYPES : null;
   if (!allowed) return [...assets];
   return assets.filter((asset) => asset.id === retainedAssetId || !asset.subtype || allowed.has(asset.subtype));
 };
@@ -36,8 +37,7 @@ const parseDate = (value: string): Date | null => {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 };
 
-const formatDate = (value: Date | null) =>
-  value ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` : '';
+const formatDate = (value: Date | null) => (value ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` : '');
 
 const parseMonth = (value: string): PeriodMonthValue | null => {
   const match = /^(\d{4})-(\d{2})$/.exec(value);
@@ -53,7 +53,8 @@ const TaxField = ({ label, help, className, children }: { label: string; help?: 
     <FormField
       label={label}
       className={cn('gap-1.5', className)}
-      help={help ? (
+      help={
+        help ? (
           <Popover>
             <PopoverTrigger asChild>
               <button
@@ -73,7 +74,8 @@ const TaxField = ({ label, help, className, children }: { label: string; help?: 
               {help}
             </PopoverContent>
           </Popover>
-        ) : null}
+        ) : null
+      }
     >
       {children}
     </FormField>
@@ -96,9 +98,7 @@ export const resolveIncomeTaxMeta = ({
   const resolvedDetails = details ?? {};
   const memberBusinesses = ownerTaxProfile?.businesses ?? [];
   const availableBusinesses = memberBusinesses.filter(({ active }) => active);
-  const retainedBusiness = memberBusinesses.find(
-    ({ id, active }) => !active && id === resolvedDetails.businessId && (!retainedRecordBusinessId || id === retainedRecordBusinessId)
-  );
+  const retainedBusiness = memberBusinesses.find(({ id, active }) => !active && id === resolvedDetails.businessId && (!retainedRecordBusinessId || id === retainedRecordBusinessId));
   const selectedBusinessId = availableBusinesses.some(({ id }) => id === resolvedDetails.businessId) ? resolvedDetails.businessId : retainedBusiness?.id;
   const employment = EMPLOYMENT_OPTIONS.find((option) => option === resolvedDetails.employment) ?? '';
   const detailFields = INCOME_DETAIL_FIELDS[kind].filter(({ key }) => key !== 'vatAmount' || resolvedDetails.vatStatus === '포함' || resolvedDetails.vatStatus === '별도');
@@ -281,10 +281,7 @@ export const IncomeTaxSection = ({
             const value = details[field.key] ?? '';
             const eligibleAssets = relatedAssets ? getEligibleRelatedAssets(kind, relatedAssets, details.relatedAssetId) : undefined;
             const isHybridAssetField = (field.key === 'financialProduct' || field.key === 'disposedAsset') && Boolean(eligibleAssets && onRelatedAssetIdChange);
-            const selectedAsset =
-              isHybridAssetField && details.relatedAssetId && eligibleAssets?.some((asset) => asset.id === details.relatedAssetId)
-                ? details.relatedAssetId
-                : null;
+            const selectedAsset = isHybridAssetField && details.relatedAssetId && eligibleAssets?.some((asset) => asset.id === details.relatedAssetId) ? details.relatedAssetId : null;
             const spanFullRow = isHybridAssetField && !selectedAsset;
 
             return (
@@ -358,13 +355,7 @@ export const IncomeTaxSection = ({
                           </SelectContent>
                         </Select>
                         {!selectedAsset ? (
-                          <Input
-                            aria-label={`${field.label} 직접 입력`}
-                            maxLength={50}
-                            placeholder="직접 입력"
-                            value={value}
-                            onChange={(event) => onDetailChange(field.key, event.target.value)}
-                          />
+                          <Input aria-label={`${field.label} 직접 입력`} maxLength={50} placeholder="직접 입력" value={value} onChange={(event) => onDetailChange(field.key, event.target.value)} />
                         ) : null}
                       </div>
                     );

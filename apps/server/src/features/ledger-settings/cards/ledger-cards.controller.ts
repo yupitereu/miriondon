@@ -58,7 +58,7 @@ export class LedgerCardsController {
 
   /** 사용자가 첨부한 이미지·문서(최대 5개) 또는 텍스트를 AI로 분석해 카드 상품 초안을 추출합니다. */
   @Post('card-products/analyze-manual')
-  @UseInterceptors(FilesInterceptor('files', 5, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FilesInterceptor('files', 5, { limits: { fileSize: 4 * 1024 * 1024 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ operationId: 'analyzeManualLedgerCardProduct', summary: '직접 등록 카드 자료 AI 분석' })
   @ApiCreatedResponse({ type: ManualCardAnalysisDto })

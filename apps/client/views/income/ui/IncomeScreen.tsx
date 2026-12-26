@@ -1,23 +1,24 @@
 'use client';
 
-import { getKstYearMonth } from '@repo/domain';
 import { dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { IncomeView } from './IncomeView';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerMonthKeys, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useLedgerSelection, LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { resolveIncomeKind } from '@/features/ledger-budget';
 import {
   IncomeEditor,
   INCOME_CODE_BY_KIND,
   isPastTransactionDate,
   createEmptyIncomeDraft,
+  applyIncomeAssistantPatch,
   createIncomeRequest,
   deleteIncomeRequest,
   ledgerIncomesQueryKey,
@@ -31,20 +32,15 @@ import {
 } from '@/features/ledger-income';
 import {
   BudgetEditOverlay,
-  canSelectLedgerMonth,
-  confirmMonthCreation,
-  createLedgerMonth,
-  refreshCreatedMonth,
-  showMonthCreationError,
-  getLedgerMonthCellStatus,
-  resolveAccessibleLedgerPeriod,
+  LedgerMonthPicker,
   START_MONTH_CHANGED_NOTICE,
+  useLedgerMonthPeriod,
   type BudgetEditCategoryItem,
   type BudgetEditPeriodTab
 } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
-import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, ProfileSettingsDto, SettlementMonthSaveDto } from '@/shared/types';
+import { useAssistantReview, formatWon } from '@/shared/lib';
+import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -68,8 +64,9 @@ type BudgetTargetState = {
 export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getKstYearMonth());
+  const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
+  const [deleteOnOpen, setDeleteOnOpen] = useState(false);
+  const [proposedIncome, setProposedIncome] = useState<IncomeEditorDraft>();
   const [editingDraft, setEditingDraft] = useState<IncomeEditorDraft | null>(null);
 
   const [budgetTargets, setBudgetTargets] = useState<BudgetTargetState[]>([]);
@@ -78,28 +75,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   const [budgetError, setBudgetError] = useState('');
   const [budgetConfirming, setBudgetConfirming] = useState(false);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      const value = new URLSearchParams(window.location.search).get('month');
-      const match = value ? /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.exec(value) : null;
-      setPeriodMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : getKstYearMonth());
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  const pushPeriodQuery = (period: PeriodMonthValue) => {
-    const params = new URLSearchParams(window.location.search);
-    params.set('month', formatMonth(period));
-    params.delete('year');
-    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  };
-
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
@@ -111,38 +87,17 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     role: '구성원'
   }));
 
+  const { periodMonth, setPeriodMonth, handlePeriodChange, createdMonthKeys, getMonthCellStatus, ledgerMonthKeysQuery, isPeriodPickerDisabled } = useLedgerMonthPeriod({
+    ledgerId: activeLedgerId,
+    initialPeriod
+  });
+
   const incomesQuery = useQuery({
     ...monthlyIncomesQueryOptions(activeLedgerId, periodMonth.year, periodMonth.month),
     enabled: Boolean(activeLedgerId)
   });
   const ledgerSettingsQuery = useQuery(ledgerSettingsQueryOptions(activeLedgerId));
-  const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
-
-  useEffect(() => {
-    const keys = ledgerMonthKeysQuery.data?.createdMonthKeys;
-    if (!keys?.length) return;
-    const fallback = resolveAccessibleLedgerPeriod(periodMonth, new Set(keys));
-    if (!fallback) return;
-    toast({ title: `${periodMonth.year}년 ${periodMonth.month}월 장부가 아직 생성되지 않았어요`, description: `${fallback.year}년 ${fallback.month}월로 이동했어요.` });
-    setPeriodMonth(fallback);
-    const params = new URLSearchParams(window.location.search);
-    params.set('month', formatMonth(fallback));
-    router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  }, [ledgerMonthKeysQuery.data?.createdMonthKeys, periodMonth, router]);
   const assetStates = useAssetStates(activeLedgerId);
-
-  const createMonthMutation = useMutation({
-    mutationFn: createLedgerMonth,
-    onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      await refreshCreatedMonth(queryClient, ledgerId);
-      if (activeLedgerId === ledgerId) {
-        setPeriodMonth(period);
-        pushPeriodQuery(period);
-      }
-      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
-    },
-    onError: showMonthCreationError
-  });
 
   const promptBudgetAdjustment = async (affectedMonths: AffectedMonthIncomeSummaryDto[], preferredMonthKey: string, role: string) => {
     if (role === 'member' || affectedMonths.length === 0) return;
@@ -201,6 +156,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   const invalidateIncomeAndSettlement = async (ledgerId = activeLedgerId, refreshExpectedIncome = false) => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ledgerIncomesQueryKey(ledgerId) }),
+      queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'funds', 'confirmations'] }),
       queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] }),
       refreshExpectedIncome ? queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(ledgerId) }) : undefined
     ]);
@@ -345,12 +301,36 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     }
   });
 
+  useAssistantReview(
+    incomesQuery.data && assetStates.data && memberProfiles.data ? activeLedgerId : undefined,
+    ['incomeEdit', 'incomeDelete'],
+    ({ kind, targetId, field, value, mode, paymentDate }) => {
+      const record = incomesQuery.data?.incomes.find((row) => row.id === targetId);
+      if (!record) return void toast({ title: '요청한 수입 내역을 찾지 못했어요.' });
+      const original = toIncomeEditorDraft(record);
+      setDeleteOnOpen(kind === 'incomeDelete');
+      setEditingDraft(original);
+      setProposedIncome(kind === 'incomeEdit' ? applyIncomeAssistantPatch(original, { field, value, mode, paymentDate }) : undefined);
+    },
+    { periodMonth, setPeriodMonth }
+  );
+
+  const periodControl = <LedgerMonthPicker value={periodMonth} onChange={(next) => void handlePeriodChange(next)} getCellStatus={getMonthCellStatus} disabled={isPeriodPickerDisabled} />;
+
   if (
     profile.isPending ||
     (Boolean(activeLedgerId) && (incomesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="income" title="수입 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
+      <AppShell
+        activeNav="income"
+        title="수입 내역"
+        ledgers={shellLedgers}
+        ledgerId={activeLedgerId}
+        onLedgerChange={setSelectedLedgerId}
+        periodControl={periodControl}
+        disableConfirmationAutoOpen
+      >
         <AppShellSpinner />
       </AppShell>
     );
@@ -358,7 +338,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
 
   if (profile.isError || (Boolean(activeLedgerId) && (incomesQuery.isError || assetStates.isError || memberProfiles.isError || ledgerSettingsQuery.isError || ledgerMonthKeysQuery.isError))) {
     return (
-      <AppShell activeNav="income" title="수입 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
+      <AppShell activeNav="income" title="수입 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} periodControl={periodControl}>
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <p className="text-sm text-muted-foreground">
@@ -402,26 +382,17 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   }
 
   const data = incomesQuery.data;
-  const createdMonthKeys = new Set(ledgerMonthKeysQuery.data.createdMonthKeys);
-  const getMonthCellStatus = (target: { year: number; month?: number }) => getLedgerMonthCellStatus(target, createdMonthKeys);
-  const handlePeriodChange = async (next: PeriodMonthValue) => {
-    const nextKey = formatMonth(next);
-    if (createdMonthKeys.has(nextKey)) {
-      setPeriodMonth(next);
-      pushPeriodQuery(next);
-      return;
-    }
-    if (!canSelectLedgerMonth(next, createdMonthKeys) || createMonthMutation.isPending) return;
-    const previewToken = await confirmMonthCreation(activeLedgerId, next);
-    if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next, previewToken });
-  };
 
   const handleAddIncome = () => {
     const defaultOwner = data.members.find((m) => m.id === data.myMemberId)?.id ?? data.members[0]?.id ?? '';
+    setDeleteOnOpen(false);
+    setProposedIncome(undefined);
     setEditingDraft(createEmptyIncomeDraft(formatMonth(periodMonth), defaultOwner, data.taxRecordingEnabled));
   };
 
   const handleEditIncome = (record: IncomeRecordDto) => {
+    setDeleteOnOpen(false);
+    setProposedIncome(undefined);
     setEditingDraft(toIncomeEditorDraft(record));
   };
 
@@ -440,7 +411,10 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
         confirmText: '삭제',
         variant: 'destructive'
       });
-      if (!confirmed) return;
+      if (!confirmed) {
+        if (deleteOnOpen) setEditingDraft(null);
+        return;
+      }
     }
 
     await deleteIncomeMutation.mutateAsync({
@@ -609,6 +583,8 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
           key={editingDraft.id ?? 'new-income'}
           ledgerId={activeLedgerId}
           initialDraft={editingDraft}
+          confirmDeleteOnOpen={deleteOnOpen}
+          reviewDraft={proposedIncome}
           members={data.members}
           depositAccounts={data.depositAccounts}
           assetStates={assetStates.data}

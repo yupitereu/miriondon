@@ -7,13 +7,13 @@ import { DataKeyCacheService } from '../../../infra/crypto/data-key-cache.servic
 import { DatabaseService } from '../../../infra/database/database.service';
 import { ledgerKeys, ledgerMembers, ledgers } from '../../../infra/database/schema';
 import { AuthService } from '../../auth/auth.service';
-import { cookie, type AuthenticatedRequest } from '../../auth/session.guard';
+import { resolveKeyCache, type AuthenticatedRequest } from '../../auth/session.guard';
 
 export { LedgerOkDto, ledgerIdSchema } from './ledger-access.dto';
 
 export const ensureRequestKeySecret = (auth: AuthService, req: AuthenticatedRequest, res: Response) => {
-  const secret = auth.ensureKeySecret(req.authenticated.id, cookie(req, 'key_cache'));
-  if (secret.issued) res.cookie('key_cache', secret.token, auth.cookieOptions());
+  const secret = auth.ensureKeySecret(req.authenticated.id, resolveKeyCache(req));
+  if (secret.issued && !req.authenticated.isDemo) res.cookie('key_cache', secret.token, auth.cookieOptions());
   return secret.raw;
 };
 

@@ -5,17 +5,15 @@ import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 
-import { applyAssetStatesToOverview, fetchAssetsOverview, patchAssetBalance } from '../model/assets-data';
+import { applyAssetStatesToOverview, fetchAssetsOverview } from '../model/assets-data';
 
 import { type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 import { AssetsView } from './AssetsView';
 
-import { assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { patchAssetBalance, assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
+import { useLedgerSelection, LEDGER_ICON_OPTIONS, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -23,12 +21,9 @@ const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.fin
 export const AssetsScreen = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [selectedLedgerId, setSelectedLedgerId] = useState<string | null>(null);
+  const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
@@ -49,8 +44,8 @@ export const AssetsScreen = () => {
 
   const saveBalanceMutation = useMutation({
     mutationFn: ({ ledgerId, assetId, ...payload }: AssetBalanceEditSubmitPayload & { ledgerId: string }) => patchAssetBalance(ledgerId, assetId, payload),
-    onSuccess: async ({ id, version, balance, quantity, quantityUnit }, { ledgerId }) => {
-      await updateAssetState(queryClient, ledgerId, { id, version, balance, quantity, quantityUnit });
+    onSuccess: async ({ id, version, balance, principal, quantity, quantityUnit }, { ledgerId }) => {
+      await updateAssetState(queryClient, ledgerId, { id, version, balance, principal, quantity, quantityUnit });
     },
     onError: (error, { ledgerId }) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -65,7 +60,7 @@ export const AssetsScreen = () => {
 
   if (profile.isPending || (Boolean(activeLedgerId) && (assetsQuery.isPending || assetStates.isPending || memberProfiles.isPending))) {
     return (
-      <AppShell activeNav="assets" title="자산 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId}>
+      <AppShell activeNav="assets" title="자산 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

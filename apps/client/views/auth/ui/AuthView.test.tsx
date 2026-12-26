@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthView } from './AuthView';
 
-const { get, replace } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn() }));
+const { get, replace, setSessionTransition } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn(), setSessionTransition: vi.fn() }));
 
-vi.mock('@/shared/api', () => ({ apiClient: { get } }));
+vi.mock('@/shared/api', () => ({ apiClient: { get }, setSessionTransition }));
 vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('@repo/ui-composition', () => ({ dialog: { alert: vi.fn() } }));
@@ -76,5 +76,31 @@ describe('AuthView session check', () => {
     rejectRequest(new Error('session expired'));
     await waitFor(() => expect(screen.getByRole('button', { name: /카카오 로그인/ })).toHaveProperty('disabled', false));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('warms up the API server when session check is skipped and shows loading feedback on click', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const assignMock = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, assign: assignMock }
+    });
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AuthView shouldCheckSession={false} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/$/), expect.objectContaining({ method: 'GET', credentials: 'omit' })));
+
+    const loginButton = screen.getByRole('button', { name: /카카오 로그인/ });
+    fireEvent.click(loginButton);
+    expect(screen.getByRole('button', { name: /카카오로 이동 중/ })).toHaveProperty('disabled', true);
+    expect(assignMock).toHaveBeenCalledWith(expect.stringContaining('/auth/kakao/start'));
+
+    vi.unstubAllGlobals();
   });
 });

@@ -142,7 +142,7 @@ describe('IncomeView', () => {
       />
     );
 
-    expect(screen.getAllByLabelText('고정 수입').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('고정 수입').length).toBeGreaterThan(0);
     expect(screen.getByText('3,700,000원')).toBeTruthy();
     expect(screen.getByText('300,000원')).toBeTruthy();
   });
@@ -164,6 +164,7 @@ describe('IncomeView', () => {
       />
     );
 
+    expect(screen.getByLabelText('월별 수입 요약')).toBeTruthy();
     expect(screen.getByText('이 달에 등록된 수입이 없어요')).toBeTruthy();
     const emptySection = screen.getByLabelText('수입 목록');
     const addButton = emptySection.querySelector('button[class*="bg-income"]') ?? screen.getAllByRole('button', { name: '수입 추가' })[0]!;

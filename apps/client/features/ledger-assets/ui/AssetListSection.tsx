@@ -4,13 +4,14 @@ import { dialog } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, ChevronRight, Landmark, Plus, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, Landmark, Lock, Plus, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { AssetConnections, OwnerName, type AssetCardOwner } from './AssetCardListParts';
 import { SameGroupReorderList, type ReorderGroup } from './SameGroupReorderList';
 
 import { apiClient } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Asset = LedgerSettingsResponseDto['assets'][number];
@@ -55,10 +56,7 @@ export const AssetListSection = ({
   const reorderMutation = useMutation({
     mutationFn: async (assetIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/assets/reorder`, { assetIds })).data,
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }),
-        queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })
-      ]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
       setIsReordering(false);
       setOrderDraftByGroup({});
     },
@@ -111,6 +109,11 @@ export const AssetListSection = ({
     });
   };
 
+  useAssistantReview(settings.ledger.id, ['assetOrder'], () => {
+    if (canReorder) startReorder();
+    else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
+  });
+
   const saveReorder = () => {
     const flattened = reorderGroups.flatMap((group) => orderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
     if (flattened.length > 0) reorderMutation.mutate(flattened);
@@ -122,9 +125,6 @@ export const AssetListSection = ({
         <div className="flex items-center gap-1.5">
           <Landmark aria-hidden="true" className="size-4 text-primary" />
           <h2 className="text-base font-bold">자산</h2>
-          <Badge variant="count" className="tabular-nums">
-            {visibleAssets.length}
-          </Badge>
         </div>
         {isReordering ? (
           <div className="flex items-center gap-1.5">
@@ -149,7 +149,7 @@ export const AssetListSection = ({
             {canReorder ? (
               <Button type="button" variant="outline" size="sm" aria-label="자산 순서 변경" onClick={startReorder}>
                 <ArrowUpDown className="size-3.5" />
-                <span className="hidden min-[380px]:inline">순서 변경</span>
+                <span className="hidden sm:inline">순서 변경</span>
               </Button>
             ) : null}
             <Button type="button" variant="primary" size="sm" onClick={onAddAsset}>
@@ -192,7 +192,15 @@ export const AssetListSection = ({
                       )}
                     >
                       <div className="min-w-0 flex-1">
-                        <strong className={cn('block truncate text-[13px] font-bold min-[360px]:text-sm', asset.inactive && 'text-muted-foreground line-through')}>{asset.name}</strong>
+                        <strong className={cn('flex min-w-0 items-center gap-1 truncate text-[13px] font-bold min-[360px]:text-sm', asset.inactive && 'text-muted-foreground line-through')}>
+                          <span className="truncate">{asset.name}</span>
+                          {asset.isPrivate ? (
+                            <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
+                              <Lock aria-hidden="true" className="size-2.5" />
+                              비공개
+                            </Badge>
+                          ) : null}
+                        </strong>
                         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
                           <span className="truncate">
@@ -228,55 +236,78 @@ export const AssetListSection = ({
                       <th scope="col" className="w-28 px-2 py-2 text-left font-medium lg:w-36">
                         {value === 'cash_account' ? '유형 · 기관' : '유형'}
                       </th>
-                      <th scope="col" className="w-[126px] px-2 py-2 text-left font-medium lg:w-40">
+                      <th scope="col" className="w-[146px] py-2 pl-2 pr-4 text-left font-medium lg:w-44">
                         {column}
-                      </th>
-                      <th scope="col" className="w-16 py-2 pl-2 pr-4 text-right font-medium lg:w-[74px]">
-                        관리
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/80">
-                    {assets.map((asset) => (
-                      <tr key={asset.id} className={cn('hover:bg-muted/25', asset.inactive && 'bg-muted/25 opacity-75')}>
-                        <td className="py-2.5 pl-4 pr-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
-                              {asset.name}
-                            </span>
-                            {asset.inactive ? (
-                              <Badge variant="neutral" className="shrink-0">
-                                사용 중지
-                              </Badge>
-                            ) : null}
-                          </div>
-                          {asset.memo ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{asset.memo}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5 text-xs font-medium">
-                          <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
-                        </td>
-                        <td className="px-2 py-2.5">
-                          <p className="truncate text-xs font-medium">{getSubtypeName(asset)}</p>
-                          {value === 'cash_account' && asset.institution ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{asset.institution}</p> : null}
-                        </td>
-                        <td className="px-2 py-2.5">
-                          {value === 'cash_account' ? (
-                            <AssetConnections asset={asset} settings={settings} />
-                          ) : (
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {value === 'receivable_deposit' ? '—' : value === 'savings_investment' || value === 'liability' ? asset.institution || '—' : '—'}
-                            </span>
+                    {assets.map((asset) => {
+                      const editable = canEdit(asset.ownerMemberId);
+                      return (
+                        <tr
+                          key={asset.id}
+                          role={editable ? 'button' : undefined}
+                          tabIndex={editable ? 0 : undefined}
+                          aria-label={editable ? `${asset.name} 관리` : undefined}
+                          onClick={editable ? () => onEditAsset(asset) : undefined}
+                          onKeyDown={
+                            editable
+                              ? (event) => {
+                                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                                  event.preventDefault();
+                                  onEditAsset(asset);
+                                }
+                              : undefined
+                          }
+                          className={cn(
+                            'transition-colors',
+                            editable && 'cursor-pointer hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                            asset.inactive && 'bg-muted/25 opacity-75'
                           )}
-                        </td>
-                        <td className="py-2.5 pl-2 pr-4 text-right">
-                          {canEdit(asset.ownerMemberId) ? (
-                            <Button type="button" size="sm" variant="outline" aria-label={`${asset.name} 수정`} onClick={() => onEditAsset(asset)}>
-                              수정
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
+                        >
+                          <td className="py-2.5 pl-4 pr-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className={cn('truncate font-semibold', asset.inactive && 'text-muted-foreground line-through')} title={asset.name}>
+                                {asset.name}
+                              </span>
+                              {asset.isPrivate ? (
+                                <Badge variant="neutral" size="sm" className="shrink-0 gap-0.5">
+                                  <Lock aria-hidden="true" className="size-2.5" />
+                                  비공개
+                                </Badge>
+                              ) : null}
+                              {asset.inactive ? (
+                                <Badge variant="neutral" className="shrink-0">
+                                  사용 중지
+                                </Badge>
+                              ) : null}
+                            </div>
+                            {asset.memo ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{asset.memo}</p> : null}
+                          </td>
+                          <td className="px-2 py-2.5 text-xs font-medium">
+                            <OwnerName ledgerId={settings.ledger.id} owner={owners.get(asset.ownerMemberId)} />
+                          </td>
+                          <td className="px-2 py-2.5">
+                            <p className="truncate text-xs font-medium">{getSubtypeName(asset)}</p>
+                            {value === 'cash_account' && asset.institution ? <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{asset.institution}</p> : null}
+                          </td>
+                          <td className="py-2.5 pl-2 pr-4">
+                            {value === 'cash_account' ? (
+                              <AssetConnections asset={asset} settings={settings} />
+                            ) : (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {value === 'receivable_deposit'
+                                  ? '—'
+                                  : value === 'savings_deposit' || value === 'investment' || value === 'real_estate' || value === 'liability'
+                                    ? asset.institution || '—'
+                                    : '—'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

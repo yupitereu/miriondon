@@ -37,13 +37,32 @@ export const BrandSymbol = ({ className, tone = 'brand' }: { className?: string;
   );
 };
 
-export const BrandWordmark = ({ tone = 'brand', size = 'md', className }: { tone?: BrandTone; size?: BrandSize; className?: string }) => {
+export const BRAND_BETA_ENABLED = true;
+
+export const BrandBetaBadge = ({ tone = 'brand', className }: { tone?: BrandTone; className?: string }) => {
+  if (!BRAND_BETA_ENABLED) return null;
+  const isMonoLight = tone === 'mono-light';
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-[0.04em]',
+        isMonoLight ? 'border-white/30 bg-white/15 text-white' : 'border-primary/25 bg-primary-tint text-primary',
+        className
+      )}
+    >
+      BETA
+    </span>
+  );
+};
+
+export const BrandWordmark = ({ tone = 'brand', size = 'md', beta = BRAND_BETA_ENABLED, className }: { tone?: BrandTone; size?: BrandSize; beta?: boolean; className?: string }) => {
   const isMonoLight = tone === 'mono-light';
 
   return (
     <span className={cn('inline-flex select-none items-baseline leading-none font-black tracking-[-0.055em]', WORDMARK_SIZES[size], className)}>
       <span className={isMonoLight ? 'text-white' : 'text-primary'}>미리</span>
       <span className={isMonoLight ? 'text-white/75' : 'text-brand-secondary'}>온돈</span>
+      {beta ? <BrandBetaBadge tone={tone} className="ml-1.5 self-center" /> : null}
     </span>
   );
 };

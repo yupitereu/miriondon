@@ -1,6 +1,6 @@
 import { getKstDateParts, INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type IncomeKind, type IncomeTypeCode } from '@repo/domain';
 
-import { EMPLOYMENT_OPTIONS, createDefaultIncomeLines, type IncomeDetails, type IncomeLineDraft } from '@/features/ledger-budget';
+import { EMPLOYMENT_OPTIONS, createDefaultIncomeLines, restoreEmploymentPayments, type IncomeDetails, type IncomeLineDraft } from '@/features/ledger-budget';
 import type { IncomeDetailsDto, IncomeItemDto, IncomeRecordDto } from '@/shared/types';
 
 export const INCOME_STATUS_LABELS = {
@@ -48,6 +48,7 @@ export type IncomeEditorDraft = {
 };
 
 const mapDtosToLineDrafts = (kind: IncomeKind, itemType: 'payment' | 'deduction', rows: readonly IncomeItemDto[]): IncomeLineDraft[] => {
+  if (kind === '근로소득' && itemType === 'payment') return restoreEmploymentPayments(rows.map((row) => ({ ...row, amount: row.amount === null ? null : Number(row.amount) })));
   const defaults = createDefaultIncomeLines(kind)[itemType === 'payment' ? 'payments' : 'deductions'];
   const mapped: IncomeLineDraft[] = defaults.map((tpl) => {
     const matched = rows.find((row) => row.templateCode === tpl.templateCode || (!row.templateCode && row.label === tpl.label));
@@ -132,5 +133,26 @@ export const toIncomeItemInputs = (payments: readonly IncomeLineDraft[], deducti
     taxClass: row.taxClass,
     templateCode: row.templateCode
   });
-  return [...payments, ...deductions].filter((row) => row.templateCode || (row.label.trim() && row.amount !== null && row.amount > 0)).map(mapRow);
+  return [...payments, ...deductions].filter((row) => row.templateCode || (row.label.trim() && row.amount !== null && (row.itemType === 'payment' ? row.amount !== 0 : row.amount > 0))).map(mapRow);
+};
+
+/** AI 수입 수정 제안(단일 필드 델타)을 기존 수입 초안에 병합한다. */
+export const applyIncomeAssistantPatch = (
+  original: IncomeEditorDraft,
+  patch: { field?: string | null; value?: string | null; mode?: string | null; paymentDate?: string | null }
+): IncomeEditorDraft | undefined => {
+  const { field, value, mode, paymentDate } = patch;
+  if (!value && !paymentDate) return undefined;
+  return {
+    ...original,
+    ...(field === 'title' && value ? { title: value } : {}),
+    ...(field === 'payer' && value ? { payer: value } : {}),
+    ...(field === 'assetId' && value ? { accountId: value } : {}),
+    // 실제 수령일만 바뀌어도 기존 장부 월과 소득 귀속월은 그대로 유지한다.
+    ...(paymentDate ? { date: paymentDate } : {}),
+    ...(field === 'status' && (value === 'pending' || value === 'received') ? { status: value } : {}),
+    ...(field === 'amount' && mode === 'set' && original.payments.length === 1 && value && /^\d{1,15}$/.test(value)
+      ? { payments: original.payments.map((row) => ({ ...row, amount: Number(value) })) }
+      : {})
+  };
 };

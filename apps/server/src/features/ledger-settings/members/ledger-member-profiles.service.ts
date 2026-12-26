@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, asc } from 'drizzle-orm';
 
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
@@ -32,7 +32,8 @@ export class LedgerMemberProfilesService {
             hiddenAt: ledgerMembers.hiddenAt
           })
           .from(ledgerMembers)
-          .where(eq(ledgerMembers.ledgerId, ledgerId)),
+          .where(eq(ledgerMembers.ledgerId, ledgerId))
+          .orderBy(asc(ledgerMembers.sortOrder), asc(ledgerMembers.createdAt)),
         this.db.orm.select().from(ledgerInvitations).where(eq(ledgerInvitations.ledgerId, ledgerId))
       ]);
       const latestInvitations = new Map<string, (typeof invitations)[number]>();

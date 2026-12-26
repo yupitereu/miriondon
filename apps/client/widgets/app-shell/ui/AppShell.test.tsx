@@ -4,17 +4,21 @@ import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CREATE_LEDGER_HREF, isRouteActive, resolveActiveNav } from '../model/navigation';
+import { resetTransactionConfirmationsSessionForTest } from '../model/useTransactionConfirmations';
 
 import { AppShell } from './AppShell';
 
 import type { LedgerSummary } from '@/entities/ledger';
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY } from '@/features/auth-session';
+import { resetSignupPassBannerStateForTest } from '@/features/ledger-plan';
+import { requestAssistantReview } from '@/shared/lib';
 
-const { mockPathname, mockPush, mockReplace, get, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
+const { mockPathname, mockPush, mockReplace, get, put, post, patch, toast, confirm, alert } = vi.hoisted(() => ({
   mockPathname: vi.fn<() => string | null>(() => '/settlement'),
   mockPush: vi.fn(),
   mockReplace: vi.fn(),
   get: vi.fn(),
+  put: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
   toast: vi.fn(),
@@ -26,7 +30,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname(),
   useRouter: () => ({ push: mockPush, replace: mockReplace })
 }));
-vi.mock('@/shared/api', () => ({ apiClient: { get, post, patch } }));
+vi.mock('@/shared/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/api')>()),
+  apiClient: { get, put, post, patch }
+}));
 vi.mock('@repo/ui-composition', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@repo/ui-composition')>()),
   toast,
@@ -60,7 +67,10 @@ describe('AppShell navigation helpers', () => {
     expect(resolveActiveNav('/income')).toBe('income');
     expect(resolveActiveNav('/assets')).toBe('assets');
     expect(resolveActiveNav('/settings')).toBe('settings');
+    expect(resolveActiveNav('/settings/ledger')).toBe('settings');
     expect(resolveActiveNav('/settings/assets')).toBe('settings');
+    expect(resolveActiveNav('/settings/fixed')).toBe('settings');
+    expect(resolveActiveNav('/settings/budget')).toBe('settings');
     expect(resolveActiveNav(null)).toBe('settlement');
   });
 
@@ -74,10 +84,27 @@ describe('AppShell navigation helpers', () => {
 describe('AppShell', () => {
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
+    resetSignupPassBannerStateForTest();
+    resetTransactionConfirmationsSessionForTest();
     mockPathname.mockReturnValue('/settlement');
+    vi.unstubAllGlobals();
     vi.resetAllMocks();
   });
 
+  it.each([false, true])('꿀이 기본 가계부 요청의 최종 확인 결과(%s)를 따른다', async (approved) => {
+    confirm.mockResolvedValueOnce(approved);
+    patch.mockResolvedValueOnce({ data: {} });
+    requestAssistantReview('ledger-home', { kind: 'ledgerDefault', label: '기본 가계부 지정', targetId: null, field: null, month: null, unit: null, mode: null, value: 'current' });
+    renderWithQuery(
+      <AppShell title="가계부" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" profile={SAMPLE_PROFILE}>
+        <section>본문</section>
+      </AppShell>
+    );
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    if (approved) await waitFor(() => expect(patch).toHaveBeenCalledWith('/profile/default-ledger', { defaultLedgerId: 'ledger-home' }, expect.anything()));
+    else expect(patch).not.toHaveBeenCalled();
+  });
   it('marks the active sub-route with aria-current and renders main slots', () => {
     mockPathname.mockReturnValue('/funds');
 
@@ -97,6 +124,7 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('link', { name: '납부 관리' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: '지출 내역' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: '자산 · 카드' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('알림 배너');
     expect(screen.getAllByText('2026년 12월').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: '일괄 납부' }).length).toBeGreaterThan(0);
@@ -207,7 +235,7 @@ describe('AppShell', () => {
     const backLinks = screen.getAllByRole('link', { name: /가계부 설정/ });
     expect(backLinks.some((link) => link.getAttribute('href') === '/settings')).toBe(true);
 
-    const confirmationButtons = screen.getAllByRole('button', { name: /입출금 확인/ });
+    const confirmationButtons = screen.getAllByRole('button', { name: /확인할 거래/ });
     expect(confirmationButtons.length).toBeGreaterThan(0);
     fireEvent.click(confirmationButtons[0]!);
     expect(onOpenConfirmations).toHaveBeenCalledTimes(1);
@@ -215,6 +243,57 @@ describe('AppShell', () => {
     const profileButtons = screen.getAllByRole('button', { name: '내 정보' });
     fireEvent.click(profileButtons[0]!);
     expect(onOpenProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('모바일 입출금 알림에서 순증감을 검토하고 잔액 반영 없이 일괄 완료한다', async () => {
+    vi.stubGlobal('innerWidth', 375);
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
+    const client = createTestQueryClient();
+    client.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    client.setQueryData(PROFILE_QUERY_KEY, { ledgers: [] });
+    const path = '/ledgers/ledger-home/funds/confirmations';
+    const items = [
+      { token: 'a', preparationCount: 0, pendingCount: 1, kind: 'income', date: '2026-03-02', title: '입금 예시', amount: '3000', accountId: 'one' },
+      { token: 'b', preparationCount: 1, pendingCount: 1, kind: 'expense', date: '2026-02-02', title: '지출 예시', amount: '1000', accountId: 'one' }
+    ];
+    get.mockImplementation(async (url: string) => ({ data: url === path ? { items, accounts: [{ id: 'one', name: '예시 계좌', balance: '5000', version: '1' }] } : {} }));
+    put.mockImplementation(async () => {
+      items.length = 0;
+      return { data: { ok: true } };
+    });
+    window.localStorage.removeItem('miriondon:tx-confirm-dismiss');
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgerId="ledger-home" ledgers={SAMPLE_LEDGERS}>
+        <div>본문</div>
+      </AppShell>,
+      client
+    );
+    expect(await screen.findByRole('dialog', { name: '확인할 거래' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '오늘 하루 보지 않기' })).toBeTruthy();
+    expect(screen.getByText(/입출금 예정일이 지난 거래 중 완료 처리할 내역/)).toBeTruthy();
+    expect(screen.getByText('· 선택 확인 시 입금 완료로 변경')).toBeTruthy();
+    expect(screen.getByText('· 선택 확인 시 납부 완료로 변경')).toBeTruthy();
+    const selectAll = screen.getByRole('checkbox', { name: '전체 선택' });
+    expect(screen.getByText('2건 선택')).toBeTruthy();
+    fireEvent.click(selectAll);
+    expect(screen.getByText('0건 선택')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '확인' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(selectAll);
+    fireEvent.click(await screen.findByRole('button', { name: '확인' }));
+    expect(await screen.findByText('자산 현황에 어떻게 반영할까요?')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '자산 현황에 어떻게 반영할까요?' }).classList.contains('bottom-0')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(await screen.findByRole('button', { name: '확인' }));
+    expect(screen.getByText('+2,000원')).toBeTruthy();
+    expect(screen.queryByText('상태 변경')).toBeNull();
+    expect(screen.getByText('입금 1건')).toBeTruthy();
+    expect(screen.getByText('지출 1건')).toBeTruthy();
+    expect(screen.getByText('7,000원')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: '계좌 잔액에 바로 반영' }));
+    fireEvent.click(screen.getByRole('button', { name: '완료 처리' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith(path, { tokens: ['a', 'b'], accounts: [] }));
+    await waitFor(() => expect(screen.queryByText('자산 현황에 어떻게 반영할까요?')).toBeNull());
+    expect(screen.queryByRole('button', { name: /확인할 거래/ })).toBeNull();
   });
 
   it('reuses cached auth-session and profile queries without refetching when profile prop is omitted', () => {
@@ -272,5 +351,170 @@ describe('AppShell', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/auth/logout', undefined, { session: 'optional', errorNotice: 'handled' }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth'));
     expect(toast).toHaveBeenCalledWith({ title: '로그아웃했어요' });
+  });
+
+  it('prioritizes the signup pass banner over the PWA install banner and shows PWA banner after dismissal', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
+
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, {
+      id: 'user-1',
+      displayName: '신규회원',
+      email: 'new@example.com'
+    });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: false,
+      ledgers: [{ id: 'ledger-home', name: '우리집 가계부', icon: 'home' }],
+      passes: [
+        {
+          id: 'pass-beta-1',
+          name: '베타테스터 플러스 무료 체험',
+          benefitKind: 'signup_trial',
+          targetPlan: 'plus',
+          durationMonths: 6,
+          status: 'available',
+          expiresAt: '2099-01-20T01:00:00.000Z'
+        }
+      ]
+    });
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>결산 본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(screen.getByRole('region', { name: '이용권 안내' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '이용권 안내 닫기' }));
+
+    expect(screen.queryByRole('region', { name: '이용권 안내' })).toBeNull();
+    expect(screen.getByRole('region', { name: '앱 설치 안내' })).toBeTruthy();
+  });
+
+  it('초대받아 소유자가 아닌 가계부에서는 이용권 안내 배너를 노출하지 않는다', () => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: true,
+      ledgers: [{ id: 'ledger-invited', name: '초대받은 가계부', icon: 'home', role: 'member' }],
+      passes: [
+        {
+          id: 'pass-1',
+          name: '베타 플러스 6개월 체험',
+          benefitKind: 'signup_trial',
+          targetPlan: 'plus',
+          durationMonths: 6,
+          status: 'available',
+          expiresAt: '2099-01-20T01:00:00.000Z'
+        }
+      ]
+    });
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={[{ id: 'ledger-invited', name: '초대받은 가계부', iconKey: 'home', role: '구성원' }]} ledgerId="ledger-invited">
+        <div>결산 본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(screen.queryByRole('region', { name: '이용권 안내' })).toBeNull();
+  });
+
+  it('suppresses confirmation auto-open on loading shell and does not reopen across AppShell remounts', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
+    queryClient.setQueryData(PROFILE_QUERY_KEY, {
+      avatarColor: 'mint',
+      avatarSrc: null,
+      defaultLedgerId: null,
+      canCreateLedger: false,
+      ledgers: [{ id: 'ledger-home', name: '우리집 가계부', icon: 'home' }]
+    });
+    queryClient.setQueryData(['ledgers', 'ledger-home', 'funds', 'confirmations'], {
+      accounts: [{ id: 'acc-1', name: '생활비 통장', balance: '100000' }],
+      items: [
+        {
+          token: 'tx-1',
+          kind: 'expense',
+          title: '관리비',
+          date: '2026-12-19',
+          amount: '50000',
+          accountId: 'acc-1',
+          preparationCount: 0,
+          pendingCount: 1
+        }
+      ]
+    });
+
+    const first = renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" disableConfirmationAutoOpen>
+        <div>로딩 중</div>
+      </AppShell>,
+      queryClient
+    );
+
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    expect(screen.queryByRole('dialog', { name: '확인할 거래' })).toBeNull();
+    first.unmount();
+
+    const second = renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>본문</div>
+      </AppShell>,
+      queryClient
+    );
+
+    expect(await screen.findByRole('dialog', { name: '확인할 거래' }, { timeout: 1500 })).toBeTruthy();
+    second.unmount();
+
+    renderWithQuery(
+      <AppShell title="지출 내역" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home">
+        <div>다른 페이지</div>
+      </AppShell>,
+      queryClient
+    );
+
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    expect(screen.queryByRole('dialog', { name: '확인할 거래' })).toBeNull();
+  });
+
+  it('exposes direct settings link and ledger switcher/settings sheet in mobile header', async () => {
+    const onLedgerChange = vi.fn();
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" onLedgerChange={onLedgerChange} profile={SAMPLE_PROFILE}>
+        <div>본문</div>
+      </AppShell>
+    );
+
+    const headerSettingsLinks = screen.getAllByRole('link', { name: '가계부 설정' });
+    expect(headerSettingsLinks.some((link) => link.getAttribute('href') === '/settings/ledger')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '현재 가계부 우리집 가계부 · 전환 및 설정' }));
+
+    const sheet = await screen.findByRole('dialog', { name: '가계부 전환 · 설정' });
+    expect(sheet).toBeTruthy();
+
+    const sheetSettingsLinks = screen.getAllByRole('link', { name: /가계부 설정/ });
+    expect(sheetSettingsLinks.some((link) => link.getAttribute('href') === '/settings/ledger')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /제주 여행/ }));
+    expect(onLedgerChange).toHaveBeenCalledWith('ledger-trip');
   });
 });

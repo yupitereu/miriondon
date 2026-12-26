@@ -7,6 +7,7 @@ import { useState, type SubmitEvent } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
+import { InstitutionComboboxField } from '@/features/ledger-assets';
 import { formatWon, showValidationAlert } from '@/shared/lib';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
@@ -63,12 +64,17 @@ export const OnboardingAssetsView = () => {
       {!hasLivingAsset ? <NoticeBox variant="warning">생활비로 사용하는 계좌나 현금을 1개 이상 등록하면 바로 가계부를 시작할 수 있어요.</NoticeBox> : null}
 
       <section className={cn(sectionClass, 'space-y-4')}>
-        <div className="flex items-center gap-1.5">
-          <Landmark aria-hidden="true" className="size-4 text-primary" />
-          <h2 className="text-sm font-bold text-foreground">생활비 계좌 · 현금 빠른 추가</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Landmark aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <h2 className="truncate text-sm font-bold text-foreground">생활비 계좌 · 현금 빠른 추가</h2>
+          </div>
+          <Button type="submit" form="quick-asset-form" variant={hasLivingAsset ? 'secondary' : 'primary'} size="sm" className="shrink-0">
+            <Plus className="size-4" /> 추가
+          </Button>
         </div>
 
-        <form onSubmit={handleAddQuickAsset} className="space-y-3">
+        <form id="quick-asset-form" onSubmit={handleAddQuickAsset} className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-foreground">구분</span>
@@ -133,26 +139,23 @@ export const OnboardingAssetsView = () => {
             </div>
 
             {assetKind === '일반계좌' ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="quick-asset-institution" className="text-xs font-semibold text-foreground">
-                  금융기관 (선택)
-                </label>
-                <Input id="quick-asset-institution" maxLength={30} placeholder="예: 국민은행" value={assetInstitution} onChange={(event) => setAssetInstitution(event.target.value)} />
-              </div>
+              <InstitutionComboboxField
+                id="quick-asset-institution"
+                label="금융기관 (선택)"
+                subtype="bank_account"
+                maxLength={30}
+                placeholder="예: KB국민은행"
+                value={assetInstitution}
+                onChange={setAssetInstitution}
+              />
             ) : null}
 
             <div className={cn('flex flex-col gap-1.5', assetKind === '현금' && 'sm:col-span-2')}>
-              <label htmlFor="quick-asset-memo" className="text-xs font-semibold text-foreground">
-                용도 · 메모 (선택)
+              <label htmlFor="quick-asset-memo" className="flex min-h-5 items-center text-xs font-semibold text-foreground">
+                용도 · 메모 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
               </label>
               <Input id="quick-asset-memo" maxLength={80} placeholder="예: 급여 입금 · 생활비 주 계좌" value={assetMemo} onChange={(event) => setAssetMemo(event.target.value)} />
             </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button type="submit" variant={hasLivingAsset ? 'secondary' : 'primary'} size="md">
-              <Plus className="size-4" /> 추가
-            </Button>
           </div>
         </form>
       </section>

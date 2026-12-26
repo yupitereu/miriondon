@@ -13,13 +13,19 @@ const badgeVariants = cva('inline-flex items-center justify-center whitespace-no
       destructive: 'bg-destructive-tint text-destructive',
       warning: 'bg-warning-tint text-warning',
       neutral: 'bg-muted text-muted-foreground',
-      count: 'bg-secondary text-secondary-foreground tabular-nums'
+      count: 'bg-transparent font-semibold text-muted-foreground tabular-nums'
     },
     size: {
       sm: 'min-h-[18px] px-1.5 py-[2px] text-[10px]',
       md: 'min-h-badge px-2 py-0.5 text-[11px]'
     }
   },
+  compoundVariants: [
+    {
+      variant: 'count',
+      className: 'min-h-0 px-0 py-0'
+    }
+  ],
   defaultVariants: {
     variant: 'neutral',
     size: 'md'

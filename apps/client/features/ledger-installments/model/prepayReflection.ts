@@ -1,6 +1,7 @@
-import type { ExpensePaymentStatusCode } from '@repo/domain';
+import { prepayFunding, type ExpensePaymentStatusCode } from '@repo/domain';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
+import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, InstallmentPlanDto, InstallmentRoundDto } from '@/shared/types';
 import type { BalanceReflectionItem } from '@/shared/ui';
 
@@ -15,6 +16,15 @@ export type PrepayReflectionPlan = {
   description: string;
   confirmLabel: string;
   resolveSelection: (selectedIds: string[], selectedAccountOverrides: Record<string, string>) => PrepayBalanceReflection[];
+};
+
+export const prepayFundingPreview = (plan: InstallmentPlanDto, rounds: readonly InstallmentRoundDto[], amount: number, status: ExpensePaymentStatusCode) => {
+  const first = rounds[0]!.occurrenceRecord;
+  const pending = rounds.reduce(
+    (sum, round) => (round.status === 'pending' && !round.isPayoffRound && round.occurrenceRecord.paymentAssetId === first.paymentAssetId ? sum + Number(round.amount) : sum),
+    0
+  );
+  return prepayFunding(amount, pending, Number(plan.prepayCredit ?? 0), status, first.paymentAssetId === first.fundingAssetId);
 };
 
 /** 할부 선결제(납부 완료·납부 대기) 시 공통 BalanceReflectionDialog 항목과 선택 해석기를 생성한다. */
@@ -45,6 +55,8 @@ export const buildPrepayReflectionPlan = ({
     return Boolean(account && state && account.valuationMode === 'manual');
   };
 
+  const { reserved, creditUsed, transfer } = prepayFundingPreview(plan, selectedRounds, payoffAmount, status);
+  const covered = reserved + creditUsed;
   const title = `${plan.merchant} 선결제`;
 
   if (status === 'paid') {
@@ -64,6 +76,7 @@ export const buildPrepayReflectionPlan = ({
       title,
       defaultChecked: reflectable,
       unselectedNotice: '선결제 내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.',
+      detail: covered ? `결제 계좌에 확보한 금액 ${formatWon(covered)}` : undefined,
       amount: -payoffAmount,
       signedAmount: true,
       amountTone: 'auto',
@@ -91,7 +104,7 @@ export const buildPrepayReflectionPlan = ({
 
     return {
       items: [item],
-      description: '선결제 납부 완료 시 결제 계좌 잔액에 바로 반영할지 선택해 주세요.',
+      description: covered ? '실제 출금액만 한 번 차감해요. 다른 계좌를 선택하면 기존 확보금은 결제 계좌에 남아요.' : '선결제 납부 완료 시 결제 계좌 잔액에 바로 반영할지 선택해 주세요.',
       confirmLabel: '선결제',
       resolveSelection: (selectedIds, selectedAccountOverrides) => {
         if (!selectedIds.includes('prepay-body')) return [];
@@ -104,19 +117,18 @@ export const buildPrepayReflectionPlan = ({
   }
 
   // status === 'pending' (납부 대기: 송금 계좌 -> 결제 계좌 자금 확보)
-  const fallbackSourceId =
-    accounts.find((account) => account.status === 'active' && canReflectAccount(account.id) && account.id !== paymentAssetId)?.id ?? null;
-  const sourceAssetId = fundingAssetId && fundingAssetId !== paymentAssetId ? fundingAssetId : fallbackSourceId;
+  const fallbackSourceId = accounts.find((account) => account.status === 'active' && canReflectAccount(account.id) && account.id !== paymentAssetId)?.id ?? null;
+  const sourceAssetId = fundingAssetId ?? fallbackSourceId;
   const isSameAccount = !sourceAssetId || sourceAssetId === paymentAssetId;
 
-  if (isSameAccount) {
+  if (isSameAccount || transfer === 0) {
     const item: BalanceReflectionItem = {
       id: 'prepay-body',
       title,
       defaultChecked: false,
       amount: payoffAmount,
       amountTone: 'primary',
-      staticNotice: '송금 계좌와 결제 계좌가 같아 금액을 옮기지 않고 선결제 내역만 저장해요.'
+      staticNotice: covered === payoffAmount ? '이미 전액 확보되어 추가 이체 없이 선결제 내역만 저장해요.' : '송금 계좌와 결제 계좌가 같아 금액을 옮기지 않고 선결제 내역만 저장해요.'
     };
     return {
       items: [item],
@@ -141,8 +153,9 @@ export const buildPrepayReflectionPlan = ({
     id: 'prepay-body',
     title,
     defaultChecked: allReflectable,
+    detail: covered ? `확보한 ${formatWon(covered)} 제외 · 추가 이체액` : undefined,
     unselectedNotice: '선결제 내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.',
-    amount: payoffAmount,
+    amount: transfer,
     signedAmount: false,
     amountTone: 'primary',
     unavailableReason: allReflectable ? undefined : '이 계좌에는 잔액을 자동 반영할 수 없어요.',
@@ -152,14 +165,14 @@ export const buildPrepayReflectionPlan = ({
         accountName: sourceAccount?.name ?? '송금 계좌',
         badge: '출금 계좌',
         before: getAssetBalance(assetStates[sourceAssetId]) ?? 0,
-        delta: -payoffAmount
+        delta: -transfer
       },
       {
         accountId: paymentAssetId,
         accountName: paymentAccount?.name ?? '결제 계좌',
         badge: '입금 계좌',
         before: getAssetBalance(assetStates[paymentAssetId]) ?? 0,
-        delta: payoffAmount
+        delta: transfer
       }
     ],
     ...(allReflectable && eligibleSources.length > 0
@@ -183,10 +196,10 @@ export const buildPrepayReflectionPlan = ({
       const chosenSourceId = selectedAccountOverrides['prepay-body'] || sourceAssetId;
       const sourceState = assetStates[chosenSourceId];
       const paymentState = assetStates[paymentAssetId];
-      if (!canReflectAccount(chosenSourceId) || !canReflectAccount(paymentAssetId) || !sourceState || !paymentState) return [];
+      if (chosenSourceId === paymentAssetId || !canReflectAccount(chosenSourceId) || !canReflectAccount(paymentAssetId) || !sourceState || !paymentState) return [];
       return [
-        { accountId: chosenSourceId, delta: String(-payoffAmount), accountVersion: sourceState.version },
-        { accountId: paymentAssetId, delta: String(payoffAmount), accountVersion: paymentState.version }
+        { accountId: chosenSourceId, delta: String(-transfer), accountVersion: sourceState.version },
+        { accountId: paymentAssetId, delta: String(transfer), accountVersion: paymentState.version }
       ];
     }
   };

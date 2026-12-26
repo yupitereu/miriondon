@@ -21,7 +21,26 @@ export type AppNavItem = {
 };
 
 export const APP_NAV_ITEMS: readonly AppNavItem[] = [
-  { key: 'settlement', pcLabel: '결산', compactLabel: '결산', icon: LayoutGrid, href: '/settlement' },
+  {
+    key: 'settlement',
+    pcLabel: '결산',
+    compactLabel: '결산',
+    icon: LayoutGrid,
+    href: '/settlement',
+    children: [
+      { label: '월별 결산', href: '/settlement/monthly' },
+      { label: '연간 결산', href: '/settlement/annual' }
+    ]
+  },
+  { key: 'assets', pcLabel: '자산 현황', compactLabel: '자산', icon: Landmark, href: '/assets' },
+  {
+    key: 'income',
+    pcLabel: '수입 내역',
+    compactLabel: '수입',
+    icon: Wallet,
+    href: '/income',
+    children: [{ label: '월 예산 관리', href: '/income/budget' }]
+  },
   {
     key: 'expenses',
     pcLabel: '지출 내역',
@@ -34,12 +53,21 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
       { label: '1/N 정산', href: '/receivables' }
     ]
   },
-  { key: 'income', pcLabel: '수입 내역', compactLabel: '수입', icon: Wallet, href: '/income' },
-  { key: 'assets', pcLabel: '자산 현황', compactLabel: '자산', icon: Landmark, href: '/assets' },
-  { key: 'settings', pcLabel: '가계부 설정', compactLabel: '설정', icon: Settings, href: '/settings' }
+  {
+    key: 'settings',
+    pcLabel: '가계부 설정',
+    compactLabel: '설정',
+    icon: Settings,
+    href: '/settings',
+    children: [
+      { label: '자산 · 카드', href: '/settings/assets' },
+      { label: '고정 수입 · 지출', href: '/settings/fixed' },
+      { label: '분류 · 예산', href: '/settings/budget' }
+    ]
+  }
 ];
 
-export const MOBILE_PRIMARY_NAV_KEYS: readonly AppNavKey[] = ['settlement', 'expenses', 'income'];
+export const MOBILE_PRIMARY_NAV_KEYS: readonly AppNavKey[] = ['settlement', 'income', 'expenses'];
 export const MOBILE_OVERFLOW_NAV_KEYS: readonly AppNavKey[] = ['assets', 'settings'];
 export const DEFAULT_CREATE_LEDGER_HREF = '/onboarding/basic?entry=add';
 
@@ -107,12 +135,9 @@ export type AppShellProps = {
   title: string;
   back?: AppShellBackAction;
   topNotice?: ReactNode;
-  beforePeriodRow?: ReactNode;
   periodControl?: ReactNode;
-  desktopPeriodRow?: ReactNode;
-  mobilePeriodInTitle?: boolean;
-  mobilePeriodRight?: ReactNode;
   actions?: ReactNode;
+  mobileTitleAction?: ReactNode;
   mobileActions?: ReactNode;
   desktopActions?: ReactNode;
   onAddExpense?: () => void;
@@ -126,6 +151,7 @@ export type AppShellProps = {
   onOpenProfile?: () => void;
   confirmationCount?: number;
   onOpenConfirmations?: () => void;
+  disableConfirmationAutoOpen?: boolean;
   overlays?: ReactNode;
   mainClassName?: string;
   children: ReactNode;

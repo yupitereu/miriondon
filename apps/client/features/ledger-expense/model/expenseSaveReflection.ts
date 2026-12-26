@@ -63,8 +63,8 @@ export const prepareExpenseSaveReflectionPlan = async ({
   if (!bodyBalancePlan && recoveryDeltas.length === 0) return null;
 
   const items: BalanceReflectionItem[] = [];
-  const prevStatus = prevDraft?.paymentStatus ?? '납부 준비 필요';
-  const isPrepareToPending = Boolean(bodyBalancePlan && prevStatus === '납부 준비 필요' && savedDraft.paymentStatus === '납부 대기' && bodyBalancePlan.deltas.length === 2);
+  const prevStatus = prevDraft?.paymentStatus ?? '납부 준비';
+  const isPrepareToPending = Boolean(bodyBalancePlan && prevStatus === '납부 준비' && savedDraft.paymentStatus === '납부 대기' && bodyBalancePlan.deltas.length === 2);
   const paymentAssetId = selectedMethod?.paymentAssetId ?? null;
   const adjustmentsBySourceId: Record<string, number> = {};
 
@@ -175,9 +175,9 @@ export const prepareExpenseSaveReflectionPlan = async ({
       ? '실제 출금이나 납부가 끝났는지 확인한 후 계좌 잔액에 반영해 주세요.'
       : prevStatus === '납부 완료' && nextStatus !== '납부 완료'
         ? '출금을 취소하거나 실제 계좌로 환불받았다면 계좌 잔액에 반영해 주세요.'
-        : prevStatus === '납부 준비 필요' && nextStatus === '납부 대기'
+        : prevStatus === '납부 준비' && nextStatus === '납부 대기'
           ? '실제 계좌의 금액을 옮긴 후 계좌 잔액에 반영해 주세요.'
-          : prevStatus === '납부 대기' && nextStatus === '납부 준비 필요'
+          : prevStatus === '납부 대기' && nextStatus === '납부 준비'
             ? '실제 금액을 반환 계좌로 옮겼다면 계좌 잔액에 반영하고, 추후 옮길 금액을 조정하고 싶다면 조정 금액에 반영해 주세요.'
             : '변경된 금액이나 결제 수단에 맞춰 계좌 잔액 또는 조정 금액에 반영해 주세요.';
 

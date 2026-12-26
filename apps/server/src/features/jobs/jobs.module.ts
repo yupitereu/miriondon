@@ -10,5 +10,10 @@ import { MonthsService } from './months.service';
 import { PurgeService } from './purge.service';
 import { ReceiverModule } from './receiver.module';
 
-@Module({ imports: [ReceiverModule, DatabaseModule, CryptoModule, RedisModule, LedgerMonthsModule], controllers: [CronJobsController], providers: [MonthsService, PurgeService] })
+@Module({
+  imports: [ReceiverModule, DatabaseModule, CryptoModule, RedisModule, LedgerMonthsModule],
+  controllers: [CronJobsController],
+  providers: [MonthsService, PurgeService],
+  exports: [PurgeService]
+})
 export class JobsModule {}

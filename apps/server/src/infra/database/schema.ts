@@ -32,12 +32,28 @@ export const users = app.table(
     sessionUserRef: bytea('session_user_ref').notNull().unique(),
     /** 계정 상태 (active: 활성, locked: 잠금, withdrawn: 탈퇴) */
     accountStatus: text('account_status').notNull().default('active'),
+    /** 이용약관 동의 시각 */
+    termsAgreedAt: timestamp('terms_agreed_at', { withTimezone: true }),
+    /** 개인정보처리방침 동의 시각 */
+    privacyAgreedAt: timestamp('privacy_agreed_at', { withTimezone: true }),
+    /** 동의한 이용약관·개인정보처리방침 버전 */
+    termsVersion: text('terms_version'),
+    /** 비로그인 체험용 일회성 데모 계정 여부 */
+    isDemo: boolean('is_demo').notNull().default(false),
+    /** 체험용 데모 계정 만료 시각(만료 시 자동 정리) */
+    demoExpiresAt: timestamp('demo_expires_at', { withTimezone: true }),
     /** 계정 생성 시각 */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     /** 계정 최종 수정 시각 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },
-  (t) => [check('users_auth_version_check', sql`${t.authVersion} > 0`), check('users_account_status_check', sql`${t.accountStatus} IN ('active', 'locked', 'withdrawn')`)]
+  (t) => [
+    check('users_auth_version_check', sql`${t.authVersion} > 0`),
+    check('users_account_status_check', sql`${t.accountStatus} IN ('active', 'locked', 'withdrawn')`),
+    index('users_demo_expires_at_idx')
+      .on(t.demoExpiresAt)
+      .where(sql`${t.isDemo} = true`)
+  ]
 );
 
 /** 사용자 계정 데이터 암호화 키(ADK) */
@@ -90,6 +106,8 @@ export const ledgers = app.table(
     id: uuid('id').primaryKey(),
     /** 암호화된 가계부 이름 */
     nameCipher: bytea('name_cipher').notNull(),
+    /** 가계부 참여자에게 공통으로 적용하는 암호화된 AI 비서 규칙 */
+    aiRulesCipher: bytea('ai_rules_cipher'),
     /** 가계부 아이콘 식별 키 */
     icon: text('icon').notNull(),
     /** 세무 정보(연말정산·사업자 경비) 기록 사용 여부 */
@@ -180,6 +198,8 @@ export const ledgerMembers = app.table(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 암호화된 가계부 내 표시명 */
     displayNameCipher: bytea('display_name_cipher').notNull(),
+    /** 해당 참여자 본인에게만 적용하는 암호화된 AI 비서 규칙 */
+    aiRulesCipher: bytea('ai_rules_cipher'),
     /** 암호화된 가계부 내 참여 구성원 이메일 사본 */
     emailCipher: bytea('email_cipher'),
     /** 암호화된 가계부 구성원 아바타 설정({ avatarColor, avatarObjectKey }) */
@@ -188,6 +208,8 @@ export const ledgerMembers = app.table(
     role: text('role'),
     /** 참여 상태 (joined: 참여, unjoined: 미참여) */
     status: text('status').notNull(),
+    /** 구성원 표시 순서 */
+    sortOrder: integer('sort_order').notNull().default(0),
     /** 암호화된 가계부 내 공유 세무 정보 사본 */
     taxProfileCipher: bytea('tax_profile_cipher'),
     /** 가계부 참여 완료 시각 */
@@ -319,9 +341,9 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_investment: 저축·투자·외화, receivable_deposit: 채권·보증금, liability: 부채) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예적금, investment: 투자·연금·외화, real_estate: 부동산, receivable_deposit: 채권·보증금, liability: 부채) */
     kind: text('kind').notNull(),
-    /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension 등) */
+    /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension, insurance 등) */
     subtype: text('subtype').notNull(),
     /** 암호화된 자산·계좌명 */
     nameCipher: bytea('name_cipher').notNull(),
@@ -331,6 +353,8 @@ export const assets = app.table(
     currency: char('currency', { length: 3 }),
     /** 자산 상태 (active: 사용 중, inactive: 비활성, deleted: 삭제) */
     status: text('status').notNull().default('active'),
+    /** 비공개 자산 여부 (true이면 ownerMemberId 본인만 자산 관리·현황에서 열람 가능, 통계·거래·결산·AI 제외) */
+    isPrivate: boolean('is_private').notNull().default(false),
     /** 같은 유형 내 표시 순서 */
     sortOrder: integer('sort_order').notNull().default(0),
     /** 대여금·차입금·보증금 거래 상대 구성원 ID */
@@ -341,7 +365,9 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
-    /** 암호화된 보유 수량(금·외화·투자자산 등) */
+    /** 암호화된 투자·매입 원금(원화 정수, 저축·예적금 중 입출금 계좌 제외·투자·연금·외화·부동산 선택 입력) */
+    principalCipher: bytea('principal_cipher'),
+    /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),
     /** 보유 수량 단위(g, 주, USD 등) */
     quantityUnit: text('quantity_unit'),
@@ -388,7 +414,9 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_investment' AND ${t.subtype} IN ('bank_account', 'savings', 'digital_asset', 'stock_bond_fund', 'pension', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'real_estate'))
+        OR (${t.kind} = 'savings_deposit' AND ${t.subtype} IN ('bank_account', 'savings'))
+        OR (${t.kind} = 'investment' AND ${t.subtype} IN ('digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver'))
+        OR (${t.kind} = 'real_estate' AND ${t.subtype} = 'real_estate')
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
@@ -821,15 +849,15 @@ export const annualCategoryTotals = app.table(
   ]
 );
 
-/** 공용 외화·금 참고 시세 */
+/** 공용 외화·금·은 참고 시세 */
 export const marketPrices = app.table(
   'market_prices',
   {
     /** 이 테이블 레코드의 전역 고유 식별자 */
     id: uuid('id').primaryKey(),
-    /** exchange_rate: 환율 gold: 금 시세 */
+    /** exchange_rate: 환율 gold: 금 시세 silver: 은 시세 */
     priceKind: text('price_kind').notNull(),
-    /** 가격을 적용할 통화·금의 기준 수량과 단위 */
+    /** 가격을 적용할 통화·귀금속의 기준 수량과 단위 */
     baseUnit: text('base_unit').notNull(),
     /** 공통 시세의 기준 통화 코드 */
     quoteCurrency: char('quote_currency', { length: 3 }).notNull(),
@@ -846,7 +874,7 @@ export const marketPrices = app.table(
   },
   (t) => [
     index('market_prices_price_kind_base_unit_quote_currency_quoted_at_idx').on(t.priceKind, t.baseUnit, t.quoteCurrency, t.quotedAt),
-    check('market_prices_rule_1_check', sql`price_kind IN ('exchange_rate', 'gold')`),
+    check('market_prices_rule_1_check', sql`price_kind IN ('exchange_rate', 'gold', 'silver')`),
     check('market_prices_rule_2_check', sql`price >= 0`)
   ]
 );
@@ -1143,6 +1171,8 @@ export const recurringRules = app.table(
     cardId: uuid('card_id'),
     /** assets 테이블의 대상 레코드 식별자 */
     assetId: uuid('asset_id'),
+    /** 계좌 이체 고정 지출의 준비금 송금 계좌 */
+    fundingAssetId: uuid('funding_asset_id'),
     /** categories 테이블의 대상 레코드 식별자 */
     categoryId: uuid('category_id'),
     /** 반복 거래의 적용 시작 월 */
@@ -1175,6 +1205,8 @@ export const recurringRules = app.table(
     cardPointsCipher: bytea('card_points_cipher'),
     /** 고정 지출 카드 결제 시 카드 이용 실적 반영 여부 */
     performanceIncluded: boolean('performance_included'),
+    /** 할인 고정 지출의 사용자 확인 카드 실적 기준: 승인액 전체, 할인 후 결제액, 실적 제외 */
+    discountPerformanceRule: text('discount_performance_rule'),
     /** 고정 지출의 연말정산·현금영수증·사업경비 등 세무 정보 암호문 */
     expenseDetailsCipher: bytea('expense_details_cipher')
   },
@@ -1195,6 +1227,10 @@ export const recurringRules = app.table(
     foreignKey({ name: 'recurring_rules_ledger_asset_id_fk', columns: [t.ledgerId, t.assetId], foreignColumns: [assets.ledgerId, assets.id] })
       .onDelete('restrict')
       .onUpdate('restrict'),
+    foreignKey({ name: 'recurring_rules_ledger_funding_asset_id_fk', columns: [t.ledgerId, t.fundingAssetId], foreignColumns: [assets.ledgerId, assets.id] })
+      .onDelete('restrict')
+      .onUpdate('restrict'),
+    index('recurring_rules_ledger_funding_asset_id_idx').on(t.ledgerId, t.fundingAssetId),
     index('recurring_rules_ledger_asset_id_idx').on(t.ledgerId, t.assetId),
     foreignKey({ name: 'recurring_rules_ledger_category_id_fk', columns: [t.ledgerId, t.categoryId], foreignColumns: [categories.ledgerId, categories.id] })
       .onDelete('restrict')
@@ -1206,7 +1242,8 @@ export const recurringRules = app.table(
     check('recurring_rules_rule_3_check', sql`day_of_month BETWEEN 1 AND 31`),
     check('recurring_rules_rule_4_check', sql`extract(day from start_month) = 1`),
     check('recurring_rules_rule_5_check', sql`version > 0`),
-    check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`)
+    check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`),
+    check('recurring_rules_discount_performance_rule_check', sql`${t.discountPerformanceRule} IS NULL OR ${t.discountPerformanceRule} IN ('approved_amount', 'actual_paid', 'excluded')`)
   ]
 );
 
@@ -1524,6 +1561,8 @@ export const expenses = app.table(
     memoCipher: bytea('memo_cipher'),
     /** 원결제 전체 승인 금액 암호문 */
     approvedAmountCipher: bytea('approved_amount_cipher').notNull(),
+    /** 승인 전 선불금·포인트 사용액과 해당 현금영수증 유형·발급액 암호문. 승인금액에서 다시 차감하지 않음 */
+    prepaidDetailsCipher: bytea('prepaid_details_cipher'),
     /** 원결제 카드사 할인 총액 암호문 */
     discountAmountCipher: bytea('discount_amount_cipher').notNull(),
     /** 할인 거래의 사용자 확인 실적 기준: 승인액 전체, 할인 후 결제액, 실적 제외 */
@@ -2513,6 +2552,10 @@ export const trialUses = app.table(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
     /** 기록 시각 */
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 한국 시간 기준 체험 종료일 */
+    expiresOn: date('expires_on')
+      .notNull()
+      .default(sql`((now() AT TIME ZONE 'Asia/Seoul') + interval '1 month')::date`),
     /** 해당 시각 */
     endedAt: timestamp('ended_at', { withTimezone: true })
   },
@@ -2524,6 +2567,88 @@ export const trialUses = app.table(
     uniqueIndex('trial_uses_one_user')
       .on(t.userId)
       .where(sql`${t.userId} IS NOT NULL`)
+  ]
+);
+
+// 발급된 이용권의 조건은 프로모션을 수정해도 변경되지 않는다.
+const passTerms = () => ({
+  /** 가입 체험, 정률 할인, 정액 할인 */
+  benefitKind: text('benefit_kind').notNull(),
+  /** 적용할 유료 플랜 */
+  targetPlan: text('target_plan').notNull(),
+  /** 혜택 적용 개월 수 */
+  durationMonths: smallint('duration_months').notNull(),
+  /** 정률 할인율. 100bp = 1% */
+  discountBps: smallint('discount_bps'),
+  /** 정액 할인 금액 (원) */
+  discountWon: integer('discount_won')
+});
+
+const validPassTerms = sql`target_plan IN ('basic','plus','family') AND duration_months > 0 AND (
+  (benefit_kind = 'signup_trial' AND target_plan = 'plus' AND discount_bps IS NULL AND discount_won IS NULL)
+  OR (benefit_kind = 'percent_discount' AND discount_bps IS NOT NULL AND discount_bps BETWEEN 1 AND 10000 AND discount_won IS NULL)
+  OR (benefit_kind = 'fixed_discount' AND discount_won IS NOT NULL AND discount_won > 0 AND discount_bps IS NULL)
+)`;
+
+/** 가입 체험과 플랜 할인 프로모션 */
+export const promotions = app.table(
+  'promotions',
+  {
+    /** 발급 정책 코드 */
+    code: text('code').primaryKey(),
+    /** 이용권 표시 이름 */
+    name: text('name').notNull(),
+    ...passTerms(),
+    /** 발급 대상 시작 시각 */
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    /** 발급 대상 종료 시각 (미포함) */
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    /** 미사용 이용권 고정 만료 시각. 비어 있으면 가입 체험 이용권은 발급 후 1개월 적용 */
+    expiresAt: timestamp('expires_at', { withTimezone: true })
+  },
+  (t) => [
+    check('promotion_terms', validPassTerms),
+    check(
+      'promotion_window',
+      sql`(${t.startsAt} IS NULL AND ${t.endsAt} IS NULL) OR
+    (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.endsAt} > ${t.startsAt})`
+    )
+  ]
+);
+
+/** 계정별 이용권과 발급 당시 적용 조건 */
+export const userPasses = app.table(
+  'user_passes',
+  {
+    /** 이용권 식별자 */
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 발급 대상 계정 */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 발급 근거 */
+    promotionCode: text('promotion_code')
+      .notNull()
+      .references(() => promotions.code),
+    ...passTerms(),
+    /** 발급 시각 */
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 미사용 만료 시각 */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    /** 회수 시각 */
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** 사용한 가계부와 사용 시각을 기록한 체험 이력 */
+    trialUseId: uuid('trial_use_id')
+      .unique()
+      .references(() => trialUses.id)
+  },
+  (t) => [
+    uniqueIndex('one_signup_pass_per_user')
+      .on(t.userId)
+      .where(sql`${t.benefitKind} = 'signup_trial'`),
+    index('pass_user_promotion').on(t.userId, t.promotionCode),
+    check('pass_terms', validPassTerms),
+    check('pass_trial_link', sql`${t.trialUseId} IS NULL OR (${t.benefitKind} = 'signup_trial' AND ${t.revokedAt} IS NULL)`)
   ]
 );
 
@@ -2600,6 +2725,10 @@ export const payments = app.table(
     kind: text('kind').notNull(),
     /** 청구 대상 플랜. 크레딧 충전 시에는 NULL */
     targetPlan: text('target_plan'),
+    /** 결제에 적용한 할인 이용권 */
+    discountPassId: uuid('discount_pass_id').references(() => userPasses.id, { onDelete: 'set null' }),
+    /** 해당 결제에 실제 적용한 할인액 암호문 */
+    discountAmountCipher: bytea('discount_amount_cipher'),
     /** 실제 결제금액 암호문 */
     amountCipher: bytea('amount_cipher').notNull(),
     /** 상태 또는 구분 */
@@ -2626,6 +2755,10 @@ export const payments = app.table(
     succeededAt: timestamp('succeeded_at', { withTimezone: true })
   },
   (t) => [
+    index('payments_discount_pass')
+      .on(t.discountPassId)
+      .where(sql`${t.discountPassId} IS NOT NULL`),
+    check('payments_discount_origin', sql`${t.discountPassId} IS NULL OR (${t.kind} IN ('subscription','upgrade') AND ${t.discountAmountCipher} IS NOT NULL)`),
     unique('payments_ledger_id_id_unique').on(t.ledgerId, t.id),
     unique('payments_confirmed_basic_unique').on(t.ledgerId, t.billingPeriodId, t.confirmedBasicPaymentId),
     foreignKey({ name: 'payments_ledger_billingPeriodId_fk', columns: [t.ledgerId, t.billingPeriodId], foreignColumns: [billingPeriods.ledgerId, billingPeriods.id] })
@@ -2766,7 +2899,7 @@ export const creditGrants = app.table(
       .on(t.paymentId)
       .where(sql`${t.kind} = 'monthly' AND ${t.paymentId} IS NOT NULL`),
     uniqueIndex('credit_grants_monthly_trial_unique')
-      .on(t.trialUseId)
+      .on(t.trialUseId, sql`coalesce(${t.subscriptionPeriodStart}, '-infinity'::timestamptz)`)
       .where(sql`${t.kind} = 'monthly' AND ${t.trialUseId} IS NOT NULL`),
     index('credit_grants_kind_expiry_idx').on(t.ledgerId, t.kind, t.expiresAt),
     check('credit_grants_kind_check', sql`${t.kind} IN ('event', 'monthly', 'purchased')`),
@@ -2958,3 +3091,64 @@ export const priceSnapshots = app.table('price_snapshots', {
   /** 로컬 환경 저장 확인 시각 */
   locAt: timestamp('loc_at', { withTimezone: true })
 });
+
+/** 사용자 피드백 및 버그 제보 */
+export const userFeedback = app.table(
+  'user_feedback',
+  {
+    /** 피드백 식별자 */
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** 작성자 계정; 탈퇴 시 연결 해제 */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null', onUpdate: 'restrict' }),
+    /** 유형 (bug, feature, other) */
+    category: text('category').notNull(),
+    /** 제보 내용 */
+    content: text('content').notNull(),
+    /** 첨부 이미지 스토리지 경로 목록 */
+    imageKeys: jsonb('image_keys').$type<string[]>().notNull().default([]),
+    /** 작성 시점 화면 경로 */
+    pagePath: text('page_path'),
+    /** 작성 시점 브라우저 정보 */
+    userAgent: text('user_agent'),
+    /** 처리 상태 (open, reviewed, resolved) */
+    status: text('status').notNull().default('open'),
+    /** 등록 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    index('user_feedback_created_at_idx').on(t.createdAt),
+    index('user_feedback_user_created_idx').on(t.userId, t.createdAt),
+    check('user_feedback_category_check', sql`${t.category} IN ('bug', 'feature', 'other')`),
+    check('user_feedback_status_check', sql`${t.status} IN ('open', 'reviewed', 'resolved')`)
+  ]
+);
+
+/** 서버 500번대 미처리 예외 기록 */
+export const serverErrors = app.table(
+  'server_errors',
+  {
+    /** 에러 기록 식별자 */
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** 발생 시점 인증 사용자; 탈퇴 시 연결 해제 */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null', onUpdate: 'restrict' }),
+    /** HTTP 메서드 */
+    method: text('method').notNull(),
+    /** 쿼리스트링을 제외한 요청 경로 */
+    path: text('path').notNull(),
+    /** HTTP 상태 코드 */
+    statusCode: smallint('status_code').notNull(),
+    /** 예외 클래스명 */
+    errorName: text('error_name').notNull(),
+    /** 예외 메시지 */
+    errorMessage: text('error_message').notNull(),
+    /** DB 또는 런타임 에러 코드 */
+    errorCode: text('error_code'),
+    /** 스택 트레이스 */
+    stack: text('stack'),
+    /** 요청 브라우저 정보 */
+    userAgent: text('user_agent'),
+    /** 발생 시각 */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [index('server_errors_created_at_idx').on(t.createdAt), index('server_errors_path_created_idx').on(t.path, t.createdAt)]
+);

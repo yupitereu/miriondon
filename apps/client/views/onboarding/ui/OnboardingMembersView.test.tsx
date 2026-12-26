@@ -51,7 +51,10 @@ describe('onboarding members', () => {
     fireEvent.change(nameInput, { target: { value: '바뀐이름' } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/profile', expect.objectContaining({ name: '바뀐이름', email: 'me@example.test' }), { errorNotice: 'handled' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/profile', expect.any(FormData), { errorNotice: 'handled' }));
+    const profile = patch.mock.calls[0]?.[1] as FormData;
+    expect(profile.get('name')).toBe('바뀐이름');
+    expect(profile.get('email')).toBe('me@example.test');
     await waitFor(() => expect(useOnboardingDraftStore.getState().members.find((m) => m.id === 'me')?.name).toBe('바뀐이름'));
   });
 

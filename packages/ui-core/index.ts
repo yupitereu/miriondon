@@ -3,6 +3,7 @@ export { Badge, badgeVariants, type BadgeProps } from './components/badge/Badge'
 export { Button, buttonVariants, type ButtonProps } from './components/button/Button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, cardVariants, type CardProps } from './components/card/Card';
 export { Checkbox, type CheckboxProps } from './components/checkbox/Checkbox';
+export { Combobox, type ComboboxProps } from './components/combobox/Combobox';
 export {
   Dialog,
   DialogBody,

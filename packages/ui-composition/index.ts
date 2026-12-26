@@ -43,6 +43,7 @@ export {
   type ResponsiveOverlayFooterProps,
   type ResponsiveOverlayProps
 } from './components/responsive-overlay/ResponsiveOverlay';
+export { PaymentStatusChip, type PaymentStatusChipProps, type PaymentStatusChipTone } from './components/status-chip/PaymentStatusChip';
 export {
   SummaryHeroCard,
   type SummaryHeroCardProps,

@@ -39,18 +39,15 @@ export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onA
               onAfterAction?.();
             }}
             className={cn(
-              'flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+              'flex min-h-control-md cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
               selected && 'bg-primary-tint text-primary'
             )}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
                 <LedgerIcon iconKey={ledger.iconKey} className="size-3.5" />
               </span>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold">{ledger.name}</span>
-                <span className="text-[11px] text-muted-foreground">{ledger.role}</span>
-              </div>
+              <span className="truncate text-sm font-semibold">{ledger.name}</span>
             </div>
             {selected ? <Check aria-hidden="true" className="size-4 shrink-0 text-primary" /> : null}
           </button>
@@ -81,10 +78,10 @@ export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onA
               if (confirmed) router.push(createLedgerHref);
             })();
           }}
-          className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="flex min-h-control-md w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
-            <Plus aria-hidden="true" className="size-4" />
+          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
+            <Plus aria-hidden="true" className="size-3.5" />
           </span>
           <span>가계부 추가하기</span>
         </Link>

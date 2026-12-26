@@ -199,7 +199,6 @@ const baseProps = {
   ledgers: [{ id: 'ledger-1', name: '우리집', iconKey: 'home' as const, role: '구성원' as const }],
   activeLedgerId: 'ledger-1',
   onLedgerChange: vi.fn(),
-  onAddExpense: vi.fn(),
   onEditRecord: vi.fn(),
   onConfirmBulkReceive: vi.fn().mockResolvedValue(undefined)
 };

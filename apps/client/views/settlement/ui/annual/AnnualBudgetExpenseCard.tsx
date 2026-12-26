@@ -1,24 +1,23 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
-import { ChevronDown } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, CardContent, CardHeader, CardTitle, ProgressBar, cn } from '@repo/ui-core';
 import type { CSSProperties } from 'react';
 
 import type { AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 
-import { CategoryIcon } from '@/entities/ledger';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { CategoryIconChip } from '@/features/ledger-budget';
+import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const amountText = (amount: number | null) => (amount === null ? '—' : formatWon(amount));
 const tableAmount = (amount: number | null) => (amount === null ? '—' : formatWon(amount).replace(/원$/, ''));
-const compactChartWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
 
 export type AnnualBudgetCategoryRow = {
   id: string;
   name: string;
   color: string;
+  iconKey?: string;
   budget: number | null;
   spent: number;
   avg: number;
@@ -115,12 +114,10 @@ export const AnnualBudgetExpenseCard = ({
           <div>
             <div>
               {totalSpentVal > 0 ? (
-                <div className="mb-3.5 border-b border-border pb-3.5">
+                <div className="mb-4 border-b border-border pb-4">
                   {yoyExpenseDiff !== null ? (
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                      <span className="font-semibold text-muted-foreground">
-                        {comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
-                      </span>
+                      <span className="font-semibold text-muted-foreground">{comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}</span>
                       <span className={cn('font-bold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
                         {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
                       </span>
@@ -132,7 +129,7 @@ export const AnnualBudgetExpenseCard = ({
                       {hasPrevExpenseRecords ? (
                         <span className="inline-flex items-center gap-1">
                           <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                          {year - 1}년 누적{lastPrev ? ` (${compactChartWon(lastPrev.amount)})` : ''}
+                          {year - 1}년 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
                         </span>
                       ) : null}
                       <span className="inline-flex items-center gap-1 font-semibold text-expense">
@@ -142,16 +139,7 @@ export const AnnualBudgetExpenseCard = ({
                     </div>
                     <div className="relative h-24 w-full md:h-28" role="img" aria-label={hasPrevExpenseRecords ? '전년 대비 누적 지출 추이 그래프' : '올해 누적 지출 추이 그래프'}>
                       <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-                        <line
-                          x1="0"
-                          y1={padTop + plotH / 2}
-                          x2="1200"
-                          y2={padTop + plotH / 2}
-                          stroke="hsl(var(--border))"
-                          strokeWidth="1"
-                          strokeDasharray="3 3"
-                          vectorEffect="non-scaling-stroke"
-                        />
+                        <line x1="0" y1={padTop + plotH / 2} x2="1200" y2={padTop + plotH / 2} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
                         <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                         {hasPrevExpenseRecords ? (
                           <polyline
@@ -192,10 +180,7 @@ export const AnnualBudgetExpenseCard = ({
                           <span
                             key={`curr-${p.month}`}
                             aria-hidden="true"
-                            className={cn(
-                              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense',
-                              isLast ? 'size-2.5 bg-expense' : 'size-2 bg-card'
-                            )}
+                            className={cn('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense', isLast ? 'size-2.5 bg-expense' : 'size-2 bg-card')}
                             style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
                           />
                         );
@@ -209,7 +194,7 @@ export const AnnualBudgetExpenseCard = ({
                           )}
                           style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
                         >
-                          {compactChartWon(lastCurr.amount)}
+                          {formatChartWon(lastCurr.amount)}
                         </span>
                       ) : null}
                       {hasPrevExpenseRecords && prevCompareCoord ? (
@@ -221,7 +206,7 @@ export const AnnualBudgetExpenseCard = ({
                           )}
                           style={{ left: `${prevCompareCoord.xPct}%`, top: `${prevCompareCoord.y}%` }}
                         >
-                          {compactChartWon(prevCompareCoord.amount)}
+                          {formatChartWon(prevCompareCoord.amount)}
                         </span>
                       ) : null}
                     </div>
@@ -243,14 +228,16 @@ export const AnnualBudgetExpenseCard = ({
               </div>
               {isAll && totalBudget !== null ? (
                 <>
-                  <div className="mt-2.5">
+                  <div className="mt-3">
                     <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>연간 예산 대비 소진율</span>
                       <span className="font-semibold tabular-nums">{totalUsagePct === null ? '—' : `${totalUsagePct}%`}</span>
                     </div>
-                    {totalUsagePct !== null ? <ProgressBar aria-label="연간 예산 대비 지출 소진율" value={totalUsagePct} variant={totalRemaining !== null && totalRemaining < 0 ? 'over' : 'expense'} /> : null}
+                    {totalUsagePct !== null ? (
+                      <ProgressBar aria-label="연간 예산 대비 지출 소진율" value={totalUsagePct} variant={totalRemaining !== null && totalRemaining < 0 ? 'over' : 'expense'} />
+                    ) : null}
                   </div>
-                  <dl className="mt-2.5 space-y-1 text-xs tabular-nums">
+                  <dl className="mt-3 space-y-1 text-xs tabular-nums">
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">연간 예산 (이월 제외)</dt>
                       <dd className="font-semibold text-foreground">{formatWon(totalBudget)}</dd>
@@ -266,18 +253,19 @@ export const AnnualBudgetExpenseCard = ({
               ) : null}
             </div>
 
-            <details className="group/annual-budget mt-3 border-t border-border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
-                <span>분류별 내역</span>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/annual-budget:rotate-180" />
-              </summary>
-              <div className="pt-2">
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-3.5 md:hidden">
+            <Accordion type="single" collapsible className="mt-3 border-t border-border">
+              <AccordionItem value="categories" className="border-b-0">
+                <AccordionTrigger className="min-h-11 py-2 text-sm font-semibold text-primary hover:no-underline">
+                  <span>분류별 내역</span>
+                </AccordionTrigger>
+                <AccordionContent className="[&>div]:pb-0">
+                  <div className="pt-2">
+                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
                   {categoryRows.map((row) => (
-                    <div key={row.id} className="flex flex-col gap-2.5 py-3.5">
+                    <div key={row.id} className="flex flex-col gap-section-gap py-4">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-                          <CategoryIcon name={row.name} size="xs" withChip />
+                          <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
                           <span>{row.name}</span>
                         </span>
                         <span className="text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
@@ -337,7 +325,7 @@ export const AnnualBudgetExpenseCard = ({
                         <tr key={row.id}>
                           <td className="py-3 pr-3 font-semibold text-foreground">
                             <span className="inline-flex items-center gap-2">
-                              <CategoryIcon name={row.name} size="xs" withChip />
+                              <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
                               <span>{row.name}</span>
                             </span>
                           </td>
@@ -357,7 +345,12 @@ export const AnnualBudgetExpenseCard = ({
                             </td>
                           ) : null}
                           {hasPrevYearData ? (
-                            <td className={cn('py-3 pl-3 text-right font-semibold', row.yoyDiff && row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff && row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground')}>
+                            <td
+                              className={cn(
+                                'py-3 pl-3 text-right font-semibold',
+                                row.yoyDiff && row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff && row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground'
+                              )}
+                            >
                               {row.yoyDiff === null ? '—' : row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff).replace(/원$/, '')}
                             </td>
                           ) : null}
@@ -374,7 +367,12 @@ export const AnnualBudgetExpenseCard = ({
                         <td className="px-3 py-3 text-right text-muted-foreground">{tableAmount(Math.round(totalSpentVal / activeMonthCount))}</td>
                         {isAll ? <td className="px-3 py-3 text-right text-xs text-muted-foreground">{totalUsagePct === null ? '—' : `${totalUsagePct}%`}</td> : null}
                         {hasPrevYearData ? (
-                          <td className={cn('py-3 pl-3 text-right', yoyExpenseDiff && yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff && yoyExpenseDiff < 0 ? 'text-positive' : 'text-muted-foreground')}>
+                          <td
+                            className={cn(
+                              'py-3 pl-3 text-right',
+                              yoyExpenseDiff && yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff && yoyExpenseDiff < 0 ? 'text-positive' : 'text-muted-foreground'
+                            )}
+                          >
                             {yoyExpenseDiff === null ? '—' : yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff).replace(/원$/, '')}
                           </td>
                         ) : null}
@@ -382,8 +380,10 @@ export const AnnualBudgetExpenseCard = ({
                     </tfoot>
                   </table>
                 </div>
-              </div>
-            </details>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </div>
         )}
       </CardContent>

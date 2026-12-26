@@ -3,12 +3,54 @@
  * Do not make direct changes to the file.
  */
 
+export interface LedgerMonthKeysDto {
+  createdMonthKeys: string[];
+}
+
+export interface SettlementMonthPreviewDto {
+  previous: boolean;
+  incomeCount: number;
+  expenseCount: number;
+  installmentCount: number;
+  previewToken: string;
+}
+
+export interface SettlementMonthSaveDto {
+  ok: boolean;
+  firstMonthChanged: boolean;
+}
+
+export interface SettlementMonthDeletePreviewDto {
+  manualExpenseCount: number;
+  manualIncomeCount: number;
+  recurringExpenseCount: number;
+  recurringIncomeCount: number;
+  installmentCount: number;
+}
+
+export interface SettlementMonthDeleteDto {
+  ok: boolean;
+}
+
 export interface SettlementIncomeAmountsDto {
   payments: number;
   deductions: number;
   net: number;
   paymentCount: number;
   deductionCount: number;
+}
+
+export interface SettlementExpenseStructureAmountsDto {
+  fixedSpent: number;
+  variableSpent: number;
+  installmentSpent: number;
+}
+
+export interface SettlementExpenseStructureDto {
+  fixedSpent: number;
+  variableSpent: number;
+  installmentSpent: number;
+  byMemberId: Record<string, SettlementExpenseStructureAmountsDto>;
 }
 
 export interface SettlementInitialCarryoverCategoryDto {
@@ -25,7 +67,9 @@ export interface SettlementInitialCarryoverDto {
 export interface SettlementCategoryBudgetDto {
   id: string;
   name: string;
-  nature: "consumption" | "saving";
+  nature: 'consumption' | 'saving';
+  color?: number;
+  iconKey?: string;
   budget: number;
   defaultBudget: number;
   carryOver: number;
@@ -36,6 +80,8 @@ export interface SettlementCategoryBudgetDto {
 export interface SettlementDailyPointDto {
   day: number;
   amount: number;
+  consumptionAmount: number;
+  savingAmount: number;
 }
 
 export interface SettlementAccountPaymentItemDto {
@@ -43,7 +89,7 @@ export interface SettlementAccountPaymentItemDto {
   name: string;
   amount: number;
   date: string;
-  kind: "card" | "transfer";
+  kind: 'card' | 'transfer';
 }
 
 export interface SettlementAccountPaymentDto {
@@ -51,6 +97,8 @@ export interface SettlementAccountPaymentDto {
   accountName: string;
   ownerMemberId: string;
   totalDue: number;
+  previousMonthUnpaid: number;
+  previousMonthEntries: SettlementAccountPaymentItemDto[];
   entries: SettlementAccountPaymentItemDto[];
 }
 
@@ -59,6 +107,20 @@ export interface SettlementCardBillDto {
   amount: number;
   date: string;
   usagePeriod: string;
+}
+
+export interface SettlementCardMerchantBenefitDto {
+  merchant: string;
+  discount: number;
+  points: number;
+}
+
+export interface SettlementCardPerformanceItemDto {
+  occurrenceId: string;
+  transactionDate: string;
+  merchant: string;
+  payableAmount: number;
+  performanceAmount: number;
 }
 
 export interface SettlementCardAppliedRuleDto {
@@ -93,7 +155,7 @@ export interface SettlementCardItemDto {
   name: string;
   issuer: string;
   lastFour: string;
-  cardType: "credit" | "debit";
+  cardType: 'credit' | 'debit';
   ownerMemberId: string;
   needsReview: boolean;
   officialUrl?: string;
@@ -101,6 +163,8 @@ export interface SettlementCardItemDto {
   currentPerformance: number | null;
   previousPerformance: number | null;
   bills: SettlementCardBillDto[];
+  merchantBenefits: SettlementCardMerchantBenefitDto[];
+  performanceItems?: SettlementCardPerformanceItemDto[];
   rules: SettlementCardRuleDto[];
   tiers: SettlementCardTierDto[];
 }
@@ -123,6 +187,8 @@ export interface MonthlySettlementResponseDto {
   previousMonthExpenseByCategoryAndMember: Record<string, Record<string, number>>;
   dailyCumulativeCurrent: SettlementDailyPointDto[];
   dailyCumulativePrevious: SettlementDailyPointDto[];
+  plannedSpent: number;
+  expenseStructure: SettlementExpenseStructureDto;
   referenceDay: number;
   accountPayments: SettlementAccountPaymentDto[];
   cards: SettlementCardItemDto[];
@@ -137,7 +203,9 @@ export interface SettlementMonthlyIncomeTotalsDto {
 export interface AnnualSettlementCategoryDto {
   id: string;
   name: string;
-  nature: "consumption" | "saving";
+  nature: 'consumption' | 'saving';
+  color?: number;
+  iconKey?: string;
 }
 
 export interface AnnualSettlementBudgetItemDto {
@@ -171,7 +239,8 @@ export interface AnnualSettlementIncomeItemDto {
   month: number;
   ownerMemberId: string;
   kind: string;
-  status: "received" | "pending";
+  status: 'received' | 'pending';
+  isFixed: boolean;
   payments: SettlementIncomeLineDto[];
   deductions: SettlementIncomeLineDto[];
 }
@@ -186,6 +255,7 @@ export interface AnnualSettlementResponseDto {
   annualTotals: AnnualSettlementCategoryTotalDto[];
   previousYearTotals: AnnualSettlementCategoryTotalDto[];
   expenses: AnnualSettlementExpenseItemDto[];
+  expenseStructure: SettlementExpenseStructureDto;
   incomes: AnnualSettlementIncomeItemDto[];
   monthlyIncomeTotals: SettlementMonthlyIncomeTotalsDto[];
   previousYearExpenses: AnnualSettlementExpenseItemDto[];
@@ -194,23 +264,6 @@ export interface AnnualSettlementResponseDto {
   hasCards: boolean;
   hasMonthBudgets: boolean;
   onboarding: SettlementOnboardingStateDto;
-}
-
-export interface LedgerMonthKeysDto {
-  createdMonthKeys: string[];
-}
-
-export interface SettlementMonthPreviewDto {
-  previous: boolean;
-  incomeCount: number;
-  expenseCount: number;
-  installmentCount: number;
-  previewToken: string;
-}
-
-export interface SettlementMonthSaveDto {
-  ok: boolean;
-  firstMonthChanged: boolean;
 }
 
 export interface SettlementInitialCarryoverChangeDto {
@@ -228,15 +281,14 @@ export interface SettlementOkDto {
   ok: boolean;
 }
 
-/** GET /ledgers/{ledgerId}/settlement/monthly — query params */
-export interface GetMonthlySettlementQuery {
-  month?: number;
-  year?: number;
+/** GET /ledgers/{ledgerId}/settlement/months — path params */
+export interface GetLedgerMonthKeysParams {
+  ledgerId: string;
 }
 
-/** GET /ledgers/{ledgerId}/settlement/annual — query params */
-export interface GetAnnualSettlementQuery {
-  year?: number;
+/** POST /ledgers/{ledgerId}/settlement/months — path params */
+export interface CreateSettlementMonthParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/settlement/months — request body */
@@ -244,6 +296,17 @@ export interface CreateSettlementMonthRequest {
   year: number;
   month: number;
   previewToken?: string;
+}
+
+/** DELETE /ledgers/{ledgerId}/settlement/months — path params */
+export interface DeleteSettlementMonthParams {
+  ledgerId: string;
+}
+
+/** DELETE /ledgers/{ledgerId}/settlement/months — query params */
+export interface DeleteSettlementMonthQuery {
+  month: number;
+  year: number;
 }
 
 /** GET /ledgers/{ledgerId}/settlement/months/preview — path params */
@@ -257,6 +320,43 @@ export interface PreviewSettlementMonthQuery {
   year: number;
 }
 
+/** GET /ledgers/{ledgerId}/settlement/months/delete-preview — path params */
+export interface PreviewDeleteSettlementMonthParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/months/delete-preview — query params */
+export interface PreviewDeleteSettlementMonthQuery {
+  month: number;
+  year: number;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/monthly — path params */
+export interface GetMonthlySettlementParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/monthly — query params */
+export interface GetMonthlySettlementQuery {
+  month?: number;
+  year?: number;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/annual — path params */
+export interface GetAnnualSettlementParams {
+  ledgerId: string;
+}
+
+/** GET /ledgers/{ledgerId}/settlement/annual — query params */
+export interface GetAnnualSettlementQuery {
+  year?: number;
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — path params */
+export interface UpdateMonthlyBudgetsParams {
+  ledgerId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — request body */
 export interface UpdateMonthlyBudgetsRequest {
   year: number;
@@ -267,8 +367,18 @@ export interface UpdateMonthlyBudgetsRequest {
   }[];
 }
 
+/** PATCH /ledgers/{ledgerId}/settlement/monthly/initial-carryovers — path params */
+export interface UpdateInitialCarryoversParams {
+  ledgerId: string;
+}
+
+/** PATCH /ledgers/{ledgerId}/settlement/onboarding — path params */
+export interface UpdateSettlementOnboardingGuideParams {
+  ledgerId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */
 export interface UpdateSettlementOnboardingGuideRequest {
-  checkedSteps?: ("members" | "cards" | "fixed" | "budget")[];
+  checkedSteps?: ('members' | 'cards' | 'fixed' | 'budget')[];
   dismissed?: boolean;
 }

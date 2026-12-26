@@ -8,7 +8,6 @@
 - Git & commit rules: [`.ai/git-rule.md`](.ai/git-rule.md)
 - Scope rules:
   - Client (`apps/client/**`): [`.ai/scopes/client.md`](.ai/scopes/client.md)
-  - Design (`apps/design/**`): [`.ai/scopes/design.md`](.ai/scopes/design.md)
   - Server (`apps/server/**`): [`.ai/scopes/server.md`](.ai/scopes/server.md)
   - Shared (`packages/**`): [`.ai/scopes/shared-packages.md`](.ai/scopes/shared-packages.md)
 - Specific skills:
@@ -41,6 +40,11 @@ Before adding a rule, check related items in existing rule documents and update 
   - Evaluate the user's proposed change independently on its merits; never agree or disagree merely to accommodate the user's preference. State concrete reasons for the judgment.
 - **Tool Economy**:
   - Restrict research and tool calls to the minimum required for accuracy and completion. Stop immediately once sufficient evidence is found.
+  - When available, use Context Mode to filter large files, build logs, and test output. Return only relevant excerpts and results.
+  - For development work, the main agent owns requirements, design, task allocation, integration, and final verification. Handle small or tightly coupled changes directly. Keep planning document reviews under their existing review-only delegation rules.
+  - Delegate independent implementation, broad code searches, or test failure analysis when the expected context savings justify the handoff. Assign distinct scopes and file ownership to avoid duplicate work.
+  - When supported, start subagents with `fork_turns="none"` and default to `gpt-6-luna` with low reasoning effort. Pass only the goal, relevant files, constraints, and verification criteria.
+  - Ask subagents to report key findings or changes, file references, verification results, and unresolved issues concisely. Reuse their findings and revisit only gaps, conflicts, or areas needed for final verification.
 - **Execution Control (Ask vs Execute)**:
   - **User-Proposed Change**: When the user proposes a specific, actionable change and asks for an opinion, assess it independently. If you agree and the scope is clear, briefly explain why and implement it. If you disagree, explain the concern and a concrete alternative, then wait for the user's direction before making the disputed change. Treat explicit requests to only review or not modify as overriding this rule.
   - **Confirm First**: Stop and get explicit approval before modifying code (unless explicitly pre-approved/instructed by the user) for:

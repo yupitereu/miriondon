@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 
 import { getCategoryColorValue, type LedgerCategoryItem } from '../model/category-budget';
 
-import { formatWon, usePointerReorder } from '@/shared/lib';
+import { formatWon, getReorderShiftY, usePointerReorder } from '@/shared/lib';
 
 /** 마우스·모바일 터치 드래그와 위/아래 이동 버튼으로 활성 분류 순서를 편집하는 목록. */
 export const CategoryReorderList = ({
@@ -36,21 +36,26 @@ export const CategoryReorderList = ({
       <ul ref={setListRef('categories')} className="divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label="분류 배치 순서 편집 목록">
         {orderedCategories.map((category, index) => {
           const isDragging = dragging?.id === category.id;
-          const showTopDropLine = index === 0 && effectiveDropGap === 0;
-          const showBottomDropLine = effectiveDropGap === index + 1;
+          const shiftY = dragging && !isDragging ? getReorderShiftY(index, dragSourceIndex, effectiveDropGap, dragging.height) : 0;
           const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
           return (
             <li
               key={category.id}
               data-reorder-id={category.id}
+              style={
+                isDragging
+                  ? { transform: `translate3d(0, ${dragging.offsetY}px, 0) scale(1.01)` }
+                  : shiftY !== 0
+                    ? { transform: `translate3d(0, ${shiftY}px, 0)` }
+                    : undefined
+              }
               onPointerDown={(event) => startDrag('categories', category.id, event)}
               className={cn(
-                'relative flex cursor-grab items-center justify-between gap-2 bg-card px-3 py-2.5 transition-opacity select-none active:cursor-grabbing',
-                isDragging && 'bg-muted/35 opacity-45'
+                'relative flex cursor-grab items-center justify-between gap-2 bg-card px-3 py-2.5 select-none active:cursor-grabbing',
+                dragging && !isDragging && 'transition-transform duration-150 ease-out motion-reduce:transition-none',
+                isDragging && 'z-20 rounded-lg bg-card shadow-md ring-1 ring-primary/25'
               )}
             >
-              {showTopDropLine ? <span aria-hidden="true" data-drop-line="top" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[3px] bg-primary" /> : null}
-              {showBottomDropLine ? <span aria-hidden="true" data-drop-line="bottom" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[3px] bg-primary" /> : null}
               <div className="flex min-w-0 items-center gap-2">
                 <span
                   aria-hidden="true"

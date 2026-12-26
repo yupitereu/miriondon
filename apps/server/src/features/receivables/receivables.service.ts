@@ -22,6 +22,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import type {
@@ -87,7 +88,7 @@ export class ReceivablesService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm.select({ id: ledgerMembers.id, userId: ledgerMembers.userId }).from(ledgerMembers).where(eq(ledgerMembers.ledgerId, ledgerId))
       ]);
@@ -308,6 +309,7 @@ export class ReceivablesService {
             approvedAmount,
             cardDiscount,
             discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
+            ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
             cardPoints,
             cardId: expense.cardId,
             assetId: expense.assetId,
@@ -513,7 +515,7 @@ export class ReceivablesService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {

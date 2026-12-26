@@ -1,4 +1,3 @@
-import { resolvePaymentMethod } from './expense-payment';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import {
@@ -16,6 +15,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 
+import { resolvePaymentMethod } from './expense-payment';
 import { ExpensesService } from './expenses.service';
 
 const makeCryptoMock = () => ({
@@ -73,13 +73,30 @@ describe('ExpensesService', () => {
     await expect(service['assertValidExpenseInput']('ledger-1', input, method)).resolves.toBeUndefined();
     if (method.kind !== 'card') throw new Error('카드 결제수단이 아닙니다.');
     await expect(service['assertValidExpenseInput']('ledger-1', input, { ...method, hasPerformanceCondition: true })).rejects.toThrow('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    await expect(
+      service['assertValidExpenseInput'](
+        'ledger-1',
+        { ...input, sourceKind: 'recurring', sourceRuleId: 'rule-1' },
+        { ...method, hasPerformanceCondition: true }
+      )
+    ).resolves.toBeUndefined();
+    const zeroInput = {
+      ...input,
+      approvedAmount: '0',
+      cardDiscount: '0',
+      splits: [{ categoryId: 'cat-1', grossAmount: '0', discountAmount: '0', feeAmount: '0' }]
+    };
+    await expect(service['assertValidExpenseInput']('ledger-1', zeroInput, method)).rejects.toThrow('결제 금액을 0원보다 크게 입력해 주세요.');
+    await expect(
+      service['assertValidExpenseInput']('ledger-1', { ...zeroInput, sourceKind: 'recurring', sourceRuleId: 'rule-1' }, method)
+    ).resolves.toBeUndefined();
   });
   it('creates an installment expense with occurrences across months and marks dirty months', async () => {
     const insertedTables: Array<{ table: unknown; values: unknown }> = [];
     const tx = {
       insert: jest.fn((table: unknown) => ({
         values: jest.fn((values: unknown) => {
-          insertedTables.push({ table, values });
+          for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
           return Promise.resolve(undefined);
         })
       })),
@@ -371,7 +388,7 @@ describe('ExpensesService', () => {
       const tx = {
         insert: jest.fn((table: unknown) => ({
           values: jest.fn((values: Record<string, unknown>) => {
-            insertedTables.push({ table, values });
+            for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
             return Promise.resolve(undefined);
           })
         })),
@@ -452,7 +469,7 @@ describe('ExpensesService', () => {
       const tx = {
         insert: jest.fn((table: unknown) => ({
           values: jest.fn((values: Record<string, unknown>) => {
-            insertedTables.push({ table, values });
+            for (const row of Array.isArray(values) ? values : [values]) insertedTables.push({ table, values: row });
             return Promise.resolve(undefined);
           })
         })),
@@ -516,6 +533,7 @@ describe('ExpensesService', () => {
     );
     const s31Occs = s31.insertedTables.filter((e) => e.table === expenseOccurrences);
     expect(s31Occs.map((e) => e.values.installmentNo)).toEqual([2, 3, 4]);
+    expect(s31Occs.map((e) => e.values.budgetMonth)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01']);
 
     const s32Bad = setupCreate();
     await expect(
@@ -577,6 +595,7 @@ describe('ExpensesService', () => {
   });
 
   const setupUpdate = (initialNo: number, totalCount: number, currentNo: number, siblings: Array<{ id: string; installmentNo: number; status: string; principal: string; budgetMonth: string }>) => {
+    const updatedMonths: string[] = [];
     const updatedPrincipals: Array<{ id: string; principal: string }> = [];
     const currentOcc = siblings.find((s) => s.installmentNo === currentNo)!;
     const tx = {
@@ -610,6 +629,7 @@ describe('ExpensesService', () => {
       update: jest.fn((table: unknown) => ({
         set: jest.fn((values: Record<string, unknown>) => ({
           where: jest.fn(() => {
+            if (table === expenseOccurrences && values.budgetMonth) updatedMonths.push(String(values.budgetMonth));
             if (table === expenseOccurrences && values.principalCipher) {
               const raw = Buffer.from(values.principalCipher as Buffer).toString('utf8');
               updatedPrincipals.push({ id: values.id ? String(values.id) : 'target', principal: raw });
@@ -628,20 +648,34 @@ describe('ExpensesService', () => {
             if (table === expenseOccurrences) {
               return {
                 where: jest.fn().mockReturnValue({
-                  limit: jest
-                    .fn()
-                    .mockResolvedValue([
-                      { id: currentOcc.id, expenseId: 'exp-1', installmentNo: currentNo, status: currentOcc.status, budgetMonth: currentOcc.budgetMonth, scheduledOn: '2026-12-13', version: 1n }
-                    ])
+                  limit: jest.fn().mockResolvedValue([
+                    {
+                      id: currentOcc.id,
+                      principalCipher: Buffer.from(currentOcc.principal),
+                      expenseId: 'exp-1',
+                      installmentNo: currentNo,
+                      status: currentOcc.status,
+                      budgetMonth: currentOcc.budgetMonth,
+                      scheduledOn: '2026-12-13',
+                      version: 1n
+                    }
+                  ])
                 })
               };
             }
             if (table === expenses)
               return {
                 where: jest.fn().mockReturnValue({
-                  limit: jest
-                    .fn()
-                    .mockResolvedValue([{ id: 'exp-1', version: 1n, cardId: 'card-1', approvedAmountCipher: Buffer.from(String(totalCount * 100000)), discountAmountCipher: Buffer.from('0') }])
+                  limit: jest.fn().mockResolvedValue([
+                    {
+                      id: 'exp-1',
+                      transactionDate: '2026-12-13',
+                      version: 1n,
+                      cardId: 'card-1',
+                      approvedAmountCipher: Buffer.from(String(totalCount * 100000)),
+                      discountAmountCipher: Buffer.from('0')
+                    }
+                  ])
                 })
               };
             if (table === cards) {
@@ -666,8 +700,54 @@ describe('ExpensesService', () => {
         transaction: jest.fn(async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
       }
     };
-    return { tx, updatedPrincipals, service: new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never) };
+    const totals = makeTotalsMock();
+    return { tx, updatedMonths, totals, updatedPrincipals, service: new ExpensesService(db as never, makeCryptoMock() as never, makeAccessMock() as never, totals as never) };
   };
+
+  it('납부 완료된 중간 회차에서 거래일을 바꾸면 앞뒤 모든 회차가 이동하고 원금은 유지된다', async () => {
+    const test = setupUpdate(
+      1,
+      4,
+      2,
+      ['paid', 'paid', 'pending', 'needs_preparation'].map((status, i) => ({
+        id: 'occ-' + (i + 1),
+        installmentNo: i + 1,
+        status,
+        principal: ['100000', '100000', '80000', '120000'][i]!,
+        budgetMonth: ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01'][i]!
+      }))
+    );
+    await test.service.updateExpense(
+      auth,
+      'ledger-1',
+      'occ-2',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-11-30',
+        budgetMonth: '2027-01',
+        merchant: '할부',
+        approvedAmount: '400000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 4,
+        installmentRound: 2,
+        installmentPrincipal: '100000',
+        installmentFee: '0',
+        status: 'paid',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '100000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: [],
+        version: '1'
+      },
+      'secret'
+    );
+    expect(test.updatedMonths.sort()).toEqual(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01']);
+    expect(test.updatedPrincipals.map((row) => row.principal)).toEqual(['100000']);
+    expect(test.totals.markExpenseMonthsDirty).toHaveBeenCalledWith(test.tx, 'ledger-1', expect.arrayContaining(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']));
+  });
 
   it('converts a plan to one payment, extends it and rejects a locked sibling (S22, S31)', async () => {
     const rows = [1, 2, 3].map((n) => ({ id: 'occ-' + n, installmentNo: n, status: 'needs_preparation', principal: '20000', budgetMonth: ['2026-12-01', '2027-01-01', '2027-02-01'][n - 1]! }));
@@ -750,6 +830,7 @@ describe('ExpensesService', () => {
       },
       'secret'
     );
+    expect(s82.updatedMonths).toEqual(['2026-12-01', '2027-01-01', '2027-02-01']);
     expect(s82.updatedPrincipals.map((p) => p.principal)).toEqual(['120000', '90000', '90000']);
 
     // S9: 마지막 회차(3/3) 수정 시 남은 잔액(100,000원)과 다르면 차단

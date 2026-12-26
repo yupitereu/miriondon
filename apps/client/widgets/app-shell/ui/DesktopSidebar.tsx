@@ -2,8 +2,9 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
-import { ChevronRight, ClipboardCheck, Sparkles, X } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, MessageSquarePlus, X } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, isRouteActive, type AppNavKey, type AppShellUserProfile } from '../model/navigation';
 
@@ -11,7 +12,8 @@ import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerSwitcher } from './LedgerSwitcher';
 
 import type { LedgerSummary } from '@/entities/ledger';
-import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+import { PwaInstallMenuButton } from '@/features/pwa-install';
+import { BrandBetaBadge, BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
 
@@ -25,9 +27,11 @@ type DesktopSidebarProps = {
   canCreateLedger?: boolean;
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
+  onOpenFeedback?: () => void;
   confirmationCount: number;
   onOpenConfirmations?: () => void;
   assistantOpen: boolean;
+  assistantIndicator: { label: string; icon: ReactNode };
   onToggleAssistant: () => void;
 };
 
@@ -41,9 +45,11 @@ export const DesktopSidebar = ({
   canCreateLedger = true,
   profile,
   onOpenProfile,
+  onOpenFeedback,
   confirmationCount,
   onOpenConfirmations,
   assistantOpen,
+  assistantIndicator,
   onToggleAssistant
 }: DesktopSidebarProps) => {
   const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
@@ -56,15 +62,16 @@ export const DesktopSidebar = ({
           <Link
             href="/settlement"
             aria-label="미리온돈 월간 결산으로 이동"
-            className="inline-flex items-center justify-center rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex flex-col items-center justify-center gap-1 rounded-lg p-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <BrandSymbol className="size-8" />
+            <BrandBetaBadge className="px-1.5 py-0.5 text-[9px]" />
           </Link>
 
           <div className="w-full px-2">
             <button
               type="button"
-              aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+              aria-label={assistantIndicator.label}
               aria-expanded={assistantOpen}
               aria-controls="ai-chat-panel"
               onClick={onToggleAssistant}
@@ -75,7 +82,7 @@ export const DesktopSidebar = ({
                   : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
               )}
             >
-              {assistantOpen ? <X aria-hidden="true" className="size-5" /> : <Sparkles aria-hidden="true" className="size-5" />}
+              {assistantOpen ? <X aria-hidden="true" className="size-5" /> : assistantIndicator.icon}
               <span>{assistantOpen ? '닫기' : 'AI 비서'}</span>
             </button>
           </div>
@@ -112,7 +119,7 @@ export const DesktopSidebar = ({
           {showConfirmations ? (
             <button
               type="button"
-              aria-label={`입출금 확인 (${confirmationCount}건)`}
+              aria-label={`확인할 거래 (${confirmationCount}건)`}
               onClick={onOpenConfirmations}
               className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -121,6 +128,20 @@ export const DesktopSidebar = ({
                 <ConfirmationCountBadge count={confirmationCount} placement="compact" />
               </span>
               <span>확인</span>
+            </button>
+          ) : null}
+
+          <PwaInstallMenuButton variant="sidebar-compact" />
+
+          {onOpenFeedback ? (
+            <button
+              type="button"
+              aria-label="의견 · 버그 제보"
+              onClick={onOpenFeedback}
+              className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0" />
+              <span>제보</span>
             </button>
           ) : null}
 
@@ -151,7 +172,7 @@ export const DesktopSidebar = ({
 
           <button
             type="button"
-            aria-label={assistantOpen ? 'AI 비서 닫기' : 'AI 비서 열기'}
+            aria-label={assistantIndicator.label}
             aria-expanded={assistantOpen}
             aria-controls="ai-chat-panel"
             onClick={onToggleAssistant}
@@ -162,8 +183,8 @@ export const DesktopSidebar = ({
                 : cn(AI_ASSISTANT_GRADIENT_CLASS, 'shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.22)] ring-1 ring-white/20 hover:brightness-105')
             )}
           >
-            <Sparkles aria-hidden="true" className="size-5 shrink-0" />
-            <span>AI 비서</span>
+            {assistantIndicator.icon}
+            <span>AI 비서 꿀이</span>
             {assistantOpen ? <X aria-hidden="true" className="ml-auto size-4 shrink-0" /> : null}
           </button>
 
@@ -225,10 +246,23 @@ export const DesktopSidebar = ({
               className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
-              <span>입출금 확인</span>
+              <span>확인할 거래</span>
               <span className="ml-auto">
                 <ConfirmationCountBadge count={confirmationCount} />
               </span>
+            </button>
+          ) : null}
+
+          <PwaInstallMenuButton variant="sidebar" />
+
+          {onOpenFeedback ? (
+            <button
+              type="button"
+              onClick={onOpenFeedback}
+              className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0" />
+              <span>의견 · 버그 제보</span>
             </button>
           ) : null}
 

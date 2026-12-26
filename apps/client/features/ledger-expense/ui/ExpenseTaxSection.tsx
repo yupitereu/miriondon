@@ -5,7 +5,7 @@ import { Checkbox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
-import type { ExpenseTaxInfo, ExpenseTaxScope, PaymentMethodKind } from '../model/types';
+import type { ExpenseFormDraft, ExpenseTaxInfo, ExpenseTaxScope, PaymentMethodKind } from '../model/types';
 
 import type { ExpenseMemberOptionDto } from '@/shared/types';
 
@@ -23,6 +23,9 @@ export const resolveExpenseTaxEligibility = (member: ExpenseMemberOptionDto | un
 };
 
 export type ExpenseTaxSectionProps = {
+  prepaid: Pick<ExpenseFormDraft, 'prepaidAmount' | 'prepaidReceiptType' | 'prepaidReceiptAmount'>;
+  onPrepaidReceiptChange: (patch: Pick<ExpenseFormDraft, 'prepaidReceiptType' | 'prepaidReceiptAmount'>) => void;
+  prepaidReceiptInvalid: boolean;
   taxRecordingEnabled: boolean;
   ownerMember: ExpenseMemberOptionDto | undefined;
   methodKind: PaymentMethodKind;
@@ -36,6 +39,9 @@ export type ExpenseTaxSectionProps = {
 
 /** 세무 정보 기록이 활성화된 가계부에서 단건 지출의 근로자·사업자 세무 정보를 입력한다. */
 export const ExpenseTaxSection = ({
+  prepaid,
+  onPrepaidReceiptChange,
+  prepaidReceiptInvalid,
   taxRecordingEnabled,
   ownerMember,
   methodKind,
@@ -49,7 +55,9 @@ export const ExpenseTaxSection = ({
   const taxInfo = rawTaxInfo ?? {};
   const { ownerBusinesses, retainedBusiness, selectedBusinessId, cashReceiptAllowed, showWorkerTax, showBusinessTax } = resolveExpenseTaxEligibility(ownerMember, methodKind, taxInfo);
 
-  const showTaxSection = taxRecordingEnabled && (showWorkerTax || showBusinessTax);
+  const hasReceipt = Boolean(prepaid.prepaidReceiptType || prepaid.prepaidReceiptAmount);
+  const showReceipt = Boolean(prepaid.prepaidAmount && (taxRecordingEnabled || hasReceipt || prepaidReceiptInvalid));
+  const showTaxSection = showReceipt || (taxRecordingEnabled && (showWorkerTax || showBusinessTax));
   const dualTaxEligible = showWorkerTax && showBusinessTax;
   const hasWorkerDetailValue = Boolean(taxInfo.yearEndTaxType || (cashReceiptAllowed && taxInfo.cashReceiptType));
   const [taxTab, setTaxTab] = useState<ExpenseTaxScope>(() => (taxInfo.taxScope === 'business' || taxInfo.isBusinessExpense ? 'business' : 'worker'));
@@ -58,8 +66,8 @@ export const ExpenseTaxSection = ({
   const businessTaxActive = showBusinessTax && (dualTaxEligible ? activeTaxScope === 'business' : Boolean(taxInfo.isBusinessExpense));
   const hasBusinessValue = Boolean(taxInfo.isBusinessExpense || selectedBusinessId || taxInfo.proofType || (taxInfo.inputVatAmount ?? 0) > 0);
   const hasTaxInfoValue = Boolean((workerTaxActive && hasWorkerDetailValue) || (businessTaxActive && hasBusinessValue));
-  const hasTaxInfoError = businessIdInvalid || inputVatInvalid;
-  const [taxExpanded, setTaxExpanded] = useState(() => hasTaxInfoValue);
+  const hasTaxInfoError = businessIdInvalid || inputVatInvalid || prepaidReceiptInvalid;
+  const [taxExpanded, setTaxExpanded] = useState(() => hasTaxInfoValue || hasReceipt);
   const isTaxOpen = taxExpanded || hasTaxInfoError;
 
   if (!showTaxSection) return null;
@@ -272,7 +280,7 @@ export const ExpenseTaxSection = ({
 
       {isTaxOpen ? (
         <div className="flex flex-col gap-3 border-t border-border pt-3">
-          {dualTaxEligible ? (
+          {!taxRecordingEnabled ? null : dualTaxEligible ? (
             <>
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -314,6 +322,51 @@ export const ExpenseTaxSection = ({
             </div>
           ) : showBusinessTax ? (
             businessTaxContent
+          ) : null}
+          {showReceipt ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor={`${idPrefix}-prepaid-type`} className="text-xs font-semibold">
+                  선불금 현금영수증
+                </label>
+                <Select
+                  value={prepaid.prepaidReceiptType ?? '__none__'}
+                  onValueChange={(value) =>
+                    onPrepaidReceiptChange({
+                      prepaidReceiptType: value === '__none__' ? null : (value as ExpenseCashReceiptType),
+                      prepaidReceiptAmount: value === '미발급' ? null : prepaid.prepaidReceiptAmount
+                    })
+                  }
+                >
+                  <SelectTrigger id={`${idPrefix}-prepaid-type`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">미확인</SelectItem>
+                    {EXPENSE_CASH_RECEIPT_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {prepaid.prepaidReceiptType !== '미발급' && (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor={`${idPrefix}-prepaid-issued`} className="text-xs font-semibold">
+                    발급 금액
+                  </label>
+                  <NumberInput
+                    id={`${idPrefix}-prepaid-issued`}
+                    value={prepaid.prepaidReceiptAmount ?? null}
+                    invalid={prepaidReceiptInvalid}
+                    onValueChange={(value) => onPrepaidReceiptChange({ prepaidReceiptAmount: value })}
+                    suffix="원"
+                    placeholder="0"
+                  />
+                </div>
+              )}
+            </div>
           ) : null}
         </div>
       ) : null}

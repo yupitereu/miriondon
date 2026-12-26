@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from
 
 import { useAnnualChartTooltip } from './useAnnualChartTooltip';
 
-import { formatWon } from '@/shared/lib';
+import { formatChartWon, formatWon } from '@/shared/lib';
 
 export type AnnualChartPoint = {
   month: number;
@@ -15,8 +15,6 @@ export type AnnualChartPoint = {
   description: string;
   status?: string;
 };
-
-const compactChartWon = (amount: number) => (Math.abs(amount) >= 10_000 ? `${Math.round(amount / 10_000).toLocaleString('ko-KR')}만` : formatWon(amount));
 
 /**
  * 12개월 추이(수입·지출·예산)를 SVG 꺾은선으로 렌더링하고 포인터·키보드 탐색 툴팁을 제공한다.
@@ -165,7 +163,7 @@ export const AnnualChart = ({
                 <div aria-hidden="true" className="relative w-12 shrink-0 text-right text-[10px] leading-none text-muted-foreground tabular-nums">
                   {axisTicks.map((tick, index) => (
                     <span key={index} className="absolute right-1 -translate-y-1/2 whitespace-nowrap" style={{ top: `${((10 + index * 35) / 160) * 100}%` }}>
-                      {tick === 0 ? '0원' : `${tick / 10_000}만`}
+                      {formatChartWon(tick)}
                     </span>
                   ))}
                 </div>
@@ -273,7 +271,7 @@ export const AnnualChart = ({
                         )}
                         style={{ left: `${leftPct}%`, top: `${topPct}%` }}
                       >
-                        {compactChartWon(item.value)}
+                        {formatChartWon(item.value)}
                       </span>
                     );
                   });

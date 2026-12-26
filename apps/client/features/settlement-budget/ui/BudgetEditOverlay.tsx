@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Badge, Button, NumberInput, cn } from '@repo/ui-core';
+import { Badge, Button, NumberInput, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useId, type FormEvent } from 'react';
 
@@ -40,6 +40,9 @@ type BudgetEditOverlayProps = {
   canSubmit?: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onManageCategories: () => void;
+  canDeleteMonth?: boolean;
+  deletingMonth?: boolean;
+  onDeleteMonth?: () => void;
 };
 
 export const BudgetEditOverlay = ({
@@ -62,7 +65,10 @@ export const BudgetEditOverlay = ({
   confirming,
   canSubmit,
   onSubmit,
-  onManageCategories
+  onManageCategories,
+  canDeleteMonth = false,
+  deletingMonth = false,
+  onDeleteMonth
 }: BudgetEditOverlayProps) => {
   const formId = useId();
 
@@ -105,29 +111,25 @@ export const BudgetEditOverlay = ({
 
   const periodTabBar =
     periodTabs && periodTabs.length > 1 && onSelectPeriod ? (
-      <div role="tablist" aria-label="예산 관리 대상 월" className="grid shrink-0 grid-cols-2 rounded-xl bg-muted p-1">
-        {periodTabs.map((tab) => {
-          const active = tab.key === activePeriodKey;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onSelectPeriod(tab.key)}
-              className={cn(
-                'flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors sm:text-sm',
-                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <span className="tabular-nums">{tab.label}</span>
-              <Badge size="sm" variant={tab.hasError ? 'destructive' : tab.isBalanced ? 'positive' : active ? 'warning' : 'neutral'} className="font-bold">
-                {tab.hasError ? '확인' : tab.isBalanced ? '일치' : '차액'}
-              </Badge>
-            </button>
-          );
-        })}
-      </div>
+      <Tabs variant="segment" value={activePeriodKey} onValueChange={onSelectPeriod} className="shrink-0">
+        <TabsList aria-label="예산 관리 대상 월" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 shrink-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+          {periodTabs.map((tab) => {
+            const active = tab.key === activePeriodKey;
+            return (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm sm:text-sm"
+              >
+                <span className="tabular-nums">{tab.label}</span>
+                <Badge size="sm" variant={tab.hasError ? 'destructive' : tab.isBalanced ? 'positive' : active ? 'warning' : 'neutral'} className="font-bold">
+                  {tab.hasError ? '확인' : tab.isBalanced ? '일치' : '차액'}
+                </Badge>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
     ) : null;
 
   const summaryBar = (
@@ -241,7 +243,19 @@ export const BudgetEditOverlay = ({
 
   const footerContent = (
     <div className="flex w-full items-center justify-between gap-2">
-      <div>
+      <div className="flex items-center gap-1">
+        {canDeleteMonth && onDeleteMonth ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={confirming || deletingMonth}
+            onClick={onDeleteMonth}
+            className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+          >
+            {month}월 장부 삭제
+          </Button>
+        ) : null}
         {hasChanges ? (
           <Button type="button" variant="ghost" size="sm" onClick={handleResetDraft} className="gap-1 text-muted-foreground">
             <RotateCcw className="size-3.5" />
@@ -253,7 +267,7 @@ export const BudgetEditOverlay = ({
         <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
           취소
         </Button>
-        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming || !(canSubmit ?? hasChanges)}>
+        <Button type="submit" form={formId} variant="primary" size="md" disabled={confirming || deletingMonth || !(canSubmit ?? hasChanges)}>
           저장
         </Button>
       </div>

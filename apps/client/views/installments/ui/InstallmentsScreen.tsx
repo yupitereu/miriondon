@@ -12,6 +12,7 @@ import { InstallmentsView } from './InstallmentsView';
 
 import { useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { formatIsoDate, invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import {
@@ -25,8 +26,7 @@ import {
   type PrepayInstallmentSubmitPayload,
   type PrepayReflectionPlan
 } from '@/features/ledger-installments';
-import { apiClient } from '@/shared/api';
-import type { InstallmentPlanDto, InstallmentRoundDto, ProfileSettingsDto } from '@/shared/types';
+import type { InstallmentPlanDto, InstallmentRoundDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
@@ -44,10 +44,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
     plan: PrepayReflectionPlan;
   } | null>(null);
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId && ledgers.some((l) => l.id === selectedLedgerId) ? selectedLedgerId : (profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '');
@@ -118,7 +115,9 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
     mutationFn: ({
       ledgerId,
       installmentId,
-      occurrenceIds,
+      rounds,
+      method,
+      payoffFee,
       payoffAmount,
       budgetMonth,
       payoffDate,
@@ -129,7 +128,9 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
       balanceReflections?: PrepayBalanceReflection[];
     }) =>
       prepayInstallmentRequest(ledgerId, installmentId, {
-        occurrenceIds,
+        rounds,
+        method,
+        payoffFee: String(payoffFee),
         payoffAmount: String(payoffAmount),
         budgetMonth,
         payoffDate: formatIsoDate(payoffDate),
@@ -137,7 +138,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
         ...(balanceReflections?.length ? { balanceReflections } : {})
       }),
     onSuccess: async (result, variables) => {
-      toast({ title: result.isFullySettled ? '할부를 전액 선결제 처리했어요' : '선택한 회차를 선결제 처리했어요' });
+      toast({ title: result.isFullySettled ? '할부를 전액 선결제 처리했어요' : '할부 원금을 일부 선결제했어요' });
       await invalidateAllRelated(variables.ledgerId);
     },
     onError: (error) => {
@@ -165,7 +166,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
     (Boolean(activeLedgerId) && (installmentsQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="expenses" title="할부 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="할부 현황" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );
@@ -218,7 +219,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
 
   const handleConfirmPrepay = async (payload: PrepayInstallmentSubmitPayload) => {
     const targetPlan = installmentsQuery.data.plans.find((plan) => plan.id === payload.installmentId);
-    const selectedIdSet = new Set(payload.occurrenceIds);
+    const selectedIdSet = new Set(payload.rounds.map((round) => round.id));
     const selectedRounds = targetPlan ? targetPlan.rounds.filter((round) => selectedIdSet.has(round.id)) : [];
     const reflectionPlan = targetPlan
       ? buildPrepayReflectionPlan({

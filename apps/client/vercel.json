@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["icn1"],
+  "fluid": true,
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "ignoreCommand": "sh ../../scripts/vercel-ignore.sh client"
 }

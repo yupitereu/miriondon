@@ -1,7 +1,8 @@
+import type { MetalUnit } from '@repo/domain';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/shared/api';
-import type { AssetStateDto } from '@/shared/types';
+import type { AssetStateDto, UpdateAssetBalanceResponseDto } from '@/shared/types';
 
 export type AssetStates = Partial<Record<string, AssetStateDto>>;
 
@@ -13,6 +14,12 @@ export const getAssetBalance = (asset: AssetStateDto | undefined): number | null
   if (asset?.balance == null) return null;
   const balance = Number(asset.balance);
   return Number.isSafeInteger(balance) ? balance : null;
+};
+
+export const getAssetPrincipal = (asset: AssetStateDto | undefined): number | null => {
+  if (asset?.principal == null) return null;
+  const principal = Number(asset.principal);
+  return Number.isSafeInteger(principal) ? principal : null;
 };
 
 /** 화면별 조회와 분리된 가계부 자산 상태를 같은 키로 구독한다. */
@@ -49,3 +56,14 @@ export const updateAssetState = async (queryClient: QueryClient, ledgerId: strin
   );
   if (state?.isInvalidated) await queryClient.invalidateQueries({ queryKey });
 };
+
+export type UpdateAssetBalancePayload = {
+  balance?: string;
+  principal?: string | null;
+  quantity?: string;
+  quantityUnit?: MetalUnit;
+  version: string;
+};
+
+export const patchAssetBalance = async (ledgerId: string, assetId: string, payload: UpdateAssetBalancePayload): Promise<UpdateAssetBalanceResponseDto> =>
+  (await apiClient.patch<UpdateAssetBalanceResponseDto>(`/ledgers/${ledgerId}/assets/${assetId}/balance`, payload)).data;

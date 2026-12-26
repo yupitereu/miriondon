@@ -19,7 +19,7 @@ const API_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48
 const API_FAVICON_URL = `data:image/svg+xml,${encodeURIComponent(API_FAVICON_SVG)}`;
 
 export const getAllowedCorsOrigins = (): string[] =>
-  (process.env.CORS_ALLOW_ORIGINS ?? 'https://miriondon.vercel.app')
+  (process.env.CORS_ALLOW_ORIGINS ?? 'https://miriondon.com')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
@@ -75,6 +75,7 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
       callback(null, false);
     },
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Demo-Session', 'X-Demo-Key'],
     optionsSuccessStatus: 200
   });
 

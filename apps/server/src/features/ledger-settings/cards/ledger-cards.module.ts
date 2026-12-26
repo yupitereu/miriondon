@@ -16,6 +16,7 @@ import { LedgerCardsService } from './ledger-cards.service';
 @Module({
   imports: [ConfigModule, DatabaseModule, CryptoModule, RedisModule, AuthModule, LedgerAccessModule],
   controllers: [LedgerCardsController],
-  providers: [LedgerCardsService, CardDiscoveryService, CardSourceService, CardWebSearchService]
+  providers: [LedgerCardsService, CardDiscoveryService, CardSourceService, CardWebSearchService],
+  exports: [LedgerCardsService]
 })
 export class LedgerCardsModule {}

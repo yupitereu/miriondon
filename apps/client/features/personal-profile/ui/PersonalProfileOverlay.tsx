@@ -11,10 +11,11 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { Loader2, LogOut } from 'lucide-react';
+import { ChevronRight, Loader2, LogOut } from 'lucide-react';
+import Link from 'next/link';
 import { Component, Suspense, useId, useRef, useState, type ReactNode } from 'react';
 
 import { parseProfileAvatarColor, useProfileEditorSubView } from './useProfileEditorSubView';
@@ -25,9 +26,34 @@ import { useMemberBusinessSubView } from '@/features/ledger-members';
 import { apiAssetUrl, apiClient } from '@/shared/api';
 import type { AuthMeResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
 
+const PASS_PLAN_LABELS: Record<string, string> = { basic: '베이직', plus: '플러스', family: '패밀리' };
+
+const formatPassExpiry = (iso: string) =>
+  new Date(iso).toLocaleDateString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+
 const showSaveError = (error: unknown) => {
   if (axios.isAxiosError(error) && error.response?.status === 401) return;
   void dialog.alert({ title: '저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+};
+
+// 프로필에서 선택하거나 꿀이에서 확인한 기본 가계부는 같은 저장 순서와 프로필 캐시를 사용한다.
+export const useDefaultLedgerSave = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: 'personal-default-ledger' },
+    mutationFn: async (defaultLedgerId: string | null) => {
+      await apiClient.patch('/profile/default-ledger', { defaultLedgerId }, { errorNotice: 'handled' });
+    },
+    onSuccess: (_data, defaultLedgerId) => {
+      queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, defaultLedgerId } : current));
+    },
+    onError: showSaveError
+  });
 };
 
 export const PersonalProfileOverlay = ({
@@ -97,9 +123,6 @@ export const PersonalProfileOverlay = ({
       onOpenChange={onOpenChange}
       onLogout={onLogout}
       logoutPending={logoutPending}
-      onDefaultSaved={(defaultLedgerId) => {
-        queryClient.setQueryData<ProfileSettingsDto>(PROFILE_QUERY_KEY, (current) => (current ? { ...current, defaultLedgerId } : current));
-      }}
       onTaxSaved={(profile) => queryClient.setQueryData<OnboardingTaxProfileResponseDto>(TAX_PROFILE_QUERY_KEY, { profile })}
     />
   );
@@ -114,7 +137,6 @@ const ProfileContent = ({
   onOpenChange,
   onLogout,
   logoutPending,
-  onDefaultSaved,
   onTaxSaved
 }: {
   user: AuthMeResponseDto;
@@ -125,7 +147,6 @@ const ProfileContent = ({
   onOpenChange: (open: boolean) => void;
   onLogout: () => void;
   logoutPending: boolean;
-  onDefaultSaved: (defaultLedgerId: string | null) => void;
   onTaxSaved: (profile: MemberTaxProfile) => void;
 }) => {
   const [taxProfileOverride, setTaxProfileOverride] = useState<MemberTaxProfile | null>(null);
@@ -136,14 +157,7 @@ const ProfileContent = ({
   const selectId = useId();
   const profileEditor = useProfileEditorSubView();
   const { withdraw, confirmAndWithdraw } = useWithdrawAccount({ onSuccess: () => onOpenChange(false) });
-  const defaultSave = useMutation({
-    scope: { id: 'personal-default-ledger' },
-    mutationFn: async (defaultLedgerId: string | null) => {
-      await apiClient.patch('/profile/default-ledger', { defaultLedgerId }, { errorNotice: 'handled' });
-    },
-    onSuccess: (_data, defaultLedgerId) => onDefaultSaved(defaultLedgerId),
-    onError: showSaveError
-  });
+  const defaultSave = useDefaultLedgerSave();
   const taxSave = useMutation({
     scope: { id: 'personal-tax-settings' },
     mutationFn: async ({ profile }: { profile: MemberTaxProfile; revision: number }) => {
@@ -176,6 +190,7 @@ const ProfileContent = ({
       }),
     onDeleteBusiness: (id) => updateTax({ ...taxProfile, businesses: taxProfile.businesses.filter((item) => item.id !== id) })
   });
+  const availablePasses = (settings.passes ?? []).filter((pass) => pass.status === 'available');
   const activeTitle = business.editing ? business.titleContent : profileEditor.editing ? profileEditor.titleContent : '내 정보';
   return (
     <ResponsiveOverlay open onOpenChange={onOpenChange}>
@@ -258,7 +273,36 @@ const ProfileContent = ({
                   </TaxProfileErrorBoundary>
                 </Suspense>
               )}
-              <section aria-label="계정 작업" className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+              {availablePasses.length > 0 ? (
+                <section className="flex flex-col gap-2 border-t border-border pt-4" aria-label="보유 이용권">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold">보유 이용권</h3>
+                    <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-0.5 px-2.5 text-xs">
+                      <Link href="/settings/ledger" onClick={() => onOpenChange(false)}>
+                        <span>사용하러 가기</span>
+                        <ChevronRight aria-hidden="true" className="size-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
+                  <ul className="flex flex-col gap-2">
+                    {availablePasses.map((pass) => (
+                      <li key={pass.id} className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">{pass.name}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {PASS_PLAN_LABELS[pass.targetPlan] ?? pass.targetPlan} {pass.durationMonths}개월
+                            {pass.expiresAt ? ` · ${formatPassExpiry(pass.expiresAt)} 전까지` : ''}
+                          </p>
+                        </div>
+                        <Badge variant="positive" size="sm" className="shrink-0">
+                          사용 가능
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              <section aria-label="계정 작업" className="flex flex-wrap items-center justify-between gap-2">
                 <Button type="button" variant="outline" size="sm" disabled={logoutPending || withdraw.isPending} onClick={onLogout}>
                   <LogOut className="size-3.5" />
                   로그아웃

@@ -21,11 +21,13 @@ export type AssetDetailsFormValue = {
 };
 
 export type AssetDeactivationBlockInfo = {
+  action: 'deactivate' | 'delete';
   assetName: string;
   currentBalance: number;
   connectedCards: string[];
   connectedFixedIncomes: string[];
   connectedFixedExpenses: string[];
+  futureInstallmentCount?: number;
 };
 
 export type DraftPerformanceTier = {

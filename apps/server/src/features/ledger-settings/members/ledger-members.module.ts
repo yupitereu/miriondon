@@ -14,6 +14,7 @@ import { LedgerMemberSettingsService } from './ledger-member-settings.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, StorageModule, AuthModule, LedgerAccessModule],
   controllers: [LedgerMemberSettingsController, LedgerMemberProfilesController],
+  exports: [LedgerMemberSettingsService],
   providers: [LedgerMemberSettingsService, LedgerMemberProfilesService]
 })
 export class LedgerMembersModule {}

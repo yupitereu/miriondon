@@ -107,7 +107,7 @@ export const AdjustmentEditDialog = ({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="fund-adjust-memo" className="text-xs font-semibold text-foreground">
-                메모 (선택)
+                메모 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
               </label>
               <Input id="fund-adjust-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 지난달 납부 대기 취소 잔액" />
             </div>

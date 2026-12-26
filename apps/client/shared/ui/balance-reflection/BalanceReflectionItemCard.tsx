@@ -30,6 +30,7 @@ export const BalanceReflectionItemCard = ({
   defaultBalanceNotice,
   defaultAdjustmentNotice,
   defaultUnselectedNotice,
+  suppressDefaultNotice = false,
   onChangeMode,
   onSelectAccount
 }: {
@@ -41,6 +42,7 @@ export const BalanceReflectionItemCard = ({
   defaultBalanceNotice: string;
   defaultAdjustmentNotice?: string;
   defaultUnselectedNotice: string;
+  suppressDefaultNotice?: boolean;
   onChangeMode: (mode: BalanceReflectionMode) => void;
   onSelectAccount: (accountId: string) => void;
 }) => {
@@ -59,11 +61,13 @@ export const BalanceReflectionItemCard = ({
         ? (item.unselectedNotice ?? defaultUnselectedNotice)
         : '';
 
-  const noticeNode = activeNoticeText ? (
-    <NoticeBox variant="info" className="mt-2.5">
-      {activeNoticeText}
-    </NoticeBox>
-  ) : null;
+  const hasCustomNotice = isBalanceChecked ? Boolean(item.balanceNotice) : isAdjustmentChecked ? Boolean(item.adjustmentNotice) : Boolean(item.unselectedNotice);
+  const noticeNode =
+    activeNoticeText && (!suppressDefaultNotice || hasCustomNotice) ? (
+      <NoticeBox variant="info" className="mt-2.5">
+        {activeNoticeText}
+      </NoticeBox>
+    ) : null;
 
   return (
     <section

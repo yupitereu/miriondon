@@ -11,6 +11,7 @@ import { LedgerAssetSettingsService } from './ledger-asset-settings.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule],
   controllers: [LedgerAssetSettingsController],
-  providers: [LedgerAssetSettingsService]
+  providers: [LedgerAssetSettingsService],
+  exports: [LedgerAssetSettingsService]
 })
 export class LedgerAssetsModule {}

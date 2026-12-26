@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { CARD_RULE_PERIODS } from '@repo/domain';
 import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
@@ -15,6 +15,21 @@ import { CardDiscoveryService } from './card-discovery.service';
 import { writeCardSearchLog } from './card-search-log';
 import { cardSourceIdentity } from './card-web-search.service';
 import type { CardProductDto, NewCardInput, NewManualCardProductInput } from './ledger-cards.dto';
+
+const MAX_MANUAL_CARD_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_MANUAL_CARD_TOTAL_BYTES = 4 * 1024 * 1024;
+const MANUAL_CARD_ANALYZE_MINUTE_LIMIT = 5;
+const MANUAL_CARD_ANALYZE_DAY_LIMIT = 30;
+const MANUAL_CARD_CREATE_MINUTE_LIMIT = 5;
+const MANUAL_CARD_CREATE_DAY_LIMIT = 20;
+
+const matchesManualCardMagicBytes = (mimetype: string, buffer: Buffer): boolean => {
+  if (mimetype === 'application/pdf') return buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  if (mimetype === 'image/png') return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimetype === 'image/jpeg') return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mimetype === 'image/webp') return buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  return false;
+};
 
 const institutionNames = [
   'KB국민카드',
@@ -506,7 +521,7 @@ export class LedgerCardsService {
         const accounts = await tx
           .select({ id: assets.id })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account'), inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])));
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account'), eq(assets.isPrivate, false), inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])));
         if (!accounts.some((a) => a.id === input.paymentAssetId) || !accounts.some((a) => a.id === input.fundingAssetId)) throw new BadRequestException('연결할 계좌를 확인해 주세요.');
         const [source] = await tx.select().from(cardConditions).where(eq(cardConditions.productId, product.id)).orderBy(desc(cardConditions.version)).limit(1);
         if (!source) throw new NotFoundException('카드 상품의 조건을 찾을 수 없습니다.');
@@ -561,6 +576,23 @@ export class LedgerCardsService {
     }
   }
 
+  private async enforceManualCardRateLimit(userId: string, action: 'analyze' | 'create', perMinuteLimit: number, perDayLimit: number) {
+    const userHash = createHash('sha256').update(userId).digest('hex');
+    let perMinute: { allowed: boolean };
+    let perDay: { allowed: boolean };
+    try {
+      [perMinute, perDay] = await Promise.all([
+        this.redis.consumeRateLimit(`ratelimit:card-manual-${action}:min:${userHash}`, perMinuteLimit, 60),
+        this.redis.consumeRateLimit(`ratelimit:card-manual-${action}:day:${userHash}`, perDayLimit, 86400)
+      ]);
+    } catch {
+      throw new ServiceUnavailableException('카드 자료 처리를 잠시 사용할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!perMinute.allowed || !perDay.allowed) {
+      throw new HttpException('카드 자료 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
   async analyzeManual(
     auth: AuthenticatedRequest['authenticated'],
     ledgerId: string,
@@ -570,13 +602,20 @@ export class LedgerCardsService {
     const { key } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const allowedTypes = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+      let totalBytes = 0;
       for (const file of input.files) {
         if (!allowedTypes.has(file.mimetype)) throw new BadRequestException('PDF, PNG, JPG, WEBP 파일만 첨부할 수 있어요.');
-        if (file.size > 10 * 1024 * 1024) throw new BadRequestException('파일당 10MB 이하만 첨부할 수 있어요.');
+        if (file.size > MAX_MANUAL_CARD_FILE_BYTES) throw new BadRequestException('파일당 4MB 이하만 첨부할 수 있어요.');
+        if (!matchesManualCardMagicBytes(file.mimetype, file.buffer)) throw new BadRequestException('파일 형식이 올바르지 않아요. PDF, PNG, JPG, WEBP 파일인지 확인해 주세요.');
+        totalBytes += file.size;
+      }
+      if (totalBytes > MAX_MANUAL_CARD_TOTAL_BYTES) {
+        throw new BadRequestException('첨부 파일은 합산 4MB 이하만 분석할 수 있어요.');
       }
       if (!input.files.length && !input.sourceText?.trim()) {
         throw new BadRequestException('분석할 상품설명서 파일이나 카드 설명 문구를 입력해 주세요.');
       }
+      await this.enforceManualCardRateLimit(auth.user.id, 'analyze', MANUAL_CARD_ANALYZE_MINUTE_LIMIT, MANUAL_CARD_ANALYZE_DAY_LIMIT);
       return await this.discovery.analyzeManualSources(input);
     } finally {
       key.fill(0);
@@ -586,6 +625,7 @@ export class LedgerCardsService {
   async createManualProduct(auth: AuthenticatedRequest['authenticated'], ledgerId: string, input: NewManualCardProductInput, secret: string): Promise<CardProductDto> {
     const { key } = await this.access.resolve(auth, ledgerId, secret);
     try {
+      await this.enforceManualCardRateLimit(auth.user.id, 'create', MANUAL_CARD_CREATE_MINUTE_LIMIT, MANUAL_CARD_CREATE_DAY_LIMIT);
       const now = new Date();
       const productId = randomUUID();
       const conditionId = randomUUID();

@@ -114,6 +114,7 @@ export const MonthlySpendingChart = ({ categories }: { categories: SpendingCateg
               <li key={item.id}>
                 <button
                   type="button"
+                  data-calculator-value={item.spent}
                   aria-describedby={tooltip?.id === item.id ? tooltipId : undefined}
                   onClick={(event) => showAtElement(item.id, event.currentTarget)}
                   onFocus={(event) => showAtElement(item.id, event.currentTarget)}

@@ -6,7 +6,7 @@ import 'multer';
 import { z } from 'zod';
 
 import { AuthService } from '../auth/auth.service';
-import { cookie, type AuthenticatedRequest } from '../auth/session.guard';
+import { cookie, resolveKeyCache, type AuthenticatedRequest } from '../auth/session.guard';
 import { OnboardingTaxProfileResponseDto } from '../onboarding/onboarding.dto';
 
 import { profileInput, profileTaxInput, ProfileService, settingsInput } from './profile.service';
@@ -15,6 +15,16 @@ class ProfileLedgerDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() icon!: string;
+  @ApiProperty({ enum: ['owner', 'admin', 'member'] }) role!: 'owner' | 'admin' | 'member';
+}
+class ProfilePassDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['signup_trial', 'percent_discount', 'fixed_discount'] }) benefitKind!: string;
+  @ApiProperty({ enum: ['basic', 'plus', 'family'] }) targetPlan!: string;
+  @ApiProperty() durationMonths!: number;
+  @ApiProperty({ enum: ['available', 'used', 'expired'] }) status!: 'available' | 'used' | 'expired';
+  @ApiProperty({ type: String, nullable: true }) expiresAt!: string | null;
 }
 class ProfileSettingsDto {
   @ApiProperty() avatarColor!: string;
@@ -22,6 +32,7 @@ class ProfileSettingsDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) defaultLedgerId!: string | null;
   @ApiProperty() canCreateLedger!: boolean;
   @ApiProperty({ type: [ProfileLedgerDto] }) ledgers!: ProfileLedgerDto[];
+  @ApiProperty({ type: [ProfilePassDto] }) passes!: ProfilePassDto[];
 }
 class ProfileUpdateDto {
   @ApiProperty() name!: string;
@@ -51,12 +62,13 @@ export class ProfileController {
   ) {}
 
   private secret(req: AuthenticatedRequest, res: Response) {
-    const secret = this.auth.ensureKeySecret(req.authenticated.id, cookie(req, 'key_cache'));
-    if (secret.issued) res.cookie('key_cache', secret.token, this.auth.cookieOptions());
+    const secret = this.auth.ensureKeySecret(req.authenticated.id, resolveKeyCache(req));
+    if (secret.issued && !req.authenticated.isDemo) res.cookie('key_cache', secret.token, this.auth.cookieOptions());
     return secret.raw;
   }
 
   private cachedAvatarUrl(req: AuthenticatedRequest) {
+    if (req.authenticated.isDemo) return undefined;
     const value = cookie(req, 'profile_hint');
     if (!value) return undefined;
     try {
@@ -138,13 +150,13 @@ export class ProfileController {
     return this.profile.saveTax(req.authenticated, this.parse(profileTaxInput, body), this.secret(req, res));
   }
 
-  /** 회원 탈퇴를 처리하고 현재 세션 쿠키를 정리한다. */
+  /** 회원 탈퇴를 처리하고 해당 계정의 모든 Redis 세션 및 쿠키를 정리한다. */
   @Delete()
   @ApiOperation({ operationId: 'withdrawAccount', summary: '회원 탈퇴' })
   @ApiOkResponse({ type: SavedDto })
   async withdraw(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
     await this.profile.withdraw(req.authenticated, this.secret(req, res));
-    await this.auth.logout(req.authenticated.id).catch(() => undefined);
+    await this.auth.revokeAllSessions(req.authenticated.userRef, req.authenticated.id).catch(() => undefined);
     res.clearCookie('session', this.auth.cookieOptions(0));
     res.clearCookie('key_cache', this.auth.cookieOptions(0));
     return { ok: true };

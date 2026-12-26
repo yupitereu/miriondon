@@ -60,26 +60,21 @@ export const BalancePreviewCard = ({
       <div className="divide-y divide-border/70 overflow-hidden rounded-md border border-border">
         {previews.map((preview) => {
           const after = preview.before + preview.delta;
-          const rowTint = preview.delta > 0 ? 'bg-income-tint/55' : preview.delta < 0 ? 'bg-expense-tint/55' : 'bg-muted/40';
+          const rowTint = after < 0 ? 'bg-destructive-tint/45' : 'bg-muted/35';
           return (
             <div key={preview.accountId} className={cn('p-2.5', rowTint)}>
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
                 <span>{preview.accountName}</span>
-                <span className={cn('font-bold', preview.delta < 0 ? 'text-expense' : preview.delta > 0 ? 'text-income' : 'text-muted-foreground')}>
+                <span className={cn('font-semibold', preview.delta < 0 ? 'text-expense' : preview.delta > 0 ? 'text-income' : 'text-muted-foreground')}>
                   잔액 {formatSignedWon(preview.delta)}
                 </span>
               </div>
               <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 tabular-nums">
-                <span className="min-w-0 whitespace-normal break-all text-left text-sm font-semibold text-foreground">{formatWon(preview.before)}</span>
+                <span className="min-w-0 whitespace-normal break-all text-left text-sm font-semibold text-muted-foreground">{formatWon(preview.before)}</span>
                 <span aria-hidden="true" className="text-center text-muted-foreground">
                   →
                 </span>
-                <span
-                  className={cn(
-                    'min-w-0 whitespace-normal break-all text-right text-base font-extrabold',
-                    after < 0 ? 'text-destructive' : preview.delta < 0 ? 'text-expense' : preview.delta > 0 ? 'text-income' : 'text-foreground'
-                  )}
-                >
+                <span className={cn('min-w-0 whitespace-normal break-all text-right text-base font-extrabold', after < 0 ? 'text-destructive' : 'text-foreground')}>
                   {formatWon(after)}
                 </span>
               </div>

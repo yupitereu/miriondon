@@ -11,12 +11,13 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { ASSET_STATES_QUERY_KEY } from '@/entities/asset';
 import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient, setSessionTransition } from '@/shared/api';
-import { parseProfileHint, type ProfileHint } from '@/shared/lib';
+import { clearChatFiles, identifyAnalyticsUser, parseProfileHint, resetAnalyticsUser, type ProfileHint } from '@/shared/lib';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
 export const PROFILE_QUERY_KEY = ['profile'] as const;
 export const TAX_PROFILE_QUERY_KEY = ['profile', 'tax'] as const;
+export { TermsConsentDialog } from './TermsConsentDialog';
 
 const ProfileAvatarHintsContext = createContext<{ profileHint?: ProfileHint }>({});
 
@@ -115,16 +116,45 @@ export const setProfileHint = (avatarSrc: string | null, color: string, name?: s
   });
 };
 
+const DEMO_SESSION_STORAGE_KEY = 'miriondon:demo-session';
+
+const hasActiveDemoSession = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+};
+
+const clearStoredDemoSession = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+    window.dispatchEvent(new Event('miriondon:demo-session-change'));
+  } catch {
+    // 무시한다.
+  }
+};
+
 const fetchSession = async () => {
   try {
     const { data } = await apiClient.get<AuthMeResponseDto>('/auth/me', { session: 'optional' });
-    markSessionPresent();
-    setProfileIdentityHint(data.displayName, data.email);
+    if (!hasActiveDemoSession()) {
+      markSessionPresent();
+      setProfileIdentityHint(data.displayName, data.email);
+      identifyAnalyticsUser(data.id);
+    }
     return data;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      clearSessionHint();
-      clearProfileHint();
+      if (hasActiveDemoSession()) {
+        clearStoredDemoSession();
+      } else {
+        clearChatFiles();
+        clearSessionHint();
+        clearProfileHint();
+      }
     }
     throw error;
   }
@@ -132,7 +162,7 @@ const fetchSession = async () => {
 
 const fetchLedgerProfile = async () => {
   const { data } = await apiClient.get<ProfileSettingsDto>('/profile', { session: 'optional' });
-  setProfileHint(data.avatarSrc, data.avatarColor);
+  if (!hasActiveDemoSession()) setProfileHint(data.avatarSrc, data.avatarColor);
   return data;
 };
 
@@ -158,18 +188,46 @@ export const useCachedSession = (enabled = true) =>
     queryFn: fetchSession
   });
 
-export const useLedgerProfile = (enabled: boolean) =>
-  useQuery({
+const fetchRequiredLedgerProfile = async () => {
+  const { data } = await apiClient.get<ProfileSettingsDto>('/profile');
+  if (!hasActiveDemoSession()) setProfileHint(data.avatarSrc, data.avatarColor);
+  return data;
+};
+
+const useHasProfileError = () => useQueryClient().getQueryState(PROFILE_QUERY_KEY)?.status === 'error';
+
+export const useLedgerProfile = (enabled: boolean) => {
+  const hasError = useHasProfileError();
+  return useQuery({
     queryKey: PROFILE_QUERY_KEY,
-    enabled,
+    enabled: enabled && !hasError,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
     queryFn: fetchLedgerProfile
   });
+};
 
-export const useCachedLedgerProfile = (enabled = true) =>
-  useQuery({
+export const useRequiredLedgerProfile = () => {
+  const hasError = useHasProfileError();
+  return useQuery({
     queryKey: PROFILE_QUERY_KEY,
-    enabled,
+    enabled: !hasError,
+    staleTime: 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    queryFn: fetchRequiredLedgerProfile
+  });
+};
+
+export const useCachedLedgerProfile = (enabled = true) => {
+  const hasError = useHasProfileError();
+  return useQuery({
+    queryKey: PROFILE_QUERY_KEY,
+    enabled: enabled && !hasError,
     staleTime: Infinity,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
@@ -177,11 +235,20 @@ export const useCachedLedgerProfile = (enabled = true) =>
     retry: false,
     queryFn: fetchLedgerProfile
   });
+};
 
 const resetClientSessionState = (queryClient: ReturnType<typeof useQueryClient>) => {
   setSessionTransition('ended');
+  clearChatFiles();
   clearSessionHint();
   clearProfileHint();
+  resetAnalyticsUser();
+  if (typeof window !== 'undefined') {
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const key = window.sessionStorage.key(i);
+      if (key?.startsWith('miriondon-ai-chat:')) window.sessionStorage.removeItem(key);
+    }
+  }
   useLedgerSelection.getState().selectLedger(null);
   queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
   queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
@@ -265,8 +332,19 @@ export const useWithdrawAccount = (options?: { onSuccess?: () => void }) => {
 
 export const AuthGuard = ({ children, fallback, profileHint }: { children: ReactNode; fallback?: ReactNode; profileHint?: ProfileHint }) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const session = useSession({ staleTime: 60 * 1000, refetchOnMount: true });
   const unauthorized = axios.isAxiosError(session.error) && session.error.response?.status === 401;
+
+  useEffect(() => {
+    if (unauthorized || queryClient.getQueryData(PROFILE_QUERY_KEY)) return;
+    void queryClient.prefetchQuery({
+      queryKey: PROFILE_QUERY_KEY,
+      staleTime: 60 * 1000,
+      retry: false,
+      queryFn: fetchLedgerProfile
+    });
+  }, [queryClient, unauthorized]);
 
   useEffect(() => {
     if (unauthorized && !session.isFetching) router.replace('/auth');

@@ -8,8 +8,9 @@ import { ArrowRight, Home, Link2Off, LogOut, UserCheck } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { useLedgerSelection } from '@/entities/ledger';
 import { apiClient, setSessionTransition } from '@/shared/api';
-import type { AuthMeResponseDto, InvitationPreviewDto } from '@/shared/types';
+import type { AuthMeResponseDto, InvitationAcceptDto, InvitationPreviewDto } from '@/shared/types';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const STORAGE_KEY = 'miriondon-invitation';
@@ -121,8 +122,9 @@ export const InvitationDialog = () => {
     if (!token || busy) return;
     setBusy(true);
     try {
-      await apiClient.post('/invitations/accept', { token }, { errorNotice: 'handled' });
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      const { data } = await apiClient.post<InvitationAcceptDto>('/invitations/accept', { token }, { errorNotice: 'handled' });
+      if (data?.ledgerId) useLedgerSelection.getState().selectLedger(data.ledgerId);
+      queryClient.removeQueries({ queryKey: ['profile'] });
       sessionStorage.removeItem(STORAGE_KEY);
       setToken(null);
       setInvitation(null);

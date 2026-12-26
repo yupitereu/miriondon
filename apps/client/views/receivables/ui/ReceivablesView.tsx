@@ -9,13 +9,11 @@ import {
   SearchFilterToolbar,
   SummaryHeroCard,
   TransactionListHeader,
-  TransactionMobileRow,
   type PeriodMonthValue,
   type ProfileAvatarColor
 } from '@repo/ui-composition';
-import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ChevronDown, Landmark, SlidersHorizontal } from 'lucide-react';
-import Link from 'next/link';
+import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
+import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import type { LedgerSummary } from '@/entities/ledger';
@@ -30,9 +28,23 @@ import {
   type ReceivableTabKey
 } from '@/features/ledger-receivables';
 import { apiAssetUrl } from '@/shared/api';
-import { formatWon } from '@/shared/lib';
+import { useAssistantReview, formatWon, useStoredJson } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableEntryDto, ReceivableRecordDto, ReceivablesResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
+
+const DEFAULT_RECEIVABLES_SUMMARY_OPEN: Record<ReceivableTabKey, boolean> = {
+  waiting: true,
+  completed: false
+};
+
+const parseReceivablesSummaryOpen = (parsed: unknown): Record<ReceivableTabKey, boolean> | null => {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  return {
+    waiting: typeof record.waiting === 'boolean' ? record.waiting : DEFAULT_RECEIVABLES_SUMMARY_OPEN.waiting,
+    completed: typeof record.completed === 'boolean' ? record.completed : DEFAULT_RECEIVABLES_SUMMARY_OPEN.completed
+  };
+};
 
 const TAB_ITEMS: ReadonlyArray<{ key: ReceivableTabKey; label: string }> = [
   { key: 'waiting', label: '정산 대기' },
@@ -99,7 +111,6 @@ export type ReceivablesViewProps = {
   ledgers: LedgerSummary[];
   activeLedgerId: string;
   onLedgerChange: (ledgerId: string) => void;
-  onAddExpense: () => void;
   onEditRecord: (record: ReceivableRecordDto) => void;
   onConfirmBulkReceive: (payload: BulkReceiveReceivablesRequest) => Promise<void> | void;
   isBulkReceivePending?: boolean;
@@ -115,7 +126,6 @@ export const ReceivablesView = ({
   ledgers,
   activeLedgerId,
   onLedgerChange,
-  onAddExpense,
   onEditRecord,
   onConfirmBulkReceive,
   isBulkReceivePending = false,
@@ -128,7 +138,11 @@ export const ReceivablesView = ({
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [summaryOpenByTab, setSummaryOpenByTab] = useState<Record<ReceivableTabKey, boolean>>({ waiting: true, completed: false });
+  const [summaryOpenByTab, setSummaryOpenByTab] = useStoredJson<Record<ReceivableTabKey, boolean>>(
+    activeLedgerId ? `miriondon:receivables:summary-open:${activeLedgerId}` : '',
+    DEFAULT_RECEIVABLES_SUMMARY_OPEN,
+    parseReceivablesSummaryOpen
+  );
   const [bulkDialogState, setBulkDialogState] = useState<{ open: boolean; nonce: number }>({ open: false, nonce: 0 });
 
   const isCompletedTab = activeTab === 'completed';
@@ -223,6 +237,13 @@ export const ReceivablesView = ({
       return [record.merchant, record.memo, record.paymentMethod, record.yearMonth, peopleText, depositText].some((field) => field.toLowerCase().includes(q));
     });
   }, [tabBaseRecords, activeTab, searchQuery, activeSelectedPeople, activeSelectedDepositAccounts, getVisiblePeopleDescriptors]);
+
+  const [reviewEntryId, setReviewEntryId] = useState<string | null>(null);
+  useAssistantReview(activeLedgerId, ['receive'], ({ targetId }) => {
+    if (!targetId || !waitingRecords.some((record) => record.entries.some((entry) => entry.id === targetId))) return;
+    setReviewEntryId(targetId);
+    setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }));
+  });
 
   const selectedRecords = useMemo(() => visibleRecords.filter((record) => !excludedIds.has(record.id)), [visibleRecords, excludedIds]);
 
@@ -346,23 +367,6 @@ export const ReceivablesView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      onAddExpense={onAddExpense}
-      mobileActions={
-        <Button asChild variant="ghost" size="sm" className="-mr-2 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground">
-          <Link href="/assets">
-            <Landmark className="size-3.5" />
-            <span>자산</span>
-          </Link>
-        </Button>
-      }
-      desktopActions={
-        <Button asChild variant="outline" size="md" className="gap-1.5">
-          <Link href="/assets">
-            <Landmark className="size-4" />
-            <span>자산 현황 보기</span>
-          </Link>
-        </Button>
-      }
       overlays={overlays}
     >
       {/* Top Hero Summary */}
@@ -381,40 +385,37 @@ export const ReceivablesView = ({
       />
 
       {/* Status Tabs */}
-      <div role="tablist" aria-label="회수 상태 탭" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-        {TAB_ITEMS.map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleTabChange(tab.key)}
-              className={cn(
-                'flex min-h-control-md cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors md:text-sm',
-                active ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <span className="truncate">{tab.label}</span>
-              <span
-                className={cn(
-                  'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
-                  active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
-                )}
+      <Tabs variant="segment" value={activeTab} onValueChange={(value) => handleTabChange(value as typeof activeTab)}>
+        <TabsList aria-label="회수 상태 탭" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+          {TAB_ITEMS.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                onClick={() => handleTabChange(tab.key)}
+                className="flex min-h-control-md items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground hover:text-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm md:text-sm"
               >
-                {countByTab[tab.key]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span className="truncate">{tab.label}</span>
+                <span
+                  className={cn(
+                    'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums',
+                    active ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-muted-foreground'
+                  )}
+                >
+                  {countByTab[tab.key]}
+                </span>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {/* Active Tab Person Summary / Statistics */}
       {activeTab === 'waiting' || visibleRecords.length > 0 ? (
         <Card padding="none" className="gap-0 overflow-hidden" aria-label={personSummaryTitle}>
           <div className="flex min-h-11 items-center justify-between gap-2 transition-colors hover:bg-muted/35">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-2.5 pl-3.5 md:pl-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-list-y pl-4 md:pl-4">
               <button
                 type="button"
                 aria-expanded={isSummaryOpen}
@@ -436,7 +437,7 @@ export const ReceivablesView = ({
               aria-label={`${personSummaryTitle} ${isSummaryOpen ? '접기' : '펼치기'}`}
               onClick={() => setSummaryOpenByTab((prev) => ({ ...prev, [activeTab]: !prev[activeTab] }))}
               className={cn(
-                'flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-2.5 pr-3.5 pl-2 text-xs font-extrabold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm',
+                'flex min-h-11 flex-1 cursor-pointer items-center justify-end gap-1.5 py-list-y pr-4 pl-2 text-xs font-extrabold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:pr-4 md:text-sm',
                 isCompletedTab ? 'text-foreground' : 'text-positive'
               )}
             >
@@ -445,8 +446,15 @@ export const ReceivablesView = ({
             </button>
           </div>
 
-          {isSummaryOpen ? (
-            <div className="border-t border-border">
+          <div
+            aria-hidden={!isSummaryOpen}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+              isSummaryOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            )}
+          >
+            <div className="min-h-0 overflow-hidden" inert={!isSummaryOpen || undefined}>
+              <div className="border-t border-border">
               {personSummary.length === 0 ? (
                 <p className="px-4 py-5 text-center text-xs text-muted-foreground">선택된 내역 없음</p>
               ) : activeTab === 'waiting' ? (
@@ -454,7 +462,7 @@ export const ReceivablesView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {personSummary.map((item) => (
-                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-list-x py-list-y">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{item.count}건</span>
@@ -471,19 +479,19 @@ export const ReceivablesView = ({
                   <table className="hidden w-full table-fixed border-collapse text-sm md:table">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
                         </th>
-                        <th scope="col" className="w-24 px-2 py-2.5 text-center font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-2 py-list-y text-center font-medium whitespace-nowrap">
                           대기 건수
                         </th>
-                        <th scope="col" className="w-28 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-32">
+                        <th scope="col" className="w-28 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
                           총액
                         </th>
-                        <th scope="col" className="w-28 px-2 py-2.5 text-right font-medium whitespace-nowrap lg:w-32">
+                        <th scope="col" className="w-28 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
                           회수액
                         </th>
-                        <th scope="col" className="w-28 py-2.5 pr-4 pl-2 text-right font-medium whitespace-nowrap lg:w-36">
+                        <th scope="col" className="w-28 py-list-y pr-4 pl-2 text-right font-medium whitespace-nowrap lg:w-36">
                           미회수액
                         </th>
                       </tr>
@@ -491,13 +499,13 @@ export const ReceivablesView = ({
                     <tbody className="divide-y divide-border">
                       {personSummary.map((item) => (
                         <tr key={item.person.personKey}>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-list-y">
                             <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           </td>
-                          <td className="px-2 py-2.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.count}건</td>
-                          <td className="px-2 py-2.5 text-right text-xs font-medium text-foreground tabular-nums whitespace-nowrap">{formatWon(item.targetAmount)}</td>
-                          <td className="px-2 py-2.5 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
-                          <td className="py-2.5 pr-4 pl-2 text-right text-xs font-extrabold text-positive tabular-nums whitespace-nowrap">{formatWon(item.amount)}</td>
+                          <td className="px-2 py-list-y text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{item.count}건</td>
+                          <td className="px-2 py-list-y text-right text-xs font-medium text-foreground tabular-nums whitespace-nowrap">{formatWon(item.targetAmount)}</td>
+                          <td className="px-2 py-list-y text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
+                          <td className="py-list-y pr-4 pl-2 text-right text-xs font-extrabold text-positive tabular-nums whitespace-nowrap">{formatWon(item.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -508,7 +516,7 @@ export const ReceivablesView = ({
                   {/* Mobile Compact List (< 768px) */}
                   <ul className="divide-y divide-border md:hidden">
                     {personSummary.map((item) => (
-                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs tabular-nums">
+                      <li key={item.person.personKey} className="flex items-center justify-between gap-2 px-list-x py-list-y text-xs tabular-nums">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           <span className="shrink-0 text-[11px] text-muted-foreground">{item.count}건</span>
@@ -522,13 +530,13 @@ export const ReceivablesView = ({
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
                     <thead className="bg-muted/45 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
                         </th>
-                        <th scope="col" className="w-24 px-3 py-2.5 text-center font-medium whitespace-nowrap">
+                        <th scope="col" className="w-24 px-3 py-list-y text-center font-medium whitespace-nowrap">
                           건수
                         </th>
-                        <th scope="col" className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                        <th scope="col" className="px-4 py-list-y text-right font-medium whitespace-nowrap">
                           회수 완료 금액
                         </th>
                       </tr>
@@ -536,11 +544,11 @@ export const ReceivablesView = ({
                     <tbody className="divide-y divide-border tabular-nums">
                       {personSummary.map((item) => (
                         <tr key={item.person.personKey}>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-list-y">
                             <PersonChip person={item.person} size="sm" labelClassName="text-xs font-bold text-foreground" />
                           </td>
-                          <td className="px-3 py-2.5 text-center text-muted-foreground whitespace-nowrap">{item.count}건</td>
-                          <td className="px-4 py-2.5 text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
+                          <td className="px-3 py-list-y text-center text-muted-foreground whitespace-nowrap">{item.count}건</td>
+                          <td className="px-4 py-list-y text-right font-extrabold text-foreground whitespace-nowrap">{formatWon(item.receivedAmount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -548,7 +556,8 @@ export const ReceivablesView = ({
                 </>
               )}
             </div>
-          ) : null}
+            </div>
+          </div>
         </Card>
       ) : null}
 
@@ -562,7 +571,7 @@ export const ReceivablesView = ({
             aria-label={detailFilterCount > 0 ? `상세 검색 ${detailFilterCount}개 선택됨` : '상세 검색'}
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -626,45 +635,67 @@ export const ReceivablesView = ({
           />
         ) : (
           <>
-            {/* Mobile Stacked Rows (< 768px) */}
-            <div className="divide-y divide-border md:hidden">
-              {visibleRecords.map((record) => {
-                const totals = getReceivableTotals(record);
-                const checked = !excludedIds.has(record.id);
-                const peopleDescriptors = getVisiblePeopleDescriptors(record.entries, activeTab);
-                const depositSummary = formatDepositAccountsSummary(record.entries);
+            {/* Mobile Date-Grouped Rows (< 768px) */}
+            <div className="md:hidden">
+              {Array.from(
+                visibleRecords.reduce((groups, record) => {
+                  const list = groups.get(record.dateLabel) ?? [];
+                  list.push(record);
+                  groups.set(record.dateLabel, list);
+                  return groups;
+                }, new Map<string, typeof visibleRecords>())
+              ).map(([dateLabel, dateItems]) => (
+                <section key={dateLabel} aria-label={`${dateLabel} 정산 내역`} className="border-t border-border-strong/60 first:border-t-0">
+                  <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground/75 tabular-nums">{dateLabel}</div>
+                  <div className="divide-y divide-border">
+                    {dateItems.map((record) => {
+                      const totals = getReceivableTotals(record);
+                      const checked = !excludedIds.has(record.id);
+                      const peopleDescriptors = getVisiblePeopleDescriptors(record.entries, activeTab);
+                      const depositSummary = formatDepositAccountsSummary(record.entries);
 
-                return (
-                  <TransactionMobileRow
-                    key={record.id}
-                    onClick={() => onEditRecord(record)}
-                    leading={activeTab === 'waiting' ? <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} /> : undefined}
-                    date={<span className="text-xs font-medium text-muted-foreground tabular-nums">{record.dateLabel}</span>}
-                    category={<span className="truncate text-xs font-medium text-muted-foreground">{record.categoryLabel}</span>}
-                    content={
-                      <div className="min-w-0 flex flex-col gap-0.5">
-                        <span className="truncate text-sm font-bold text-foreground">{record.merchant}</span>
-                        {record.memo ? <span className="truncate text-xs text-muted-foreground">{record.memo}</span> : null}
-                      </div>
-                    }
-                    amount={
-                      <span className={cn('shrink-0 text-sm font-extrabold tabular-nums', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
-                        {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
-                      </span>
-                    }
-                    metadata={
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="inline-flex shrink-0 flex-wrap items-center gap-1">
-                          {peopleDescriptors.map((person) => (
-                            <PersonChip key={person.personKey} person={person} size="xs" showLabel={false} showNameOnHover />
-                          ))}
-                        </span>
-                        <span className="truncate">{depositSummary}</span>
-                      </div>
-                    }
-                  />
-                );
-              })}
+                      return (
+                        <div key={record.id} className="flex min-h-21 items-center transition-colors hover:bg-muted/35">
+                          {activeTab === 'waiting' ? (
+                            <div className="shrink-0 pl-list-x -mr-1">
+                              <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} />
+                            </div>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => onEditRecord(record)}
+                            className="flex min-h-21 min-w-0 flex-1 cursor-pointer items-center gap-3 px-list-x py-list-y text-left focus-visible:outline-2 focus-visible:outline-primary"
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-sm font-bold text-foreground">{record.merchant}</span>
+                                <Badge variant="neutral" className="shrink-0">
+                                  {record.categoryLabel}
+                                </Badge>
+                              </div>
+                              {record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{record.memo}</span> : null}
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
+                                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+                                  {peopleDescriptors.map((person) => (
+                                    <PersonChip key={person.personKey} person={person} size="xs" showLabel={false} showNameOnHover />
+                                  ))}
+                                </span>
+                                <span className="truncate">{depositSummary}</span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className={cn('shrink-0 text-sm font-extrabold tabular-nums', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
+                                {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
+                              </span>
+                              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/60" />
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
 
             {/* Tablet / PC Table (>= 768px) */}
@@ -704,8 +735,8 @@ export const ReceivablesView = ({
                             <Checkbox checked={checked} aria-label={`${record.merchant} 선택`} onCheckedChange={() => handleToggleItem(record.id)} />
                           </td>
                         ) : null}
-                        <td className="px-2 py-3.5 text-center text-xs text-muted-foreground tabular-nums whitespace-nowrap">{record.dateLabel}</td>
-                        <td className="min-w-0 px-3 py-3.5">
+                        <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{record.dateLabel}</td>
+                        <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="truncate font-bold text-foreground">{record.merchant}</span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -714,19 +745,19 @@ export const ReceivablesView = ({
                             </span>
                           </div>
                         </td>
-                        <td className="px-2 py-3.5 text-center whitespace-nowrap">
+                        <td className="px-2 py-4 text-center whitespace-nowrap">
                           <span className="inline-flex flex-wrap items-center justify-center gap-1">
                             {peopleDescriptors.map((person) => (
                               <PersonChip key={person.personKey} person={person} size="sm" showLabel={false} showNameOnHover />
                             ))}
                           </span>
                         </td>
-                        <td className="hidden truncate px-2 py-3.5 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">{depositSummary}</td>
-                        <td className="px-2 py-3.5 text-right text-xs tabular-nums whitespace-nowrap">
+                        <td className="hidden truncate px-2 py-4 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">{depositSummary}</td>
+                        <td className="px-2 py-4 text-right text-xs tabular-nums whitespace-nowrap">
                           <span className="block font-semibold text-foreground">{formatWon(totals.targetTotal)}</span>
                           <span className="block text-[11px] text-muted-foreground">회수 {formatWon(totals.receivedTotal)}</span>
                         </td>
-                        <td className={cn('py-3.5 pl-2 pr-4 text-right font-extrabold tabular-nums whitespace-nowrap', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
+                        <td className={cn('py-4 pl-2 pr-4 text-right font-extrabold tabular-nums whitespace-nowrap', activeTab === 'waiting' ? 'text-positive' : 'text-foreground')}>
                           {formatWon(activeTab === 'waiting' ? totals.uncollectedTotal : totals.receivedTotal)}
                         </td>
                       </tr>
@@ -740,14 +771,17 @@ export const ReceivablesView = ({
 
         {/* Bottom Selection Action Bar */}
         {visibleRecords.length > 0 && activeTab === 'waiting' ? (
-          <div className="flex flex-col gap-2.5 border-t border-border bg-muted/40 p-3.5 md:flex-row md:items-center md:justify-end">
+          <div className="flex flex-col gap-section-gap border-t border-border bg-muted/40 p-4 md:flex-row md:items-center md:justify-end">
             <div className="flex md:shrink-0 md:items-center">
               <Button
                 type="button"
                 variant="primary"
                 size="md"
                 disabled={selectedRecords.length === 0 || isBulkReceivePending}
-                onClick={() => setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }))}
+                onClick={() => {
+                  setReviewEntryId(null);
+                  setBulkDialogState((prev) => ({ open: true, nonce: prev.nonce + 1 }));
+                }}
                 className="w-full md:w-auto"
               >
                 회수 완료
@@ -757,7 +791,7 @@ export const ReceivablesView = ({
         ) : null}
 
         {visibleRecords.length > 0 && activeTab === 'completed' ? (
-          <div className="border-t border-border bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground md:px-4">
+          <div className="border-t border-border bg-muted/25 px-list-x py-list-y text-xs text-muted-foreground md:px-4">
             거래를 클릭하면 지출 상세에서 상대별 회수한 금액과 입금 계좌 기록을 확인·정정할 수 있어요.
           </div>
         ) : null}
@@ -804,7 +838,13 @@ export const ReceivablesView = ({
         key={bulkDialogState.nonce}
         open={bulkDialogState.open}
         onOpenChange={(open) => setBulkDialogState((prev) => ({ ...prev, open }))}
-        records={selectedRecords}
+        records={
+          reviewEntryId
+            ? waitingRecords
+                .filter((record) => record.entries.some((entry) => entry.id === reviewEntryId))
+                .map((record) => ({ ...record, entries: record.entries.filter((entry) => entry.id === reviewEntryId) }))
+            : selectedRecords
+        }
         accounts={data.accounts}
         memberProfilesById={memberProfilesById}
         isPending={isBulkReceivePending}

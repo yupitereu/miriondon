@@ -1,12 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LandingFooter } from './LandingFooter';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('@/shared/api', () => ({ apiClient: { get } }));
+const { get, setSessionTransition } = vi.hoisted(() => ({ get: vi.fn(), setSessionTransition: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/shared/api', () => ({
+  apiClient: { get, post: vi.fn(), delete: vi.fn() },
+  setSessionTransition,
+  getDemoSession: () => null,
+  setDemoSession: vi.fn(),
+  clearDemoSession: vi.fn(),
+  isDemoMode: () => false
+}));
 vi.mock('@/shared/ui', () => ({ BrandSymbol: () => null, BrandWordmark: () => null }));
 const renderFooter = () =>
   render(
@@ -40,7 +48,7 @@ describe('landing CTA', () => {
   ])('links authenticated users according to their ledgers', async (ledgers, destination) => {
     get.mockImplementation(async (path: string) => (path === '/profile' ? { data: { ledgers } } : { data: { id: 'user' } }));
     renderFooter();
-    expect((await screen.findByRole('link', { name: /무료로 시작하기/ })).getAttribute('href')).toBe(destination);
+    await waitFor(() => expect(screen.getByRole('link', { name: /무료로 시작하기/ }).getAttribute('href')).toBe(destination));
     expect(get).toHaveBeenCalledTimes(2);
   });
 });

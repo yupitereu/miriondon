@@ -1,4 +1,4 @@
-export const ASSET_KIND_VALUES = ['cash_account', 'savings_investment', 'receivable_deposit', 'liability'] as const;
+export const ASSET_KIND_VALUES = ['cash_account', 'savings_deposit', 'investment', 'real_estate', 'receivable_deposit', 'liability'] as const;
 
 export type AssetKind = (typeof ASSET_KIND_VALUES)[number];
 
@@ -10,7 +10,9 @@ export type AssetKindOption = {
 
 export const ASSET_KIND_OPTIONS: readonly AssetKindOption[] = [
   { value: 'cash_account', label: '생활 자금', counterpartyColumn: '연결 항목' },
-  { value: 'savings_investment', label: '저축·투자·외화', counterpartyColumn: '금융기관' },
+  { value: 'savings_deposit', label: '저축·예적금', counterpartyColumn: '금융기관' },
+  { value: 'investment', label: '투자·연금·외화', counterpartyColumn: '금융기관' },
+  { value: 'real_estate', label: '부동산', counterpartyColumn: '소재지/메모' },
   { value: 'receivable_deposit', label: '대여·임차보증금', counterpartyColumn: '채무자' },
   { value: 'liability', label: '부채·임대보증금', counterpartyColumn: '채권자' }
 ] as const;
@@ -22,10 +24,13 @@ export const ASSET_SUBTYPE_VALUES = [
   'digital_asset',
   'stock_bond_fund',
   'pension',
+  'insurance',
   'foreign_currency_account',
   'foreign_cash',
   'gold_account',
   'physical_gold',
+  'silver_account',
+  'physical_silver',
   'real_estate',
   'loan_receivable',
   'rental_deposit_asset',
@@ -47,18 +52,23 @@ export const ASSET_SUBTYPES_BY_KIND: Record<AssetKind, readonly AssetSubtypeOpti
     { value: 'bank_account', label: '입출금 계좌' },
     { value: 'cash', label: '현금' }
   ],
-  savings_investment: [
+  savings_deposit: [
     { value: 'bank_account', label: '입출금 계좌' },
-    { value: 'savings', label: '예·적금' },
-    { value: 'digital_asset', label: '디지털 자산(코인)' },
+    { value: 'savings', label: '예·적금' }
+  ],
+  investment: [
     { value: 'stock_bond_fund', label: '주식·채권·펀드' },
     { value: 'pension', label: '연금' },
+    { value: 'insurance', label: '보험' },
     { value: 'foreign_currency_account', label: '외화 계좌' },
     { value: 'foreign_cash', label: '외화 현금' },
     { value: 'gold_account', label: '금 통장' },
-    { value: 'physical_gold', label: '금 실물' },
-    { value: 'real_estate', label: '부동산' }
+    { value: 'physical_gold', label: '금 현물' },
+    { value: 'silver_account', label: '은 통장' },
+    { value: 'physical_silver', label: '은 현물' },
+    { value: 'digital_asset', label: '디지털 자산(코인)' }
   ],
+  real_estate: [{ value: 'real_estate', label: '부동산' }],
   receivable_deposit: [
     { value: 'rental_deposit_asset', label: '임차 보증금' },
     { value: 'loan_receivable', label: '대여금' }
@@ -73,10 +83,16 @@ export const ASSET_SUBTYPES_BY_KIND: Record<AssetKind, readonly AssetSubtypeOpti
 
 export const ASSET_SUBTYPE_CODES_BY_KIND: Record<AssetKind, readonly AssetSubtype[]> = {
   cash_account: ASSET_SUBTYPES_BY_KIND.cash_account.map(({ value }) => value),
-  savings_investment: ASSET_SUBTYPES_BY_KIND.savings_investment.map(({ value }) => value),
+  savings_deposit: ASSET_SUBTYPES_BY_KIND.savings_deposit.map(({ value }) => value),
+  investment: ASSET_SUBTYPES_BY_KIND.investment.map(({ value }) => value),
+  real_estate: ASSET_SUBTYPES_BY_KIND.real_estate.map(({ value }) => value),
   receivable_deposit: ASSET_SUBTYPES_BY_KIND.receivable_deposit.map(({ value }) => value),
   liability: ASSET_SUBTYPES_BY_KIND.liability.map(({ value }) => value)
 };
+
+/** 저축·예적금(입출금 계좌 제외), 투자·연금·외화, 부동산 자산에만 선택적으로 투자·매입 원금을 입력할 수 있다. */
+export const supportsAssetPrincipal = (kind: string, subtype: string): boolean =>
+  (kind === 'savings_deposit' && subtype !== 'bank_account') || kind === 'investment' || kind === 'real_estate';
 
 export const CARD_TYPE_VALUES = ['credit', 'debit'] as const;
 
@@ -159,13 +175,30 @@ export const CARD_INSTALLMENT_RULE_VALUES = CARD_INSTALLMENT_RULE_OPTIONS.map(({
 
 export type CardInstallmentRule = (typeof CARD_INSTALLMENT_RULES)[keyof typeof CARD_INSTALLMENT_RULES];
 
-export const GOLD_UNIT_VALUES = ['g', '돈'] as const;
+// 기존 금 자산의 세부 유형을 그대로 유지하고, 평가에 사용할 금속만 판별한다.
+export const metalForSubtype = (subtype: string) => {
+  if (subtype === 'gold_account' || subtype === 'physical_gold') return 'gold';
+  if (subtype === 'silver_account' || subtype === 'physical_silver') return 'silver';
+  return null;
+};
+export const metalCentigrams = (unit: string) => (unit === 'kg' ? 100000n : unit === '돈' ? 375n : 100n);
 
-export type GoldUnit = (typeof GOLD_UNIT_VALUES)[number];
+/** 원/g 단가와 입력 중량을 십진 문자열로 받아 최종 평가액에서만 원 단위로 반올림한다. */
+export const metalValue = (gramPrice: string, unit: string, quantity = '1') => {
+  const [price, decimals = ''] = gramPrice.split('.');
+  const [whole, fraction = ''] = quantity.split('.');
+  const numerator = BigInt(price + decimals) * BigInt(whole + fraction) * metalCentigrams(unit);
+  const divisor = BigInt('100' + '0'.repeat(decimals.length + fraction.length));
+  return (numerator + divisor / 2n) / divisor;
+};
+export const METAL_UNIT_VALUES = ['g', '돈', 'kg'] as const;
 
-export const GOLD_UNIT_OPTIONS: readonly { value: GoldUnit; label: string }[] = [
+export type MetalUnit = (typeof METAL_UNIT_VALUES)[number];
+
+export const METAL_UNIT_OPTIONS: readonly { value: MetalUnit; label: string }[] = [
   { value: '돈', label: '돈 (3.75g)' },
-  { value: 'g', label: 'g (그램)' }
+  { value: 'g', label: 'g (그램)' },
+  { value: 'kg', label: 'kg (킬로그램)' }
 ] as const;
 
 export const CURRENCY_NAMES: Record<string, string> = {

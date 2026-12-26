@@ -130,6 +130,18 @@ return 1`,
     return result === 1 ? 'ok' : result === 2 ? 'busy' : 'limit';
   }
 
+  async claimImport(key: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    return (await client.set(key, token, { nx: true, ex: 285 })) === 'OK';
+  }
+
+  async releaseImport(key: string, token: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    await client.eval<[string], number>(`if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`, [key], [token]);
+  }
+
   async releaseCardSearch(queryHash: string, token: string) {
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');
@@ -198,6 +210,39 @@ return 1`,
     return stored === 1;
   }
 
+  async registerUserSession(userRef: string, sessionKey: string, ttlSeconds: number) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    const indexKey = `user-sessions:${userRef}`;
+    await client.eval<[string, number], number>(
+      `redis.call('SADD', KEYS[1], ARGV[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+return 1`,
+      [indexKey],
+      [sessionKey, ttlSeconds]
+    );
+  }
+
+  async deleteAllUserSessions(userRef: string) {
+    const client = this.getClient();
+    if (!client) throw new Error('Upstash Redis is not configured.');
+    const indexKey = `user-sessions:${userRef}`;
+    await client.eval<[], number>(
+      `local sessions = redis.call('SMEMBERS', KEYS[1])
+for _, sessionKey in ipairs(sessions) do
+  redis.call('DEL', sessionKey)
+  local dekIndex = 'session-deks:' .. string.sub(sessionKey, 9)
+  local cached = redis.call('SMEMBERS', dekIndex)
+  for _, dekKey in ipairs(cached) do redis.call('DEL', dekKey) end
+  redis.call('DEL', dekIndex)
+end
+redis.call('DEL', KEYS[1])
+return 1`,
+      [indexKey],
+      []
+    );
+  }
+
   async deleteSession(sessionKey: string) {
     const client = this.getClient();
     if (!client) throw new Error('Upstash Redis is not configured.');
@@ -222,6 +267,22 @@ return 1`,
       if (keys.length) await client.del(...keys);
       cursor = String(next);
     } while (cursor !== '0');
+  }
+
+  async consumeRateLimit(key: string, limit: number, windowSeconds: number): Promise<{ allowed: boolean; count: number }> {
+    const client = this.getClient();
+    if (!client) {
+      throw new Error('Upstash Redis is not configured.');
+    }
+
+    const count = await client.eval<[number], number>(
+      `local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
+return count`,
+      [key],
+      [windowSeconds]
+    );
+    return { allowed: count <= limit, count };
   }
 
   async delete(key: string) {

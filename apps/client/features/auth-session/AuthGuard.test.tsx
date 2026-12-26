@@ -47,11 +47,27 @@ describe('AuthGuard', () => {
   });
 
   it('does not redirect on a server error and permits retry', async () => {
-    get.mockRejectedValueOnce(responseError(503)).mockResolvedValueOnce({ data: { id: 'user' } });
+    let authCalls = 0;
+    get.mockImplementation(async (path: string) => {
+      if (path === '/profile') return { data: { ledgers: [], avatarSrc: null, avatarColor: 'wine' } };
+      authCalls += 1;
+      if (authCalls === 1) throw responseError(503);
+      return { data: { id: 'user' } };
+    });
     renderGuard();
     fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
     expect(await screen.findByText('보호된 내용')).toBeTruthy();
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('prefetches /profile in parallel with /auth/me when profile cache is empty', async () => {
+    get.mockImplementation(async (path: string) =>
+      path === '/profile' ? { data: { ledgers: [{ id: 'l-1', name: '가계부', icon: 'home' }], avatarSrc: null, avatarColor: 'wine' } } : { data: { id: 'user' } }
+    );
+    renderGuard();
+    expect(await screen.findByText('보호된 내용')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/auth/me', { session: 'optional' });
+    expect(get).toHaveBeenCalledWith('/profile', { session: 'optional' });
   });
 
   it('keeps rendering protected content during background refetch when session is cached', async () => {

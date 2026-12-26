@@ -16,7 +16,15 @@ describe('AuthService', () => {
   const insert = jest.fn(() => ({ values: insertValues }));
   const transaction = jest.fn();
   const db = { orm: { select, insert, transaction } };
-  const redis = { setWithExpiry: jest.fn(), consume: jest.fn(), getJson: jest.fn(), touchSession: jest.fn(), deleteSession: jest.fn() };
+  const redis = {
+    setWithExpiry: jest.fn(),
+    consume: jest.fn(),
+    getJson: jest.fn(),
+    touchSession: jest.fn(),
+    deleteSession: jest.fn(),
+    registerUserSession: jest.fn(),
+    deleteAllUserSessions: jest.fn()
+  };
   const crypto = {
     validateKeys: jest.fn(),
     hash: jest.fn(() => Buffer.alloc(32, 1)),

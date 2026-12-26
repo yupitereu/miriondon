@@ -7,6 +7,17 @@ export interface ProfileLedgerDto {
   id: string;
   name: string;
   icon: string;
+  role?: 'owner' | 'admin' | 'member';
+}
+
+export interface ProfilePassDto {
+  id: string;
+  name: string;
+  benefitKind: "signup_trial" | "percent_discount" | "fixed_discount";
+  targetPlan: "basic" | "plus" | "family";
+  durationMonths: number;
+  status: "available" | "used" | "expired";
+  expiresAt: string | null;
 }
 
 export interface ProfileSettingsDto {
@@ -15,6 +26,7 @@ export interface ProfileSettingsDto {
   defaultLedgerId: string | null;
   canCreateLedger: boolean;
   ledgers: ProfileLedgerDto[];
+  passes: ProfilePassDto[];
 }
 
 export interface ProfileUpdateDto {

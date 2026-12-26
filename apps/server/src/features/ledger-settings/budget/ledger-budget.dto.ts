@@ -1,3 +1,4 @@
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES } from '@repo/domain';
 import { z } from 'zod';
 
 export const categorySettingsSchema = z
@@ -6,7 +7,7 @@ export const categorySettingsSchema = z
     type: z.enum(['consumption', 'saving_investment']),
     order: z.number().int().min(0),
     status: z.enum(['active', 'inactive']),
-    color: z.number().int().min(0).max(20).optional(),
+    color: z.number().int().min(0).max(27).optional(),
     iconKey: z.string().trim().min(1).max(30).optional(),
     defaultBudget: z.string().regex(/^\d{1,15}$/)
   })
@@ -16,7 +17,7 @@ export const createCategorySchema = z
   .object({
     name: z.string().trim().min(1).max(60),
     type: z.enum(['consumption', 'saving_investment']),
-    color: z.number().int().min(0).max(20).default(0),
+    color: z.number().int().min(0).max(27).default(0),
     iconKey: z.string().trim().min(1).max(30).default('tag'),
     defaultBudget: z
       .string()
@@ -58,12 +59,13 @@ export const recurringIncomeItemSchema = z
     label: z.string().trim().min(1).max(60),
     amount: z
       .string()
-      .regex(/^\d{1,15}$/)
+      .regex(/^-?\d{1,15}$/)
       .nullable(),
     taxClass: z.enum(['taxable', 'non_taxable']).nullable().optional(),
     templateCode: z.string().trim().max(60).nullable().optional()
   })
-  .strict();
+  .strict()
+  .refine((item) => item.itemType === 'payment' || !item.amount?.startsWith('-'), { path: ['amount'], message: '공제액은 음수일 수 없어요.' });
 
 export const recurringIncomeDetailsSchema = z
   .object({
@@ -139,6 +141,7 @@ export const recurringRuleSettingsSchema = z
     personId: z.uuid().nullable(),
     cardId: z.uuid().nullable(),
     assetId: z.uuid().nullable(),
+    fundingAssetId: z.uuid().nullable().optional(),
     categoryId: z.uuid().nullable(),
     startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     day: z.number().int().min(1).max(31),
@@ -158,6 +161,7 @@ export const recurringRuleSettingsSchema = z
       .nullable()
       .optional(),
     performanceIncluded: z.boolean().nullable().optional(),
+    discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
     expenseDetails: recurringExpenseDetailsSchema.nullable().optional(),
     items: z.array(recurringIncomeItemSchema).max(40).optional(),
     applyToExistingMonths: z.boolean().optional()
@@ -177,6 +181,7 @@ export const createRecurringRuleSchema = z
     personId: z.uuid().nullable(),
     cardId: z.uuid().nullable(),
     assetId: z.uuid().nullable(),
+    fundingAssetId: z.uuid().nullable().optional(),
     categoryId: z.uuid().nullable(),
     startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     day: z.number().int().min(1).max(31),
@@ -194,6 +199,7 @@ export const createRecurringRuleSchema = z
       .nullable()
       .optional(),
     performanceIncluded: z.boolean().nullable().optional(),
+    discountPerformanceRule: z.enum(CARD_DISCOUNT_PERFORMANCE_RULE_VALUES).nullable().optional(),
     expenseDetails: recurringExpenseDetailsSchema.nullable().optional(),
     items: z.array(recurringIncomeItemSchema).max(40).optional(),
     applyToExistingMonths: z.boolean().optional(),

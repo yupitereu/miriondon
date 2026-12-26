@@ -14,7 +14,7 @@ const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
 
 const DialogOverlay = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Overlay>) => {
-  return <DialogPrimitive.Overlay className={cn('fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] transition-opacity data-[state=closed]:opacity-0', className)} {...props} />;
+  return <DialogPrimitive.Overlay className={cn('fixed inset-0 z-50 bg-black/50 transition-opacity data-[state=closed]:opacity-0', className)} {...props} />;
 };
 
 const dialogContentVariants = cva(
@@ -38,13 +38,22 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   preventOutsideDismiss?: boolean;
 }
 
-const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        data-dialog=""
         data-size={size ?? 'md'}
         className={cn(dialogContentVariants({ size }), className)}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
         onPointerDownOutside={(event) => {
           onPointerDownOutside?.(event);
           if (preventOutsideDismiss) event.preventDefault();
@@ -70,7 +79,7 @@ const DialogContent = ({ className, size = 'md', children, showCloseButton = tru
 };
 
 const DialogHeader = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex flex-col gap-1.5 pr-6 text-left', className)} {...props} />;
+  return <div data-overlay-header="" className={cn('flex flex-col gap-1.5 pr-6 text-left', className)} {...props} />;
 };
 
 const DialogTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
@@ -94,7 +103,7 @@ const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => {
 };
 
 const DialogFooter = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex items-center justify-end gap-2 pt-1', className)} {...props} />;
+  return <div data-overlay-footer="" className={cn('flex items-center justify-end gap-2 pt-1', className)} {...props} />;
 };
 
 export { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger };

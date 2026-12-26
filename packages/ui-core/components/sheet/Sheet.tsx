@@ -17,7 +17,7 @@ const SheetOverlay = ({ className, ...props }: ComponentProps<typeof DialogPrimi
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] data-[state=open]:animate-sheet-overlay-in data-[state=closed]:animate-sheet-overlay-out motion-reduce:animate-none',
+        'fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-sheet-overlay-in data-[state=closed]:animate-sheet-overlay-out motion-reduce:animate-none',
         className
       )}
       {...props}
@@ -45,12 +45,20 @@ export interface SheetContentProps extends ComponentProps<typeof DialogPrimitive
   preventOutsideDismiss?: boolean;
 }
 
-const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, preventOutsideDismiss = false, onPointerDownOutside, onInteractOutside, ...props }: SheetContentProps) => {
+const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: SheetContentProps) => {
   return (
     <SheetPortal>
       <SheetOverlay />
       <DialogPrimitive.Content
         className={cn(sheetContentVariants({ side }), className)}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
         onPointerDownOutside={(event) => {
           onPointerDownOutside?.(event);
           if (preventOutsideDismiss) event.preventDefault();
@@ -76,7 +84,7 @@ const SheetContent = ({ side = 'bottom', className, children, showCloseButton = 
 };
 
 const SheetHeader = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex shrink-0 flex-col gap-1.5 pr-7 text-left', className)} {...props} />;
+  return <div data-overlay-header="" className={cn('flex shrink-0 flex-col gap-1.5 pr-7 text-left', className)} {...props} />;
 };
 
 const SheetTitle = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) => {
@@ -92,7 +100,7 @@ const SheetBody = ({ className, ...props }: ComponentProps<'div'>) => {
 };
 
 const SheetFooter = ({ className, ...props }: ComponentProps<'div'>) => {
-  return <div className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-border pt-3', className)} {...props} />;
+  return <div data-overlay-footer="" className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-border pt-3', className)} {...props} />;
 };
 
 export { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetOverlay, SheetPortal, SheetTitle, SheetTrigger };

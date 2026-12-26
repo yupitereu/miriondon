@@ -2,7 +2,9 @@ import { SummaryHeroCard } from '@repo/ui-composition';
 import { Badge } from '@repo/ui-core';
 import { Check, CreditCard } from 'lucide-react';
 
-const HERO_PROMISES = ['계좌 1개만 등록하면 바로 시작', '공인인증서·연동 불필요', '혼자 무료로 시작'];
+import { renderLandingNumbers } from './landing-numbers';
+
+const HERO_PROMISES = ['금융 연동·인증서 없이 시작', '카드사별 이용기간·선결제 계산', '혼자 무료로 시작'];
 
 const SUMMARY_ITEMS = [
   { label: '수입', value: '4,200,000원' },
@@ -21,7 +23,7 @@ export const LandingHero = () => (
       <div className="space-y-6">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/90 px-3.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/15">
           <CreditCard aria-hidden="true" className="size-3.5" />
-          신용카드를 체크카드처럼 쓰는 가계부
+          카드값·할부·순생활비를 맞추는 정산 가계부
         </span>
 
         <h1 className="text-[32px] font-extrabold leading-[1.18] tracking-[-0.03em] text-foreground break-keep sm:text-[42px] lg:text-[46px]">
@@ -31,7 +33,7 @@ export const LandingHero = () => (
         </h1>
 
         <p className="max-w-md text-[15px] leading-[1.65] text-muted-foreground break-keep sm:text-base">
-          통장 잔액에 속지 마세요. 쓴 카드값·할부·고정지출을 미리 떼어 두고, 지금 마음 편히 써도 되는 진짜 남은 예산만 보여드려요.
+          통장 잔액에 속지 마세요. 카드 결제일·할부·고정지출·대납금까지 얽힌 흐름을 미리 계산해, 계좌에 옮길 돈과 지금 써도 되는 진짜 남은 예산만 보여줘요.
         </p>
 
         <ul className="flex flex-col gap-2 pt-1 text-xs font-medium text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 md:flex-col md:items-start lg:flex-row lg:items-center">
@@ -54,25 +56,25 @@ export const LandingHero = () => (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="rounded-2xl bg-muted/55 p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-muted-foreground">결제 계좌 송금 예정</span>
-                <Badge size="sm" variant="positive">
-                  준비 완료
+                <span className="text-[11px] font-semibold text-muted-foreground">결제 계좌로 옮길 돈</span>
+                <Badge size="sm" variant="wine">
+                  납부 준비
                 </Badge>
               </div>
               <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">482,300원</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">KB국민ONE 통장 · 매월 14일</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{renderLandingNumbers('KB국민ONE 통장 · 12.14 출금')}</p>
             </div>
 
             <div className="rounded-2xl bg-muted/55 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-muted-foreground">이번 달 카드 실적</span>
-                <span className="text-[11px] font-bold text-primary tabular-nums">96%</span>
+                <span className="text-[11px] font-bold text-primary tabular-nums">{renderLandingNumbers('96%')}</span>
               </div>
               <p className="mt-1.5 text-lg font-extrabold tracking-tight text-foreground tabular-nums">480,000원</p>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-background">
                 <div className="h-full w-[96%] rounded-full bg-primary" />
               </div>
-              <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">1단계까지 20,000원 남음</p>
+              <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{renderLandingNumbers('1단계까지 20,000원 남음')}</p>
             </div>
           </div>
         </div>

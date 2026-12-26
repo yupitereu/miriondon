@@ -1,9 +1,10 @@
 @import 'tailwindcss' source('../../..');
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: var(--font-noto-sans-kr), 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
   --color-card: hsl(var(--card));
@@ -87,7 +88,11 @@
   --container-viewport-min: 20rem;
   --spacing-card-min: 17.5rem;
   --spacing-card-mobile: 1rem;
-  --spacing-card-desktop: 1.25rem;
+  --spacing-card-desktop: 1.5rem;
+  --spacing-section-gap: 0.75rem;
+  --spacing-list-x: 1rem;
+  --spacing-list-y: 0.75rem;
+  --spacing-control-gap: 0.5rem;
   --spacing-control-xxs: 1.5rem;
   --spacing-control-xs: 1.75rem;
   --spacing-control-sm: 2rem;
@@ -104,9 +109,9 @@
   --spacing-dialog-body-max: 30rem;
   --spacing-page-mobile: 1rem;
   --spacing-page-tablet: 1.5rem;
-  --spacing-page-desktop: 1.75rem;
-  --spacing-stack-mobile: 0.875rem;
-  --spacing-stack-desktop: 1.125rem;
+  --spacing-page-desktop: 2rem;
+  --spacing-stack-mobile: 1rem;
+  --spacing-stack-desktop: 1.5rem;
   --spacing-header-mobile: 3.5rem;
   --spacing-header-desktop: 4rem;
   --spacing-sidebar-rail: 4.75rem;
@@ -137,7 +142,7 @@
     --secondary: 345 16% 94%;
     --secondary-foreground: 345 12% 14%;
     --muted: 345 14% 95%;
-    --muted-foreground: 345 7% 42%;
+    --muted-foreground: 345 7% 36%;
     --accent: 306 38% 95%;
     --accent-foreground: 306 44% 29%;
     --destructive: 0 72% 51%;
@@ -149,7 +154,7 @@
     --expense: 348 54% 41%;
     --expense-foreground: 0 0% 98%;
     --expense-tint: 348 48% 96%;
-    --income: 222 52% 30%;
+    --income: 222 54% 38%;
     --income-foreground: 0 0% 98%;
     --income-tint: 222 44% 95%;
     --warning: 32 95% 44%;
@@ -161,8 +166,8 @@
     --hero-positive-to: 176 82% 16%;
     --hero-expense-from: 348 52% 35%;
     --hero-expense-to: 348 56% 23%;
-    --hero-income-from: 223 54% 26%;
-    --hero-income-to: 225 58% 16%;
+    --hero-income-from: 223 55% 35%;
+    --hero-income-to: 225 58% 20%;
     --hero-foreground: 0 0% 100%;
     --surface-elevated: 0 0% 100%;
     --border: 350 12% 91%;
@@ -199,7 +204,7 @@
     --secondary: 345 12% 16%;
     --secondary-foreground: 0 10% 97%;
     --muted: 345 12% 16%;
-    --muted-foreground: 345 8% 64%;
+    --muted-foreground: 345 8% 70%;
     --accent: 284 24% 19%;
     --accent-foreground: 284 54% 78%;
     --destructive: 0 91% 71%;
@@ -243,6 +248,15 @@
     --sidebar-accent-foreground: 0 10% 96%;
     --sidebar-border: 345 12% 18%;
     --sidebar-ring: 284 54% 72%;
+  }
+
+  /* Prevent iOS Safari auto-zoom on focus without disabling pinch zoom in viewport metadata. */
+  @media (max-width: 47.999rem) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']),
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 }
 
@@ -356,4 +370,20 @@
   to {
     transform: translateX(-100%);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html,
+body {
+  overscroll-behavior: none;
 }

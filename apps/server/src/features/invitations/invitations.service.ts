@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getPlanSeatLimit } from '@repo/domain';
 import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -17,6 +17,11 @@ type Auth = AuthenticatedRequest['authenticated'];
 const hash = (value: string) => createHash('sha256').update(value).digest();
 const valid = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 
+const INVITATION_MAIL_LIMIT = 20;
+const INVITATION_MAIL_WINDOW_SECONDS = 600;
+const INVITATION_STATUS_LIMIT = 30;
+const INVITATION_STATUS_WINDOW_SECONDS = 60;
+
 @Injectable()
 export class InvitationsService {
   constructor(
@@ -26,6 +31,18 @@ export class InvitationsService {
     private readonly config: ConfigService,
     private readonly redis: RedisService
   ) {}
+
+  private async enforceMailRateLimit(userId: string) {
+    let result: { allowed: boolean };
+    try {
+      result = await this.redis.consumeRateLimit(`ratelimit:invitation-mail:${userId}`, INVITATION_MAIL_LIMIT, INVITATION_MAIL_WINDOW_SECONDS);
+    } catch {
+      throw new ServiceUnavailableException('초대 메일 발송을 잠시 처리할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!result.allowed) {
+      throw new HttpException('초대 메일 발송 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
 
   private async getKey(kind: 'account' | 'ledger', id: string, version: number) {
     const [row] =
@@ -45,6 +62,7 @@ export class InvitationsService {
   }
 
   async send(auth: Auth, ledgerId: string, invitationId?: string) {
+    await this.enforceMailRateLimit(auth.user.id);
     const [owner] = await this.db.orm
       .select({ id: ledgerMembers.id, inviterCipher: ledgerMembers.displayNameCipher, ledgerCipher: ledgers.nameCipher })
       .from(ledgerMembers)
@@ -193,6 +211,7 @@ export class InvitationsService {
   }
 
   async resend(auth: Auth, ledgerId: string, memberId: string, email: string) {
+    await this.enforceMailRateLimit(auth.user.id);
     const [authorized] = await this.db.orm
       .select({ id: ledgerMembers.id })
       .from(ledgerMembers)
@@ -325,7 +344,21 @@ export class InvitationsService {
     return row;
   }
 
-  async status(token: string) {
+  private async enforceStatusRateLimit(clientIp: string) {
+    const ipHash = createHash('sha256').update(clientIp).digest('hex');
+    let result: { allowed: boolean };
+    try {
+      result = await this.redis.consumeRateLimit(`ratelimit:invitation-status:${ipHash}`, INVITATION_STATUS_LIMIT, INVITATION_STATUS_WINDOW_SECONDS);
+    } catch {
+      throw new ServiceUnavailableException('초대 상태를 잠시 확인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!result.allowed) {
+      throw new HttpException('요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
+  async status(token: string, clientIp: string) {
+    await this.enforceStatusRateLimit(clientIp);
     await this.find(token);
     return { valid: true };
   }
@@ -464,7 +497,18 @@ export class InvitationsService {
         }
         await tx
           .update(ledgerMembers)
-          .set({ userId: user.id, role: invitation.invitedRole, status: 'joined', joinedAt: new Date(), leftAt: null, displayNameCipher: displayName, emailCipher, avatarCipher, taxProfileCipher })
+          .set({
+            userId: user.id,
+            aiRulesCipher: null,
+            role: invitation.invitedRole,
+            status: 'joined',
+            joinedAt: new Date(),
+            leftAt: null,
+            displayNameCipher: displayName,
+            emailCipher,
+            avatarCipher,
+            taxProfileCipher
+          })
           .where(eq(ledgerMembers.id, member.id));
         await tx
           .update(ledgerInvitations)

@@ -11,15 +11,17 @@ import { useRef, useState } from 'react';
 
 import { resolveIconKey, useSettingsData } from '../shared/SettingsFrame';
 
+import { AiRulesOverlay } from './AiRulesOverlay';
 import { LedgerBasicEditOverlay } from './LedgerBasicEditOverlay';
-import { LedgerMemberEditOverlay, LedgerOutsiderEditOverlay } from './LedgerMemberOverlays';
+import { confirmMemberRemoval, confirmOutsiderRemoval, confirmOwnershipTransfer, LedgerMemberEditOverlay, LedgerOutsiderEditOverlay } from './LedgerMemberOverlays';
 
 import { ledgerMemberProfilesQueryKey, LedgerIcon, MemberAvatar, useLedgerMemberProfiles, type LedgerIconKey } from '@/entities/ledger';
 import type { LedgerMember, LedgerOutsider, LedgerRole, MemberTaxProfile } from '@/entities/ledger';
 import { LedgerMembersSection, MemberInviteDialog, OutsiderAddDialog } from '@/features/ledger-members';
-import { LedgerPlanSection } from '@/features/ledger-plan';
+import { LedgerPlanSection, fetchLedgerPlan, ledgerPlanQueryKey, type LedgerPlanDto } from '@/features/ledger-plan';
 import { parseProfileAvatarColor } from '@/features/personal-profile';
 import { apiClient } from '@/shared/api';
+import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto, UpdateLedgerBasicSettingsRequest } from '@/shared/types';
 
 type BasicSettings = Pick<UpdateLedgerBasicSettingsRequest, 'name' | 'taxEnabled'> & { icon: LedgerIconKey };
@@ -42,6 +44,9 @@ export const LedgerSettingsView = () => {
     queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
   const membersSectionRef = useRef<HTMLElement>(null);
+  const [proposedName, setProposedName] = useState<string>();
+  const [ruleAddition, setRuleAddition] = useState<{ scope: 'shared' | 'personal'; text: string }>();
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [editBasicOpen, setEditBasicOpen] = useState(false);
   const [memberEditor, setMemberEditor] = useState<LedgerMember | null>(null);
   const [memberRole, setMemberRole] = useState<LedgerRole>('구성원');
@@ -50,10 +55,30 @@ export const LedgerSettingsView = () => {
   const [outsiderEditor, setOutsiderEditor] = useState<LedgerOutsider | null>(null);
   const [outsiderName, setOutsiderName] = useState('');
   const [outsiderAvatarColor, setOutsiderAvatarColor] = useState<ProfileAvatarColor>('wine');
+  const [memberProposal, setMemberProposal] = useState<{ kind: 'invite' | 'outsiderCreate' | 'reinvite' | 'outsiderEdit'; name?: string; email?: string }>();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePerson, setInvitePerson] = useState<LedgerOutsider | null>(null);
   const [outsiderOpen, setOutsiderOpen] = useState(false);
   const current = settings.ledger;
+  const planQuery = useQuery({
+    queryKey: ledgerPlanQueryKey(activeLedgerId),
+    enabled: Boolean(activeLedgerId),
+    queryFn: () => fetchLedgerPlan(activeLedgerId)
+  });
+
+  const openInviteDialog = (person: LedgerOutsider | null) => {
+    if (planQuery.data?.plan === 'free') {
+      void dialog.alert({
+        title: '구성원을 초대할 수 없어요',
+        description: '2명 이상이 함께 가계부를 관리하려면 플러스 플랜 이상을 구독해야 해요.'
+      });
+      return;
+    }
+    setMemberProposal(undefined);
+    setInvitePerson(person);
+    if (person) setOutsiderEditor(null);
+    setInviteOpen(true);
+  };
 
   const saveBasic = useMutation({
     mutationFn: async (value: BasicSettings) => (await apiClient.patch(`/ledgers/${activeLedgerId}/basic`, value)).data,
@@ -203,6 +228,17 @@ export const LedgerSettingsView = () => {
     }
   });
 
+  const reorderMembers = useMutation({
+    mutationFn: (memberIds: string[]) => apiClient.patch(`/ledgers/${activeLedgerId}/members/reorder`, { memberIds }),
+    onSuccess: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }), queryClient.invalidateQueries({ queryKey: ledgerMemberProfilesQueryKey(activeLedgerId) })]);
+    },
+    onError: (error: unknown) => {
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : '잠시 후 다시 시도해 주세요.';
+      void dialog.alert({ title: '구성원 순서를 저장하지 못했어요', description: message });
+    }
+  });
+
   const resendInvitation = useMutation({
     mutationFn: (payload: { memberId: string; email: string }) => apiClient.post<InvitationSendResult>('/invitations/resend', { ledgerId: activeLedgerId, ...payload }),
     onSuccess: async ({ data }) => {
@@ -304,14 +340,162 @@ export const LedgerSettingsView = () => {
   const persistOutsiderTaxProfile = (next: MemberTaxProfile) => {
     if (outsiderEditor) saveTaxProfile.mutate({ target: { kind: 'outsider', id: outsiderEditor.id }, profile: next });
   };
+  const confirmDelete = async () => {
+    const plan = queryClient.getQueryData<LedgerPlanDto>(ledgerPlanQueryKey(activeLedgerId));
+    const isTrialLedger = plan?.status === 'trial';
+    const expectedPhrase = `${current.name} 삭제`;
+    const confirmedPhrase = await dialog.prompt({
+      title: '가계부를 삭제할까요?',
+      description: `확인을 위해 아래에 '${expectedPhrase}'를 입력해 주세요.`,
+      notice: isTrialLedger
+        ? ['이용권을 사용 중인 가계부를 삭제해도 사용한 이용권은 복구되지 않아요.', '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.']
+        : '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.',
+      label: '삭제 확인 문구',
+      placeholder: expectedPhrase,
+      confirmText: '삭제',
+      variant: 'destructive',
+      validate: (value) => (value.trim() === expectedPhrase ? null : `'${expectedPhrase}'를 정확히 입력해 주세요.`)
+    });
+    if (confirmedPhrase !== null) {
+      deleteLedger.mutate(current.name);
+    }
+  };
+  const confirmLeave = async () => {
+    const confirmed = await dialog.confirm({
+      title: '가계부에서 나갈까요?',
+      description: `'${current.name}' 가계부에서 나가면 다시 초대를 받아야 참여할 수 있어요.`,
+      confirmText: '나가기',
+      variant: 'destructive'
+    });
+    if (confirmed) {
+      leaveLedger.mutate(current.name);
+    }
+  };
+  const toggleTax = (checked: boolean | string) => {
+    const nextEnabled = checked === true;
+    saveBasic.mutate(
+      { name: current.name, icon: resolveIconKey(current.icon), taxEnabled: nextEnabled },
+      {
+        onSuccess: async () => {
+          if (!nextEnabled) return;
+          const personalProfile =
+            personalTaxProfile.data?.profile ??
+            (
+              await queryClient.fetchQuery({
+                queryKey: ['profile', 'tax'],
+                queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
+              })
+            ).profile;
+          const hasUnsetMember =
+            !((personalProfile as MemberTaxProfile | null)?.taxStatus ?? savedTaxProfilesByKey[current.memberId]?.taxStatus) ||
+            uiMembers.some((member) => member.pending && !savedTaxProfilesByKey[member.id]?.taxStatus) ||
+            uiOutsiders.some((person) => !savedTaxProfilesByKey[`outsider:${person.id}`]?.taxStatus);
+          if (!hasUnsetMember) return;
+          void dialog
+            .alert({
+              title: '구성원별 세무 기록을 설정해 주세요',
+              description: '아래 참여 구성원·미참여 구성원 관리에서 근로자·부양가족·사업자 여부를 등록하면 알맞은 세무 항목이 열려요.'
+            })
+            .then(() => {
+              membersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        }
+      }
+    );
+  };
+
+  useAssistantReview(
+    memberProfiles.data ? activeLedgerId : undefined,
+    [
+      'ledgerEdit',
+      'ledgerDelete',
+      'ledgerLeave',
+      'taxToggle',
+      'aiPersonal',
+      'aiShared',
+      'invite',
+      'reinvite',
+      'memberRole',
+      'transferOwner',
+      'memberRemove',
+      'memberTax',
+      'outsiderCreate',
+      'outsiderEdit',
+      'outsiderDelete',
+      'outsiderTax'
+    ],
+    async ({ kind, targetId, value, field, inviteEmail }) => {
+      if (kind === 'ledgerDelete') return confirmDelete();
+      if (kind === 'ledgerLeave') return confirmLeave();
+      if (kind === 'ledgerEdit') {
+        setProposedName(field === 'name' && value ? value : undefined);
+        return setEditBasicOpen(true);
+      }
+      if (kind === 'taxToggle') {
+        const next = value === 'true' ? true : value === 'false' ? false : null;
+        if (next === null || next === current.taxEnabled) return;
+        if (await dialog.confirm({ title: next ? '세무 기록을 켤까요?' : '세무 기록을 끌까요?', confirmText: '변경' })) toggleTax(next);
+        return;
+      }
+      if (kind === 'aiPersonal' || kind === 'aiShared') {
+        setRuleAddition(value ? { scope: kind === 'aiPersonal' ? 'personal' : 'shared', text: value } : undefined);
+        return setRulesOpen(true);
+      }
+      if (kind === 'invite' || kind === 'outsiderCreate') {
+        setMemberProposal({ kind, name: value ?? undefined, email: inviteEmail ?? undefined });
+        if (kind === 'outsiderCreate') return setOutsiderOpen(true);
+        setInvitePerson(null);
+        setInviteOpen(true);
+        return;
+      }
+      const person = uiOutsiders.find((row) => row.id === targetId);
+      if (person) {
+        if (kind === 'outsiderDelete') {
+          if (canManageSettings && (await confirmOutsiderRemoval(person))) outsiderAction.mutate({ personId: person.id });
+          return;
+        }
+        setMemberProposal(kind === 'outsiderEdit' ? { kind } : undefined);
+        setOutsiderEditor(person);
+        setOutsiderName(kind === 'outsiderEdit' && value ? value : person.name);
+        setOutsiderAvatarColor(parseProfileAvatarColor(person.avatarColor));
+        return;
+      }
+      const member = uiMembers.find((row) => row.id === targetId);
+      if (member) {
+        if (kind === 'memberRemove') {
+          if (canManageSettings && member.id !== current.memberId && member.role !== '소유자' && (member.pending || member.role !== '관리자' || isOwner) && (await confirmMemberRemoval(member)))
+            memberAction.mutate({ memberId: member.id });
+          return;
+        }
+        if (kind === 'transferOwner') {
+          if (isOwner && !member.pending && member.id !== current.memberId && (await confirmOwnershipTransfer(member))) memberAction.mutate({ memberId: member.id, role: '소유자' });
+          return;
+        }
+        setMemberProposal(kind === 'reinvite' ? { kind } : undefined);
+        setMemberEditor(member);
+        setMemberEmail(member.email);
+        setMemberEmailInvalid(false);
+        setMemberRole(kind === 'memberRole' && (value === '관리자' || value === '구성원') ? value : member.role);
+      }
+    }
+  );
+
   return (
     <>
       <div className="space-y-4">
         <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="text-base font-bold">기본 정보</h2>
-            {isOwner ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setEditBasicOpen(true)}>
+            {canManageSettings ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setProposedName(undefined);
+                  setEditBasicOpen(true);
+                }}
+              >
                 수정
               </Button>
             ) : null}
@@ -361,6 +545,14 @@ export const LedgerSettingsView = () => {
               <dt className="text-muted-foreground">기준 통화</dt>
               <dd className="font-semibold">원 (KRW)</dd>
             </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-muted-foreground">꿀이 규칙</dt>
+              <dd>
+                <Button type="button" variant="outline" size="sm" aria-label="꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
+                  설정
+                </Button>
+              </dd>
+            </div>
           </dl>
           <div className="mt-2 border-t border-border pt-3">
             <Checkbox
@@ -368,38 +560,7 @@ export const LedgerSettingsView = () => {
               description="추후 업데이트 예정인 연말정산·종합소득세 신고 기능에서 활용할 정보를 미리 기록해 둘 수 있어요."
               checked={current.taxEnabled}
               disabled={!isOwner || saveBasic.isPending}
-              onCheckedChange={(checked) => {
-                const nextEnabled = checked === true;
-                saveBasic.mutate(
-                  { name: current.name, icon: resolveIconKey(current.icon), taxEnabled: nextEnabled },
-                  {
-                    onSuccess: async () => {
-                      if (!nextEnabled) return;
-                      const personalProfile =
-                        personalTaxProfile.data?.profile ??
-                        (
-                          await queryClient.fetchQuery({
-                            queryKey: ['profile', 'tax'],
-                            queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
-                          })
-                        ).profile;
-                      const hasUnsetMember =
-                        !((personalProfile as MemberTaxProfile | null)?.taxStatus ?? savedTaxProfilesByKey[current.memberId]?.taxStatus) ||
-                        uiMembers.some((member) => member.pending && !savedTaxProfilesByKey[member.id]?.taxStatus) ||
-                        uiOutsiders.some((person) => !savedTaxProfilesByKey[`outsider:${person.id}`]?.taxStatus);
-                      if (!hasUnsetMember) return;
-                      void dialog
-                        .alert({
-                          title: '구성원별 세무 기록을 설정해 주세요',
-                          description: '아래 참여 구성원·미참여 구성원 관리에서 근로자·부양가족·사업자 여부를 등록하면 알맞은 세무 항목이 열려요.'
-                        })
-                        .then(() => {
-                          membersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        });
-                    }
-                  }
-                );
-              }}
+              onCheckedChange={toggleTax}
             />
           </div>
         </section>
@@ -413,50 +574,34 @@ export const LedgerSettingsView = () => {
           taxProfilesByKey={taxProfilesByKey}
           currentUserId={current.memberId}
           canManageSettings={canManageSettings}
-          onOpenInvite={() => {
-            setInvitePerson(null);
-            setInviteOpen(true);
+          onOpenInvite={() => openInviteDialog(null)}
+          onOpenAddOutsider={() => {
+            setMemberProposal(undefined);
+            setOutsiderOpen(true);
           }}
-          onOpenAddOutsider={() => setOutsiderOpen(true)}
           onManageMember={(member) => {
+            setMemberProposal(undefined);
             setMemberEditor(member);
             setMemberRole(member.role);
             setMemberEmail(member.email);
             setMemberEmailInvalid(false);
           }}
           onManageOutsider={(person) => {
+            setMemberProposal(undefined);
             setOutsiderEditor(person);
             setOutsiderName(person.name);
             setOutsiderAvatarColor(parseProfileAvatarColor(person.avatarColor));
           }}
+          onReorderMembers={async (memberIds) => {
+            await reorderMembers.mutateAsync(memberIds);
+          }}
+          reorderingMembers={reorderMembers.isPending}
         />
         {isOwner ? (
           <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-bold">가계부 삭제</h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-destructive"
-                disabled={deleteLedger.isPending}
-                onClick={async () => {
-                  const expectedPhrase = `${current.name} 삭제`;
-                  const confirmedPhrase = await dialog.prompt({
-                    title: '가계부를 삭제할까요?',
-                    description: `확인을 위해 아래에 '${expectedPhrase}'를 입력해 주세요.`,
-                    notice: '삭제한 가계부는 30일 이내에 복구를 요청할 수 있어요.',
-                    label: '삭제 확인 문구',
-                    placeholder: expectedPhrase,
-                    confirmText: '삭제',
-                    variant: 'destructive',
-                    validate: (value) => (value.trim() === expectedPhrase ? null : `'${expectedPhrase}'를 정확히 입력해 주세요.`)
-                  });
-                  if (confirmedPhrase !== null) {
-                    deleteLedger.mutate(current.name);
-                  }
-                }}
-              >
+              <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={deleteLedger.isPending} onClick={confirmDelete}>
                 {deleteLedger.isPending ? '삭제 중…' : '삭제'}
               </Button>
             </div>
@@ -465,24 +610,7 @@ export const LedgerSettingsView = () => {
           <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-bold">가계부 나가기</h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-destructive"
-                disabled={leaveLedger.isPending}
-                onClick={async () => {
-                  const confirmed = await dialog.confirm({
-                    title: '가계부에서 나갈까요?',
-                    description: `'${current.name}' 가계부에서 나가면 다시 초대를 받아야 참여할 수 있어요.`,
-                    confirmText: '나가기',
-                    variant: 'destructive'
-                  });
-                  if (confirmed) {
-                    leaveLedger.mutate(current.name);
-                  }
-                }}
-              >
+              <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={leaveLedger.isPending} onClick={confirmLeave}>
                 {leaveLedger.isPending ? '나가는 중…' : '나가기'}
               </Button>
             </div>
@@ -490,9 +618,26 @@ export const LedgerSettingsView = () => {
         )}
       </div>
 
+      {rulesOpen ? (
+        <AiRulesOverlay
+          addition={ruleAddition}
+          key={current.memberId}
+          ledgerId={activeLedgerId}
+          memberId={current.memberId}
+          canManage={canManageSettings}
+          onClose={() => {
+            setRulesOpen(false);
+            setRuleAddition(undefined);
+          }}
+        />
+      ) : null}
       <LedgerBasicEditOverlay
         open={editBasicOpen}
-        onOpenChange={setEditBasicOpen}
+        proposedName={proposedName}
+        onOpenChange={(open) => {
+          setEditBasicOpen(open);
+          if (!open) setProposedName(undefined);
+        }}
         initialName={current.name}
         initialIconKey={resolveIconKey(current.icon)}
         saving={saveBasic.isPending}
@@ -507,6 +652,8 @@ export const LedgerSettingsView = () => {
       />
 
       <MemberInviteDialog
+        initialName={memberProposal?.kind === 'invite' ? memberProposal.name : undefined}
+        initialEmail={memberProposal?.kind === 'invite' ? memberProposal.email : undefined}
         open={inviteOpen}
         pending={addInvite.isPending}
         existingPerson={invitePerson}
@@ -519,12 +666,15 @@ export const LedgerSettingsView = () => {
         onInvite={(payload) => addInvite.mutate(payload)}
       />
       <OutsiderAddDialog
+        initialName={memberProposal?.kind === 'outsiderCreate' ? memberProposal.name : undefined}
         open={outsiderOpen}
         onOpenChange={setOutsiderOpen}
         existingNames={[...uiMembers.map((member) => member.name), ...uiOutsiders.map((person) => person.name)]}
         onAdd={(name) => addOutsider.mutate(name)}
       />
       <LedgerMemberEditOverlay
+        key={memberEditor?.id ?? 'member-closed'}
+        startResending={memberProposal?.kind === 'reinvite' && Boolean(memberEditor?.pending) && canManageSettings}
         memberEditor={memberEditor ? (uiMembers.find((member) => member.id === memberEditor.id) ?? memberEditor) : null}
         currentMemberId={current.memberId}
         taxEnabled={current.taxEnabled}
@@ -550,6 +700,8 @@ export const LedgerSettingsView = () => {
       />
 
       <LedgerOutsiderEditOverlay
+        key={outsiderEditor?.id ?? 'outsider-closed'}
+        startEditing={memberProposal?.kind === 'outsiderEdit' && Boolean(outsiderEditor)}
         outsiderEditor={outsiderEditor ? (uiOutsiders.find((person) => person.id === outsiderEditor.id) ?? outsiderEditor) : null}
         outsiderName={outsiderName}
         onOutsiderNameChange={setOutsiderName}
@@ -559,11 +711,7 @@ export const LedgerSettingsView = () => {
         taxEnabled={current.taxEnabled}
         outsiderEditorTaxProfile={outsiderEditorTaxProfile}
         onPersistTaxProfile={persistOutsiderTaxProfile}
-        onInviteOutsider={(person) => {
-          setInvitePerson(person);
-          setOutsiderEditor(null);
-          setInviteOpen(true);
-        }}
+        onInviteOutsider={(person) => openInviteDialog(person)}
         onOutsiderAction={(input) => outsiderAction.mutateAsync(input)}
         outsiderActionPending={outsiderAction.isPending}
         onClose={() => setOutsiderEditor(null)}

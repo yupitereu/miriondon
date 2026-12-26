@@ -196,7 +196,13 @@ export const useMemberBusinessSubView = ({
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={numberId} className="text-xs font-semibold text-foreground">
-          {variant === 'profile' ? '사업자 번호' : '사업자등록번호 (선택)'}
+          {variant === 'profile' ? (
+            '사업자 번호'
+          ) : (
+            <>
+              사업자등록번호 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
+            </>
+          )}
         </label>
         <Input
           id={numberId}

@@ -4,7 +4,7 @@ import { ProgressBar } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 
 type CreditTrackProps = {
-  order: number;
+  order?: number;
   label: string;
   hint?: string;
   remaining: number;
@@ -22,7 +22,7 @@ export const CreditTrack = ({ order, label, hint, remaining, total, ariaLabel, a
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="text-xs font-semibold text-foreground">
-            <span className="mr-1 text-muted-foreground tabular-nums">{order}.</span>
+            {order != null ? <span className="mr-1 text-muted-foreground tabular-nums">{order}.</span> : null}
             {label}
           </span>
           {hint ? <span className="text-[11px] text-muted-foreground">{hint}</span> : null}
@@ -38,7 +38,7 @@ export const CreditTrack = ({ order, label, hint, remaining, total, ariaLabel, a
           ) : null}
         </div>
         <span className="ml-auto shrink-0 text-right text-xs tabular-nums">
-          <strong className="font-semibold text-foreground">{remaining.toLocaleString()}</strong>
+          <strong className="font-semibold text-foreground">잔여 {remaining.toLocaleString()}C</strong>
           <span className="text-muted-foreground"> / {total.toLocaleString()}C</span>
         </span>
       </div>

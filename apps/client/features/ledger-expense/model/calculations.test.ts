@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeExpenseBodyBalanceDeltas, computeExpensePreview, distributeInstallmentRemainingPrincipal, validateExpenseDraftDetailed } from './calculations';
+import {
+  applyExpenseAssistantPatch,
+  computeAutoBudgetMonth,
+  computeExpenseBodyBalanceDeltas,
+  computeExpensePreview,
+  distributeInstallmentRemainingPrincipal,
+  toExpenseMutationPayload,
+  validateExpenseDraftDetailed
+} from './calculations';
 import type { ExpenseFormDraft, ResolvedPaymentMethod } from './types';
 
 const cardMethod: ResolvedPaymentMethod = {
@@ -25,7 +33,7 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
   sourceKind: 'manual',
   sourceRuleId: null,
   viewedMonth: { year: 2026, month: 12 },
-  approvedAmount: 300000,
+  paymentAmount: 300000,
   cardDiscount: 0,
   discountPerformanceRule: null,
   cardPoints: 0,
@@ -41,7 +49,7 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
   installmentPrincipal: 100000,
   installmentFee: 0,
   userMemberId: 'member-1',
-  paymentStatus: '납부 준비 필요',
+  paymentStatus: '납부 준비',
   fundingAssetId: 'asset-fund',
   includeInCardPerformance: true,
   recoveries: [],
@@ -49,11 +57,20 @@ const makeInstallmentDraft = (overrides: Partial<ExpenseFormDraft> = {}): Expens
 });
 
 describe('installment calculations & validation', () => {
+  it.each([2, 3])('%i회차에 해당 납부액까지 회수할 수 있다', (installmentRound) => {
+    const draft = makeInstallmentDraft({
+      installmentRound,
+      recoveries: [{ id: 'rec', counterpartyMemberId: null, counterpartyName: '가족', isCustomPerson: true, targetAmount: 100000, receivedAmount: 0, depositAccountId: '' }]
+    });
+    expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
+    draft.recoveries[0]!.targetAmount = 100001;
+    expect(validateExpenseDraftDetailed(draft, methods, memberNames).fieldErrors.recoveryTargets.rec).toBe(true);
+  });
   it('실적 조건이 없는 카드의 할인 거래는 기준 없이 저장하고 조건 없음으로 표시한다', () => {
     const method = { ...cardMethod, hasPerformanceCondition: false };
     const draft = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 10000,
+      paymentAmount: 10000,
       cardDiscount: 1000,
       installmentPrincipal: null,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 10000, discount: 1000, installmentFee: 0 }]
@@ -70,7 +87,7 @@ describe('installment calculations & validation', () => {
   it('computes available balance excluding fixed prior principal (S3-1, S8-2)', () => {
     const draft = makeInstallmentDraft({
       mode: 'edit',
-      approvedAmount: 400000,
+      paymentAmount: 400000,
       installmentMonths: 4,
       installmentRound: 2,
       installmentPrincipal: 120000,
@@ -88,7 +105,7 @@ describe('installment calculations & validation', () => {
   it('blocks lump-sum expense in uncreated ledger month while allowing installment round 1 in created month', () => {
     const draft = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 10000,
+      paymentAmount: 10000,
       installmentPrincipal: null,
       transactionDate: new Date(2027, 0, 15),
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 10000, discount: 0, installmentFee: 0 }]
@@ -130,12 +147,12 @@ describe('installment calculations & validation', () => {
   it('computes body balance deltas for create/update status transitions', () => {
     const lumpSumBase = makeInstallmentDraft({
       paymentPlan: 'lump-sum',
-      approvedAmount: 50000,
-      paymentStatus: '납부 준비 필요',
+      paymentAmount: 50000,
+      paymentStatus: '납부 준비',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 50000, discount: 0, installmentFee: 0 }]
     });
 
-    // 1. 납부 준비 필요 신규 등록 -> 반영 없음
+    // 1. 납부 준비 신규 등록 -> 반영 없음
     expect(computeExpenseBodyBalanceDeltas(undefined, lumpSumBase, methods)).toBeNull();
 
     // 2. 납부 대기 신규 등록 (funding !== payment) -> 자금 계좌 차감 + 결제 계좌 증가
@@ -181,7 +198,7 @@ describe('installment calculations & validation', () => {
       editableAccountLabel: '반환 계좌'
     });
 
-    // 5-2. 납부 완료 -> 납부 준비 필요 역전환 -> 송금 계좌(asset-fund) 환원
+    // 5-2. 납부 완료 -> 납부 준비 역전환 -> 송금 계좌(asset-fund) 환원
     expect(computeExpenseBodyBalanceDeltas(paidCreate, lumpSumBase, methods)).toEqual({
       detail: '납부 완료 되돌림',
       amount: 50000,
@@ -191,7 +208,7 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 6. 송금계좌(asset-fund) + 현금(asset-cash) 납부 준비 필요 -> 납부 대기 변경 (폼에서 fundingAssetId가 비워져도 이전 송금계좌 유지)
+    // 6. 송금계좌(asset-fund) + 현금(asset-cash) 납부 준비 -> 납부 대기 변경 (폼에서 fundingAssetId가 비워져도 이전 송금계좌 유지)
     const cashMethod: ResolvedPaymentMethod = {
       key: 'asset:asset-cash',
       kind: 'cash',
@@ -205,8 +222,8 @@ describe('installment calculations & validation', () => {
     const cashPrep = makeInstallmentDraft({
       paymentMethodKey: 'asset:asset-cash',
       paymentPlan: 'lump-sum',
-      approvedAmount: 20000,
-      paymentStatus: '납부 준비 필요',
+      paymentAmount: 20000,
+      paymentStatus: '납부 준비',
       fundingAssetId: 'asset-fund',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 20000, discount: 0, installmentFee: 0 }]
     });
@@ -248,11 +265,11 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 7. 납부 대기 -> 납부 준비 필요 역전환 시 반환(송금) 계좌를 다른 계좌(asset-other)로 변경 가능
+    // 7. 납부 대기 -> 납부 준비 역전환 시 반환(송금) 계좌를 다른 계좌(asset-other)로 변경 가능
     const cashPendingWithFunding = { ...cashPrep, paymentStatus: '납부 대기' as const };
-    const cashRevertToOther = { ...cashPrep, paymentStatus: '납부 준비 필요' as const, fundingAssetId: 'asset-other' };
+    const cashRevertToOther = { ...cashPrep, paymentStatus: '납부 준비' as const, fundingAssetId: 'asset-other' };
     expect(computeExpenseBodyBalanceDeltas(cashPendingWithFunding, cashRevertToOther, [...methods, cashMethod])).toEqual({
-      detail: '납부 준비 필요로 되돌림',
+      detail: '납부 준비로 되돌림',
       amount: 20000,
       deltas: [
         { accountId: 'asset-other', amount: 20000 },
@@ -269,13 +286,13 @@ describe('installment calculations & validation', () => {
     const pending120k = {
       ...lumpSumBase,
       paymentStatus: '납부 대기' as const,
-      approvedAmount: 120000,
+      paymentAmount: 120000,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 120000, discount: 0, installmentFee: 0 }]
     };
     const pending100k = {
       ...lumpSumBase,
       paymentStatus: '납부 대기' as const,
-      approvedAmount: 100000,
+      paymentAmount: 100000,
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 100000, discount: 0, installmentFee: 0 }]
     };
     expect(computeExpenseBodyBalanceDeltas(pending120k, pending100k, methods)).toEqual({
@@ -307,8 +324,8 @@ describe('installment calculations & validation', () => {
     const samePrep = makeInstallmentDraft({
       paymentMethodKey: 'card:same',
       paymentPlan: 'lump-sum',
-      approvedAmount: 40000,
-      paymentStatus: '납부 준비 필요',
+      paymentAmount: 40000,
+      paymentStatus: '납부 준비',
       fundingAssetId: 'asset-pay',
       splits: [{ id: 's-1', categoryId: 'cat-1', amount: 40000, discount: 0, installmentFee: 0 }]
     });
@@ -331,13 +348,13 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
 
-    // 10. 송금 계좌 === 결제 계좌인 납부 대기 건을 납부 준비 필요로 되돌릴 때도 fallbackFundingAssetId로 모달 표시 (defaultUnchecked: true)
+    // 10. 송금 계좌 === 결제 계좌인 납부 대기 건을 납부 준비로 되돌릴 때도 fallbackFundingAssetId로 모달 표시 (defaultUnchecked: true)
     expect(
       computeExpenseBodyBalanceDeltas(samePending, samePrep, [...methods, sameAccountMethod], {
         fallbackFundingAssetId: 'asset-fallback'
       })
     ).toEqual({
-      detail: '납부 준비 필요로 되돌림',
+      detail: '납부 준비로 되돌림',
       amount: 40000,
       defaultUnchecked: true,
       deltas: [
@@ -351,4 +368,49 @@ describe('installment calculations & validation', () => {
       syncFundingAssetOnSave: true
     });
   });
+});
+
+it('선불금과 현금영수증 발급액을 지출·분류·실적에 중복 반영하지 않는다', () => {
+  const draft = makeInstallmentDraft({
+    paymentPlan: 'lump-sum',
+    paymentAmount: 40680,
+    prepaidAmount: 3460,
+    prepaidReceiptType: '소득공제용',
+    prepaidReceiptAmount: 2000,
+    splits: [{ id: 's', categoryId: 'cat', amount: 37220, discount: 0, installmentFee: 0 }]
+  });
+  expect(computeExpensePreview(draft, cardMethod, memberNames)).toMatchObject({ approved: 37220, actualPaid: 37220, livingBudgetExpense: 37220, cardPerformanceAmount: 37220 });
+  expect(toExpenseMutationPayload(draft, methods, [])).toMatchObject({
+    approvedAmount: '37220',
+    prepaidAmount: '3460',
+    prepaidReceiptAmount: '2000',
+    cardDiscount: '0',
+    splits: [{ grossAmount: '37220' }]
+  });
+  expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
+  expect(validateExpenseDraftDetailed({ ...draft, splits: [{ ...draft.splits[0]!, amount: 40680 }] }, methods, memberNames).fieldErrors.splitAmounts.s).toBe(true);
+  expect(validateExpenseDraftDetailed({ ...draft, prepaidReceiptAmount: 3461 }, methods, memberNames).fieldErrors.prepaidReceiptAmount).toBe(true);
+});
+
+it('할부 반영월 미리보기와 저장값은 거래월부터 회차별로 계산한다', () => {
+  const draft = makeInstallmentDraft({ transactionDate: new Date(2026, 10, 30), installmentRound: 3 });
+  expect(computeAutoBudgetMonth(draft).monthText).toBe('2027.01');
+  expect(toExpenseMutationPayload(draft, methods, []).budgetMonth).toBe('2027-01');
+  const original = makeInstallmentDraft({ mode: 'edit', initialTransactionDate: '2026-11-30', transactionDate: new Date(2026, 10, 30), initialBudgetMonth: '2026-12', initialInstallmentRound: 1 });
+  expect(toExpenseMutationPayload(original, methods, []).budgetMonth).toBe('2026-12');
+  expect(toExpenseMutationPayload({ ...original, transactionDate: new Date(2026, 9, 31) }, methods, []).budgetMonth).toBe('2026-10');
+});
+
+it.each([
+  [13280, 1992],
+  [23000, 3286],
+  [27000, 4050],
+  [40000, 6000],
+  [13000, 1300],
+  [13000, 0]
+])('꿀이 카드 지출 수정은 승인액 %i원의 적립만 %iP로 변경한다', (amount, points) => {
+  const original = makeInstallmentDraft({ mode: 'edit', paymentPlan: 'lump-sum', paymentAmount: amount, cardPoints: 10, merchant: 'G마켓' });
+  const patch = applyExpenseAssistantPatch(original, { field: 'cardPoints', mode: 'set', value: String(points) });
+  expect(patch).toEqual({ cardPoints: points });
+  expect(toExpenseMutationPayload({ ...original, ...patch }, methods, [])).toEqual({ ...toExpenseMutationPayload(original, methods, []), cardPoints: String(points) });
 });

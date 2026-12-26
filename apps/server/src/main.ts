@@ -7,6 +7,7 @@ const port = Number(process.env.PORT ?? 8000);
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   const { corsOrigins, swaggerEnabled } = configureApp(app);
   await app.listen(port);
   console.log(`CORS allowed origins: ${corsOrigins.join(', ')}`);

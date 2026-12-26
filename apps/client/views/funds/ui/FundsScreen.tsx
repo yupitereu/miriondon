@@ -1,18 +1,17 @@
 'use client';
 
-import { getKstYearMonth } from '@repo/domain';
-import type { ExpensePaymentStatusCode } from '@repo/domain';
+import { getKstYearMonth, type ExpensePaymentStatusCode } from '@repo/domain';
 import { dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { FundsView } from './FundsView';
 
 import { assetStatesQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerMonthKeys, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { formatMonthKey, invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import {
   monthlyFundsQueryOptions,
@@ -22,51 +21,18 @@ import {
   type FundBalanceReflection,
   type FundPeriodScope
 } from '@/features/ledger-funds';
-import {
-  START_MONTH_CHANGED_NOTICE,
-  canSelectLedgerMonth,
-  confirmMonthCreation,
-  createLedgerMonth,
-  refreshCreatedMonth,
-  showMonthCreationError,
-  getLedgerMonthCellStatus
-} from '@/features/settlement-budget';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-budget';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 
 /** 납부 관리 화면의 월별 조회, 조정액 저장, 상태 일괄 전이 및 지출 추가 흐름을 조율한다. */
 export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
   const currentPeriod = useMemo(() => getKstYearMonth(), []);
-  const [periodMonth, setPeriodMonth] = useState<PeriodMonthValue>(() => initialPeriod ?? getKstYearMonth());
 
-  useEffect(() => {
-    const handlePopState = () => {
-      const value = new URLSearchParams(window.location.search).get('month');
-      const match = value ? /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.exec(value) : null;
-      setPeriodMonth(match ? { year: Number(match[1]), month: Number(match[2]) } : getKstYearMonth());
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  const pushPeriodQuery = (period: PeriodMonthValue) => {
-    const params = new URLSearchParams(window.location.search);
-    params.set('month', formatMonthKey(period));
-    params.delete('year');
-    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  };
-
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId && ledgers.some((l) => l.id === selectedLedgerId) ? selectedLedgerId : (profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '');
@@ -76,6 +42,11 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
     iconKey: resolveIconKey(ledger.icon),
     role: '구성원'
   }));
+
+  const { periodMonth, handlePeriodChange, createdMonthKeys, getMonthCellStatus, ledgerMonthKeysQuery, isPeriodPickerDisabled } = useLedgerMonthPeriod({
+    ledgerId: activeLedgerId,
+    initialPeriod
+  });
 
   const fundsQuery = useQuery({
     ...monthlyFundsQueryOptions(activeLedgerId, periodMonth.year, periodMonth.month),
@@ -87,25 +58,11 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
   });
   const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
   const ledgerSettingsQuery = useQuery(ledgerSettingsQueryOptions(activeLedgerId));
-  const ledgerMonthKeysQuery = useLedgerMonthKeys(activeLedgerId);
   const assetStates = useAssetStates(activeLedgerId);
 
   const memberNamesById = useMemo(() => new Map((memberProfiles.data?.profiles ?? []).map((member) => [member.id, member.name])), [memberProfiles.data?.profiles]);
 
   const invalidateAllRelated = (ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId);
-
-  const createMonthMutation = useMutation({
-    mutationFn: createLedgerMonth,
-    onSuccess: async ({ firstMonthChanged }, { ledgerId, period }) => {
-      await refreshCreatedMonth(queryClient, ledgerId);
-      if (activeLedgerId === ledgerId) {
-        setPeriodMonth(period);
-        pushPeriodQuery(period);
-      }
-      if (firstMonthChanged) toast(START_MONTH_CHANGED_NOTICE);
-    },
-    onError: showMonthCreationError
-  });
 
   const adjustmentMutation = useMutation({
     mutationFn: ({ ledgerId, assetId, sourceAssetId, amount, memo }: { ledgerId: string; assetId: string; sourceAssetId: string | null; amount: number; memo: string }) =>
@@ -145,7 +102,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       for (const account of result.adjustedAccounts) {
         await updateAssetState(queryClient, variables.ledgerId, account);
       }
-      const statusLabel = variables.targetStatus === 'pending' ? '납부 대기' : variables.targetStatus === 'paid' ? '납부 완료' : '납부 준비 필요';
+      const statusLabel = variables.targetStatus === 'pending' ? '납부 대기' : variables.targetStatus === 'paid' ? '납부 완료' : '납부 준비';
       await invalidateAllRelated(variables.ledgerId);
       toast({ title: `${result.updatedIds.length}건을 ${statusLabel}로 변경했어요` });
     },
@@ -164,7 +121,6 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
 
   const fixedExpenseRules = useMemo(() => (ledgerSettingsQuery.data?.recurringRules ?? []).filter((rule) => rule.kind === 'expense'), [ledgerSettingsQuery.data?.recurringRules]);
   const appliedFixedExpenseRuleIds = useMemo(() => (expensesQuery.data?.expenses ?? []).flatMap((item) => (item.sourceRuleId ? [item.sourceRuleId] : [])), [expensesQuery.data?.expenses]);
-  const createdMonthKeySet = useMemo(() => new Set(ledgerMonthKeysQuery.data?.createdMonthKeys ?? []), [ledgerMonthKeysQuery.data?.createdMonthKeys]);
 
   const editor = useExpenseEditorController({
     activeLedgerId,
@@ -174,7 +130,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
     assetStates: assetStates.data,
     fixedExpenseRules,
     appliedFixedExpenseRuleIds,
-    createdMonthKeys: createdMonthKeySet,
+    createdMonthKeys,
     findPrevRecord: () => undefined,
     loadAdjustments: async (targetPeriod) => {
       const targetFunds =
@@ -186,13 +142,26 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
     FormOverlayComponent: ExpenseFormOverlayWithAssistant
   });
 
+  const backHref = `/expenses?month=${formatMonthKey(periodMonth)}`;
+  const backAction = { label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', href: backHref };
+  const periodControl = <LedgerMonthPicker value={periodMonth} onChange={(next) => void handlePeriodChange(next)} getCellStatus={getMonthCellStatus} disabled={isPeriodPickerDisabled} />;
+
   if (
     profile.isPending ||
     (Boolean(activeLedgerId) &&
       (fundsQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
   ) {
     return (
-      <AppShell activeNav="expenses" title="납부 관리" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell
+        activeNav="expenses"
+        title="납부 관리"
+        back={backAction}
+        ledgers={shellLedgers}
+        ledgerId={activeLedgerId}
+        onLedgerChange={selectLedger}
+        periodControl={periodControl}
+        disableConfirmationAutoOpen
+      >
         <AppShellSpinner />
       </AppShell>
     );
@@ -203,7 +172,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
     (Boolean(activeLedgerId) && (fundsQuery.isError || expensesQuery.isError || assetStates.isError || memberProfiles.isError || ledgerSettingsQuery.isError || ledgerMonthKeysQuery.isError))
   ) {
     return (
-      <AppShell activeNav="expenses" title="납부 관리" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="납부 관리" back={backAction} ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} periodControl={periodControl}>
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <p className="text-sm text-muted-foreground">납부 관리 내역을 불러오지 못했어요.</p>
@@ -240,20 +209,6 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
   }
 
   const fundsData = fundsQuery.data;
-  const createdMonthKeys = createdMonthKeySet;
-  const getMonthCellStatus = (target: { year: number; month?: number }) => getLedgerMonthCellStatus(target, createdMonthKeys);
-
-  const handlePeriodChange = async (next: PeriodMonthValue) => {
-    const nextKey = formatMonthKey(next);
-    if (createdMonthKeys.has(nextKey)) {
-      setPeriodMonth(next);
-      pushPeriodQuery(next);
-      return;
-    }
-    if (!canSelectLedgerMonth(next, createdMonthKeys) || createMonthMutation.isPending) return;
-    const previewToken = await confirmMonthCreation(activeLedgerId, next);
-    if (previewToken) createMonthMutation.mutate({ ledgerId: activeLedgerId, period: next, previewToken });
-  };
 
   const viewedYmNum = periodMonth.year * 12 + periodMonth.month;
   const currentYmNum = currentPeriod.year * 12 + currentPeriod.month;
@@ -269,8 +224,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       ledgers={shellLedgers}
       activeLedgerId={activeLedgerId}
       onLedgerChange={selectLedger}
-      backHref={`/expenses?month=${formatMonthKey(periodMonth)}`}
-      onAddExpense={editor.openCreate}
+      backHref={backHref}
       onSaveAdjustment={async (assetId, sourceAssetId, amount, memo) => {
         await adjustmentMutation.mutateAsync({ ledgerId: activeLedgerId, assetId, sourceAssetId, amount, memo });
       }}

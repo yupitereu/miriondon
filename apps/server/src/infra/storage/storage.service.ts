@@ -48,12 +48,24 @@ export class StorageService {
 
   /** 사용자가 올린 프로필 이미지를 비공개 버킷에 저장하고 DB용 객체 경로를 반환한다. */
   async uploadProfileImage(userId: string, file: { buffer: Buffer; mimetype: string }) {
-    const config = this.configuration();
-    const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-    const extension = extensions[file.mimetype];
-    if (!extension) throw new BadRequestException('지원하지 않는 프로필 이미지 형식입니다.');
+    return this.uploadImage(this.objectKey(userId, this.resolveImageExtension(file.mimetype, '지원하지 않는 프로필 이미지 형식입니다.')), file);
+  }
 
-    const key = this.objectKey(userId, extension);
+  /** 사용자가 피드백·버그 제보에 첨부한 이미지를 비공개 버킷에 저장하고 DB용 객체 경로를 반환한다. */
+  async uploadFeedbackImage(userId: string, file: { buffer: Buffer; mimetype: string }) {
+    const extension = this.resolveImageExtension(file.mimetype, 'PNG, JPG 또는 WebP 이미지만 첨부할 수 있어요.');
+    return this.uploadImage(`feedback/${userId}/${randomUUID()}.${extension}`, file);
+  }
+
+  private resolveImageExtension(mimetype: string, errorMessage: string) {
+    const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    const extension = extensions[mimetype];
+    if (!extension) throw new BadRequestException(errorMessage);
+    return extension;
+  }
+
+  private async uploadImage(key: string, file: { buffer: Buffer; mimetype: string }) {
+    const config = this.configuration();
     await this.clientFor(config.endpoint, config.region, config.accessKeyId, config.secretAccessKey).send(
       new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: file.buffer, ContentType: file.mimetype, CacheControl: 'private, max-age=300' })
     );

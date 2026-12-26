@@ -1,22 +1,47 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BalanceReflectionDialog, type BalanceReflectionItem } from './BalanceReflectionDialog';
 
 const mockConfirm = vi.fn();
 
-vi.mock('@repo/ui-composition', () => ({
+vi.mock('@repo/ui-composition', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@repo/ui-composition')>()),
   dialog: {
     confirm: (...args: unknown[]) => mockConfirm(...args)
   }
 }));
 
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   mockConfirm.mockReset();
 });
 
 describe('BalanceReflectionDialog', () => {
+  it.each([375, 767, 768, 1280])('%i px 화면에서 모바일만 바텀시트로 열고 취소한다', (width) => {
+    vi.stubGlobal('innerWidth', width);
+    const onClose = vi.fn();
+    render(<BalanceReflectionDialog items={[]} onConfirm={vi.fn()} onClose={onClose} />);
+    expect(screen.getByRole('dialog').classList.contains('bottom-0')).toBe(width < 768);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('계좌 전체 선택 해제 후 개별 선택한 계좌만 반영한다', () => {
+    const onConfirm = vi.fn();
+    const items = ['a', 'b'].map((id) => ({ id, title: id, amount: 1000, defaultChecked: true, preview: { accountId: id, accountName: id, before: 0, delta: 1000 } }));
+    render(<BalanceReflectionDialog items={items} selectAllLabel="계좌 전체 선택" onClose={vi.fn()} onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: '계좌 전체 선택' }));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: '계좌 잔액에 바로 반영' })[1]!);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(onConfirm).toHaveBeenCalledWith(['b'], [], {});
+  });
+
   it('supports switching between balance, adjustment, and none modes', () => {
     const onConfirm = vi.fn();
     const items: BalanceReflectionItem[] = [

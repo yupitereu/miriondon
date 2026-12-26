@@ -136,6 +136,61 @@ export class LedgerMemberSettingsService {
     }
   }
 
+  /** 미참여 구성원 삭제를 막는 연결 내역을 사전 검토와 실제 삭제에서 동일하게 확인한다. */
+  async checkOutsiderLinks(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, personId: string) {
+    const reasons = new Set<string>();
+    const [asset] = await tx
+      .select({ id: assets.id })
+      .from(assets)
+      .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.ownerMemberId, personId), eq(assets.counterpartyMemberId, personId))))
+      .limit(1);
+    if (asset) reasons.add('자산');
+    const [card] = await tx
+      .select({ id: cards.id })
+      .from(cards)
+      .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'), eq(cards.ownerMemberId, personId)))
+      .limit(1);
+    if (card) reasons.add('카드');
+    const [rule] = await tx
+      .select({ id: recurringRules.id })
+      .from(recurringRules)
+      .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), or(eq(recurringRules.ownerMemberId, personId), eq(recurringRules.userMemberId, personId))))
+      .limit(1);
+    if (rule) reasons.add('고정 수입·지출');
+    const [future] = await tx
+      .select({ id: installments.id })
+      .from(installments)
+      .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
+      .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenses.ledgerId), eq(expenseOccurrences.expenseId, expenses.id)))
+      .where(
+        and(
+          eq(installments.ledgerId, ledgerId),
+          or(eq(expenses.ownerMemberId, personId), eq(expenses.userMemberId, personId)),
+          eq(installments.status, 'active'),
+          isNull(expenses.deletedAt),
+          gte(expenseOccurrences.budgetMonth, sql`date_trunc('month', current_date)::date`),
+          inArray(expenseOccurrences.status, ['needs_preparation', 'pending']),
+          isNull(expenseOccurrences.deletedAt)
+        )
+      )
+      .limit(1);
+    if (future) reasons.add('미래 할부');
+    const [invitation] = await tx
+      .select({ id: ledgerInvitations.id })
+      .from(ledgerInvitations)
+      .where(
+        and(
+          eq(ledgerInvitations.ledgerId, ledgerId),
+          eq(ledgerInvitations.memberId, personId),
+          eq(ledgerInvitations.status, 'pending'),
+          or(isNull(ledgerInvitations.expiresAt), gte(ledgerInvitations.expiresAt, new Date()))
+        )
+      )
+      .limit(1);
+    if (invitation) reasons.add('진행 중인 초대');
+    if (reasons.size) throw new ConflictException(`연결된 ${Array.from(reasons).join('·')}을 먼저 정리해 주세요.`);
+  }
+
   async removeOutsider(auth: AuthenticatedRequest['authenticated'], ledgerId: string, personId: string, secret: string) {
     const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
     try {
@@ -148,57 +203,7 @@ export class LedgerMemberSettingsService {
           .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, personId), eq(ledgerMembers.status, 'unjoined'), isNull(ledgerMembers.hiddenAt)))
           .for('update');
         if (!member) throw new NotFoundException('미참여 구성원을 찾을 수 없습니다.');
-        const reasons = new Set<string>();
-        const [asset] = await tx
-          .select({ id: assets.id })
-          .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.ownerMemberId, personId), eq(assets.counterpartyMemberId, personId))))
-          .limit(1);
-        if (asset) reasons.add('자산');
-        const [card] = await tx
-          .select({ id: cards.id })
-          .from(cards)
-          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'), eq(cards.ownerMemberId, personId)))
-          .limit(1);
-        if (card) reasons.add('카드');
-        const [rule] = await tx
-          .select({ id: recurringRules.id })
-          .from(recurringRules)
-          .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), or(eq(recurringRules.ownerMemberId, personId), eq(recurringRules.userMemberId, personId))))
-          .limit(1);
-        if (rule) reasons.add('고정 수입·지출');
-        const [future] = await tx
-          .select({ id: installments.id })
-          .from(installments)
-          .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
-          .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenses.ledgerId), eq(expenseOccurrences.expenseId, expenses.id)))
-          .where(
-            and(
-              eq(installments.ledgerId, ledgerId),
-              or(eq(expenses.ownerMemberId, personId), eq(expenses.userMemberId, personId)),
-              eq(installments.status, 'active'),
-              isNull(expenses.deletedAt),
-              gte(expenseOccurrences.budgetMonth, sql`date_trunc('month', current_date)::date`),
-              inArray(expenseOccurrences.status, ['needs_preparation', 'pending']),
-              isNull(expenseOccurrences.deletedAt)
-            )
-          )
-          .limit(1);
-        if (future) reasons.add('미래 할부');
-        const [invitation] = await tx
-          .select({ id: ledgerInvitations.id })
-          .from(ledgerInvitations)
-          .where(
-            and(
-              eq(ledgerInvitations.ledgerId, ledgerId),
-              eq(ledgerInvitations.memberId, personId),
-              eq(ledgerInvitations.status, 'pending'),
-              or(isNull(ledgerInvitations.expiresAt), gte(ledgerInvitations.expiresAt, new Date()))
-            )
-          )
-          .limit(1);
-        if (invitation) reasons.add('진행 중인 초대');
-        if (reasons.size) throw new ConflictException(`연결된 ${Array.from(reasons).join('·')}을 먼저 정리해 주세요.`);
+        await this.checkOutsiderLinks(tx, ledgerId, personId);
         await tx.update(ledgerMembers).set({ hiddenAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, personId));
       });
       return { ok: true };
@@ -249,7 +254,7 @@ export class LedgerMemberSettingsService {
 
   private async detachMemberFromLedger(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, targetMemberId: string, isJoined: boolean) {
     if (isJoined)
-      await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
+      await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, aiRulesCipher: null, role: null, leftAt: new Date(), updatedAt: new Date() }).where(eq(ledgerMembers.id, targetMemberId));
     await tx
       .update(ledgerInvitations)
       .set({ status: 'revoked', emailCipher: null, tokenHash: null, processedAt: new Date() })
@@ -282,7 +287,11 @@ export class LedgerMemberSettingsService {
     try {
       if (access.role === 'owner') throw new ForbiddenException('소유자는 가계부를 나갈 수 없습니다. 가계부 삭제를 이용해 주세요.');
       await this.db.orm.transaction(async (tx) => {
-        await tx.select({ id: ledgers.id }).from(ledgers).where(and(eq(ledgers.id, ledgerId), isNull(ledgers.deletedAt))).for('update');
+        await tx
+          .select({ id: ledgers.id })
+          .from(ledgers)
+          .where(and(eq(ledgers.id, ledgerId), isNull(ledgers.deletedAt)))
+          .for('update');
         const [target] = await tx
           .select()
           .from(ledgerMembers)
@@ -291,6 +300,33 @@ export class LedgerMemberSettingsService {
         if (!target) throw new NotFoundException('구성원을 찾을 수 없습니다.');
         if (target.role === 'owner') throw new ForbiddenException('소유자는 가계부를 나갈 수 없습니다. 가계부 삭제를 이용해 주세요.');
         await this.detachMemberFromLedger(tx, ledgerId, target.id, true);
+      });
+      return { ok: true };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  async reorderMembers(auth: AuthenticatedRequest['authenticated'], ledgerId: string, memberIds: string[], secret: string) {
+    const { row: access, key } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      if (access.role !== 'owner' && access.role !== 'admin') throw new ForbiddenException('구성원 순서는 소유자 또는 관리자만 변경할 수 있습니다.');
+      const uniqueIds = [...new Set(memberIds)];
+      await this.db.orm.transaction(async (tx) => {
+        const rows = await tx
+          .select({ id: ledgerMembers.id, status: ledgerMembers.status })
+          .from(ledgerMembers)
+          .where(eq(ledgerMembers.ledgerId, ledgerId));
+        const statusById = new Map(rows.map((item) => [item.id, item.status]));
+        const joinedIds = uniqueIds.filter((id) => statusById.get(id) === 'joined');
+        const unjoinedIds = uniqueIds.filter((id) => statusById.get(id) === 'unjoined');
+        const orderedIds = [...joinedIds, ...unjoinedIds];
+        for (let index = 0; index < orderedIds.length; index += 1) {
+          await tx
+            .update(ledgerMembers)
+            .set({ sortOrder: index, updatedAt: new Date() })
+            .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, orderedIds[index]!)));
+        }
       });
       return { ok: true };
     } finally {

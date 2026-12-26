@@ -45,4 +45,67 @@ export class MailService {
       transport.close();
     }
   }
+
+  /** 운영 500 예외 발생 시 운영자 메일로 짧은 장애 알림을 발송한다. 실패해도 예외를 던지지 않는다. */
+  async sendServerErrorAlert(details: {
+    errorId?: string | null;
+    method: string;
+    path: string;
+    statusCode: number;
+    errorName: string;
+    errorMessage: string;
+    errorCode?: string | null;
+    stack?: string | null;
+    occurredAt: Date;
+  }): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    const user = this.config.get<string>('GMAIL_SMTP_USER')?.trim();
+    const password = this.config.get<string>('GMAIL_APP_PASSWORD')?.replace(/\s/g, '');
+    const to = this.config.get<string>('ERROR_ALERT_EMAIL')?.trim() || (process.env.NODE_ENV === 'production' ? user : '');
+    if (!user || !password || !to) return;
+
+    const envLabel = process.env.VERCEL_ENV || process.env.NODE_ENV || 'local';
+    const occurredKst = new Intl.DateTimeFormat('ko-KR', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).format(details.occurredAt);
+    const transport = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user, pass: password },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000
+    });
+    try {
+      const lines = [
+        `[${envLabel}] 미리온돈 서버 ${details.statusCode} 예외가 발생했습니다.`,
+        '',
+        `발생 시각(KST): ${occurredKst}`,
+        details.errorId ? `기록 ID: ${details.errorId}` : null,
+        `요청: ${details.method} ${details.path}`,
+        `예외: ${details.errorName}${details.errorCode ? ` (${details.errorCode})` : ''}`,
+        `메시지: ${details.errorMessage}`,
+        details.stack ? `\n스택(요약):\n${details.stack.slice(0, 1500)}` : null
+      ].filter((line): line is string => line !== null);
+
+      await transport.sendMail({
+        from: { name: '미리온돈 알림', address: user },
+        to,
+        subject: `[미리온돈 ${envLabel}] ${details.statusCode} ${details.method} ${details.path}`,
+        text: lines.join('\n')
+      });
+    } catch {
+      // 알림 메일 실패는 본 응답이나 예외 기록에 영향을 주지 않는다.
+    } finally {
+      transport.close();
+    }
+  }
 }

@@ -5,7 +5,11 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { useLedgerProfile, useSession } from '@/features/auth-session';
+import { StartDemoButton } from '@/features/demo-session';
+import { trackEvent } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+
+import { renderLandingNumbers } from './landing-numbers';
 
 export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: boolean }) => {
   const session = useSession({ enabled: hasSessionHint });
@@ -22,6 +26,9 @@ export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: bool
             <span className="text-muted-foreground/70">· 나갈 돈 미리 뺀 온전한 내 돈</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-5">
+            <Link href="/guides" className="transition-colors hover:text-foreground">
+              기능 가이드
+            </Link>
             <Link href="/terms" className="transition-colors hover:text-foreground">
               이용약관
             </Link>
@@ -39,16 +46,19 @@ export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: bool
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5 px-4 sm:px-6 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="text-center md:text-left">
             <p className="text-xs font-bold text-foreground break-keep sm:text-sm md:text-base">
-              통장 잔액에 속지 않는 가계부, <span className="text-primary">오늘 시작해 보세요</span>
+              카드값·할부·순생활비, 오차 없이 맞추는 가계부 <span className="text-primary">지금 시작해 보세요</span>
             </p>
-            <p className="mt-0.5 hidden text-xs text-muted-foreground md:block">계좌 1개만 등록하면 1분 만에 바로 시작할 수 있어요.</p>
+            <p className="mt-0.5 hidden text-xs text-muted-foreground md:block">{renderLandingNumbers('기본 기능 제한 없이 무료 · 베타 기간 플러스 6개월 무료 이용권 제공')}</p>
           </div>
-          <Button asChild size="lg" className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.6)] md:w-auto md:px-8">
-            <Link href={destination}>
-              무료로 시작하기
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-          </Button>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row md:w-auto">
+            <StartDemoButton location="sticky_footer_demo" variant="outline" size="lg" className="h-12 w-full rounded-xl px-5 text-[15px] font-bold md:w-auto" />
+            <Button asChild size="lg" className="h-12 w-full shrink-0 rounded-xl px-7 text-[15px] font-bold shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.6)] md:w-auto md:px-8">
+              <Link href={destination} onClick={() => trackEvent('cta_click', { location: 'sticky_footer', destination })}>
+                무료로 시작하기
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+            </Button>
+          </div>
         </div>
       </aside>
     </>

@@ -1,7 +1,8 @@
 'use client';
 
+import { CARD_DISCOUNT_PERFORMANCE_RULES, CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, type CardDiscountPerformanceRule } from '@repo/domain';
 import { PeriodPicker } from '@repo/ui-composition';
-import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -9,9 +10,10 @@ import { getCategoryColorValue } from '../model/category-budget';
 import type { ExpenseMethodKind, resolveExpenseTaxMeta } from '../model/expense-tax';
 import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
 
+import { CategoryIconChip } from './CategoryIconChip';
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
-import { CategoryIcon, MemberSelect, type CategoryIconKey, type MemberTaxProfile } from '@/entities/ledger';
+import { FundingAccountSelect, MemberSelect, PaymentMethodSelect, type MemberTaxProfile, type PaymentMethodSelectOption } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type OwnerOption = { id: string };
@@ -34,6 +36,7 @@ export const RecurringExpenseFields = ({
   allCards,
   allAssets,
   isCardPayment,
+  hasCardPerformanceCondition,
   discountVisible,
   pointsVisible,
   onExpandDiscount,
@@ -60,6 +63,7 @@ export const RecurringExpenseFields = ({
   allCards: CardOption[];
   allAssets: AssetOption[];
   isCardPayment: boolean;
+  hasCardPerformanceCondition: boolean;
   discountVisible: boolean;
   pointsVisible: boolean;
   onExpandDiscount: () => void;
@@ -96,7 +100,7 @@ export const RecurringExpenseFields = ({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-            상세내역 <span className="font-normal text-muted-foreground">(선택)</span>
+            상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
           </label>
           <Input
             id="recurring-title"
@@ -119,20 +123,13 @@ export const RecurringExpenseFields = ({
             }}
           >
             <SelectTrigger invalid={invalid.includes('categoryId')}>
-              <SelectValue />
+              <SelectValue placeholder="분류 선택" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">선택 안 함</SelectItem>
               {activeCategories.map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   <span className="inline-flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white"
-                      style={{ backgroundColor: getCategoryColorValue(category.color) }}
-                    >
-                      <CategoryIcon iconKey={category.iconKey as CategoryIconKey} name={category.name} size="xs" />
-                    </span>
+                    <CategoryIconChip name={category.name} iconKey={category.iconKey} color={getCategoryColorValue(category.color)} />
                     <span>{category.name}</span>
                   </span>
                 </SelectItem>
@@ -196,8 +193,34 @@ export const RecurringExpenseFields = ({
           <label htmlFor="recurring-payment-method" className="text-xs font-semibold text-foreground">
             결제 수단
           </label>
-          <Select
+          <PaymentMethodSelect
+            id="recurring-payment-method"
+            ledgerId={ledgerId}
             value={form.paymentMethod}
+            invalid={invalid.includes('paymentMethod')}
+            includeNoneOption
+            memberNamesById={ownerNameMap}
+            preferredOwnerMemberId={form.ownerMemberId}
+            options={[
+              ...activeCards.map((card): PaymentMethodSelectOption => ({
+                value: `card:${card.id}`,
+                label: `${card.name}${card.lastFour ? `(${card.lastFour})` : ''}`,
+                ownerMemberId: card.ownerMemberId,
+                kind: 'card'
+              })),
+              ...activeBankAccounts.map((asset): PaymentMethodSelectOption => ({
+                value: `asset:${asset.id}`,
+                label: asset.name,
+                ownerMemberId: asset.ownerMemberId,
+                kind: 'account'
+              })),
+              ...activeCashAssets.map((asset): PaymentMethodSelectOption => ({
+                value: `asset:${asset.id}`,
+                label: asset.name,
+                ownerMemberId: asset.ownerMemberId,
+                kind: 'cash'
+              }))
+            ]}
             onValueChange={(value) => {
               // 결제 수단을 바꾸면 카드·계좌 소유자를 실사용자로 기본 동기화하고, 카드는 실적 반영 기본값을 켠다.
               const nextOwnerId = value.startsWith('card:')
@@ -208,60 +231,27 @@ export const RecurringExpenseFields = ({
               setForm((prev) => ({
                 ...prev,
                 paymentMethod: value,
+                fundingAssetId: null,
                 ownerMemberId: nextOwnerId ?? prev.ownerMemberId,
                 performanceIncluded: value.startsWith('card:'),
+                discountPerformanceRule: null,
                 expenseDetails: value.startsWith('card:') && prev.expenseDetails?.cashReceiptType ? { ...prev.expenseDetails, cashReceiptType: undefined } : prev.expenseDetails
               }));
               clearInvalid('paymentMethod');
+              clearInvalid('discountPerformanceRule');
             }}
-          >
-            <SelectTrigger id="recurring-payment-method" invalid={invalid.includes('paymentMethod')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">선택 안 함</SelectItem>
-              {activeCards.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>카드</SelectLabel>
-                  {activeCards.map((card) => {
-                    const ownerName = ownerNameMap.get(card.ownerMemberId);
-                    return (
-                      <SelectItem key={card.id} value={`card:${card.id}`}>
-                        {card.name} · {card.lastFour}
-                        {ownerName ? ` (${ownerName})` : ''}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              ) : null}
-              {activeBankAccounts.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>계좌 이체</SelectLabel>
-                  {activeBankAccounts.map((asset) => {
-                    const ownerName = ownerNameMap.get(asset.ownerMemberId);
-                    return (
-                      <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                        {asset.name}
-                        {ownerName ? ` (${ownerName})` : ''}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              ) : null}
-              {activeCashAssets.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>현금</SelectLabel>
-                  {activeCashAssets.map((asset) => (
-                    <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                      {asset.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ) : null}
-            </SelectContent>
-          </Select>
+          />
         </div>
 
+        {expenseMethodKind === 'account' ? (
+          <FundingAccountSelect
+            recurring
+            accounts={activeBankAccounts}
+            paymentAssetId={form.paymentMethod.slice('asset:'.length)}
+            fundingAssetId={form.fundingAssetId}
+            onChange={(fundingAssetId) => setForm((prev) => ({ ...prev, fundingAssetId }))}
+          />
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="recurring-amount" className="text-xs font-semibold text-foreground">
@@ -331,8 +321,13 @@ export const RecurringExpenseFields = ({
                   allowNegative={false}
                   invalid={invalid.includes('discountAmount')}
                   onValueChange={(value) => {
-                    setForm((prev) => ({ ...prev, discountAmount: value }));
+                    setForm((prev) => ({
+                      ...prev,
+                      discountAmount: value,
+                      discountPerformanceRule: (value ?? 0) > 0 ? prev.discountPerformanceRule : null
+                    }));
                     clearInvalid('discountAmount');
+                    if ((value ?? 0) <= 0) clearInvalid('discountPerformanceRule');
                   }}
                 />
               </div>
@@ -371,12 +366,47 @@ export const RecurringExpenseFields = ({
         ) : null}
 
         {isCardPayment ? (
-          <Checkbox
-            wrapperClassName="min-h-7"
-            label="카드 이용 실적에 반영"
-            checked={form.performanceIncluded}
-            onCheckedChange={(checked) => setForm((prev) => ({ ...prev, performanceIncluded: checked === true }))}
-          />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Checkbox
+              wrapperClassName="min-h-8"
+              label="카드 이용 실적에 반영"
+              checked={form.performanceIncluded}
+              onCheckedChange={(checked) => {
+                const nextIncluded = checked === true;
+                setForm((prev) => ({
+                  ...prev,
+                  performanceIncluded: nextIncluded,
+                  discountPerformanceRule: nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
+                }));
+                if (!nextIncluded) clearInvalid('discountPerformanceRule');
+              }}
+            />
+            {hasCardPerformanceCondition && form.performanceIncluded && (form.discountAmount ?? 0) > 0 ? (
+              <div className="w-[170px] max-w-full">
+                <label htmlFor="recurring-discount-performance-rule" className="sr-only">
+                  할인 거래 실적 반영 기준
+                </label>
+                <Select
+                  value={form.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? '' : (form.discountPerformanceRule ?? '')}
+                  onValueChange={(value) => {
+                    setForm((prev) => ({ ...prev, discountPerformanceRule: value as CardDiscountPerformanceRule }));
+                    clearInvalid('discountPerformanceRule');
+                  }}
+                >
+                  <SelectTrigger id="recurring-discount-performance-rule" aria-label="할인 거래 실적 반영 기준" invalid={invalid.includes('discountPerformanceRule')}>
+                    <SelectValue placeholder="실적 반영 기준" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.filter((option) => option.value !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </section>

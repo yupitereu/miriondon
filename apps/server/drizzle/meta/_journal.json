@@ -358,6 +358,139 @@
       "when": 1797347528912,
       "tag": "0050_daily_price_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797376450888,
+      "tag": "0051_expense_prepaid_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797385599364,
+      "tag": "0052_ai_assistant_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797475952183,
+      "tag": "0053_signup_passes",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797570758644,
+      "tag": "0054_silver_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797583702569,
+      "tag": "0055_beta_promotion_window",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797585091648,
+      "tag": "0056_user_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797585858871,
+      "tag": "0057_server_errors",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797728675091,
+      "tag": "0058_signup_pass_one_month_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797833933711,
+      "tag": "0059_insurance_asset_subtype",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797835863797,
+      "tag": "0060_asset_principal",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797849725403,
+      "tag": "0061_recurring_rule_discount_performance_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797899646249,
+      "tag": "0062_recurring_funding_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797920828000,
+      "tag": "0063_user_terms_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797942621890,
+      "tag": "0064_asset_is_private",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797994000000,
+      "tag": "0065_split_asset_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798004000000,
+      "tag": "0066_ledger_member_sort_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798080000000,
+      "tag": "0067_update_trial_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798081200000,
+      "tag": "0068_signup_pass_end_of_day_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798086000000,
+      "tag": "0069_demo_users",
+      "breakpoints": true
     }
   ]
 }

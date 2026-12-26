@@ -236,7 +236,7 @@ export const CardPerformanceRulesEditor = ({
                         ) : null}
                       </label>
                       <label className="flex flex-col gap-1 text-xs font-semibold text-foreground">
-                        혜택 요약 (선택)
+                        혜택 요약 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
                         <textarea
                           rows={2}
                           maxLength={2000}
@@ -250,7 +250,7 @@ export const CardPerformanceRulesEditor = ({
                               tiers: prev.tiers.map((item) => (item.id === tier.id ? { ...item, benefit: nextBenefit } : item))
                             }));
                           }}
-                          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm font-normal focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm font-normal focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                         />
                       </label>
                     </div>

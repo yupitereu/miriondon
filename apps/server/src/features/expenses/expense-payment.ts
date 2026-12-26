@@ -145,7 +145,7 @@ export async function resolvePaymentMethod(
     const [assetRow] = await db
       .select({ id: assets.id, ownerMemberId: assets.ownerMemberId, subtype: assets.subtype, status: assets.status })
       .from(assets)
-      .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
+      .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
       .limit(1);
     if (!assetRow || !PAYMENT_ACCOUNT_SUBTYPES.has(assetRow.subtype) || (assetRow.status !== 'active' && assetRow.id !== existingAssetId)) {
       throw new BadRequestException('결제 수단 자산을 확인할 수 없습니다.');

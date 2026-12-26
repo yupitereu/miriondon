@@ -9,12 +9,11 @@ import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod, type DraftPerformanceRul
 
 import { CardPerformanceRulesEditor } from './CardPerformanceRulesEditor';
 
-import { showValidationAlert } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, optimizeUploadImage, showValidationAlert } from '@/shared/lib';
 import type { ManualCardAnalysisDto } from '@/shared/types';
 
 export const ISSUER_OPTIONS = ['KB국민카드', '신한카드', '삼성카드', '현대카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC바로카드', '기타'] as const;
 export const MAX_UPLOAD_FILES = 5;
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
 
 export const INITIAL_MANUAL_DRAFT: ManualDraftState = {
@@ -71,19 +70,22 @@ export const ManualCardRegistrationStep = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleAddFiles = (picked: File[]) => {
+  const handleAddFiles = async (picked: File[]) => {
     if (!picked.length) return;
     const errors: string[] = [];
     const valid: File[] = [];
-    for (const file of picked) {
-      if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
-        errors.push(`${file.name}: PDF, PNG, JPG, WEBP 파일만 첨부할 수 있어요.`);
+    let runningBytes = draft.files.reduce((sum, file) => sum + file.size, 0);
+    for (const rawFile of picked) {
+      if (!ALLOWED_UPLOAD_TYPES.has(rawFile.type)) {
+        errors.push(`${rawFile.name}: PDF, PNG, JPG, WEBP 파일만 첨부할 수 있어요.`);
         continue;
       }
-      if (file.size > MAX_UPLOAD_BYTES) {
-        errors.push(`${file.name}: 파일당 10MB 이하만 첨부할 수 있어요.`);
+      const file = await optimizeUploadImage(rawFile);
+      if (runningBytes + file.size > MAX_UPLOAD_TOTAL_BYTES) {
+        errors.push(`${file.name}: 첨부 파일은 합산 4MB 이하만 첨부할 수 있어요.`);
         continue;
       }
+      runningBytes += file.size;
       valid.push(file);
     }
     if (draft.files.length + valid.length > MAX_UPLOAD_FILES) {
@@ -149,7 +151,7 @@ export const ManualCardRegistrationStep = ({
             <span className="text-sm font-semibold">
               {draft.files.length >= MAX_UPLOAD_FILES ? `최대 ${MAX_UPLOAD_FILES}개까지 첨부할 수 있어요` : draft.isDragging ? '여기에 파일을 놓아 첨부하세요' : '파일을 끌어다 놓거나 눌러서 선택'}
             </span>
-            <span className="text-xs text-muted-foreground">PDF · PNG · JPG · WEBP (최대 {MAX_UPLOAD_FILES}개, 파일당 10MB 이하)</span>
+            <span className="text-xs text-muted-foreground">PDF · PNG · JPG · WEBP (최대 {MAX_UPLOAD_FILES}개, 합산 4MB 이하)</span>
           </button>
           <p className="text-xs text-muted-foreground">첨부한 자료나 아래 입력 문구를 바탕으로 AI가 혜택·실적·제외 조건을 정제해요. 자료 분석은 크레딧을 사용하지 않아요.</p>
         </div>
@@ -189,7 +191,7 @@ export const ManualCardRegistrationStep = ({
             value={draft.sourceText}
             onChange={(event) => setDraft((prev) => ({ ...prev, sourceText: event.target.value }))}
             placeholder="카드사 안내 페이지의 혜택, 전월 실적, 제외 조건 문구를 그대로 붙여넣어 주세요."
-            className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
           />
         </div>
       </div>
@@ -307,7 +309,7 @@ export const ManualCardRegistrationStep = ({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="manual-card-exclusion" className="text-xs font-semibold text-foreground">
-          실적 제외 조건 (선택)
+          실적 제외 조건 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
         </label>
         <textarea
           id="manual-card-exclusion"
@@ -315,13 +317,13 @@ export const ManualCardRegistrationStep = ({
           value={draft.exclusionText}
           onChange={(event) => setDraft((prev) => ({ ...prev, exclusionText: event.target.value }))}
           placeholder="예: 국세, 지방세, 아파트관리비, 무이자할부"
-          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="manual-card-benefit" className="text-xs font-semibold text-foreground">
-          혜택 안내 (선택)
+          혜택 안내 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
         </label>
         <textarea
           id="manual-card-benefit"
@@ -329,7 +331,7 @@ export const ManualCardRegistrationStep = ({
           value={draft.benefitDescription}
           onChange={(event) => setDraft((prev) => ({ ...prev, benefitDescription: event.target.value }))}
           placeholder="예: [편의점] 5% 할인 · 월 최대 5천 원 · 전월 실적 조건 없음"
-          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </div>
     </div>

@@ -76,6 +76,25 @@ it('does not regenerate existing months when a user deleted a scheduled transact
   const db = { orm: { transaction: (fn: (trx: unknown) => unknown) => fn(tx) } };
   const access = { resolve: async () => ({ row: { role: 'owner' }, key: Buffer.alloc(32), nameVersion: 1 }) };
   const service = new LedgerMonthsService(db as never, {} as never, access as never, {} as never);
+  await expect(service.previewMonth({} as never, 'ledger', { year: 2027, month: 1 }, 'secret')).rejects.toThrow('이미 생성된 장부');
   await expect(service.createMonth({} as never, 'ledger', { year: 2027, month: 1 }, 'secret')).resolves.toEqual({ ok: true, firstMonthChanged: false });
   expect(saved.size).toBe(0);
+});
+
+it('미생성월을 건너뛰면 미리보기와 저장 모두 차단한다', async () => {
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({ for: () => [], limit: () => [], orderBy: () => ({ limit: () => [{ month: '2025-12-01' }] }) })
+      })
+    }),
+    insert: jest.fn()
+  };
+  const db = { orm: { transaction: (fn: (trx: unknown) => unknown) => fn(tx) } };
+  const access = { resolve: async () => ({ row: { role: 'owner' }, key: Buffer.alloc(32), nameVersion: 1 }) };
+  const service = new LedgerMonthsService(db as never, {} as never, access as never, {} as never);
+  for (const action of ['previewMonth', 'createMonth'] as const) {
+    await expect(service[action]({} as never, 'ledger', { year: 2026, month: 2 }, 'secret')).rejects.toThrow('기존 월에 이어서');
+  }
+  expect(tx.insert).not.toHaveBeenCalled();
 });

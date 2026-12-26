@@ -1,10 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "regions": ["icn1"],
+  "fluid": true,
   "git": {
     "deploymentEnabled": false
   },
-  "buildCommand": "pnpm run vercel-build",
+  "ignoreCommand": "sh ../../scripts/vercel-ignore.sh server",
+  "installCommand": "pnpm install --frozen-lockfile --filter miriondon-server...",
+  "buildCommand": "pnpm run build:vercel",
   "functions": {
     "api/index.js": {
       "includeFiles": "../../packages/domain/**"

@@ -34,7 +34,7 @@ import type {
 
 const DEPOSIT_ACCOUNT_SUBTYPES = new Set(['bank_account', 'foreign_currency_account']);
 
-const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
+export const assertReceivedIncomeDateIsNotFuture = (paymentDate: string, status: 'pending' | 'received'): void => {
   if (status !== 'received') return;
 
   const todayIso = getKstDateParts().iso;
@@ -96,7 +96,7 @@ export class IncomesService {
         this.db.orm
           .select({ id: assets.id, nameCipher: assets.nameCipher, ownerMemberId: assets.ownerMemberId, kind: assets.kind, subtype: assets.subtype, status: assets.status })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -635,6 +635,7 @@ export class IncomesService {
     }
     const paymentSum = items.filter((item) => item.itemType === 'payment').reduce((sum, item) => sum + parseIntAmount(item.amount), 0);
     const deductionSum = items.filter((item) => item.itemType === 'deduction').reduce((sum, item) => sum + parseIntAmount(item.amount), 0);
+    if (paymentSum <= 0 || paymentSum < deductionSum) throw new BadRequestException('지급 합계와 공제 합계를 확인해 주세요.');
     if (!Number.isSafeInteger(paymentSum) || !Number.isSafeInteger(deductionSum) || !Number.isSafeInteger(paymentSum - deductionSum)) {
       throw new BadRequestException('금액 합계가 허용 범위를 벗어났습니다.');
     }
@@ -650,13 +651,13 @@ export class IncomesService {
       this.db.orm
         .select({ id: assets.id, subtype: assets.subtype, status: assets.status })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, assetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1),
       relatedAssetId
         ? this.db.orm
             .select({ id: assets.id })
             .from(assets)
-            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, relatedAssetId), ne(assets.status, 'deleted')))
+            .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, relatedAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
             .limit(1)
         : Promise.resolve([])
     ]);

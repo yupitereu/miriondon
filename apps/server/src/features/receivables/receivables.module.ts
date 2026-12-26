@@ -12,6 +12,7 @@ import { ReceivablesService } from './receivables.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, SettlementModule],
   controllers: [ReceivablesController],
+  exports: [ReceivablesService],
   providers: [ReceivablesService]
 })
 export class ReceivablesModule {}

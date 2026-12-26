@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { getKstDateParts, CARD_RULE_PERIODS } from '@repo/domain';
-import { and, asc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
+import { getKstDateParts } from '@repo/domain';
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -28,13 +28,19 @@ import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
+import { cycleKey, resolveCardBilling } from './card-billing.calculator';
 import { quarterAmount, quarterWindow, type QuarterPerformanceEntry } from './card-quarter.calculator';
 import { allocateOccurrenceCategoryExpenses } from './expense-allocation';
-
 import { SettlementTotalsService } from './settlement-totals.service';
-import type { MonthlyQueryInput, MonthlySettlementResponseDto, UpdateInitialCarryoversInput, UpdateMonthlyBudgetsInput } from './settlement.dto';
-
-const toYearMonthDot = (year: number, month: number) => `${year}.${String(month).padStart(2, '0')}`;
+import type {
+  MonthlyQueryInput,
+  MonthlySettlementResponseDto,
+  SettlementAccountPaymentDto,
+  SettlementAccountPaymentItemDto,
+  SettlementCardBillDto,
+  UpdateInitialCarryoversInput,
+  UpdateMonthlyBudgetsInput
+} from './settlement.dto';
 
 const parseIntAmount = (raw: string | null | undefined) => {
   if (!raw) return 0;
@@ -42,18 +48,76 @@ const parseIntAmount = (raw: string | null | undefined) => {
   return Number.isSafeInteger(parsed) ? parsed : 0;
 };
 
-const formatBillingUsagePeriod = (billYear: number, billMonth: number, cycle: { startMonthOffset: number; startDay: number; endMonthOffset: number; endDay: number } | undefined) => {
-  if (!cycle) return '';
-  const startTarget = shiftMonth(billYear, billMonth, cycle.startMonthOffset);
-  const startLastDay = new Date(startTarget.year, startTarget.month, 0).getDate();
-  const sDay = Math.min(cycle.startDay, startLastDay);
-
-  const endTarget = shiftMonth(billYear, billMonth, cycle.endMonthOffset);
-  const endLastDay = new Date(endTarget.year, endTarget.month, 0).getDate();
-  const eDay = cycle.endDay === 0 ? endLastDay : Math.min(cycle.endDay, endLastDay);
-
-  return `${String(startTarget.month).padStart(2, '0')}.${String(sDay).padStart(2, '0')}–${String(endTarget.month).padStart(2, '0')}.${String(eDay).padStart(2, '0')}`;
+/** 거래일의 원거래를 한 번씩만 거래처별로 합산한다. */
+export const groupCardMerchantBenefits = <T extends { expenseId: string; cardId: string | null; transactionDate: string }>(
+  occurrences: T[],
+  cardId: string,
+  month: string,
+  readBenefit: (occ: T) => { merchant: string; discount: number; points: number }
+) => {
+  const seenExpenses = new Set<string>();
+  const benefits = new Map<string, { merchant: string; discount: number; points: number }>();
+  for (const occ of occurrences) {
+    if (occ.cardId !== cardId || occ.transactionDate.slice(0, 7) !== month.slice(0, 7) || seenExpenses.has(occ.expenseId)) continue;
+    seenExpenses.add(occ.expenseId);
+    const item = readBenefit(occ);
+    if (!item.discount && !item.points) continue;
+    const merchant = item.merchant.trim() || '거래처 미입력';
+    const benefit = benefits.get(merchant) ?? { merchant, discount: 0, points: 0 };
+    benefit.discount += item.discount;
+    benefit.points += item.points;
+    benefits.set(merchant, benefit);
+  }
+  return Array.from(benefits.values()).sort((a, b) => a.merchant.localeCompare(b.merchant, 'ko'));
 };
+
+export function groupAccountPayments<
+  T extends { occurrenceId: string; paymentAssetId: string; transactionDate: string; status: string; cardId: string | null; billing?: ReturnType<typeof resolveCardBilling> }
+>(
+  occurrences: readonly T[],
+  targetMonth: string,
+  previousMonth: string,
+  assets: ReadonlyMap<string, { name: string; ownerMemberId: string }>,
+  cards: ReadonlyMap<string, { name: string }>,
+  readPayable: (occ: T) => number,
+  readTransferName: (occ: T) => string
+) {
+  const accounts = new Map<string, SettlementAccountPaymentDto>();
+  const cardEntries = new Map<string, SettlementAccountPaymentItemDto>();
+  for (const occ of occurrences) {
+    const dueMonth = occ.billing?.withdrawalMonth ?? occ.transactionDate.slice(0, 7) + '-01';
+    const previous = dueMonth === previousMonth;
+    if (!previous && dueMonth !== targetMonth) continue;
+    if (occ.status !== 'needs_preparation' && occ.status !== 'pending') continue;
+    const amount = readPayable(occ);
+    if (amount <= 0) continue;
+    const accountId = occ.paymentAssetId;
+    let account = accounts.get(accountId);
+    if (!account) {
+      const asset = assets.get(accountId);
+      account = { accountId, accountName: asset?.name ?? '결제 계좌 미지정', ownerMemberId: asset?.ownerMemberId ?? '', totalDue: 0, previousMonthUnpaid: 0, entries: [], previousMonthEntries: [] };
+      accounts.set(accountId, account);
+    }
+    const card = occ.cardId ? cards.get(occ.cardId) : undefined;
+    const date = occ.billing?.withdrawalDate ?? occ.transactionDate.slice(5, 10).replace('-', '.');
+    const entries = previous ? account.previousMonthEntries : account.entries;
+    const groupId = occ.billing && occ.cardId ? `${accountId}:${occ.cardId}:${dueMonth}:${date}` : null;
+    const existing = groupId ? cardEntries.get(groupId) : undefined;
+    if (existing) existing.amount += amount;
+    else {
+      const entry: SettlementAccountPaymentItemDto = { id: groupId ?? occ.occurrenceId, name: card?.name ?? readTransferName(occ), amount, date, kind: card ? 'card' : 'transfer' };
+      entries.push(entry);
+      if (groupId) cardEntries.set(groupId, entry);
+    }
+    if (previous) account.previousMonthUnpaid += amount;
+    else account.totalDue += amount;
+  }
+  for (const account of accounts.values()) {
+    account.entries.sort((a, b) => a.date.localeCompare(b.date));
+    account.previousMonthEntries.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  return Array.from(accounts.values());
+}
 
 const NO_PERFORMANCE_CONDITION_PATTERN = /(?:실적|이용\s*금액)\s*조건\s*없음/;
 
@@ -111,7 +175,7 @@ export class SettlementMonthlyService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -126,10 +190,6 @@ export class SettlementMonthlyService {
         .filter((m) => m >= 1 && m <= 12);
       const targetMonthRow = yearMonthRows.find((row) => row.month === targetMonthDate);
       const { carry: carryOverByCategory, initialCarryovers } = await this.totals.readCarryOver(ledgerId, year, month, key, nameVersion);
-      const initialCarryover =
-        access.role !== 'member' && targetMonthRow && targetMonthRow.id === initialCarryovers.monthId
-          ? { monthId: targetMonthRow.id, categories: categoryRows.map(({ id, name }) => ({ id, name, amount: initialCarryovers.amounts.get(id) ?? null })) }
-          : null;
       const targetMonthSource = targetMonthRow ? [targetMonthRow] : [];
       await this.totals.ensureMonthlyTotals(ledgerId, targetMonthSource, key, nameVersion);
       const targetMonthTotals = await this.totals.readMonthlyTotals(ledgerId, targetMonthSource, key);
@@ -143,17 +203,23 @@ export class SettlementMonthlyService {
         : [];
 
       const isMonthCreated = budgetRows.length > 0;
+      // 과거 장부는 기존 범위를 유지하고, 당월부터는 예산 행이 누락된 활성 분류도 표시한다.
+      const includeActive = targetMonthDate >= seoulToday.monthDate || !isMonthCreated;
       const hasMonthBudgets = categoryRows.length > 0;
 
       // 2. Expenses & occurrences across year (up to targetMonth) + previous month (for cross-year Jan comparison)
       const previousQuarter = quarterWindow(year, month, -1);
       const expenseStartDate = previousQuarter.start < yearStartDate ? previousQuarter.start : yearStartDate;
-      const occurrenceRows = await this.db.orm
+      // 청구월은 이용월에서 최대 두 달 뒤이며 휴일 이월로 한 달 더 넘어갈 수 있다.
+      const earliestUsage = shiftMonth(year, month, -4);
+      const afterNext = shiftMonth(year, month, 2);
+      const allOccurrences = await this.db.orm
         .select({
           occurrenceId: expenseOccurrences.id,
           expenseId: expenseOccurrences.expenseId,
           budgetMonth: expenseOccurrences.budgetMonth,
           scheduledOn: expenseOccurrences.scheduledOn,
+          installmentNo: expenseOccurrences.installmentNo,
           status: expenseOccurrences.status,
           paymentAssetId: expenseOccurrences.paymentAssetId,
           payableCipher: expenseOccurrences.payableCipher,
@@ -161,6 +227,10 @@ export class SettlementMonthlyService {
           performanceAmountCipher: expenseOccurrences.performanceAmountCipher,
           cardId: expenses.cardId,
           ownerMemberId: expenses.ownerMemberId,
+          sourceKind: expenses.sourceKind,
+          merchantCipher: expenses.merchantCipher,
+          discountAmountCipher: expenses.discountAmountCipher,
+          cardPointsCipher: expenses.cardPointsCipher,
           transactionDate: expenses.transactionDate
         })
         .from(expenseOccurrences)
@@ -170,11 +240,17 @@ export class SettlementMonthlyService {
             eq(expenseOccurrences.ledgerId, ledgerId),
             isNull(expenseOccurrences.deletedAt),
             isNull(expenses.deletedAt),
-            gte(expenseOccurrences.budgetMonth, expenseStartDate),
-            lte(expenseOccurrences.budgetMonth, nextMonthDate)
+            or(
+              and(gte(expenseOccurrences.budgetMonth, expenseStartDate), lte(expenseOccurrences.budgetMonth, nextMonthDate)),
+              sql`${expenses.transactionDate} >= ${prevMonthDate}::date and ${expenses.transactionDate} < ${toMonthDate(afterNext.year, afterNext.month)}::date`,
+              sql`${expenses.cardId} is not null and
+                date_trunc('month', ${expenses.transactionDate}::timestamp) + (coalesce(${expenseOccurrences.installmentNo}, 1) - 1) * interval '1 month'
+                between ${toMonthDate(earliestUsage.year, earliestUsage.month)}::date and ${nextMonthDate}::date`
+            )
           )
         );
 
+      const occurrenceRows = allOccurrences.filter((occ) => occ.budgetMonth >= expenseStartDate && occ.budgetMonth <= nextMonthDate);
       const occurrenceIds = occurrenceRows.map((o) => o.occurrenceId);
       const [splitRows, receivableRows] = occurrenceIds.length
         ? await Promise.all([
@@ -222,7 +298,30 @@ export class SettlementMonthlyService {
       const currMonthDays = new Date(year, month, 0).getDate();
       const prevMonthDays = new Date(prev.year, prev.month, 0).getDate();
       const currDailyTotals = new Array<number>(currMonthDays).fill(0);
+      const currDailyConsumption = new Array<number>(currMonthDays).fill(0);
+      const currDailySaving = new Array<number>(currMonthDays).fill(0);
       const prevDailyTotals = new Array<number>(prevMonthDays).fill(0);
+      const prevDailyConsumption = new Array<number>(prevMonthDays).fill(0);
+      const prevDailySaving = new Array<number>(prevMonthDays).fill(0);
+      const todayIso = `${seoulToday.year}-${String(seoulToday.month).padStart(2, '0')}-${String(seoulToday.day).padStart(2, '0')}`;
+      const includedCategoryIds = new Set(
+        categoryRows.filter((c) => includeActive || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id))).map((c) => c.id)
+      );
+      const initialCarryover =
+        access.role !== 'member' && targetMonthRow && targetMonthRow.id === initialCarryovers.monthId
+          ? {
+              monthId: targetMonthRow.id,
+              categories: categoryRows.filter((c) => includedCategoryIds.has(c.id)).map(({ id, name }) => ({ id, name, amount: initialCarryovers.amounts.get(id) ?? null }))
+            }
+          : null;
+      const consumptionCategoryIds = new Set(categoryRows.filter((c) => c.categoryType !== 'saving_investment').map((c) => c.id));
+      let plannedSpent = 0;
+      const expenseStructure = {
+        fixedSpent: 0,
+        variableSpent: 0,
+        installmentSpent: 0,
+        byMemberId: {} as Record<string, { fixedSpent: number; variableSpent: number; installmentSpent: number }>
+      };
 
       for (const occ of occurrenceRows) {
         const splits = splitsByOccurrenceId.get(occ.occurrenceId) ?? [];
@@ -233,6 +332,28 @@ export class SettlementMonthlyService {
           for (const split of splits) {
             if (occDay >= 1 && occDay <= currMonthDays) {
               currDailyTotals[occDay - 1] = (currDailyTotals[occDay - 1] ?? 0) + split.amount;
+              if (consumptionCategoryIds.has(split.categoryId)) {
+                currDailyConsumption[occDay - 1] = (currDailyConsumption[occDay - 1] ?? 0) + split.amount;
+              } else {
+                currDailySaving[occDay - 1] = (currDailySaving[occDay - 1] ?? 0) + split.amount;
+              }
+            }
+            if (occDate > todayIso && includedCategoryIds.has(split.categoryId)) {
+              plannedSpent += split.amount;
+            }
+            if (includedCategoryIds.has(split.categoryId) && consumptionCategoryIds.has(split.categoryId)) {
+              const memberBucket = (expenseStructure.byMemberId[occ.ownerMemberId] ??= { fixedSpent: 0, variableSpent: 0, installmentSpent: 0 });
+              if (occ.sourceKind === 'recurring') {
+                expenseStructure.fixedSpent += split.amount;
+                memberBucket.fixedSpent += split.amount;
+              } else {
+                expenseStructure.variableSpent += split.amount;
+                memberBucket.variableSpent += split.amount;
+                if (occ.installmentNo !== null) {
+                  expenseStructure.installmentSpent += split.amount;
+                  memberBucket.installmentSpent += split.amount;
+                }
+              }
             }
           }
         }
@@ -246,19 +367,26 @@ export class SettlementMonthlyService {
             bucket[occ.ownerMemberId] = (bucket[occ.ownerMemberId] ?? 0) + split.amount;
             if (occDay >= 1 && occDay <= prevMonthDays) {
               prevDailyTotals[occDay - 1] = (prevDailyTotals[occDay - 1] ?? 0) + split.amount;
+              if (consumptionCategoryIds.has(split.categoryId)) {
+                prevDailyConsumption[occDay - 1] = (prevDailyConsumption[occDay - 1] ?? 0) + split.amount;
+              } else {
+                prevDailySaving[occDay - 1] = (prevDailySaving[occDay - 1] ?? 0) + split.amount;
+              }
             }
           }
         }
       }
 
       const categoryItems = categoryRows
-        .filter((c) => !isMonthCreated || targetBudgetByCategory.has(c.id) || (initialCarryovers.amounts.has(c.id) && carryOverByCategory.has(c.id)))
+        .filter((c) => includedCategoryIds.has(c.id))
         .map((c) => {
           const fallbackDefaultBudget = parseIntAmount(decrypt(c.defaultBudgetCipher, 'categories', c.id, 'default_budget'));
           return {
             id: c.id,
             name: c.name,
             nature: c.categoryType === 'saving_investment' ? ('saving' as const) : ('consumption' as const),
+            color: c.color,
+            iconKey: c.iconKey,
             budget: isMonthCreated ? (targetBudgetByCategory.get(c.id) ?? 0) : fallbackDefaultBudget,
             defaultBudget: fallbackDefaultBudget,
             carryOver: carryOverByCategory.get(c.id) ?? 0,
@@ -267,23 +395,28 @@ export class SettlementMonthlyService {
           };
         });
 
+      const isFutureSeoulMonth = year > seoulToday.year || (year === seoulToday.year && month > seoulToday.month);
       const isCurrentSeoulMonth = year === seoulToday.year && month === seoulToday.month;
-      const referenceDay = isCurrentSeoulMonth ? Math.min(seoulToday.day, currMonthDays) : currMonthDays;
+      const referenceDay = isFutureSeoulMonth ? 0 : isCurrentSeoulMonth ? Math.min(seoulToday.day, currMonthDays) : currMonthDays;
 
-      const buildCumulative = (daily: number[], maxDay: number) => {
+      const buildCumulative = (daily: number[], consumptionDaily: number[], savingDaily: number[], maxDay: number) => {
         let running = 0;
-        const points: Array<{ day: number; amount: number }> = [];
+        let runningConsumption = 0;
+        let runningSaving = 0;
+        const points: Array<{ day: number; amount: number; consumptionAmount: number; savingAmount: number }> = [];
         for (let d = 1; d <= maxDay; d += 1) {
           running += daily[d - 1] ?? 0;
-          points.push({ day: d, amount: running });
+          runningConsumption += consumptionDaily[d - 1] ?? 0;
+          runningSaving += savingDaily[d - 1] ?? 0;
+          points.push({ day: d, amount: running, consumptionAmount: runningConsumption, savingAmount: runningSaving });
         }
         return points;
       };
 
       const hasAnyCurrExpense = currDailyTotals.some((v) => v !== 0);
       const hasAnyPrevExpense = prevDailyTotals.some((v) => v !== 0);
-      const dailyCumulativeCurrent = hasAnyCurrExpense ? buildCumulative(currDailyTotals, referenceDay) : [];
-      const dailyCumulativePrevious = hasAnyPrevExpense ? buildCumulative(prevDailyTotals, prevMonthDays) : [];
+      const dailyCumulativeCurrent = hasAnyCurrExpense ? buildCumulative(currDailyTotals, currDailyConsumption, currDailySaving, currMonthDays) : [];
+      const dailyCumulativePrevious = hasAnyPrevExpense ? buildCumulative(prevDailyTotals, prevDailyConsumption, prevDailySaving, prevMonthDays) : [];
 
       // 3. Income totals (target month + previous month); detailed records come from the shared incomes API.
       const incomeTotals = await this.totals.ensureMonthlyIncomeTotals(ledgerId, [targetMonthDate, prevMonthDate], key, nameVersion);
@@ -291,7 +424,7 @@ export class SettlementMonthlyService {
       const incomeByMemberId = incomeTotalsByMonth.get(targetMonthDate) ?? {};
       const previousMonthIncomeByMemberId = Object.fromEntries(Object.entries(incomeTotalsByMonth.get(prevMonthDate) ?? {}).map(([memberId, total]) => [memberId, total.net]));
 
-      // 4. Account scheduled payments (needs_preparation / pending in target month)
+      // 4. Account payments for the selected and previous budget months.
       const assetById = new Map(
         assetRows.map((a) => [
           a.id,
@@ -318,38 +451,7 @@ export class SettlementMonthlyService {
         ])
       );
 
-      const accountEntriesMap = new Map<string, Array<{ id: string; name: string; amount: number; date: string; kind: 'card' | 'transfer' }>>();
-      for (const occ of occurrenceRows) {
-        if (occ.budgetMonth !== targetMonthDate) continue;
-        if (occ.status !== 'needs_preparation' && occ.status !== 'pending') continue;
-        const payable = parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
-        if (payable <= 0) continue;
-        const card = occ.cardId ? cardMetaById.get(occ.cardId) : undefined;
-        const entryDate = occ.scheduledOn ? `${occ.scheduledOn.slice(5, 7)}.${occ.scheduledOn.slice(8, 10)}` : `${String(month).padStart(2, '0')}.${String(card?.paymentDay ?? 25).padStart(2, '0')}`;
-        const list = accountEntriesMap.get(occ.paymentAssetId) ?? [];
-        list.push({
-          id: occ.occurrenceId,
-          name: card ? card.name : '자동이체',
-          amount: payable,
-          date: entryDate,
-          kind: card ? 'card' : 'transfer'
-        });
-        accountEntriesMap.set(occ.paymentAssetId, list);
-      }
-
-      const accountPayments = Array.from(accountEntriesMap.entries()).map(([accountId, entries]) => {
-        const asset = assetById.get(accountId);
-        const totalDue = entries.reduce((sum, entry) => sum + entry.amount, 0);
-        return {
-          accountId,
-          accountName: asset?.name ?? '결제 계좌 미지정',
-          ownerMemberId: asset?.ownerMemberId ?? '',
-          totalDue,
-          entries
-        };
-      });
-
-      // 5. Cards performance & bills
+      // 5. Card billing schedules and performance
       const conditionIds = Array.from(new Set(cardRows.map((c) => c.conditionId)));
       const [conditionRows, perfRuleRows, tierRows, billingCycleRows] = await Promise.all([
         conditionIds.length ? this.db.orm.select().from(cardConditions).where(inArray(cardConditions.id, conditionIds)) : Promise.resolve([]),
@@ -359,7 +461,21 @@ export class SettlementMonthlyService {
         conditionIds.length ? this.db.orm.select().from(cardConditionTiers).where(inArray(cardConditionTiers.conditionId, conditionIds)).orderBy(asc(cardConditionTiers.rank)) : Promise.resolve([]),
         cardRows.length ? this.db.orm.select().from(cardIssuerBillingCycles) : Promise.resolve([])
       ]);
-      const billingCycleByKey = new Map(billingCycleRows.map((row) => [`${row.issuer}:${row.paymentDay}`, row]));
+      const billingCycleByKey = new Map(billingCycleRows.map((row) => [cycleKey(row.issuer, row.paymentDay), row]));
+      const paymentRows = allOccurrences.map((occ) => {
+        const card = occ.cardId ? cardMetaById.get(occ.cardId) : undefined;
+        const billing = card?.cardType === 'credit' && card.paymentDay ? resolveCardBilling(occ, card.paymentDay, billingCycleByKey.get(cycleKey(card.issuer, card.paymentDay))) : undefined;
+        return { ...occ, billing };
+      });
+      const accountPayments = groupAccountPayments(
+        paymentRows,
+        targetMonthDate,
+        prevMonthDate,
+        assetById,
+        cardMetaById,
+        (occ) => parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable')),
+        (occ) => decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') || '지출'
+      );
 
       const conditionById = new Map(conditionRows.map((c) => [c.id, c]));
       const perfRulesByConditionId = new Map<string, typeof perfRuleRows>();
@@ -393,51 +509,63 @@ export class SettlementMonthlyService {
         const cond = conditionById.get(card.conditionId);
         const tiers = tiersByConditionId.get(card.conditionId) ?? [];
 
+        const merchantBenefits = groupCardMerchantBenefits(allOccurrences, card.id, targetMonthDate, (occ) => ({
+          merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
+          discount: parseIntAmount(decrypt(occ.discountAmountCipher, 'expenses', occ.expenseId, 'discount_amount')),
+          points: parseIntAmount(decrypt(occ.cardPointsCipher, 'expenses', occ.expenseId, 'card_points'))
+        }));
+
         let currPerf = 0;
         let hasCurrPerf = false;
         let prevPerf = 0;
         let hasPrevPerf = false;
         const quarterEntries: QuarterPerformanceEntry[] = [];
+        const performanceItems: Array<{ occurrenceId: string; transactionDate: string; merchant: string; payableAmount: number; performanceAmount: number }> = [];
 
-        const billsMap = new Map<string, number>();
-        for (const occ of occurrenceRows) {
+        const billsMap = new Map<string, SettlementCardBillDto>();
+        for (const occ of paymentRows) {
           if (occ.cardId !== card.id) continue;
           const payable = parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
+          const dueMonth = occ.billing?.scheduledMonth ?? occ.transactionDate.slice(0, 7) + '-01';
+          if (dueMonth === targetMonthDate || dueMonth === nextMonthDate) {
+            const monthKey = dueMonth.slice(0, 7).replace('-', '.');
+            const bill = billsMap.get(monthKey) ?? {
+              monthKey,
+              amount: 0,
+              date: occ.billing?.withdrawalDate ?? occ.transactionDate.slice(5, 10).replace('-', '.'),
+              usagePeriod: occ.billing?.usagePeriod ?? ''
+            };
+            bill.amount += payable;
+            billsMap.set(monthKey, bill);
+          }
+          if (occ.budgetMonth < expenseStartDate || occ.budgetMonth > nextMonthDate) continue;
           const perfAmount = occ.performanceAmountCipher ? parseIntAmount(decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount')) : payable;
           const quarterRaw = decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount');
           const quarterNumber = quarterRaw !== null && /^-?\d+$/.test(quarterRaw) ? Number(quarterRaw) : null;
           quarterEntries.push({ month: occ.budgetMonth, state: occ.performanceState, amount: quarterNumber !== null && Number.isSafeInteger(quarterNumber) ? quarterNumber : null });
 
           if (occ.budgetMonth === targetMonthDate) {
-            billsMap.set(toYearMonthDot(year, month), (billsMap.get(toYearMonthDot(year, month)) ?? 0) + payable);
             if (occ.performanceState !== 'excluded') {
               currPerf += perfAmount;
               hasCurrPerf = true;
+              performanceItems.push({
+                occurrenceId: occ.occurrenceId,
+                transactionDate: occ.transactionDate,
+                merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
+                payableAmount: payable,
+                performanceAmount: perfAmount
+              });
             }
           } else if (occ.budgetMonth === prevMonthDate) {
             if (occ.performanceState !== 'excluded') {
               prevPerf += perfAmount;
               hasPrevPerf = true;
             }
-          } else if (occ.budgetMonth === nextMonthDate) {
-            billsMap.set(toYearMonthDot(next.year, next.month), (billsMap.get(toYearMonthDot(next.year, next.month)) ?? 0) + payable);
           }
         }
 
-        const bills = Array.from(billsMap.entries()).map(([monthKey, amount]) => {
-          const [yStr, mStr] = monthKey.split('.');
-          const billYear = Number.parseInt(yStr ?? String(year), 10);
-          const billMonth = Number.parseInt(mStr ?? String(month), 10);
-          const payDayNum = card.paymentDay ?? 25;
-          const payDay = String(payDayNum).padStart(2, '0');
-          const cycle = card.cardType === 'credit' ? billingCycleByKey.get(`${card.issuer}:${payDayNum}`) : undefined;
-          return {
-            monthKey,
-            amount,
-            date: `${mStr}.${payDay}`,
-            usagePeriod: formatBillingUsagePeriod(billYear, billMonth, cycle)
-          };
-        });
+        const bills = Array.from(billsMap.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+        performanceItems.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate) || a.occurrenceId.localeCompare(b.occurrenceId));
 
         const definedRules = perfRulesByConditionId.get(card.conditionId) ?? [];
         const rules = definedRules.length
@@ -522,6 +650,8 @@ export class SettlementMonthlyService {
           currentPerformance: hasCurrPerf ? currPerf : 0,
           previousPerformance: hasPrevPerf ? prevPerf : 0,
           bills,
+          merchantBenefits,
+          performanceItems,
           rules,
           tiers
         };
@@ -540,6 +670,8 @@ export class SettlementMonthlyService {
         previousMonthExpenseByCategoryAndMember,
         dailyCumulativeCurrent,
         dailyCumulativePrevious,
+        plannedSpent,
+        expenseStructure,
         referenceDay,
         accountPayments,
         cards: cardsResult,
@@ -607,7 +739,12 @@ export class SettlementMonthlyService {
 
       return await this.db.orm.transaction(async (tx) => {
         await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for('no key update');
-        const [firstMonth] = await tx.select({ id: ledgerMonths.id }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1);
+        const [firstMonth] = await tx
+          .select({ id: ledgerMonths.id, month: ledgerMonths.month })
+          .from(ledgerMonths)
+          .where(eq(ledgerMonths.ledgerId, ledgerId))
+          .orderBy(asc(ledgerMonths.month))
+          .limit(1);
         if (firstMonth?.id !== input.monthId) throw new ConflictException('장부 시작월이 바뀌었어요. 최신 시작월을 확인해 주세요.');
 
         const categoryIds = input.carryovers.map(({ categoryId }) => categoryId);
@@ -623,6 +760,19 @@ export class SettlementMonthlyService {
           .from(ledgerInitialCarryovers)
           .where(and(eq(ledgerInitialCarryovers.ledgerId, ledgerId), eq(ledgerInitialCarryovers.monthId, input.monthId), inArray(ledgerInitialCarryovers.categoryId, categoryIds)));
         const savedByCategory = new Map(savedRows.map((row) => [row.categoryId, row]));
+
+        if (firstMonth.month < getKstDateParts().monthDate) {
+          const firstMonthBudgets = await tx
+            .select({ categoryId: monthlyBudgets.categoryId })
+            .from(monthlyBudgets)
+            .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, firstMonth.id)));
+          if (firstMonthBudgets.length > 0) {
+            const allowedIds = new Set([...firstMonthBudgets.map((row) => row.categoryId), ...savedByCategory.keys()]);
+            if (categoryIds.some((id) => !allowedIds.has(id))) {
+              throw new ConflictException('첫 달 예산에 포함되지 않은 분류예요. 최신 분류를 확인해 주세요.');
+            }
+          }
+        }
         for (const { categoryId, amount, previousAmount } of input.carryovers) {
           const saved = savedByCategory.get(categoryId);
           const id = saved?.id ?? randomUUID();

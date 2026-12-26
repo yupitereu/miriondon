@@ -30,3 +30,15 @@ export class SettlementMonthPreviewDto {
   @ApiProperty() installmentCount!: number;
   @ApiProperty() previewToken!: string;
 }
+
+export class SettlementMonthDeletePreviewDto {
+  @ApiProperty() manualExpenseCount!: number;
+  @ApiProperty() manualIncomeCount!: number;
+  @ApiProperty() recurringExpenseCount!: number;
+  @ApiProperty() recurringIncomeCount!: number;
+  @ApiProperty() installmentCount!: number;
+}
+
+export class SettlementMonthDeleteDto {
+  @ApiProperty() ok!: boolean;
+}

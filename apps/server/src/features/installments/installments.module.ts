@@ -12,6 +12,7 @@ import { InstallmentsService } from './installments.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, SettlementModule],
   controllers: [InstallmentsController],
+  exports: [InstallmentsService],
   providers: [InstallmentsService]
 })
 export class InstallmentsModule {}

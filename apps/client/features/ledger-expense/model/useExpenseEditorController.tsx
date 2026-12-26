@@ -24,6 +24,9 @@ type PendingBalanceState = {
 
 export type UseExpenseEditorControllerParams = {
   activeLedgerId: string;
+  initialDraft?: ExpenseFormDraft;
+  renderSecondaryActions?: ExpenseFormOverlayProps['renderSecondaryActions'];
+  initialNotice?: ExpenseFormOverlayProps['reviewContent'];
   periodMonth: PeriodMonthValue;
   expenseMeta: ExpensesMonthlyResponseDto | undefined;
   memberNamesById: Map<string, string>;
@@ -38,12 +41,16 @@ export type UseExpenseEditorControllerParams = {
   invalidateAfterMutation?: (ledgerId: string) => Promise<void>;
   onSaveSuccess?: (info: { occurrenceId: string; isEdit: boolean; payload: CreateExpenseRequest | UpdateExpenseRequest }) => Promise<void> | void;
   onResetEditingContext?: () => void;
+  review?: { directSave?: boolean; content: ExpenseFormOverlayProps['reviewContent']; draft?: ExpenseFormDraft; onApply: (draft: ExpenseFormDraft, payload: UpdateExpenseRequest) => void };
   FormOverlayComponent?: ComponentType<ExpenseFormOverlayProps>;
 };
 
 /** 지출 내역·할부 현황·납부 관리·1/N 정산 화면이 공유하는 지출 등록/수정/삭제, 고정 지출 적용 및 자산 현황 반영 모달 컨트롤러. */
 export const useExpenseEditorController = ({
   activeLedgerId,
+  initialDraft,
+  initialNotice,
+  renderSecondaryActions,
   periodMonth,
   expenseMeta,
   memberNamesById,
@@ -58,6 +65,7 @@ export const useExpenseEditorController = ({
   invalidateAfterMutation,
   onSaveSuccess,
   onResetEditingContext,
+  review,
   FormOverlayComponent = ExpenseFormOverlay
 }: UseExpenseEditorControllerParams) => {
   const queryClient = useQueryClient();
@@ -68,8 +76,9 @@ export const useExpenseEditorController = ({
   const myMemberId = expenseMeta?.myMemberId ?? '';
   const taxRecordingEnabled = expenseMeta?.taxRecordingEnabled ?? false;
   const runInvalidate = invalidateAfterMutation ?? ((ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId));
-  const [formOpen, setFormOpen] = useState(false);
-  const [formDraft, setFormDraft] = useState<ExpenseFormDraft | null>(null);
+  const [formOpen, setFormOpen] = useState(Boolean(initialDraft));
+  const [formDraft, setFormDraft] = useState<ExpenseFormDraft | null>(initialDraft ?? null);
+  const [formBaselineDraft, setFormBaselineDraft] = useState<ExpenseFormDraft | undefined>(undefined);
   const [pendingBalance, setPendingBalance] = useState<PendingBalanceState | null>(null);
   const balanceResolverRef = useRef<((selected: PendingBalanceSelection | null) => void) | null>(null);
 
@@ -85,6 +94,7 @@ export const useExpenseEditorController = ({
   const resetEditor = () => {
     setFormOpen(false);
     setFormDraft(null);
+    setFormBaselineDraft(undefined);
     onResetEditingContext?.();
   };
 
@@ -159,12 +169,21 @@ export const useExpenseEditorController = ({
   const openCreate = () => {
     onResetEditingContext?.();
     const empty = createEmptyExpenseDraft(periodMonth, { cards, accounts, categories, members, memberNamesById }, myMemberId);
+    setFormBaselineDraft(undefined);
     setFormDraft(defaultPaymentPlanOnCreate === 'installment' ? { ...empty, paymentPlan: 'installment' } : empty);
     setFormOpen(true);
   };
 
-  const openEdit = (record: ExpenseOccurrenceRecordDto, viewedPeriod: PeriodMonthValue = periodMonth) => {
-    setFormDraft(toExpenseFormDraft(record, viewedPeriod));
+  const openEdit = (
+    record: ExpenseOccurrenceRecordDto,
+    viewedPeriod: PeriodMonthValue = periodMonth,
+    proposal?: Partial<Pick<ExpenseFormDraft, 'merchant' | 'memo' | 'paymentMethodKey' | 'splits' | 'paymentAmount' | 'cardPoints'>>
+  ) => {
+    const pending = review?.draft;
+    const original = toExpenseFormDraft(record, viewedPeriod);
+    const isPending = pending?.id === record.id && pending.version === record.version;
+    setFormBaselineDraft(!isPending && proposal ? original : undefined);
+    setFormDraft(isPending ? pending : { ...original, ...proposal });
     setFormOpen(true);
   };
 
@@ -197,6 +216,14 @@ export const useExpenseEditorController = ({
     }
 
     const payload = toExpenseMutationPayload(effectiveDraft, methods, balanceReflections, adjustmentReflections);
+    // 다건 검토의 개별 수정은 초안에만 반영한다. 실제 지출과 계좌 잔액은 목록에서 저장할 때 변경한다.
+    if (review && !review.directSave) {
+      if (isEdit && 'version' in payload) {
+        review.onApply(effectiveDraft, payload);
+        resetEditor();
+      }
+      return;
+    }
     await saveExpenseMutation.mutateAsync({
       ledgerId: activeLedgerId,
       occurrenceId: isEdit ? savedDraft.id : undefined,
@@ -207,10 +234,10 @@ export const useExpenseEditorController = ({
   const handleDeleteExpense = async (targetDraft: ExpenseFormDraft) => {
     if (!targetDraft.id || !targetDraft.version) return;
     const currentInitialStatus = targetDraft.initialPaymentStatus ?? targetDraft.paymentStatus;
-    if (currentInitialStatus !== '납부 준비 필요') {
+    if (currentInitialStatus !== '납부 준비') {
       await dialog.alert({
         title: '지출 삭제 불가',
-        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 납부 준비 필요로 먼저 변경해 저장한 뒤 삭제해 주세요.`
+        description: `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 납부 준비로 먼저 변경해 저장한 뒤 삭제해 주세요.`
       });
       return;
     }
@@ -266,7 +293,8 @@ export const useExpenseEditorController = ({
       if (!categoryId || (!rule.cardId && !rule.assetId)) continue;
 
       const card = rule.cardId ? cards.find((c) => c.id === rule.cardId) : undefined;
-      const status = card && card.paymentAssetId === card.fundingAssetId ? 'pending' : 'needs_preparation';
+      const fundingAssetId = card?.fundingAssetId ?? rule.fundingAssetId ?? rule.assetId;
+      const status = fundingAssetId === (card?.paymentAssetId ?? rule.assetId) ? 'pending' : 'needs_preparation';
 
       try {
         await createExpenseRequest(activeLedgerId, {
@@ -279,10 +307,11 @@ export const useExpenseEditorController = ({
           memo: rule.title && rule.payer && rule.title !== rule.payer ? rule.title : null,
           approvedAmount,
           cardDiscount,
+          discountPerformanceRule: rule.cardId && Number(cardDiscount) > 0 ? (rule.discountPerformanceRule ?? null) : null,
           cardPoints: rule.cardPoints ?? null,
           paymentPlan: 'lump_sum',
           status,
-          fundingAssetId: null,
+          fundingAssetId,
           includeInCardPerformance: Boolean(rule.cardId && (rule.performanceIncluded ?? true)),
           sourceKind: 'recurring',
           sourceRuleId: rule.id,
@@ -325,6 +354,7 @@ export const useExpenseEditorController = ({
           }}
           ledgerId={activeLedgerId}
           draft={formDraft}
+          baselineDraft={formBaselineDraft}
           onDraftChange={setFormDraft}
           cards={cards}
           accounts={accounts}
@@ -337,8 +367,11 @@ export const useExpenseEditorController = ({
           createdMonthKeys={createdMonthKeys}
           saving={saveExpenseMutation.isPending || deleteExpenseMutation.isPending}
           onSave={handleSaveExpense}
-          onDelete={handleDeleteExpense}
-          onApplyFixedExpenses={handleApplyFixedExpenses}
+          renderSecondaryActions={renderSecondaryActions}
+          reviewContent={review?.content ?? initialNotice}
+          submitLabel={review && !review.directSave ? '적용' : '저장'}
+          onDelete={review ? undefined : handleDeleteExpense}
+          onApplyFixedExpenses={review || initialDraft ? undefined : handleApplyFixedExpenses}
         />
       ) : null}
       {pendingBalance ? (
@@ -346,6 +379,7 @@ export const useExpenseEditorController = ({
           items={pendingBalance.items}
           description={pendingBalance.description}
           confirmVariant="expense"
+          confirmLabel={review && !review.directSave ? '적용' : undefined}
           saving={saveExpenseMutation.isPending}
           onClose={() => completeBalanceReflection(null)}
           onConfirm={(balanceIds, adjustmentIds, accountOverrides) => completeBalanceReflection({ balanceIds, adjustmentIds, accountOverrides })}
@@ -354,5 +388,5 @@ export const useExpenseEditorController = ({
     </>
   );
 
-  return { openCreate, openEdit, overlays };
+  return { openCreate, openEdit, confirmDelete: handleDeleteExpense, overlays };
 };

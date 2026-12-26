@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { apiClient } from '@/shared/api';
+import { trackEvent } from '@/shared/lib';
 import type { CreateIncomeRequest, IncomeDeleteResponseDto, IncomeMutationResponseDto, IncomesMonthlyResponseDto, UpdateIncomeRequest } from '@/shared/types';
 
 export const ledgerIncomesQueryKey = (ledgerId: string) => ['ledgers', ledgerId, 'incomes'] as const;
@@ -21,6 +22,7 @@ export const monthlyIncomesQueryOptions = (ledgerId: string, year: number, month
 
 export const createIncomeRequest = async (ledgerId: string, payload: CreateIncomeRequest): Promise<IncomeMutationResponseDto> => {
   const { data } = await apiClient.post<IncomeMutationResponseDto>(`/ledgers/${ledgerId}/incomes`, payload);
+  trackEvent('record_saved', { record_type: 'income', source: 'manual' });
   return data;
 };
 

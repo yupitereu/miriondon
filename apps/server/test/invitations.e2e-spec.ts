@@ -38,7 +38,7 @@ describe('invitation HTTP protection', () => {
       .send({ token: 'x'.repeat(43) })
       .expect(200, { valid: true })
       .expect('Cache-Control', 'no-store');
-    expect(invitations.status).toHaveBeenCalledWith('x'.repeat(43));
+    expect(invitations.status).toHaveBeenCalledWith('x'.repeat(43), expect.any(String));
     expect(auth.authenticate).not.toHaveBeenCalled();
   });
   it('validates the request body and forwards the authenticated caller', async () => {

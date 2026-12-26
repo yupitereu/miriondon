@@ -7,6 +7,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
 import { CryptoService } from '../../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../../infra/database/database.service';
 import {
+  annualCategoryTotals,
   assetEvents,
   assets,
   cards,
@@ -22,6 +23,7 @@ import {
   ledgerMembers,
   ledgerMonths,
   monthlyBudgets,
+  monthlyCategoryTotals,
   operations,
   recurringIncomeItems,
   recurringRuleRevisions,
@@ -67,6 +69,41 @@ export class LedgerBudgetSettingsService {
     private readonly access: LedgerAccessService,
     private readonly settlementTotals: SettlementTotalsService
   ) {}
+
+  /** 이미 편성한 월별 금액은 보존하고 생성된 당월 이후 장부의 빈 분류만 채운다. */
+  private async fillMissingBudgets(
+    tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0],
+    ledgerId: string,
+    categoryId: string,
+    amount: string,
+    key: Buffer,
+    nameVersion: number,
+    now: Date
+  ) {
+    const months = await tx
+      .select({ id: ledgerMonths.id })
+      .from(ledgerMonths)
+      .where(and(eq(ledgerMonths.ledgerId, ledgerId), gte(ledgerMonths.month, getKstDateParts(now).monthDate)));
+    if (!months.length) return;
+    await tx
+      .insert(monthlyBudgets)
+      .values(
+        months.map(({ id: monthId }) => {
+          const id = randomUUID();
+          return {
+            id,
+            ledgerId,
+            monthId,
+            categoryId,
+            budgetCipher: this.crypto.encrypt(key, amount, `ledger:${ledgerId}:monthly_budgets:${id}:budget:${nameVersion}`, nameVersion),
+            version: BigInt(1),
+            createdAt: now,
+            updatedAt: now
+          };
+        })
+      )
+      .onConflictDoNothing({ target: [monthlyBudgets.ledgerId, monthlyBudgets.monthId, monthlyBudgets.categoryId] });
+  }
 
   /** 기존 카테고리 및 기본 예산을 수정하고 당월 기준 리비전을 누적한다. */
   async updateCategory(auth: AuthenticatedRequest['authenticated'], ledgerId: string, categoryId: string, input: EditableCategoryInput, secret: string) {
@@ -118,6 +155,7 @@ export class LedgerBudgetSettingsService {
           createdAt: now,
           revision: (previous[0]?.revision ?? BigInt(0)) + BigInt(1)
         });
+        if (input.status === 'active') await this.fillMissingBudgets(tx, ledgerId, categoryId, input.defaultBudget, key, nameVersion, now);
       });
 
       return { ok: true };
@@ -166,6 +204,7 @@ export class LedgerBudgetSettingsService {
           createdAt: now,
           revision: BigInt(1)
         });
+        await this.fillMissingBudgets(tx, ledgerId, id, input.defaultBudget, key, nameVersion, now);
       });
 
       return { ok: true, id };
@@ -278,20 +317,28 @@ export class LedgerBudgetSettingsService {
           .limit(1);
         if (!category) throw new NotFoundException('분류를 찾을 수 없습니다.');
 
-        const [linkedRule] = await tx
-          .select({ id: recurringRules.id })
+        const linkedRules = await tx
+          .select({ id: recurringRules.id, status: recurringRules.status })
           .from(recurringRules)
-          .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.categoryId, categoryId), ne(recurringRules.status, 'deleted')))
-          .limit(1);
-        if (linkedRule) throw new ConflictException('고정 지출에 연결된 분류는 삭제할 수 없습니다.');
+          .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.categoryId, categoryId)));
+        if (linkedRules.some((rule) => rule.status !== 'deleted')) {
+          throw new ConflictException('고정 지출에 연결된 분류는 삭제할 수 없습니다.');
+        }
+        if (linkedRules.length > 0) {
+          throw new ConflictException('삭제된 고정 지출 이력이 남아 있는 분류는 삭제할 수 없어요. 비활성화를 이용해 주세요.');
+        }
 
-        const [linkedSplit] = await tx
-          .select({ id: expenseSplits.id })
+        const linkedSplits = await tx
+          .select({ id: expenseSplits.id, deletedAt: expenseOccurrences.deletedAt })
           .from(expenseSplits)
           .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenseSplits.ledgerId), eq(expenseOccurrences.id, expenseSplits.occurrenceId)))
-          .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.categoryId, categoryId), isNull(expenseOccurrences.deletedAt)))
-          .limit(1);
-        if (linkedSplit) throw new ConflictException('거래 내역이 있는 분류는 삭제할 수 없습니다.');
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.categoryId, categoryId)));
+        if (linkedSplits.some((split) => split.deletedAt === null)) {
+          throw new ConflictException('거래 내역이 있는 분류는 삭제할 수 없습니다.');
+        }
+        if (linkedSplits.length > 0) {
+          throw new ConflictException('삭제된 거래 이력이 남아 있는 분류는 삭제할 수 없어요. 비활성화를 이용해 주세요.');
+        }
 
         const [initialCarryover] = await tx
           .select({ id: ledgerInitialCarryovers.id })
@@ -300,6 +347,8 @@ export class LedgerBudgetSettingsService {
           .limit(1);
         if (initialCarryover) throw new ConflictException('시작 이월금이 기록된 분류는 삭제할 수 없습니다.');
 
+        await tx.delete(monthlyCategoryTotals).where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), eq(monthlyCategoryTotals.categoryId, categoryId)));
+        await tx.delete(annualCategoryTotals).where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.categoryId, categoryId)));
         await tx.delete(monthlyBudgets).where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.categoryId, categoryId)));
         await tx.delete(categoryBudgetRevisions).where(and(eq(categoryBudgetRevisions.ledgerId, ledgerId), eq(categoryBudgetRevisions.categoryId, categoryId)));
         await tx.delete(categories).where(and(eq(categories.ledgerId, ledgerId), eq(categories.id, categoryId)));
@@ -542,7 +591,15 @@ export class LedgerBudgetSettingsService {
   }
 
   /** 고정 지출 규칙의 결제 카드 또는 결제 계좌가 유효한지 확인한다. */
-  private async validateExpenseRulePaymentMethod(ledgerId: string, assetId: string | null, cardId: string | null, existingAssetId?: string | null, existingCardId?: string | null) {
+  private async validateExpenseRulePaymentMethod(
+    ledgerId: string,
+    assetId: string | null,
+    cardId: string | null,
+    fundingAssetId: string | null,
+    existingAssetId?: string | null,
+    existingCardId?: string | null
+  ) {
+    if (fundingAssetId && (!assetId || fundingAssetId === assetId)) throw new BadRequestException('결제 계좌와 다른 송금 계좌를 선택해 주세요.');
     if (Boolean(assetId) === Boolean(cardId)) {
       throw new BadRequestException('결제 수단을 하나 선택해 주세요.');
     }
@@ -555,6 +612,14 @@ export class LedgerBudgetSettingsService {
         .limit(1);
       if (!assetRow || !['bank_account', 'cash'].includes(assetRow.subtype) || (assetRow.status !== 'active' && assetRow.id !== existingAssetId)) {
         throw new BadRequestException('사용 가능한 결제 계좌 또는 현금을 선택해 주세요.');
+      }
+      if (fundingAssetId) {
+        const [source] = await this.db.orm
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, fundingAssetId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account')))
+          .limit(1);
+        if (!source || assetRow.subtype !== 'bank_account') throw new BadRequestException('사용 가능한 송금 계좌를 선택해 주세요.');
       }
       return;
     }
@@ -616,8 +681,10 @@ export class LedgerBudgetSettingsService {
       if (rule.kind === 'income' && input.status !== 'deleted') {
         await this.validateIncomeRuleInput(ledgerId, input.assetId, items, rule.assetId);
       }
+      const fundingAssetId =
+        rule.kind === 'expense' && input.status !== 'deleted' ? (input.fundingAssetId === undefined && rule.assetId === input.assetId ? rule.fundingAssetId : (input.fundingAssetId ?? null)) : null;
       if (rule.kind === 'expense' && input.status !== 'deleted') {
-        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, rule.assetId, rule.cardId);
+        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, fundingAssetId, rule.assetId, rule.cardId);
         await this.validateExpenseRuleCategory(ledgerId, input.categoryId, rule.categoryId);
       }
 
@@ -626,7 +693,7 @@ export class LedgerBudgetSettingsService {
       const now = new Date();
       const effectiveMonth = getKstDateParts(now).monthDate;
       const revisionId = randomUUID();
-      const snapshot = { ...input, items, version: (rule.version + BigInt(1)).toString() };
+      const snapshot = { ...input, fundingAssetId, items, version: (rule.version + BigInt(1)).toString() };
       const snapshotCipher = this.crypto.encrypt(key, JSON.stringify(snapshot), `ledger:${ledgerId}:recurring_rule_revisions:${revisionId}:snapshot:${nameVersion}`, nameVersion);
 
       await this.db.orm.transaction(async (tx) => {
@@ -640,6 +707,7 @@ export class LedgerBudgetSettingsService {
             userMemberId: input.personId,
             cardId: input.cardId,
             assetId: input.assetId,
+            fundingAssetId,
             categoryId: input.categoryId,
             incomeType,
             startMonth: `${input.startMonth.slice(0, 7)}-01`,
@@ -652,6 +720,20 @@ export class LedgerBudgetSettingsService {
               rule.kind === 'expense' ? (input.discountAmount === undefined ? rule.discountAmountCipher : input.discountAmount ? enc(input.discountAmount, 'discount_amount') : null) : null,
             cardPointsCipher: rule.kind === 'expense' ? (input.cardPoints === undefined ? rule.cardPointsCipher : input.cardPoints ? enc(input.cardPoints, 'card_points') : null) : null,
             performanceIncluded: rule.kind === 'expense' ? (input.cardId ? (input.performanceIncluded ?? rule.performanceIncluded ?? true) : null) : null,
+            discountPerformanceRule:
+              rule.kind === 'expense'
+                ? (() => {
+                    const nextPerfIncluded = input.cardId ? (input.performanceIncluded ?? rule.performanceIncluded ?? true) : false;
+                    const nextDiscount =
+                      input.discountAmount === undefined
+                        ? rule.discountAmountCipher
+                          ? Number(this.crypto.decrypt(key, rule.discountAmountCipher, `ledger:${ledgerId}:recurring_rules:${ruleId}:discount_amount:${nameVersion}`)) || 0
+                          : 0
+                        : Number(input.discountAmount ?? '0') || 0;
+                    if (!input.cardId || !nextPerfIncluded || nextDiscount <= 0) return null;
+                    return input.discountPerformanceRule === undefined ? rule.discountPerformanceRule : input.discountPerformanceRule;
+                  })()
+                : null,
             expenseDetailsCipher:
               rule.kind === 'expense'
                 ? input.expenseDetails === undefined
@@ -716,7 +798,7 @@ export class LedgerBudgetSettingsService {
         await this.validateIncomeRuleInput(ledgerId, input.assetId, items);
       }
       if (input.kind === 'expense') {
-        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId);
+        await this.validateExpenseRulePaymentMethod(ledgerId, input.assetId, input.cardId, input.fundingAssetId ?? null);
         await this.validateExpenseRuleCategory(ledgerId, input.categoryId);
       }
 
@@ -792,6 +874,7 @@ export class LedgerBudgetSettingsService {
           userMemberId: input.personId,
           cardId: input.cardId,
           assetId: input.assetId,
+          fundingAssetId: input.kind === 'expense' ? (input.fundingAssetId ?? null) : null,
           categoryId: input.categoryId,
           startMonth: startMonthDate,
           dayOfMonth: input.day,
@@ -808,6 +891,8 @@ export class LedgerBudgetSettingsService {
           discountAmountCipher: input.kind === 'expense' && input.discountAmount ? enc('discount_amount', input.discountAmount) : null,
           cardPointsCipher: input.kind === 'expense' && input.cardPoints ? enc('card_points', input.cardPoints) : null,
           performanceIncluded: input.kind === 'expense' && input.cardId ? (input.performanceIncluded ?? true) : null,
+          discountPerformanceRule:
+            input.kind === 'expense' && input.cardId && (input.performanceIncluded ?? true) && Number(input.discountAmount ?? '0') > 0 ? (input.discountPerformanceRule ?? null) : null,
           expenseDetailsCipher: input.kind === 'expense' && input.expenseDetails ? enc('expense_details', JSON.stringify(input.expenseDetails)) : null
         });
 

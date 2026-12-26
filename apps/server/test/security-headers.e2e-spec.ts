@@ -42,8 +42,8 @@ describe('security response headers', () => {
     expect(api.headers['strict-transport-security']).toBeUndefined();
     const docs = await request(app.getHttpServer()).get('/docs/').expect(200);
     expect(docs.headers['content-security-policy']).toContain("script-src 'self' 'unsafe-inline'");
-    const cors = await request(app.getHttpServer()).options('/check').set('Origin', 'https://miriondon.vercel.app').set('Access-Control-Request-Method', 'GET').expect(200);
-    expect(cors.headers['access-control-allow-origin']).toBe('https://miriondon.vercel.app');
+    const cors = await request(app.getHttpServer()).options('/check').set('Origin', 'https://miriondon.com').set('Access-Control-Request-Method', 'GET').expect(200);
+    expect(cors.headers['access-control-allow-origin']).toBe('https://miriondon.com');
     expect(cors.headers['x-content-type-options']).toBe('nosniff');
   });
   it('disables Swagger and sends HSTS in production', async () => {

@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Logger, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES } from '@repo/domain';
 import type { Response } from 'express';
 import { z } from 'zod';
 
@@ -24,10 +25,12 @@ const RECURRING_FIELD_MESSAGES: Record<string, string> = {
   amount: '금액을 0 이상의 정수로 입력해 주세요.',
   discountAmount: '할인 금액을 0 이상의 정수로 입력해 주세요.',
   cardPoints: '포인트 적립을 0 이상의 정수로 입력해 주세요.',
+  discountPerformanceRule: '할인 거래의 카드 실적 반영 방식을 선택해 주세요.',
   ownerMemberId: '구성원 정보를 확인해 주세요.',
   personId: '실사용자 정보를 확인해 주세요.',
   cardId: '결제 카드 정보를 확인해 주세요.',
   assetId: '계좌·자산 정보를 확인해 주세요.',
+  fundingAssetId: '송금 계좌를 확인해 주세요.',
   categoryId: '분류 정보를 확인해 주세요.',
   startMonth: '적용 시작월 형식을 확인해 주세요.',
   day: '매월 예정일은 1일부터 31일 사이로 입력해 주세요.',
@@ -170,6 +173,7 @@ export class LedgerBudgetSettingsController {
         personId: { type: 'string', format: 'uuid', nullable: true },
         cardId: { type: 'string', format: 'uuid', nullable: true },
         assetId: { type: 'string', format: 'uuid', nullable: true },
+        fundingAssetId: { type: 'string', format: 'uuid', nullable: true },
         categoryId: { type: 'string', format: 'uuid', nullable: true },
         startMonth: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
         day: { type: 'integer', minimum: 1, maximum: 31 },
@@ -179,6 +183,7 @@ export class LedgerBudgetSettingsController {
         discountAmount: { type: 'string', nullable: true },
         cardPoints: { type: 'string', nullable: true },
         performanceIncluded: { type: 'boolean', nullable: true },
+        discountPerformanceRule: { type: 'string', enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true },
         expenseDetails: { type: 'object', nullable: true },
         items: { type: 'array', items: { type: 'object' } },
         applyToExistingMonths: { type: 'boolean' },

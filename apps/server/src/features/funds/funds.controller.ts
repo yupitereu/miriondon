@@ -7,7 +7,16 @@ import { AuthService } from '../auth/auth.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/access/ledger-access.service';
 
-import { FundAdjustmentResponseDto, FundTransitionResponseDto, FundsMonthlyResponseDto, fundsQuerySchema, saveFundAdjustmentSchema, transitionFundStatusSchema } from './funds.dto';
+import {
+  FundConfirmationsDto,
+  confirmTransactionsSchema,
+  FundAdjustmentResponseDto,
+  FundTransitionResponseDto,
+  FundsMonthlyResponseDto,
+  fundsQuerySchema,
+  saveFundAdjustmentSchema,
+  transitionFundStatusSchema
+} from './funds.dto';
 import { FundsService } from './funds.service';
 
 @ApiTags('Funds')
@@ -18,6 +27,36 @@ export class FundsController {
     private readonly funds: FundsService,
     private readonly auth: AuthService
   ) {}
+
+  /** 가계부 전체의 예정일 경과 내역을 조회한다. */
+  @Get('confirmations')
+  @ApiOperation({ operationId: 'getFundConfirmations', summary: '입출금 확인 대상 조회' })
+  @ApiOkResponse({ type: FundConfirmationsDto })
+  getConfirmations(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
+    const id = ledgerIdSchema.safeParse(ledgerId);
+    if (!id.success) throw new BadRequestException('가계부를 확인해 주세요.');
+    return this.funds.getConfirmations(req.authenticated, id.data, ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 확인한 입출금과 선택한 계좌 잔액을 함께 반영한다. */
+  @Put('confirmations')
+  @ApiOperation({ operationId: 'confirmTransactions', summary: '입출금 일괄 완료' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['tokens', 'accounts'],
+      properties: {
+        tokens: { type: 'array', items: { type: 'string' } },
+        accounts: { type: 'array', items: { type: 'object', required: ['id', 'version'], properties: { id: { type: 'string' }, version: { type: 'string' } } } }
+      }
+    }
+  })
+  @ApiOkResponse({ type: FundTransitionResponseDto })
+  confirmTransactions(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, confirmTransactionsSchema]).safeParse([ledgerId, body]);
+    if (!parsed.success) throw new BadRequestException('확인할 입출금을 선택해 주세요.');
+    return this.funds.transitionStatus(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+  }
 
   @Get()
   @ApiOperation({ operationId: 'getMonthlyFunds', summary: '월별 납부 관리 조회' })

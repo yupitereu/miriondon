@@ -1,7 +1,7 @@
 'use client';
 
 import { getKstDateParts, type AssetKind } from '@repo/domain';
-import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard } from '@repo/ui-composition';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard, type SummaryHeroMetric } from '@repo/ui-composition';
 import {
   Badge,
   Button,
@@ -20,13 +20,15 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, ChevronRight, HandCoins, HelpCircle, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Calculator, ChevronDown, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
   ASSET_GROUP_ORDER,
   ASSET_GROUP_VISUALS,
+  computeAssetReturn,
   computeAssetsSummary,
+  formatAssetReturnRate,
   formatQuantityWithUnit,
   getAssetCurrentValuation,
   getAssetExpectedTotals,
@@ -35,12 +37,17 @@ import {
   getCounterpartyRoleLabel
 } from '../model/assets-data';
 
-import { AssetDetailDialog, AssetReceivablesDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
+import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
+
+const VALID_ASSET_KINDS = new Set<string>(ASSET_GROUP_ORDER.map((g) => g.key));
+const EMPTY_COLLAPSED_GROUPS: AssetKind[] = [];
+const parseCollapsedKindList = (parsed: unknown): AssetKind[] | null =>
+  Array.isArray(parsed) ? parsed.filter((item): item is AssetKind => typeof item === 'string' && VALID_ASSET_KINDS.has(item)) : null;
 
 const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: string; memo?: string | null; compact?: boolean }) => {
   if (!memo) return null;
@@ -53,7 +60,7 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
           aria-label={`${assetName} 메모 보기`}
           className={cn(
             'inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-muted/45 text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary-tint/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary',
-            compact ? 'size-6 justify-center' : 'px-1.5 py-0.5 text-[11px] font-medium'
+            compact ? 'size-5 justify-center' : 'px-1.5 py-0.5 text-[11px] font-medium'
           )}
         >
           <StickyNote aria-hidden="true" className="size-3 shrink-0" />
@@ -67,6 +74,23 @@ const AssetMemoPopover = ({ assetName, memo, compact = false }: { assetName: str
     </Popover>
   );
 };
+
+const ExpectedAmounts = ({ inflow, outflow }: { inflow: number; outflow: number }) => (
+  <span className="flex flex-col gap-0.5 font-semibold">
+    {inflow > 0 ? (
+      <span className="text-income">
+        <span className="md:sr-only">입금 예정 </span>
+        {formatSignedWon(inflow)}
+      </span>
+    ) : null}
+    {outflow > 0 ? (
+      <span className="text-expense">
+        <span className="md:sr-only">출금 예정 </span>
+        {formatSignedWon(-outflow)}
+      </span>
+    ) : null}
+  </span>
+);
 
 const AssetOwnerDescription = ({
   ledgerId,
@@ -144,7 +168,13 @@ export const AssetsView = ({
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [selectedKinds, setSelectedKinds] = useState<Set<string>>(() => new Set());
   const [filterOpen, setFilterOpen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<AssetKind>>(() => new Set());
+  const [hasToggledGroup, setHasToggledGroup] = useState(false);
+  const [collapsedGroupList, setCollapsedGroupList] = useStoredJson<AssetKind[]>(
+    activeLedgerId ? `miriondon:assets:collapsed:${activeLedgerId}` : '',
+    EMPTY_COLLAPSED_GROUPS,
+    parseCollapsedKindList
+  );
+  const collapsedGroups = useMemo(() => new Set(collapsedGroupList), [collapsedGroupList]);
 
   const [detailAssetState, setDetailAssetState] = useState<{ open: boolean; assetId: string | null; nonce: number }>({
     open: false,
@@ -152,19 +182,14 @@ export const AssetsView = ({
     nonce: 0
   });
   const [diffDialogOpen, setDiffDialogOpen] = useState(false);
-  const [receivablesDialogOpen, setReceivablesDialogOpen] = useState(false);
 
   const memberById = useMemo(() => new Map(memberProfiles.map((member) => [member.id, member])), [memberProfiles]);
   const ownerOptions = useMemo(() => memberProfiles.map((member) => member.name), [memberProfiles]);
   const memberByName = useMemo(() => new Map(memberProfiles.map((member) => [member.name, member])), [memberProfiles]);
 
   const toggleGroupCollapsed = (key: AssetKind) => {
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setHasToggledGroup(true);
+    setCollapsedGroupList((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
   };
 
   const selectedOwnerIds = useMemo(() => {
@@ -197,7 +222,9 @@ export const AssetsView = ({
     });
   }, [data.assets, searchQuery, selectedOwnerIds, selectedKinds, groupLabelByKey, memberById, getCounterpartyName]);
 
-  const summaryAssets = filteredAssets;
+  const summaryAssets = useMemo(() => filteredAssets.filter((item) => !item.isPrivate), [filteredAssets]);
+  const privateAssets = useMemo(() => filteredAssets.filter((item) => Boolean(item.isPrivate)), [filteredAssets]);
+  const privateSummary = useMemo(() => computeAssetsSummary(privateAssets), [privateAssets]);
 
   const overallSummary = useMemo(() => computeAssetsSummary(summaryAssets), [summaryAssets]);
   const overallExpectedNet = useMemo(
@@ -211,41 +238,14 @@ export const AssetsView = ({
   );
   const overallProjectedNetWorth = overallSummary.netWorth + overallExpectedNet;
 
-  const livingAssets = useMemo(() => data.assets.filter((item) => item.kind === 'cash_account'), [data.assets]);
+  const livingAssets = useMemo(() => data.assets.filter((item) => !item.isPrivate && item.kind === 'cash_account'), [data.assets]);
   const livingProjectedTotal = useMemo(() => livingAssets.reduce((sum, item) => sum + (getAssetProjectedBalance(item) ?? 0), 0), [livingAssets]);
   const livingBudgetDiff = livingProjectedTotal - data.livingBudgetBaseline;
   const currentMonthLabel = useMemo(() => getCurrentKstMonthLabel(), []);
 
-  const assetGroupBreakdowns = useMemo(
-    () =>
-      ASSET_GROUP_ORDER.filter((meta) => meta.key !== 'liability').map((meta) => ({
-        meta,
-        total: summaryAssets.filter((item) => item.kind === meta.key).reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0)
-      })),
-    [summaryAssets]
-  );
-
-  const debtTypeBreakdowns = useMemo(() => {
-    const map = new Map<string, { typeLabel: string; count: number; total: number }>();
-    for (const item of summaryAssets) {
-      if (item.kind !== 'liability') continue;
-      const val = getAssetCurrentValuation(item);
-      if (val === null) continue;
-      const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
-      const existing = map.get(typeLabel);
-      if (existing) {
-        existing.count += 1;
-        existing.total += val;
-      } else {
-        map.set(typeLabel, { typeLabel, count: 1, total: val });
-      }
-    }
-    return Array.from(map.values());
-  }, [summaryAssets]);
-
   const groupedAssets = useMemo(
-    () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: filteredAssets.filter((item) => item.kind === meta.key) })).filter(({ items }) => items.length > 0),
-    [filteredAssets]
+    () => ASSET_GROUP_ORDER.map((meta) => ({ meta, items: summaryAssets.filter((item) => item.kind === meta.key) })).filter(({ items }) => items.length > 0),
+    [summaryAssets]
   );
 
   const filterCount = selectedOwners.size + selectedKinds.size;
@@ -284,6 +284,24 @@ export const AssetsView = ({
     }
   };
   const typeFilter = { label: '자산 유형', options: assetTypeOptions, selected: selectedKinds, onChange: setSelectedKinds };
+
+  const summaryItems = useMemo<SummaryHeroMetric[]>(
+    () => [
+      {
+        label: '총자산',
+        value: formatWon(overallSummary.totalAssets),
+        helpLabel: '총자산 계산 기준 안내',
+        helpText: '부채를 제외한 수동 보유금과 평가액(외화·금·은 참고 환산 포함) 합계예요.'
+      },
+      {
+        label: '총부채',
+        value: formatWon(overallSummary.totalDebt),
+        helpLabel: '총부채 계산 기준 안내',
+        helpText: '대출 남은 원금과 차입금·임대 보증금 등 부채 항목 합계예요.'
+      }
+    ],
+    [overallSummary.totalAssets, overallSummary.totalDebt]
+  );
 
   const topNotice =
     livingAssets.length > 0 && livingBudgetDiff !== 0 ? (
@@ -329,7 +347,7 @@ export const AssetsView = ({
         </Button>
       }
     >
-      <section aria-label="자산 요약" className="md:hidden">
+      <section aria-label="자산 요약">
         <SummaryHeroCard
           variant="hero"
           title="순자산"
@@ -342,199 +360,63 @@ export const AssetsView = ({
             ) : null
           }
           helpLabel="순자산 계산 기준 안내"
-          helpText="순자산은 총자산에서 총부채를 뺀 금액이며, 현재 보유금과 평가액을 기준으로 해요."
-          value={formatWon(overallSummary.netWorth)}
-          subContent={
+          helpText={
             overallExpectedNet !== 0 ? (
-              <div className="flex items-center justify-between gap-2 text-xs text-hero-foreground/80">
-                <span>예상 잔액 기준</span>
-                <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallProjectedNetWorth)}</span>
-              </div>
-            ) : null
+              <>
+                <strong className="font-bold">순자산 = 현재 순자산 + 예정 순변동</strong>
+                <span className="mt-1 block text-muted-foreground">외화·금·은은 참고 환산가를 적용해요.</span>
+              </>
+            ) : (
+              <>
+                <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금·은 참고 환산 포함)만 합산해요.
+              </>
+            )
           }
+          value={formatWon(overallProjectedNetWorth)}
+          items={overallExpectedNet === 0 ? summaryItems : undefined}
         >
-          <div className="border-t border-hero-foreground/20">
-            <details className="group border-b border-hero-foreground/20">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">총자산</span>
-                <strong className="ml-auto whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</strong>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-hero-foreground/80 group-open:rotate-180" />
-              </summary>
-              <div className="space-y-2 pb-3 text-xs text-hero-foreground/80">
-                {assetGroupBreakdowns.map(({ meta, total }) => (
-                  <div key={meta.key} className="flex justify-between gap-2">
-                    <span>{meta.label}</span>
-                    <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(total)}</span>
-                  </div>
-                ))}
+          {overallExpectedNet !== 0 ? (
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hero-foreground/20 pt-3 text-sm md:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">총자산</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">총부채</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</dd>
+                </div>
               </div>
-            </details>
-            <details className="group">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">총부채</span>
-                <strong className="ml-auto whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</strong>
-                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-hero-foreground/80 group-open:rotate-180" />
-              </summary>
-              <div className="space-y-2 pb-3 text-xs text-hero-foreground/80">
-                {debtTypeBreakdowns.length ? (
-                  debtTypeBreakdowns.map((entry) => (
-                    <div key={entry.typeLabel} className="flex justify-between gap-2">
-                      <span>{entry.typeLabel}</span>
-                      <span className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(entry.total)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <span>등록된 부채 없음</span>
-                )}
+              <div className="space-y-2 border-t border-hero-foreground/20 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-xs font-medium text-hero-foreground/85">현재 순자산</dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.netWorth)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="flex items-center gap-1 text-xs font-medium text-hero-foreground/85">
+                    <span>예정 순변동</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="예정 순변동 안내"
+                          className="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-hero-foreground/85 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-2 focus-visible:outline-hero-foreground"
+                        >
+                          <HelpCircle className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                        자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.
+                      </PopoverContent>
+                    </Popover>
+                  </dt>
+                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatSignedWon(overallExpectedNet)}</dd>
+                </div>
               </div>
-            </details>
-          </div>
+            </dl>
+          ) : null}
         </SummaryHeroCard>
       </section>
-
-      {/* Top 3-Card Net Worth KPI */}
-      <section aria-label="자산 요약" className="hidden gap-3 md:grid md:grid-cols-3">
-        <Card className="flex flex-col gap-3 border-primary/25 bg-primary-tint/50 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">총자산</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="총자산 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  부채를 제외한 수동 보유금과 평가액(외화·금 참고 환산 포함) 합계예요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-primary tabular-nums lg:text-2xl">{formatWon(overallSummary.totalAssets)}</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-primary/15 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
-            {assetGroupBreakdowns.map(({ meta, total }) => (
-              <div key={meta.key} className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground break-keep">{meta.label}</span>
-                <span className="font-bold whitespace-nowrap text-foreground">{formatWon(total)}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="flex flex-col gap-3 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">총부채</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="총부채 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  대출 남은 원금과 차입금·임대 보증금 등 부채 항목 합계예요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-destructive tabular-nums lg:text-2xl">{formatWon(overallSummary.totalDebt)}</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-border/70 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
-            {debtTypeBreakdowns.length > 0 ? (
-              debtTypeBreakdowns.map((entry) => (
-                <div key={entry.typeLabel} className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground break-keep">{entry.typeLabel}</span>
-                  <span className="font-bold whitespace-nowrap text-destructive">{formatWon(entry.total)}</span>
-                </div>
-              ))
-            ) : (
-              <span className="text-[11px] text-muted-foreground">등록된 부채 없음</span>
-            )}
-          </div>
-        </Card>
-
-        <Card variant="hero" className="flex flex-col gap-3 p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-hero-foreground/80">순자산</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="순자산 계산 기준 안내"
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-hero-foreground/80 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hero-foreground"
-                  >
-                    <HelpCircle className="size-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                  <strong className="font-bold">순자산 = 총자산 − 총부채</strong>이며, 직접 입력한 현재 잔액·평가액(외화·금 참고 환산 포함)만 합산해요.
-                </PopoverContent>
-              </Popover>
-              {hasActiveFilters ? (
-                <Badge size="sm" variant="neutral" className="ml-auto shrink-0">
-                  검색 결과
-                </Badge>
-              ) : null}
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-hero-foreground tabular-nums lg:text-2xl">{formatWon(overallSummary.netWorth)}</span>
-          </div>
-
-          {overallExpectedNet !== 0 ? (
-            <div className="flex items-center justify-between gap-2 border-t border-hero-foreground/20 pt-2.5 text-xs tabular-nums md:text-[11px] lg:text-xs">
-              <span className="text-hero-foreground/80 break-keep">예상 잔액 기준</span>
-              <span className="font-bold whitespace-nowrap text-hero-foreground">{formatWon(overallProjectedNetWorth)}</span>
-            </div>
-          ) : null}
-        </Card>
-      </section>
-
-      {data.totalUncollected > 0 ? (
-        <>
-          <section aria-label="미회수 현황">
-            <button
-              type="button"
-              onClick={() => setReceivablesDialogOpen(true)}
-              className="group flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border-strong bg-card px-3.5 py-2.5 text-left transition-colors hover:border-positive/50 hover:bg-positive-tint/25"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive">
-                  <HandCoins className="size-4" />
-                </span>
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-xs font-bold text-foreground">미회수 금액</span>
-                  <span className="text-[13px] font-extrabold text-positive tabular-nums min-[360px]:text-sm">{formatWon(data.totalUncollected)}</span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">상대 {data.receivablesByPerson.length}명</span>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-muted-foreground transition-colors group-hover:text-positive">
-                <span className="hidden min-[360px]:inline">상대별 보기</span>
-                <ChevronRight className="size-4" />
-              </span>
-            </button>
-          </section>
-          <hr className="border-0 border-t border-border" />
-        </>
-      ) : null}
 
       <SearchFilterToolbar
         ariaLabel="자산 검색 및 필터"
@@ -545,7 +427,7 @@ export const AssetsView = ({
             aria-label={filterCount > 0 ? `상세 검색 ${filterCount}개 선택됨` : '상세 검색'}
             onClick={() => setFilterOpen(true)}
             className={cn(
-              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors md:hidden',
+              'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
               filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
             )}
           >
@@ -603,7 +485,9 @@ export const AssetsView = ({
             const visual = ASSET_GROUP_VISUALS[meta.key];
             const GroupIcon = visual.icon;
             const isLiquid = meta.key === 'cash_account';
-            const showExpectedFlow = isLiquid || meta.key === 'savings_investment';
+            const showExpectedFlow = isLiquid || meta.key === 'savings_deposit';
+            const isInvestmentGroup = meta.key === 'investment';
+            const showCounterpartyColumn = meta.key === 'receivable_deposit' || meta.key === 'liability';
             const isDebtGroup = meta.key === 'liability';
             const groupCurrentTotal = items.reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0);
             const groupHasExpected = showExpectedFlow && items.some((item) => item.expectedFlows.length > 0);
@@ -617,7 +501,7 @@ export const AssetsView = ({
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleGroupCollapsed(meta.key)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 md:px-4',
+                    'flex w-full cursor-pointer items-center justify-between gap-2 px-list-x py-list-y text-left transition-colors hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30 md:px-4',
                     !isCollapsed && 'border-b border-border',
                     visual.headerBgClass
                   )}
@@ -643,22 +527,28 @@ export const AssetsView = ({
                   </div>
                 </button>
 
-                {!isCollapsed ? (
-                  <>
+                <div
+                  aria-hidden={isCollapsed}
+                  className={cn(
+                    'grid motion-reduce:transition-none',
+                    hasToggledGroup && 'transition-[grid-template-rows,opacity] duration-200 ease-out',
+                    isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden" inert={isCollapsed || undefined}>
                     {/* Mobile Stacked Rows (< 768px) */}
                     <div className="divide-y divide-border/80 md:hidden">
                       {items.map((item) => {
                         const currentVal = getAssetCurrentValuation(item);
+                        const assetReturn = computeAssetReturn(currentVal, item.principal);
                         const { inflow, outflow } = getAssetExpectedTotals(item);
                         const hasExpected = showExpectedFlow && (inflow > 0 || outflow > 0);
                         const projectedVal = getAssetProjectedBalance(item);
-                        const isFxAsset = item.marketQuote?.assetKind === 'fx';
                         const isQuoteAsset = Boolean(item.marketQuote);
                         const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                         const isNegativeCurrent = !isDebtGroup && currentVal !== null && currentVal < 0;
                         const isNegativeProjected = !isDebtGroup && projectedVal !== null && projectedVal < 0;
                         const hasNegative = isNegativeCurrent || isNegativeProjected;
-                        const netExpected = inflow - outflow;
 
                         return (
                           <div
@@ -668,7 +558,7 @@ export const AssetsView = ({
                             onClick={() => handleOpenAssetDetail(item)}
                             onKeyDown={(event) => handleRowKeyDown(event, item)}
                             className={cn(
-                              'flex cursor-pointer flex-col gap-0.5 px-3.5 py-3 transition-colors',
+                              'flex cursor-pointer flex-col gap-0.5 px-list-x py-3 transition-colors',
                               hasNegative ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35' : 'hover:bg-muted/25'
                             )}
                           >
@@ -676,15 +566,19 @@ export const AssetsView = ({
                               <div className="min-w-0 flex-1">
                                 <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
                                   <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
-                                  {hasNegative ? (
-                                    <Badge variant="destructive" size="sm" className="shrink-0">
-                                      {isNegativeCurrent ? '잔액 마이너스' : '예상 잔액 마이너스'}
-                                    </Badge>
-                                  ) : null}
                                 </span>
                               </div>
                               <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
-                                <span className={cn('text-[13px] font-bold min-[360px]:text-sm', (isDebtGroup && !isQuoteAsset) || isNegativeCurrent ? 'text-destructive' : 'text-foreground')}>
+                                <span
+                                  className={cn(
+                                    'text-[13px] min-[360px]:text-sm',
+                                    isNegativeCurrent
+                                      ? 'font-extrabold text-destructive'
+                                      : isDebtGroup && !isQuoteAsset
+                                        ? 'font-bold text-destructive'
+                                        : 'font-bold text-foreground'
+                                  )}
+                                >
                                   {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
                                 </span>
                               </span>
@@ -706,25 +600,31 @@ export const AssetsView = ({
                                   <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">
                                     {currentVal !== null ? `≈ ${formatWon(currentVal)}` : '—'}
                                   </span>
+                                ) : assetReturn ? (
+                                  <span className="shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                    손익{' '}
+                                    <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                      {formatSignedWon(assetReturn.profit)}
+                                      {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                    </span>
+                                  </span>
                                 ) : null}
                               </div>
-                              {item.marketQuote ? (
+                              {isQuoteAsset && assetReturn ? (
                                 <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
-                                  {item.marketQuote.ratePerUnit !== null
-                                    ? isFxAsset
-                                      ? `시세 1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
-                                      : `시세 1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
-                                    : '참고 시세 미등록'}
+                                  손익{' '}
+                                  <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                    {formatSignedWon(assetReturn.profit)}
+                                    {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                  </span>
                                 </span>
                               ) : null}
                             </div>
 
                             {hasExpected ? (
-                              <div className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-[11px] tabular-nums">
-                                <span className={cn('font-semibold', netExpected > 0 ? 'text-income' : netExpected < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                  입출금 예정 {netExpected === 0 ? '0원' : formatSignedWon(netExpected)}
-                                </span>
-                                <span className={cn('shrink-0 font-semibold', isNegativeProjected ? 'text-destructive' : 'text-primary')}>
+                              <div className={cn('mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[11px] tabular-nums', isNegativeProjected ? 'bg-destructive-tint/60' : 'bg-muted/45')}>
+                                <ExpectedAmounts inflow={inflow} outflow={outflow} />
+                                <span className={cn('shrink-0', isNegativeProjected ? 'font-extrabold text-destructive' : 'font-semibold text-primary')}>
                                   예상 잔액 {projectedVal !== null ? formatWon(projectedVal) : '—'}
                                 </span>
                               </div>
@@ -741,18 +641,18 @@ export const AssetsView = ({
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
-                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
-                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">보유량</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
+                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">현재 잔액</th>
                               <th className="w-24 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-28">입출금 예정</th>
-                              <th className="w-36 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-40">예상 잔액(평가액)</th>
+                              <th className="w-40 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-44">예상 잔액</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
                             {items.map((item) => {
                               const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = computeAssetReturn(currentVal, item.principal);
                               const { inflow, outflow } = getAssetExpectedTotals(item);
                               const hasExpected = inflow > 0 || outflow > 0;
-                              const netExpected = inflow - outflow;
                               const projectedVal = getAssetProjectedBalance(item);
                               const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                               const isNegativeCurrent = currentVal !== null && currentVal < 0;
@@ -770,11 +670,6 @@ export const AssetsView = ({
                                     <div className="flex min-w-0 flex-col gap-0.5">
                                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                         <span className="truncate text-left font-bold text-foreground">{item.name}</span>
-                                        {hasNegative ? (
-                                          <Badge variant="destructive" size="sm" className="shrink-0">
-                                            {isNegativeCurrent ? '잔액 마이너스' : '예상 잔액 마이너스'}
-                                          </Badge>
-                                        ) : null}
                                       </div>
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
@@ -789,27 +684,122 @@ export const AssetsView = ({
                                   </td>
                                   <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
                                   <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
-                                    <span className={cn('font-bold', isNegativeCurrent ? 'text-destructive' : 'text-foreground')}>
+                                    <span
+                                      className={cn(
+                                        isNegativeCurrent ? 'font-extrabold text-destructive' : 'font-bold text-foreground'
+                                      )}
+                                    >
                                       {item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
                                     </span>
                                   </td>
                                   <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
-                                    {hasExpected ? (
-                                      <span className={cn('font-semibold', netExpected > 0 ? 'text-income' : netExpected < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                        {netExpected === 0 ? '0원' : formatSignedWon(netExpected)}
+                                    {hasExpected ? <ExpectedAmounts inflow={inflow} outflow={outflow} /> : <span className="text-muted-foreground">—</span>}
+                                  </td>
+                                  <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
+                                    <span className="flex flex-col items-end gap-0.5">
+                                      <span
+                                        className={cn(
+                                          isNegativeProjected
+                                            ? 'font-extrabold text-destructive'
+                                            : hasExpected || item.marketQuote
+                                              ? 'font-bold text-primary'
+                                              : 'font-bold text-foreground'
+                                        )}
+                                      >
+                                        {projectedVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(projectedVal)}` : '—'}
                                       </span>
+                                      {item.marketQuote ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          {item.marketQuote.ratePerUnit !== null ? `1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}` : '참고 시세 미등록'}
+                                        </span>
+                                      ) : null}
+                                      {assetReturn ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      ) : isInvestmentGroup ? (
+                        <table className="w-full table-fixed border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                              <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
+                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">원금 / 보유량</th>
+                              <th className="w-44 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-52">평가액</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/80">
+                            {items.map((item) => {
+                              const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = computeAssetReturn(currentVal, item.principal);
+                              const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
+                              const isFxAsset = item.marketQuote?.assetKind === 'fx';
+                              return (
+                                <tr
+                                  key={item.id}
+                                  tabIndex={0}
+                                  onClick={() => handleOpenAssetDetail(item)}
+                                  onKeyDown={(event) => handleRowKeyDown(event, item)}
+                                  className="cursor-pointer transition-colors hover:bg-muted/25"
+                                >
+                                  <td className="min-w-0 py-3 pl-4 pr-2">
+                                    <div className="flex min-w-0 flex-col gap-0.5">
+                                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                        <span className="truncate text-left font-bold text-foreground">{item.name}</span>
+                                      </div>
+                                      <AssetOwnerDescription
+                                        ledgerId={activeLedgerId}
+                                        assetName={item.name}
+                                        member={memberById.get(item.ownerMemberId)}
+                                        institution={item.institution}
+                                        typeLabel={typeLabel}
+                                        memo={item.memo}
+                                        className="text-xs"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
+                                  <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
+                                    {item.marketQuote ? (
+                                      <span className="flex flex-col items-end gap-0.5">
+                                        <span className="font-semibold text-foreground">{formatQuantityWithUnit(item.marketQuote)}</span>
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {item.marketQuote.ratePerUnit !== null
+                                            ? isFxAsset
+                                              ? `1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
+                                              : `1${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}`
+                                            : '참고 시세 미등록'}
+                                        </span>
+                                      </span>
+                                    ) : item.principal !== null ? (
+                                      <span className="font-medium text-muted-foreground">{formatWon(item.principal)}</span>
                                     ) : (
                                       <span className="text-muted-foreground">—</span>
                                     )}
                                   </td>
                                   <td className="py-3 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
                                     <span className="flex flex-col items-end gap-0.5">
-                                      <span className={cn('font-bold', isNegativeProjected ? 'text-destructive' : hasExpected || item.marketQuote ? 'text-primary' : 'text-foreground')}>
-                                        {projectedVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(projectedVal)}` : '—'}
+                                      <span className={cn('text-sm font-bold', item.marketQuote ? 'text-primary' : 'text-foreground')}>
+                                        {currentVal !== null ? `${item.marketQuote ? '≈ ' : ''}${formatWon(currentVal)}` : '—'}
                                       </span>
-                                      {item.marketQuote ? (
+                                      {assetReturn ? (
                                         <span className="text-[10px] font-normal text-muted-foreground">
-                                          {item.marketQuote.ratePerUnit !== null ? `1 ${item.marketQuote.unitLabel} = ${formatWon(item.marketQuote.ratePerUnit)}` : '참고 시세 미등록'}
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
                                         </span>
                                       ) : null}
                                     </span>
@@ -824,14 +814,15 @@ export const AssetsView = ({
                           <thead>
                             <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
-                              <th className="w-20 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-24">유형</th>
-                              <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th>
+                              <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
+                              {showCounterpartyColumn ? <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th> : null}
                               <th className="w-60 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-[272px]">{isDebtGroup ? '남은 원금' : '평가액'}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/80">
                             {items.map((item) => {
                               const currentVal = getAssetCurrentValuation(item);
+                              const assetReturn = !showCounterpartyColumn ? computeAssetReturn(currentVal, item.principal) : null;
                               const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
                               return (
                                 <tr
@@ -858,11 +849,24 @@ export const AssetsView = ({
                                     </div>
                                   </td>
                                   <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
-                                  <td className="min-w-0 px-2 py-3 text-right text-xs text-muted-foreground">
-                                    {getCounterpartyName(item) ? <span className="font-medium text-foreground break-keep">{getCounterpartyName(item)}</span> : null}
-                                  </td>
+                                  {showCounterpartyColumn ? (
+                                    <td className="min-w-0 px-2 py-3 text-right text-xs text-muted-foreground">
+                                      {getCounterpartyName(item) ? <span className="font-medium text-foreground break-keep">{getCounterpartyName(item)}</span> : null}
+                                    </td>
+                                  ) : null}
                                   <td className={cn('py-3 pl-2 pr-4 text-right text-sm font-bold tabular-nums whitespace-nowrap', isDebtGroup ? 'text-destructive' : 'text-foreground')}>
-                                    {currentVal !== null ? formatWon(currentVal) : '—'}
+                                    <span className="flex flex-col items-end gap-0.5">
+                                      <span>{currentVal !== null ? formatWon(currentVal) : '—'}</span>
+                                      {assetReturn ? (
+                                        <span className="text-[10px] font-normal text-muted-foreground">
+                                          손익{' '}
+                                          <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                            {formatSignedWon(assetReturn.profit)}
+                                            {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                          </span>
+                                        </span>
+                                      ) : null}
+                                    </span>
                                   </td>
                                 </tr>
                               );
@@ -871,13 +875,69 @@ export const AssetsView = ({
                         </table>
                       )}
                     </div>
-                  </>
-                ) : null}
+                  </div>
+                </div>
               </section>
             );
           })}
         </div>
       )}
+
+      {/* Private Assets Section (Owner Only, Excluded from Default Totals) */}
+      {privateAssets.length > 0 ? (
+        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border-strong bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-list-x py-list-y md:px-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Lock aria-hidden="true" className="size-3.5" />
+              </span>
+              <h2 className="text-sm font-bold text-foreground">비공개 자산</h2>
+              <Badge size="sm" variant="count" className="shrink-0">
+                {privateAssets.length}건
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums">
+              <span className="text-muted-foreground">
+                자산 <strong className="font-bold text-foreground">{formatWon(privateSummary.totalAssets)}</strong>
+              </span>
+              {privateSummary.totalDebt > 0 ? (
+                <span className="text-muted-foreground">
+                  부채 <strong className="font-bold text-destructive">{formatWon(privateSummary.totalDebt)}</strong>
+                </span>
+              ) : null}
+              <span className="text-muted-foreground">
+                순자산 <strong className={cn('font-extrabold', privateSummary.netWorth < 0 ? 'text-destructive' : 'text-primary')}>{formatWon(privateSummary.netWorth)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className="divide-y divide-border">
+            {privateAssets.map((item) => {
+              const currentVal = getAssetCurrentValuation(item);
+              const isDebt = item.kind === 'liability';
+              const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleOpenAssetDetail(item)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors hover:bg-muted/25 md:px-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-foreground">{item.name}</span>
+                    <span className="mt-0.5 block truncate text-[11px] font-medium text-muted-foreground">
+                      {typeLabel}
+                      {item.institution ? ` · ${item.institution}` : ''}
+                    </span>
+                  </div>
+                  <span className={cn('shrink-0 text-sm font-bold tabular-nums', isDebt || (currentVal !== null && currentVal < 0) ? 'text-destructive' : 'text-foreground')}>
+                    {currentVal !== null ? formatWon(currentVal) : '—'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {/* Dialogs */}
       {detailAsset ? (
@@ -886,9 +946,17 @@ export const AssetsView = ({
           ledgerId={activeLedgerId}
           open={detailAssetState.open}
           onOpenChange={(open) => setDetailAssetState((prev) => ({ ...prev, open }))}
-          asset={detailAsset}
+          asset={{
+            ...detailAsset,
+            expectedFlows: detailAsset.expectedFlows.map((flow) => {
+              if (!flow.counterpartyMemberId) return flow;
+              const memberName = memberById.get(flow.counterpartyMemberId)?.name;
+              if (!memberName) return flow;
+              return { ...flow, subLabel: `${memberName} · ${flow.subLabel}` };
+            })
+          }}
           ownerMember={memberById.get(detailAsset.ownerMemberId)}
-          goldReferenceRate={data.goldReferenceRate}
+          metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
           onSave={(payload) => onSaveBalance(payload, () => setDetailAssetState((prev) => ({ ...prev, open: false })))}
           onOpenSettings={() => {
@@ -904,15 +972,6 @@ export const AssetsView = ({
         livingAssets={livingAssets}
         livingBudgetBaseline={data.livingBudgetBaseline}
         currentMonthLabel={currentMonthLabel}
-      />
-
-      <AssetReceivablesDialog
-        open={receivablesDialogOpen}
-        onOpenChange={setReceivablesDialogOpen}
-        receivablesByPerson={data.receivablesByPerson}
-        totalUncollected={data.totalUncollected}
-        ledgerId={activeLedgerId}
-        memberProfiles={memberProfiles}
       />
 
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>

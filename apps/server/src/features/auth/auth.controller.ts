@@ -1,5 +1,7 @@
-import { Controller, Get, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpException, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
@@ -13,10 +15,11 @@ import {
   ApiUnauthorizedResponse
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 
-import { AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
+import { AuthConsentRequestDto, AuthConsentResponseDto, AuthErrorResponseDto, AuthMeResponseDto } from './auth.dto';
 import { AuthFinishError, AuthService, SESSION_IDLE_SECONDS } from './auth.service';
-import { cookie, Public, type AuthenticatedRequest } from './session.guard';
+import { cookie, Public, resolveClientIp, resolveKeyCache, type AuthenticatedRequest } from './session.guard';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -29,13 +32,20 @@ export class AuthController {
   @ApiQuery({ name: 'prompt', required: false, enum: ['login'], description: '다른 계정으로 로그인할 때 카카오 재인증 요청' })
   @ApiResponse({ status: 302, description: 'oauth_state 쿠키 발급 후 카카오 인가 화면으로 이동' })
   @ApiServiceUnavailableResponse({ type: AuthErrorResponseDto, description: '로그인 시작 실패 (카카오 설정 누락 또는 상태 저장 실패)' })
-  async start(@Res() res: Response, @Query('prompt') prompt?: string) {
+  async start(@Req() req: Request, @Res() res: Response, @Query('prompt') prompt?: string) {
     try {
-      const result = await this.auth.start(prompt === 'login');
+      const clientIp = resolveClientIp(req);
+      const [rateLimitResult, startResult] = await Promise.allSettled([this.auth.enforceStartRateLimit(clientIp), this.auth.start(prompt === 'login')]);
+      if (rateLimitResult.status === 'rejected') throw rateLimitResult.reason;
+      if (startResult.status === 'rejected') throw startResult.reason;
+      const result = startResult.value;
       res.setHeader('Cache-Control', 'no-store');
       res.cookie('oauth_state', result.state, this.auth.cookieOptions(300000));
       return res.redirect(302, result.url);
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 429) {
+        return res.status(429).json({ message: error.message });
+      }
       return res.status(503).json({ message: '로그인을 시작할 수 없습니다.' });
     }
   }
@@ -82,23 +92,40 @@ export class AuthController {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const sessionId = req.authenticated.id;
-      const existing = cookie(req, 'key_cache');
+      const existing = resolveKeyCache(req);
       const keySecretValid = Boolean(this.auth.keySecretDetails(sessionId, existing));
       const keySecret = keySecretValid ? existing : sessionId ? this.auth.newKeySecret(sessionId) : undefined;
       const profile = await this.auth.me(req.authenticated, keySecret);
-      if (keySecret) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
+      if (keySecret && !req.authenticated.isDemo) res.cookie('key_cache', keySecret, this.auth.cookieOptions());
       return res.json(profile);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
       const status = error instanceof Error && error.name === 'UnauthorizedException' ? 401 : 503;
       if (status === 503) {
+        const isDev = process.env.NODE_ENV !== 'production';
+        const causeCode = error && typeof error === 'object' && 'code' in error ? (error as { code?: unknown }).code : undefined;
         console.error('[auth] Session profile load failed', {
           keyCacheCookiePresent: Boolean(cookie(req, 'key_cache')),
-          causeType: error instanceof Error ? error.name : 'unknown'
+          causeType: error instanceof Error ? error.name : 'unknown',
+          ...(causeCode !== undefined ? { causeCode } : {}),
+          ...(isDev ? { causeMessage: error instanceof Error ? error.message : String(error) } : {})
         });
       }
       return res.status(status).json({ message: '로그인 정보를 확인할 수 없습니다.' });
     }
+  }
+
+  @Post('consent')
+  @ApiCookieAuth('session')
+  @ApiOperation({ operationId: 'authAcceptTerms', summary: '이용약관 및 개인정보처리방침 필수 동의 저장' })
+  @ApiBody({ type: AuthConsentRequestDto })
+  @ApiOkResponse({ type: AuthConsentResponseDto })
+  @ApiBadRequestResponse({ type: AuthErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: AuthErrorResponseDto })
+  async acceptTerms(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    const parsed = z.object({ termsAgreed: z.literal(true), privacyAgreed: z.literal(true) }).strict().safeParse(body);
+    if (!parsed.success) throw new BadRequestException('이용약관과 개인정보처리방침에 모두 동의해 주세요.');
+    return this.auth.acceptTerms(req.authenticated.user.id);
   }
 
   @Post('logout')

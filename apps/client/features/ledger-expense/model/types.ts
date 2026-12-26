@@ -59,15 +59,19 @@ export type ExpenseFormDraft = {
   sourceKind: ExpenseSourceKind;
   sourceRuleId: string | null;
   viewedMonth: PeriodMonthValue;
-  approvedAmount: number | null;
+  paymentAmount: number | null;
   cardDiscount: number | null;
   discountPerformanceRule: CardDiscountPerformanceRule | null;
   cardPoints: number | null;
+  prepaidAmount?: number | null;
+  prepaidReceiptType?: ExpenseCashReceiptType | null;
+  prepaidReceiptAmount?: number | null;
   splits: ExpenseCategorySplit[];
   merchant: string;
   memo: string;
   /** 'card:<uuid>' 또는 'asset:<uuid>' 형식 */
   paymentMethodKey: string;
+  recommendedCardIds?: readonly string[];
   transactionDate: Date | null;
   paymentPlan: PaymentPlan;
   installmentType: InstallmentType;
@@ -76,6 +80,8 @@ export type ExpenseFormDraft = {
   installmentPrincipal: number | null;
   installmentFee: number | null;
   initialInstallmentRound?: number;
+  initialTransactionDate?: string;
+  initialBudgetMonth?: string;
   installmentStartNo?: number;
   hasLockedSiblingRounds?: boolean;
   installmentFixedPrincipalSum?: number;
@@ -85,6 +91,7 @@ export type ExpenseFormDraft = {
   paymentStatusManuallySet?: boolean;
   fundingAssetId: string;
   includeInCardPerformance: boolean;
+  needsPerformanceChoice?: boolean;
   recoveries: ExpenseRecoveryItem[];
   taxInfo?: ExpenseTaxInfo;
 };
@@ -127,7 +134,7 @@ export const toPaymentStatusCode = (label: PaymentStatus): ExpensePaymentStatusC
 export const toPaymentStatusLabel = (code: ExpensePaymentStatusCode): PaymentStatus => {
   if (code === 'paid') return '납부 완료';
   if (code === 'pending') return '납부 대기';
-  return '납부 준비 필요';
+  return '납부 준비';
 };
 
 export const toInstallmentKindCode = (type: InstallmentType): InstallmentKindCode => (type === 'interest' ? 'interest_bearing' : 'interest_free');

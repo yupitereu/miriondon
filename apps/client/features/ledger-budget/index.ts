@@ -2,6 +2,8 @@ export {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
   createDefaultIncomeLines,
+  workAllowanceLabel,
+  restoreEmploymentPayments,
   resolveIncomeKind,
   sumIncomeLines,
   type IncomeDetailKey,
@@ -12,12 +14,14 @@ export {
 export { IncomeLineItemsEditor } from './ui/IncomeLineItemsEditor';
 export { IncomeTaxSection, getEligibleRelatedAssets, resolveIncomeTaxMeta } from './ui/IncomeTaxSection';
 export {
+  CATEGORY_COLOR_PICKER_INDICES,
   CATEGORY_COLORS,
   RECOMMENDED_CATEGORY_NAMES,
   buildCategoryUsageSections,
   canHardDeleteCategory,
   computeFixedIncomeSummary,
   formatYearlyAverageSpend,
+  getCategoryChipToneClass,
   getCategoryColorValue,
   toSafeInt,
   type CategoryNature,
@@ -26,5 +30,16 @@ export {
 } from './model/category-budget';
 export { CategoryEditDialog } from './ui/CategoryEditDialog';
 export { CategoryAddOverlay, CategoryBlockingOverlay, CategoryDisableOverlay, CategoryEditOverlay } from './ui/CategoryFormOverlays';
+export { CategoryIconChip } from './ui/CategoryIconChip';
 export { CategoryReorderList } from './ui/CategoryReorderList';
 export { RecurringRuleDialog } from './ui/RecurringRuleDialog';
+export {
+  countReceivedMonths,
+  buildRecurringPayload,
+  toInitialIncomeDetails,
+  createInitialRecurringRuleForm,
+  parseYearMonth,
+  saveRecurringRuleRequest,
+  type RecurringRule,
+  type RecurringSubmission
+} from './model/recurring-rule';

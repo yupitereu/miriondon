@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { SummaryHeroCardCollapsibleGroups } from './SummaryHeroCardCollapsibleGroups';
 import { SummaryHeroCardHelp } from './SummaryHeroCardHelp';
+import { SummaryHeroCardValue } from './SummaryHeroCardValue';
 
 export type SummaryHeroVariant = 'hero' | 'hero-positive' | 'hero-expense' | 'hero-income';
 
@@ -81,7 +82,10 @@ export const SummaryHeroCard = ({
           </div>
           {action ? <div className="shrink-0">{action}</div> : null}
         </div>
-        <strong className={cn(density === 'compact' ? 'mt-1.5 text-2xl tracking-tight sm:text-3xl' : 'text-2xl lg:text-3xl', 'font-extrabold break-words text-hero-foreground')}>{value}</strong>
+        <SummaryHeroCardValue
+          value={value}
+          className={cn(density === 'compact' ? 'mt-1.5 text-2xl tracking-tight sm:text-3xl' : 'text-2xl lg:text-3xl', 'font-extrabold break-words text-hero-foreground')}
+        />
         {subContent}
       </div>
 

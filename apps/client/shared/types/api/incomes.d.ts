@@ -125,10 +125,20 @@ export interface IncomeDeleteResponseDto {
   adjustedAccount?: IncomeAdjustedAccountDto;
 }
 
+/** GET /ledgers/{ledgerId}/incomes — path params */
+export interface GetMonthlyIncomesParams {
+  ledgerId: string;
+}
+
 /** GET /ledgers/{ledgerId}/incomes — query params */
 export interface GetMonthlyIncomesQuery {
   month?: number;
   year?: number;
+}
+
+/** POST /ledgers/{ledgerId}/incomes — path params */
+export interface CreateIncomeParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/incomes — request body */
@@ -149,6 +159,12 @@ export interface CreateIncomeRequest {
   details?: Record<string, unknown>;
 }
 
+/** PATCH /ledgers/{ledgerId}/incomes/{incomeId} — path params */
+export interface UpdateIncomeParams {
+  ledgerId: string;
+  incomeId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/incomes/{incomeId} — request body */
 export interface UpdateIncomeRequest {
   ownerMemberId: string;
@@ -166,6 +182,12 @@ export interface UpdateIncomeRequest {
   balanceAccountVersion?: string;
   previousBalanceAccountVersion?: string;
   version: string;
+}
+
+/** DELETE /ledgers/{ledgerId}/incomes/{incomeId} — path params */
+export interface DeleteIncomeParams {
+  ledgerId: string;
+  incomeId: string;
 }
 
 /** DELETE /ledgers/{ledgerId}/incomes/{incomeId} — query params */

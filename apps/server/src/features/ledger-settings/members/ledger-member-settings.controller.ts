@@ -8,7 +8,7 @@ import { type AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerOkDto, ensureRequestKeySecret, ledgerIdSchema } from '../access/ledger-access.service';
 
 import { LedgerMemberSettingsService } from './ledger-member-settings.service';
-import { memberInviteSchema, memberRoleSchema, memberTaxProfileSchema, outsiderSchema, outsiderUpdateSchema } from './ledger-members.dto';
+import { memberInviteSchema, memberRoleSchema, memberTaxProfileSchema, outsiderSchema, outsiderUpdateSchema, reorderMembersSchema } from './ledger-members.dto';
 
 @ApiTags('Ledger members & outsiders')
 @ApiCookieAuth('session')
@@ -94,6 +94,18 @@ export class LedgerMemberSettingsController {
     if (!parsed.success) throw new BadRequestException('미참여 인물 정보를 확인해 주세요.');
 
     return this.members.removeOutsider(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 가계부 구성원 표시 순서를 변경한다. */
+  @Patch('members/reorder')
+  @ApiOperation({ operationId: 'reorderLedgerSettingsMembers', summary: '가계부 구성원 순서 변경' })
+  @ApiBody({ schema: { type: 'object', required: ['memberIds'], properties: { memberIds: { type: 'array', items: { type: 'string', format: 'uuid' } } } } })
+  @ApiOkResponse({ type: LedgerOkDto })
+  reorderMembers(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, reorderMembersSchema]).safeParse([ledgerId, body]);
+    if (!parsed.success) throw new BadRequestException('구성원 순서를 확인해 주세요.');
+
+    return this.members.reorderMembers(req.authenticated, parsed.data[0], parsed.data[1].memberIds, ensureRequestKeySecret(this.auth, req, res));
   }
 
   /** 가계부 구성원의 역할을 변경한다. */

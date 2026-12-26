@@ -1,10 +1,11 @@
-import { getKstDateParts, getKstYearMonth } from '@repo/domain';
+import { INCOME_TYPE_LABELS, getKstDateParts, getKstYearMonth, type CardDiscountPerformanceRule } from '@repo/domain';
 import type { PeriodMonthValue } from '@repo/ui-composition';
 
 import type { ExpenseTaxInfo } from './expense-tax';
-import { EMPLOYMENT_OPTIONS, createDefaultIncomeLines, resolveIncomeKind, type IncomeDetails, type IncomeKind, type IncomeLineDraft } from './income-templates';
+import { EMPLOYMENT_OPTIONS, createDefaultIncomeLines, restoreEmploymentPayments, resolveIncomeKind, type IncomeDetails, type IncomeKind, type IncomeLineDraft } from './income-templates';
 
-import type { LedgerSettingsResponseDto } from '@/shared/types';
+import { apiClient } from '@/shared/api';
+import type { LedgerOkDto, LedgerSettingsResponseDto } from '@/shared/types';
 
 export type RecurringRule = LedgerSettingsResponseDto['recurringRules'][number];
 
@@ -23,6 +24,7 @@ export type RecurringRuleFormState = {
   ownerMemberId: string;
   personId: string;
   paymentMethod: string;
+  fundingAssetId: string | null;
   categoryId: string;
   startMonth: PeriodMonthValue;
   day: number | null;
@@ -33,6 +35,7 @@ export type RecurringRuleFormState = {
   discountAmount: number | null;
   cardPoints: number | null;
   performanceIncluded: boolean;
+  discountPerformanceRule: CardDiscountPerformanceRule | null;
   expenseDetails: ExpenseTaxInfo | undefined;
   payments: IncomeLineDraft[];
   deductions: IncomeLineDraft[];
@@ -64,8 +67,9 @@ export const toInitialLines = (rule: RecurringRule | undefined, incomeKind: Inco
     amount: item.amount !== null ? Number(item.amount) : null,
     taxClass: item.taxClass === 'non_taxable' ? 'non_taxable' : item.taxClass === 'taxable' ? 'taxable' : null
   });
+  const payments = rule.items.filter((item) => item.itemType === 'payment').map(mapRow);
   return {
-    payments: rule.items.filter((item) => item.itemType === 'payment').map(mapRow),
+    payments: incomeKind === '근로소득' ? restoreEmploymentPayments(payments) : payments,
     deductions: rule.items.filter((item) => item.itemType === 'deduction').map(mapRow)
   };
 };
@@ -133,6 +137,7 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     ownerMemberId: kind === 'expense' ? (rule?.personId ?? rule?.ownerMemberId ?? memberId) : (rule?.ownerMemberId ?? memberId),
     personId: rule?.personId ?? 'same',
     paymentMethod: resolveInitialMethod(rule),
+    fundingAssetId: rule?.fundingAssetId ?? null,
     categoryId: rule?.categoryId ?? 'none',
     startMonth: parseYearMonth(rule?.startMonth.slice(0, 7) ?? defaultStart),
     day: rule ? rule.day : 25,
@@ -143,8 +148,100 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     discountAmount: rule?.discountAmount !== null && rule?.discountAmount !== undefined ? Number(rule.discountAmount) : 0,
     cardPoints: rule?.cardPoints !== null && rule?.cardPoints !== undefined ? Number(rule.cardPoints) : 0,
     performanceIncluded: resolveInitialMethod(rule).startsWith('card:') ? (rule?.performanceIncluded ?? true) : false,
+    discountPerformanceRule: resolveInitialMethod(rule).startsWith('card:') ? (rule?.discountPerformanceRule ?? null) : null,
     expenseDetails: toInitialExpenseDetails(rule?.expenseDetails),
     payments: initialLines.payments,
     deductions: initialLines.deductions
   };
+};
+
+export const countReceivedMonths = (createdMonthKeys: readonly string[], form: RecurringRuleFormState) => {
+  const todayIso = getKstDateParts().iso;
+  return createdMonthKeys.filter((monthKey) => {
+    if (monthKey < formatYearMonth(form.startMonth)) return false;
+    const [year, month] = monthKey.split('-').map(Number);
+    const paymentMonth = new Date(year!, month! - 1 - form.monthOffset, 1);
+    const paymentDay = Math.min(form.day ?? 25, new Date(paymentMonth.getFullYear(), paymentMonth.getMonth() + 1, 0).getDate());
+    const paymentDate = `${paymentMonth.getFullYear()}-${String(paymentMonth.getMonth() + 1).padStart(2, '0')}-${String(paymentDay).padStart(2, '0')}`;
+    return paymentDate <= todayIso;
+  }).length;
+};
+
+export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind: 'income' | 'expense', form: RecurringRuleFormState, showEmploymentField: boolean) => {
+  const taxEnabled = settings.ledger.taxEnabled;
+  const assetId = form.paymentMethod.startsWith('asset:') ? form.paymentMethod.slice('asset:'.length) : null;
+  const cardId = kind === 'expense' && form.paymentMethod.startsWith('card:') ? form.paymentMethod.slice('card:'.length) : null;
+  const methodOwnerId =
+    kind === 'expense'
+      ? ((cardId ? settings.cards.find((c) => c.id === cardId)?.ownerMemberId : assetId ? settings.assets.find((a) => a.id === assetId)?.ownerMemberId : undefined) ?? form.ownerMemberId)
+      : form.ownerMemberId;
+
+  const items =
+    kind === 'income'
+      ? [...form.payments, ...form.deductions]
+          .filter((row) => row.label.trim() && (row.templateCode || row.amount !== null))
+          .map((row) => ({
+            itemType: row.itemType,
+            label: row.label.trim(),
+            amount: row.amount !== null ? String(row.amount) : null,
+            taxClass: row.taxClass,
+            templateCode: row.templateCode
+          }))
+      : undefined;
+  const amount = kind === 'income' ? null : form.amount !== null ? String(form.amount) : null;
+
+  return {
+    title: form.title.trim(),
+    payer: form.payer.trim() || null,
+    amount,
+    ownerMemberId: methodOwnerId,
+    personId: kind === 'expense' ? (form.ownerMemberId === methodOwnerId ? null : form.ownerMemberId) : null,
+    assetId,
+    fundingAssetId: kind === 'expense' && assetId ? form.fundingAssetId : null,
+    cardId,
+    categoryId: kind === 'expense' && form.categoryId !== 'none' ? form.categoryId : null,
+    incomeType: kind === 'income' ? form.incomeType : null,
+    startMonth: formatYearMonth(form.startMonth),
+    day: form.day ?? 25,
+    monthOffset: form.monthOffset,
+
+    ...(kind === 'income'
+      ? {
+          incomeDetails:
+            taxEnabled && form.incomeType !== INCOME_TYPE_LABELS.other_receipt
+              ? sanitizeIncomeDetails(showEmploymentField ? form.incomeDetails : { ...form.incomeDetails, employment: undefined })
+              : null
+        }
+      : {
+          discountAmount: form.discountAmount !== null && form.discountAmount > 0 ? String(form.discountAmount) : null,
+          cardPoints: form.cardPoints !== null && form.cardPoints > 0 ? String(form.cardPoints) : null,
+          performanceIncluded: cardId ? form.performanceIncluded : null,
+          discountPerformanceRule: cardId && form.performanceIncluded && form.discountAmount !== null && form.discountAmount > 0 ? form.discountPerformanceRule : null,
+          expenseDetails: taxEnabled ? sanitizeExpenseDetails(form.expenseDetails) : null
+        }),
+    ...(items ? { items } : {})
+  };
+};
+export type RecurringSubmission = {
+  form: RecurringRuleFormState;
+  payload: ReturnType<typeof buildRecurringPayload>;
+  existing?: Pick<RecurringRule, 'id' | 'status' | 'version'>;
+  applyToExistingMonths?: boolean;
+  balanceAccountVersion?: string;
+};
+
+export const saveRecurringRuleRequest = async (ledgerId: string, kind: 'expense' | 'income', submission: RecurringSubmission): Promise<LedgerOkDto> => {
+  const endpoint = `/ledgers/${ledgerId}/recurring-rules`;
+  const { existing, payload, applyToExistingMonths, balanceAccountVersion } = submission;
+  if (existing) {
+    await apiClient.patch(`${endpoint}/${encodeURIComponent(existing.id)}`, { ...payload, status: existing.status, version: existing.version });
+    return { ok: true };
+  }
+  return (
+    await apiClient.post<LedgerOkDto>(endpoint, {
+      ...payload,
+      kind,
+      ...(kind === 'income' && applyToExistingMonths ? { applyToExistingMonths: true, ...(balanceAccountVersion ? { reflectAccountBalance: true, balanceAccountVersion } : {}) } : {})
+    })
+  ).data;
 };

@@ -11,11 +11,12 @@ import { ReceivablesView } from './ReceivablesView';
 
 import { assetStatesQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import { bulkReceiveRequest, receivablesQueryOptions, toReceivableOccurrenceRecord, type ReceivableTabKey } from '@/features/ledger-receivables';
 import { apiClient } from '@/shared/api';
-import type { BulkReceiveReceivablesRequest, ProfileSettingsDto, ReceivableRecordDto } from '@/shared/types';
+import type { BulkReceiveReceivablesRequest, ReceivableRecordDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -27,10 +28,7 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
   const currentPeriod = useMemo(() => getKstYearMonth(), []);
   const [editingRecord, setEditingRecord] = useState<ReceivableRecordDto | null>(null);
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId && ledgers.some((l) => l.id === selectedLedgerId) ? selectedLedgerId : (profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '');
@@ -105,7 +103,7 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
 
   if (profile.isPending || (Boolean(activeLedgerId) && (receivablesQuery.isPending || expensesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending))) {
     return (
-      <AppShell activeNav="expenses" title="1/N 정산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger}>
+      <AppShell activeNav="expenses" title="1/N 정산" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={selectLedger} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );
@@ -165,7 +163,6 @@ export const ReceivablesScreen = ({ initialTab }: { initialTab?: ReceivableTabKe
       ledgers={shellLedgers}
       activeLedgerId={activeLedgerId}
       onLedgerChange={selectLedger}
-      onAddExpense={editor.openCreate}
       onEditRecord={handleOpenEditRecord}
       onConfirmBulkReceive={async (payload) => {
         await bulkReceiveMutation.mutateAsync({ ledgerId: activeLedgerId, payload });

@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { defaultPrepayMethod, prepayFunding, prepayPrincipals, type PrepayMethod } from '@repo/domain';
 import type { CardDiscountPerformanceRule, ExpensePaymentStatusCode, ExpenseSourceKind, InstallmentKindCode } from '@repo/domain';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
@@ -18,6 +19,8 @@ import {
   expenseOccurrences,
   expenseSplits,
   expenses,
+  fundAdjustments,
+  fundAdjustmentAllocations,
   fundTransitions,
   installmentClosureItems,
   installmentClosures,
@@ -27,6 +30,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { computePriorInstallmentPrincipal } from '../expenses/installment.calculator';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
@@ -80,6 +84,36 @@ export class InstallmentsService {
     private readonly settlementTotals: SettlementTotalsService
   ) {}
 
+  // 이전 선결제에서 남긴 확보금은 납부 관리에서 이미 소진한 보정액을 제외한다.
+  private async loadPrepayCredits(db: Pick<DbTransaction, 'select'>, ledgerId: string, key: Buffer, version: number) {
+    const adjustments = await db.select().from(fundAdjustments).where(eq(fundAdjustments.ledgerId, ledgerId));
+    const net = new Map<string, number>();
+    const linked = new Map<string, number>();
+    if (adjustments.some((row) => row.occurrenceId)) {
+      const allocations = await db.select().from(fundAdjustmentAllocations).where(eq(fundAdjustmentAllocations.ledgerId, ledgerId));
+      const used = new Map<string, number>();
+      for (const row of allocations) {
+        const value = parseIntAmount(this.crypto.decrypt(key, row.amountCipher, `ledger:${ledgerId}:fund_adjustment_allocations:${row.id}:amount:${version}`));
+        used.set(row.adjustmentId, (used.get(row.adjustmentId) ?? 0) + value);
+      }
+      for (const row of adjustments) {
+        const pair = `${row.assetId}:${row.sourceAssetId}`;
+        const value = parseIntAmount(this.crypto.decrypt(key, row.amountCipher, `ledger:${ledgerId}:fund_adjustments:${row.id}:amount:${version}`)) - (used.get(row.id) ?? 0);
+        net.set(pair, (net.get(pair) ?? 0) - value);
+        if (row.occurrenceId) {
+          const ref = `${pair}:${row.occurrenceId}`;
+          linked.set(ref, (linked.get(ref) ?? 0) - value);
+        }
+      }
+    }
+    return (first: typeof expenseOccurrences.$inferSelect | undefined, occurrences: (typeof expenseOccurrences.$inferSelect)[]) => {
+      if (!first) return 0;
+      const pair = `${first.paymentAssetId}:${first.fundingAssetId}`;
+      const available = occurrences.reduce((sum, occ) => (occ.installmentNo === null ? sum + (linked.get(`${pair}:${occ.id}`) ?? 0) : sum), 0);
+      return Math.max(0, Math.min(available, net.get(pair) ?? 0));
+    };
+  }
+
   async getInstallments(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<InstallmentsResponseDto> {
     const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
@@ -101,14 +135,14 @@ export class InstallmentsService {
         this.db.orm
           .select({ id: assets.id, nameCipher: assets.nameCipher })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'))),
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false))),
         this.db.orm.select().from(installmentClosures).where(eq(installmentClosures.ledgerId, ledgerId))
       ]);
 
       const expenseIds = instJoinRows.map((row) => row.expense.id);
       const closureIds = closureRows.map((row) => row.id);
 
-      const [allOccurrences, closureItemRows] = await Promise.all([
+      const [allOccurrences, closureItemRows, creditFor] = await Promise.all([
         expenseIds.length
           ? this.db.orm
               .select()
@@ -121,7 +155,8 @@ export class InstallmentsService {
               .select()
               .from(installmentClosureItems)
               .where(and(eq(installmentClosureItems.ledgerId, ledgerId), inArray(installmentClosureItems.closureId, closureIds)))
-          : []
+          : [],
+        closureIds.length ? this.loadPrepayCredits(this.db.orm, ledgerId, key, nameVersion) : undefined
       ]);
 
       const activeOccurrences = allOccurrences.filter((occ) => occ.deletedAt === null);
@@ -166,11 +201,13 @@ export class InstallmentsService {
 
       const categoryNameById = new Map(categoryRows.map((row) => [row.id, row.name]));
       const assetNameById = new Map(assetRows.map((row) => [row.id, decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '계좌']));
+      const methods = new Map<string, PrepayMethod>();
       const cardNameById = new Map<string, string>();
       const activeCardOptionSet = new Set<string>();
       for (const card of cardRows) {
         const displayName = decrypt(card.displayNameCipher, 'cards', card.id, 'display_name') ?? '카드';
         cardNameById.set(card.id, displayName);
+        methods.set(card.id, defaultPrepayMethod(decrypt(card.issuerCipher, 'cards', card.id, 'issuer') ?? ''));
         if (card.status === 'active') {
           activeCardOptionSet.add(displayName);
         }
@@ -251,7 +288,7 @@ export class InstallmentsService {
               .filter((no): no is number => typeof no === 'number')
               .sort((a, b) => a - b);
             const payoffFirstRound = closedRoundNumbers[0] ?? installment.initialNo;
-            const payoffRoundLabel = isPayoffRound ? formatPrepayRoundLabel(closedRoundNumbers.length > 0 ? closedRoundNumbers : [payoffFirstRound]) : undefined;
+            const payoffRoundLabel = isPayoffRound ? (closedRoundNumbers.length ? formatPrepayRoundLabel(closedRoundNumbers) : '부분 선결제') : undefined;
             const roundNumber = isPayoffRound ? payoffFirstRound : (occ.installmentNo ?? installment.initialNo);
             const basePrincipal = decrypt(occ.principalCipher, 'expense_occurrences', occ.id, 'principal') ?? '0';
             const fee = decrypt(occ.feeCipher, 'expense_occurrences', occ.id, 'fee') ?? '0';
@@ -262,7 +299,7 @@ export class InstallmentsService {
             const recoverySum = recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
 
             const currentNo = occ.installmentNo;
-            const lockedSiblings = siblingMeta.filter((sib) => sib.id !== occ.id && sib.status !== 'needs_preparation');
+            const lockedSiblings = siblingMeta.filter((sib) => sib.id !== occ.id && (sib.installmentNo === null || sib.status !== 'needs_preparation'));
             const fixedPrincipalSum =
               currentNo !== null
                 ? computePriorInstallmentPrincipal(parseIntAmount(approvedAmount) - parseIntAmount(cardDiscount), installment.totalCount, installment.initialNo) +
@@ -299,6 +336,7 @@ export class InstallmentsService {
                 approvedAmount,
                 cardDiscount,
                 discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
+                ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
                 cardPoints,
                 cardId: expense.cardId,
                 assetId: expense.assetId,
@@ -327,6 +365,8 @@ export class InstallmentsService {
           })
           .sort((a, b) => a.roundNumber - b.roundNumber || a.dueDate.localeCompare(b.dueDate));
 
+        const firstUnpaid = rounds.find((round) => !round.isPayoffRound && round.status !== 'paid');
+        const credit = firstUnpaid ? creditFor?.(occurrenceById.get(firstUnpaid.id), expOccurrences) : 0;
         const firstCategoryId = rounds[0]?.occurrenceRecord.splits[0]?.categoryId;
         const categoryName = firstCategoryId ? (categoryNameById.get(firstCategoryId) ?? '기타') : '기타';
         const includeInCardPerformance = rounds.some((round) => round.occurrenceRecord.performanceState === 'included' || round.occurrenceRecord.performanceState === 'unknown');
@@ -353,6 +393,8 @@ export class InstallmentsService {
           memo: memo ?? '',
           categoryName,
           paymentMethod,
+          ...(credit ? { prepayCredit: String(credit) } : {}),
+          defaultPrepayMethod: methods.get(expense.cardId ?? '') ?? 'equal',
           cardId: expense.cardId,
           userMemberId: expense.userMemberId,
           approvalDate: expense.transactionDate,
@@ -380,13 +422,58 @@ export class InstallmentsService {
     }
   }
 
+  /** 선결제 검토와 실행에서 같은 미납 회차와 회수 연결을 검사하고, 실행할 때는 검토한 버전까지 대조한다. */
+  async checkPrepayment(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, installmentId: string, rounds?: PrepayInstallmentInput['rounds']) {
+    const [joined] = await tx
+      .select({ installment: installments, expense: expenses })
+      .from(installments)
+      .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
+      .where(and(eq(installments.ledgerId, ledgerId), eq(installments.id, installmentId), isNull(expenses.deletedAt)))
+      .limit(1);
+
+    if (!joined) {
+      throw new NotFoundException('할부 내역을 찾을 수 없습니다.');
+    }
+    if (joined.installment.status !== 'active') {
+      throw new BadRequestException('진행 중인 할부만 선결제할 수 있어요.');
+    }
+
+    const activeRounds = await tx
+      .select()
+      .from(expenseOccurrences)
+      .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, joined.expense.id), isNull(expenseOccurrences.deletedAt)))
+      .orderBy(asc(expenseOccurrences.installmentNo));
+
+    const remainingRegularRounds = activeRounds.filter((occ) => occ.installmentNo !== null && occ.status !== 'paid');
+    if (remainingRegularRounds.length === 0) {
+      throw new BadRequestException('남은 미납부 회차가 없어요.');
+    }
+
+    if (rounds && (rounds.length !== remainingRegularRounds.length || remainingRegularRounds.some((occ, i) => rounds[i]?.id !== occ.id || rounds[i]?.version !== occ.version.toString()))) {
+      throw new ConflictException('할부 회차가 변경되었어요. 새로고침 후 다시 시도해 주세요.');
+    }
+    const roundIds = remainingRegularRounds.map((occ) => occ.id);
+    const linkedReceivables = await tx
+      .select({ id: receivables.id })
+      .from(receivables)
+      .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, roundIds), eq(receivables.state, 'active')));
+
+    if (linkedReceivables.length > 0) {
+      throw new BadRequestException('남은 회차에 지출금 회수 내역이 연결되어 있어요. 해당 회차의 회수 설정을 먼저 정리해 주세요.');
+    }
+
+    return { joined, activeRounds, remainingRegularRounds, roundIds };
+  }
+
   async prepay(auth: AuthenticatedRequest['authenticated'], ledgerId: string, installmentId: string, input: PrepayInstallmentInput, secret: string): Promise<PrepayInstallmentResponseDto> {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const now = new Date();
       const budgetMonthDate = `${input.budgetMonth}-01`;
       const payoffAmount = parseIntAmount(input.payoffAmount);
-      if (payoffAmount <= 0) {
+      const payoffFee = parseIntAmount(input.payoffFee);
+      const payoffPrincipal = payoffAmount - payoffFee;
+      if (payoffPrincipal <= 0) {
         throw new BadRequestException('선결제 금액을 1원 이상의 정수로 입력해 주세요.');
       }
 
@@ -394,61 +481,39 @@ export class InstallmentsService {
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
       const payoffOccurrenceId = randomUUID();
-      const requestedIdSet = new Set(input.occurrenceIds);
 
       const txResult = await this.db.orm.transaction(async (tx) => {
-        const [joined] = await tx
-          .select({ installment: installments, expense: expenses })
-          .from(installments)
-          .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
-          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.id, installmentId), isNull(expenses.deletedAt)))
-          .limit(1);
-
-        if (!joined) {
-          throw new NotFoundException('할부 내역을 찾을 수 없습니다.');
-        }
-        if (joined.installment.status !== 'active') {
-          throw new BadRequestException('진행 중인 할부만 선결제할 수 있어요.');
-        }
-
-        const activeRounds = await tx
-          .select()
-          .from(expenseOccurrences)
-          .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, joined.expense.id), isNull(expenseOccurrences.deletedAt)))
-          .orderBy(asc(expenseOccurrences.installmentNo));
-
-        const remainingRegularRounds = activeRounds.filter((occ) => occ.installmentNo !== null && occ.status !== 'paid');
-        if (remainingRegularRounds.length === 0) {
-          throw new BadRequestException('남은 미납부 회차가 없어요.');
-        }
-
-        const selectedRounds = remainingRegularRounds.filter((occ) => requestedIdSet.has(occ.id));
-        if (selectedRounds.length !== requestedIdSet.size || selectedRounds.length === 0) {
-          throw new BadRequestException('선결제할 미납부 회차를 다시 확인해 주세요.');
-        }
-        if (selectedRounds.some((occ) => occ.status === 'pending')) {
-          throw new BadRequestException('선택한 회차 중 납부 대기 상태가 있어요. 납부 관리에서 납부 준비 필요 또는 납부 완료로 정리한 뒤 다시 시도해 주세요.');
-        }
-
-        const selectedIds = selectedRounds.map((occ) => occ.id);
-        const linkedReceivables = await tx
-          .select({ id: receivables.id })
-          .from(receivables)
-          .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, selectedIds), eq(receivables.state, 'active')));
-
-        if (linkedReceivables.length > 0) {
-          throw new BadRequestException('선택한 회차에 지출금 회수 내역이 연결되어 있어요. 해당 회차의 회수 설정을 먼저 정리해 주세요.');
-        }
-
-        const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'installment_early_payoff', input, now);
-        const firstSelected = selectedRounds[0]!;
-        const selectedPrincipalSum = selectedRounds.reduce(
-          (sum, occ) => sum + parseIntAmount(this.crypto.decrypt(key, occ.principalCipher, `ledger:${ledgerId}:expense_occurrences:${occ.id}:principal:${nameVersion}`)),
-          0
+        const { joined, activeRounds, remainingRegularRounds, roundIds } = await this.checkPrepayment(tx, ledgerId, installmentId, input.rounds);
+        const principals = remainingRegularRounds.map((occ) =>
+          parseIntAmount(this.crypto.decrypt(key, occ.principalCipher, `ledger:${ledgerId}:expense_occurrences:${occ.id}:principal:${nameVersion}`))
         );
-        const payoffPrincipal = Math.min(payoffAmount, selectedPrincipalSum);
-        const payoffFee = Math.max(0, payoffAmount - payoffPrincipal);
-
+        if (payoffPrincipal > principals.reduce((sum, value) => sum + value, 0)) throw new BadRequestException('남은 원금보다 많이 선결제할 수 없어요.');
+        const nextPrincipals = prepayPrincipals(principals, payoffPrincipal, input.method);
+        const closedRounds = remainingRegularRounds.filter((_, i) => nextPrincipals[i] === 0);
+        const closedOccurrenceIds = closedRounds.map((occ) => occ.id);
+        const firstRound = remainingRegularRounds[0]!;
+        const reflections = aggregateBalanceReflections(input.balanceReflections ?? []);
+        const paymentId = firstRound.paymentAssetId;
+        const sameAccount = firstRound.fundingAssetId === paymentId;
+        const fromAnotherAccount = input.status === 'paid' && reflections.length > 0 && reflections[0]?.accountId !== paymentId;
+        const fees = remainingRegularRounds.map((rem) =>
+          rem.feeCipher ? parseIntAmount(this.crypto.decrypt(key, rem.feeCipher, `ledger:${ledgerId}:expense_occurrences:${rem.id}:fee:${nameVersion}`)) : 0
+        );
+        const pending = remainingRegularRounds.map((occ, i) => (occ.status === 'pending' ? principals[i]! + fees[i]! : 0));
+        const available = pending.reduce((sum, value, i) => (remainingRegularRounds[i]!.paymentAssetId === paymentId ? sum + value : sum), 0);
+        const credit = activeRounds.some((occ) => occ.installmentNo === null) ? (await this.loadPrepayCredits(tx, ledgerId, key, nameVersion))(firstRound, activeRounds) : 0;
+        const { reserved, creditUsed, transfer } = prepayFunding(payoffAmount, available, credit, fromAnotherAccount ? 'needs_preparation' : input.status, sameAccount);
+        if (reflections.length) {
+          const validPayment = input.status === 'paid' && reflections.length === 1 && reflections[0]!.netDelta === -BigInt(payoffAmount);
+          const validTransfer =
+            transfer > 0 &&
+            reflections.length === 2 &&
+            reflections.some((row) => row.accountId === paymentId && row.netDelta === BigInt(transfer)) &&
+            reflections.some((row) => row.accountId !== paymentId && row.netDelta === -BigInt(transfer));
+          if (!validPayment && !validTransfer) throw new BadRequestException('확보한 금액과 추가 이체액을 다시 확인해 주세요.');
+        }
+        const operationId = await this.createOperation(tx, key, ledgerId, access.memberId, 'installment_early_payoff', input, now);
+        let monthlyPerformance = false;
         let performanceState: string | null = null;
         let performanceAmount: number | null = null;
         if (joined.expense.cardId) {
@@ -475,11 +540,12 @@ export class InstallmentsService {
               performanceAmount = null;
             } else if (condition?.installmentRule === 'monthly_payment') {
               performanceState = 'included';
+              monthlyPerformance = true;
               performanceAmount = payoffAmount;
             } else {
               // 승인월 전액 반영 할부: 이미 납부된 1회차에 실적이 남아 있으면 중복 합산하지 않고,
               // 1회차가 이번 선결제로 함께 삭제되는 경우에만 승인월 인정 실적을 보존한다.
-              const preservedPerformanceSum = selectedRounds.reduce((sum, occ) => {
+              const preservedPerformanceSum = closedRounds.reduce((sum, occ) => {
                 if (occ.performanceState !== 'included' || !occ.performanceAmountCipher) return sum;
                 return sum + parseIntAmount(this.crypto.decrypt(key, occ.performanceAmountCipher, `ledger:${ledgerId}:expense_occurrences:${occ.id}:performance_amount:${nameVersion}`));
               }, 0);
@@ -502,8 +568,8 @@ export class InstallmentsService {
           scheduledOn: input.payoffDate,
           installmentNo: null,
           status: input.status,
-          fundingAssetId: firstSelected.fundingAssetId,
-          paymentAssetId: firstSelected.paymentAssetId,
+          fundingAssetId: firstRound.fundingAssetId,
+          paymentAssetId: firstRound.paymentAssetId,
           principalCipher: enc('expense_occurrences', payoffOccurrenceId, 'principal', String(payoffPrincipal))!,
           feeCipher: enc('expense_occurrences', payoffOccurrenceId, 'fee', String(payoffFee))!,
           payableCipher: enc('expense_occurrences', payoffOccurrenceId, 'payable', String(payoffAmount))!,
@@ -517,23 +583,26 @@ export class InstallmentsService {
           performanceAmountCipher: performanceAmount !== null ? enc('expense_occurrences', payoffOccurrenceId, 'performance_amount', String(performanceAmount)) : null
         });
 
-        const templateSplits = await tx
+        const roundSplits = await tx
           .select()
           .from(expenseSplits)
-          .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, firstSelected.id)))
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, roundIds)))
           .orderBy(asc(expenseSplits.sortOrder));
 
+        const templateSplits = roundSplits.filter((split) => split.occurrenceId === firstRound.id);
+        const gross = (split: typeof expenseSplits.$inferSelect) => parseIntAmount(this.crypto.decrypt(key, split.grossCipher, `ledger:${ledgerId}:expense_splits:${split.id}:gross:${nameVersion}`));
+        const share = (amount: number, weight: number, total: number) => (total > 0 ? Number((BigInt(amount) * BigInt(weight)) / BigInt(total)) : 0);
         if (templateSplits.length > 0) {
-          const baseTotal = templateSplits.reduce((sum, s) => sum + parseIntAmount(this.crypto.decrypt(key, s.grossCipher, `ledger:${ledgerId}:expense_splits:${s.id}:gross:${nameVersion}`)), 0);
+          const baseTotal = templateSplits.reduce((sum, s) => sum + gross(s), 0);
           let allocatedPrincipal = 0;
           let allocatedFee = 0;
 
           await tx.insert(expenseSplits).values(
             templateSplits.map((split, index) => {
               const newSplitId = randomUUID();
-              const rawGross = parseIntAmount(this.crypto.decrypt(key, split.grossCipher, `ledger:${ledgerId}:expense_splits:${split.id}:gross:${nameVersion}`));
-              const nextGross = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : baseTotal > 0 ? Math.floor((payoffPrincipal * rawGross) / baseTotal) : 0;
-              const nextFee = index === templateSplits.length - 1 ? Math.max(0, payoffFee - allocatedFee) : baseTotal > 0 ? Math.floor((payoffFee * rawGross) / baseTotal) : 0;
+              const rawGross = gross(split);
+              const nextGross = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : share(payoffPrincipal, rawGross, baseTotal);
+              const nextFee = index === templateSplits.length - 1 ? Math.max(0, payoffFee - allocatedFee) : share(payoffFee, rawGross, baseTotal);
               allocatedPrincipal += nextGross;
               allocatedFee += nextFee;
 
@@ -565,8 +634,8 @@ export class InstallmentsService {
             fromStatus: 'needs_preparation',
             toStatus: input.status,
             appliedAmountCipher: enc('fund_transitions', transitionId, 'applied_amount', String(payoffAmount))!,
-            sourceAssetId: firstSelected.fundingAssetId,
-            paymentAssetId: firstSelected.paymentAssetId,
+            sourceAssetId: firstRound.fundingAssetId,
+            paymentAssetId: firstRound.paymentAssetId,
             reversesId: null,
             createdAt: now
           });
@@ -584,17 +653,85 @@ export class InstallmentsService {
           createdAt: now
         });
 
-        for (const rem of selectedRounds) {
-          const [deleted] = await tx
+        const adjustCredit = async (round: typeof firstRound, delta: number) => {
+          if (!delta || round.fundingAssetId === round.paymentAssetId) return;
+          const id = randomUUID();
+          await tx.insert(fundAdjustments).values({
+            id,
+            ledgerId,
+            operationId,
+            assetId: round.paymentAssetId,
+            sourceAssetId: round.fundingAssetId,
+            occurrenceId: payoffOccurrenceId,
+            amountCipher: enc('fund_adjustments', id, 'amount', String(delta))!,
+            createdAt: now
+          });
+        };
+        await adjustCredit(firstRound, creditUsed);
+        let toUse = reserved;
+        for (const [i, rem] of remainingRegularRounds.entries()) {
+          const principal = nextPrincipals[i]!;
+          const payable = principal > 0 ? principal + fees[i]! : 0;
+          const used = rem.paymentAssetId === paymentId ? Math.min(toUse, pending[i]!) : 0;
+          toUse -= used;
+          const left = pending[i]! - used;
+          // 일부만 남은 확보금은 다음 납부 준비 시 차감하고, 전액이 확보된 회차만 대기로 유지한다.
+          const keepPending = rem.status === 'pending' && payable > 0 && (left >= payable || rem.fundingAssetId === rem.paymentAssetId);
+          await adjustCredit(rem, -(left - (keepPending ? payable : 0)));
+          const encryptAmount = (field: string, value: number) => enc('expense_occurrences', rem.id, field, String(value))!;
+          const changes =
+            principal === 0
+              ? { deletedAt: now }
+              : {
+                  status: keepPending ? 'pending' : 'needs_preparation',
+                  principalCipher: encryptAmount('principal', principal),
+                  payableCipher: encryptAmount('payable', payable),
+                  ...(monthlyPerformance && rem.performanceState === 'included' ? { performanceAmountCipher: encryptAmount('performance_amount', payable) } : {})
+                };
+          const [updated] = await tx
             .update(expenseOccurrences)
-            .set({ deletedAt: now, updatedAt: now, version: rem.version + BigInt(1) })
+            .set({ ...changes, updatedAt: now, version: rem.version + BigInt(1) })
             .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, rem.id), eq(expenseOccurrences.version, rem.version), isNull(expenseOccurrences.deletedAt)))
             .returning({ id: expenseOccurrences.id });
 
-          if (!deleted) {
+          if (!updated) {
             throw new ConflictException('할부 회차가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
           }
 
+          if (principal > 0 && rem.status === 'pending' && !keepPending) {
+            const id = randomUUID();
+            await tx.insert(fundTransitions).values({
+              id,
+              ledgerId,
+              operationId,
+              occurrenceId: rem.id,
+              fromStatus: 'pending',
+              toStatus: 'needs_preparation',
+              appliedAmountCipher: enc('fund_transitions', id, 'applied_amount', String(pending[i]))!,
+              sourceAssetId: rem.fundingAssetId,
+              paymentAssetId: rem.paymentAssetId,
+              createdAt: now
+            });
+          }
+          if (principal > 0) {
+            if (principal !== principals[i]) {
+              const splits = roundSplits.filter((split) => split.occurrenceId === rem.id);
+              const total = splits.reduce((sum, split) => sum + gross(split), 0);
+              let left = principal;
+              for (const [index, split] of splits.entries()) {
+                const amount = index === splits.length - 1 ? left : share(principal, gross(split), total);
+                left -= amount;
+                await tx
+                  .update(expenseSplits)
+                  .set({
+                    grossCipher: enc('expense_splits', split.id, 'gross', String(amount))!,
+                    discountCipher: enc('expense_splits', split.id, 'discount', '0')!
+                  })
+                  .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.id, split.id)));
+              }
+            }
+            continue;
+          }
           await tx.insert(installmentClosureItems).values({
             id: randomUUID(),
             ledgerId,
@@ -609,7 +746,7 @@ export class InstallmentsService {
           });
         }
 
-        const isFullySettled = remainingRegularRounds.every((occ) => requestedIdSet.has(occ.id));
+        const isFullySettled = closedRounds.length === remainingRegularRounds.length;
         if (isFullySettled) {
           await tx
             .update(installments)
@@ -622,7 +759,7 @@ export class InstallmentsService {
             .where(and(eq(installments.ledgerId, ledgerId), eq(installments.id, joined.installment.id)));
         }
 
-        const affectedMonths = Array.from(new Set([budgetMonthDate, ...selectedRounds.map((occ) => occ.budgetMonth)]));
+        const affectedMonths = Array.from(new Set([budgetMonthDate, ...remainingRegularRounds.map((occ) => occ.budgetMonth)]));
         await this.settlementTotals.markExpenseMonthsDirty(tx, ledgerId, affectedMonths);
 
         const auditId = randomUUID();
@@ -634,13 +771,13 @@ export class InstallmentsService {
           entityType: 'installment',
           entityId: joined.installment.id,
           action: isFullySettled ? 'early_paid' : 'prepaid',
-          beforeCipher: enc('audit_events', auditId, 'before', JSON.stringify({ closedOccurrenceIds: selectedIds })),
+          beforeCipher: enc('audit_events', auditId, 'before', JSON.stringify({ closedOccurrenceIds })),
           afterCipher: enc('audit_events', auditId, 'after', JSON.stringify({ payoffOccurrenceId, payoffAmount, isFullySettled })),
           occurredAt: now,
           actorKind: 'member'
         });
 
-        return { isFullySettled, closedOccurrenceIds: selectedIds, adjustedAccounts };
+        return { isFullySettled, closedOccurrenceIds, adjustedAccounts };
       });
 
       return {
@@ -673,7 +810,7 @@ export class InstallmentsService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted')))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
         .limit(1);
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
@@ -722,6 +859,44 @@ export class InstallmentsService {
     return adjusted;
   }
 
+  /** 할부 삭제는 전체 회차에 영향을 주므로 미납 여부와 회수 연결을 한 트랜잭션에서 확인한다. */
+  async checkInstallmentDeletion(tx: Parameters<Parameters<DatabaseService['orm']['transaction']>[0]>[0], ledgerId: string, installmentId: string) {
+    const [joined] = await tx
+      .select({ installment: installments, expense: expenses })
+      .from(installments)
+      .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
+      .where(and(eq(installments.ledgerId, ledgerId), eq(installments.id, installmentId), isNull(expenses.deletedAt)))
+      .limit(1);
+
+    if (!joined) {
+      throw new NotFoundException('할부 내역을 찾을 수 없습니다.');
+    }
+
+    const activeRounds = await tx
+      .select()
+      .from(expenseOccurrences)
+      .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, joined.expense.id), isNull(expenseOccurrences.deletedAt)));
+
+    if (activeRounds.length === 0) {
+      throw new BadRequestException('삭제할 할부 회차가 없어요.');
+    }
+    if (activeRounds.some((occ) => occ.status !== 'needs_preparation')) {
+      throw new BadRequestException('납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 상태로 변경한 뒤 삭제해 주세요.');
+    }
+
+    const roundIds = activeRounds.map((occ) => occ.id);
+    const linkedReceivables = await tx
+      .select({ id: receivables.id })
+      .from(receivables)
+      .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, roundIds), eq(receivables.state, 'active')));
+
+    if (linkedReceivables.length > 0) {
+      throw new BadRequestException('회차에 지출금 회수 내역이 연결된 할부는 삭제할 수 없어요. 회수 설정을 먼저 해제해 주세요.');
+    }
+
+    return { joined, activeRounds, roundIds };
+  }
+
   async deleteInstallment(auth: AuthenticatedRequest['authenticated'], ledgerId: string, installmentId: string, secret: string): Promise<DeleteInstallmentResponseDto> {
     const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
@@ -729,39 +904,7 @@ export class InstallmentsService {
       const enc = (table: string, rowId: string, field: string, value: string) => this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
       const deletedOccurrenceIds = await this.db.orm.transaction(async (tx) => {
-        const [joined] = await tx
-          .select({ installment: installments, expense: expenses })
-          .from(installments)
-          .innerJoin(expenses, and(eq(expenses.ledgerId, installments.ledgerId), eq(expenses.id, installments.expenseId)))
-          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.id, installmentId), isNull(expenses.deletedAt)))
-          .limit(1);
-
-        if (!joined) {
-          throw new NotFoundException('할부 내역을 찾을 수 없습니다.');
-        }
-
-        const activeRounds = await tx
-          .select()
-          .from(expenseOccurrences)
-          .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.expenseId, joined.expense.id), isNull(expenseOccurrences.deletedAt)));
-
-        if (activeRounds.length === 0) {
-          throw new BadRequestException('삭제할 할부 회차가 없어요.');
-        }
-        if (activeRounds.some((occ) => occ.status !== 'needs_preparation')) {
-          throw new BadRequestException('납부 대기·납부 완료 상태의 회차가 포함된 할부는 삭제할 수 없어요. 모든 회차를 납부 준비 필요 상태로 변경한 뒤 삭제해 주세요.');
-        }
-
-        const roundIds = activeRounds.map((occ) => occ.id);
-        const linkedReceivables = await tx
-          .select({ id: receivables.id })
-          .from(receivables)
-          .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, roundIds), eq(receivables.state, 'active')));
-
-        if (linkedReceivables.length > 0) {
-          throw new BadRequestException('회차에 지출금 회수 내역이 연결된 할부는 삭제할 수 없어요. 회수 설정을 먼저 해제해 주세요.');
-        }
-
+        const { joined, activeRounds, roundIds } = await this.checkInstallmentDeletion(tx, ledgerId, installmentId);
         for (const occ of activeRounds) {
           const [updated] = await tx
             .update(expenseOccurrences)

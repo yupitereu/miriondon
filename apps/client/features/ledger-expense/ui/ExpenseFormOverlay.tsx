@@ -10,8 +10,8 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Button, Tooltip, TooltipContent, TooltipTrigger, cn, useIsMobileView } from '@repo/ui-core';
-import { useMemo, useState, type SubmitEvent } from 'react';
+import { Button, Tabs, TabsList, TabsTrigger, Tooltip, TooltipContent, TooltipTrigger, cn, useIsMobileView } from '@repo/ui-core';
+import { useMemo, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { buildPaymentMethodOptions, resolvePaymentMethodFromDraft, validateExpenseDraftDetailed } from '../model/calculations';
 import type { ExpenseFormDraft } from '../model/types';
@@ -22,7 +22,7 @@ import { FixedExpenseImportSection } from './FixedExpenseImportDialog';
 
 import { showValidationAlert } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, LedgerSettingsResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
 type FixedExpenseRule = LedgerSettingsResponseDto['recurringRules'][number];
 
@@ -31,6 +31,7 @@ export type ExpenseFormOverlayProps = {
   onOpenChange: (open: boolean) => void;
   ledgerId: string;
   draft: ExpenseFormDraft;
+  baselineDraft?: ExpenseFormDraft;
   onDraftChange: (next: ExpenseFormDraft) => void;
   cards: readonly ExpenseCardOptionDto[];
   accounts: readonly ExpenseAccountOptionDto[];
@@ -46,6 +47,15 @@ export type ExpenseFormOverlayProps = {
   onDelete?: (draft: ExpenseFormDraft) => Promise<void>;
   onApplyFixedExpenses?: (rules: readonly FixedExpenseRule[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
+  submitLabel?: '저장' | '적용';
+  renderSecondaryActions?: RenderSecondaryActions;
+  reviewContent?: ReactNode;
+};
+
+/** 고정 지출 설정에 해당하는 필드만 비교하기 위해 이번 달 납부·회수 실행 필드를 제외한다. */
+const serializeRecurringRelevantDraft = (draft: ExpenseFormDraft) => {
+  const { paymentStatus: _status, recoveries: _recoveries, ...rest } = draft;
+  return JSON.stringify(rest);
 };
 
 /** 단건 지출 추가/수정 및 고정 지출 불러오기를 담당하는 오버레이. */
@@ -54,6 +64,7 @@ export const ExpenseFormOverlay = ({
   onOpenChange,
   ledgerId,
   draft,
+  baselineDraft,
   onDraftChange,
   cards,
   accounts,
@@ -68,17 +79,22 @@ export const ExpenseFormOverlay = ({
   onSave,
   onDelete,
   onApplyFixedExpenses,
-  onOpenAssistant
+  onOpenAssistant,
+  submitLabel = '저장',
+  renderSecondaryActions,
+  reviewContent
 }: ExpenseFormOverlayProps) => {
   const isMobile = useIsMobileView();
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIds, setSelectedFixedIds] = useState<Set<string>>(() => new Set());
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [baselineSession, setBaselineSession] = useState<{ key: string; json: string; recurringJson: string } | null>(null);
 
   const sessionKey = open ? `${draft.mode}:${draft.id ?? 'new'}` : null;
   if (sessionKey && baselineSession?.key !== sessionKey) {
-    setBaselineSession({ key: sessionKey, json: JSON.stringify(draft) });
+    const baseline = baselineDraft ?? draft;
+    setBaselineSession({ key: sessionKey, json: JSON.stringify(baseline), recurringJson: serializeRecurringRelevantDraft(baseline) });
     setEntryMode('manual');
     setSelectedFixedIds(new Set());
     setShowFieldErrors(false);
@@ -87,6 +103,8 @@ export const ExpenseFormOverlay = ({
   }
 
   const isDirty = Boolean(baselineSession && JSON.stringify(draft) !== baselineSession.json);
+  const hasRecurringRelevantChanges = Boolean(!baselineSession || serializeRecurringRelevantDraft(draft) !== baselineSession.recurringJson);
+  const disableUnchangedEdit = draft.mode === 'edit' && !reviewContent && submitLabel === '저장' && !isDirty;
   useUnsavedChanges(open && isDirty);
 
   const methods = useMemo(() => buildPaymentMethodOptions(cards, accounts, memberNamesById), [cards, accounts, memberNamesById]);
@@ -97,8 +115,8 @@ export const ExpenseFormOverlay = ({
   const showDeleteButton = draft.mode === 'edit' && Boolean(onDelete);
   const currentInitialStatus = draft.initialPaymentStatus ?? draft.paymentStatus;
   const deleteDisabledReason =
-    currentInitialStatus !== '납부 준비 필요'
-      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비 필요'로 먼저 변경해 저장해 주세요.`
+    currentInitialStatus !== '납부 준비'
+      ? `${currentInitialStatus} 상태의 거래는 삭제할 수 없어요. 납부 상태를 '납부 준비'로 먼저 변경해 저장해 주세요.`
       : draft.paymentPlan === 'installment' && (draft.initialInstallmentRound ?? draft.installmentRound ?? 1) > (draft.installmentStartNo ?? 1)
         ? '첫 등록 회차 이후 할부 거래는 삭제할 수 없어요.'
         : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds
@@ -152,21 +170,30 @@ export const ExpenseFormOverlay = ({
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || disableUnchangedEdit) return;
 
-    const { errors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
+    const { errors, fieldErrors } = validateExpenseDraftDetailed(draft, methods, memberNamesById, { checkTaxInfo: taxRecordingEnabled && showBusinessTax, createdMonthKeys });
     if (errors.length > 0) {
       setShowFieldErrors(true);
       await showValidationAlert(errors);
+      if (fieldErrors.prepaidAmount) {
+        formRef.current?.querySelector<HTMLInputElement>('[id$="-prepaid"]')?.focus();
+      } else if (fieldErrors.prepaidReceiptAmount) {
+        formRef.current?.querySelector<HTMLInputElement>('[id$="-prepaid-issued"]')?.focus();
+      } else if (fieldErrors.discountPerformanceRule) {
+        const trigger = formRef.current?.querySelector<HTMLElement>('[id$="-card-perf"][aria-invalid="true"],[aria-label="할인 거래 실적 반영 기준"]');
+        trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.setTimeout(() => trigger?.focus(), 0);
+      }
       return;
     }
 
     setShowFieldErrors(false);
-    if (draft.mode === 'edit' && draft.isFixedExpenseGenerated) {
+    if (draft.mode === 'edit' && draft.isFixedExpenseGenerated && hasRecurringRelevantChanges) {
       const confirmed = await dialog.confirm({
         title: '이 달 내역만 수정할까요?',
         description: '변경 사항은 이 달 내역에만 반영되고 고정 지출 설정은 바뀌지 않아요.',
-        confirmText: '저장',
+        confirmText: submitLabel,
         cancelText: '취소'
       });
       if (!confirmed) return;
@@ -179,13 +206,14 @@ export const ExpenseFormOverlay = ({
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
-        <form onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
+        <form ref={formRef} onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{draft.mode === 'edit' ? '지출 수정' : '지출 추가'}</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
 
           <ResponsiveOverlayBody className="gap-3.5" sheetClassName="pr-0.5" dialogClassName="pr-1">
+            {reviewContent}
             {showCreateExtras && onOpenAssistant ? (
               <div className="mt-1">
                 <AiChatEntryBanner source="expense" prompt="영수증·캡처·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
@@ -193,25 +221,24 @@ export const ExpenseFormOverlay = ({
             ) : null}
 
             {showCreateExtras && onApplyFixedExpenses ? (
-              <div role="tablist" aria-label="지출 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-                {(
-                  [
-                    ['manual', '직접 입력'],
-                    ['fixed', '고정 지출 적용']
-                  ] as const
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    aria-selected={entryMode === mode}
-                    onClick={() => setEntryMode(mode)}
-                    className={cn('min-h-9 cursor-pointer rounded-lg px-2 text-sm font-semibold transition-colors', entryMode === mode ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+                <TabsList aria-label="지출 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+                  {(
+                    [
+                      ['manual', '직접 입력'],
+                      ['fixed', '고정 지출 적용']
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <TabsTrigger
+                      key={mode}
+                      value={mode}
+                      className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                    >
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
             ) : null}
 
             {entryMode === 'fixed' && onApplyFixedExpenses ? (
@@ -242,16 +269,14 @@ export const ExpenseFormOverlay = ({
           <ResponsiveOverlayFooter sheetClassName="flex-row gap-2">
             {entryMode === 'manual' ? renderDeleteButton('md') : null}
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="md" disabled={saving} onClick={() => handleOpenChange(false)}>
-                취소
-              </Button>
+              <FormSecondaryActions render={renderSecondaryActions} saving={saving} onClose={() => handleOpenChange(false)} />
               {entryMode === 'fixed' && onApplyFixedExpenses ? (
                 <Button type="button" variant="expense" size="md" disabled={saving || selectedFixedRules.length === 0} onClick={() => void onApplyFixedExpenses(selectedFixedRules)}>
                   {saving ? '저장 중...' : '선택한 고정 지출 저장'}
                 </Button>
               ) : (
-                <Button type="submit" variant="primary" size="md" disabled={saving}>
-                  {saving ? '저장 중...' : '저장'}
+                <Button type="submit" variant="primary" size="md" disabled={saving || disableUnchangedEdit}>
+                  {saving ? '저장 중...' : submitLabel}
                 </Button>
               )}
             </div>

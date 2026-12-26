@@ -1,6 +1,6 @@
-import { getKstDateParts } from '@repo/domain';
 import { Injectable } from '@nestjs/common';
-import { asc, and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { getKstDateParts, type CardDiscountPerformanceRule } from '@repo/domain';
+import { asc, and, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -14,6 +14,7 @@ import {
   cards,
   categories,
   expenseOccurrences,
+  expenses,
   expenseSplits,
   installments,
   ledgerInitialCarryovers,
@@ -49,11 +50,12 @@ export class LedgerSettingsQueryService {
             hiddenAt: ledgerMembers.hiddenAt
           })
           .from(ledgerMembers)
-          .where(eq(ledgerMembers.ledgerId, ledgerId)),
+          .where(eq(ledgerMembers.ledgerId, ledgerId))
+          .orderBy(asc(ledgerMembers.sortOrder), asc(ledgerMembers.createdAt)),
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted')))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, row.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select()
@@ -131,6 +133,7 @@ export class LedgerSettingsQueryService {
         subtype: asset.subtype,
         ownerMemberId: asset.ownerMemberId,
         inactive: asset.status === 'inactive',
+        isPrivate: asset.isPrivate,
         sortOrder: asset.sortOrder,
         balance: decrypt(asset.balanceCipher, 'assets', asset.id, 'balance'),
         quantity: decrypt(asset.quantityCipher, 'assets', asset.id, 'quantity'),
@@ -140,12 +143,35 @@ export class LedgerSettingsQueryService {
         version: asset.version.toString(),
         updatedAt: asset.updatedAt.toISOString()
       }));
+      const { year: currentYear, monthDate: currentMonthIso } = getKstDateParts();
       const conditionIds = Array.from(new Set(cardRows.map((card) => card.conditionId)));
-      const [conditionRows, performanceRuleRows, performanceTierRows] = await Promise.all([
+      const [conditionRows, performanceRuleRows, performanceTierRows, futureInstallmentRows] = await Promise.all([
         conditionIds.length ? this.db.orm.select().from(cardConditions).where(inArray(cardConditions.id, conditionIds)) : [],
         conditionIds.length ? this.db.orm.select().from(cardPerformanceRules).where(inArray(cardPerformanceRules.conditionId, conditionIds)).orderBy(asc(cardPerformanceRules.sortOrder)) : [],
-        conditionIds.length ? this.db.orm.select().from(cardConditionTiers).where(inArray(cardConditionTiers.conditionId, conditionIds)).orderBy(asc(cardConditionTiers.rank)) : []
+        conditionIds.length ? this.db.orm.select().from(cardConditionTiers).where(inArray(cardConditionTiers.conditionId, conditionIds)).orderBy(asc(cardConditionTiers.rank)) : [],
+        cardRows.length
+          ? this.db.orm
+              .select({ cardId: expenses.cardId })
+              .from(expenseOccurrences)
+              .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+              .where(
+                and(
+                  eq(expenseOccurrences.ledgerId, ledgerId),
+                  isNotNull(expenses.cardId),
+                  isNull(expenses.deletedAt),
+                  isNull(expenseOccurrences.deletedAt),
+                  isNotNull(expenseOccurrences.installmentNo),
+                  gt(expenseOccurrences.budgetMonth, currentMonthIso),
+                  ne(expenseOccurrences.status, 'paid')
+                )
+              )
+          : []
       ]);
+      const futureInstallmentCountByCardId = new Map<string, number>();
+      for (const row of futureInstallmentRows) {
+        if (!row.cardId) continue;
+        futureInstallmentCountByCardId.set(row.cardId, (futureInstallmentCountByCardId.get(row.cardId) ?? 0) + 1);
+      }
       const conditionsById = new Map(conditionRows.map((condition) => [condition.id, condition]));
       const productIds = Array.from(new Set(conditionRows.flatMap((condition) => (condition.productId ? [condition.productId] : []))));
       const productRows = productIds.length
@@ -189,10 +215,10 @@ export class LedgerSettingsQueryService {
           conditionSourceUrl: conditionsById.get(card.conditionId)?.sourceUrl ?? null,
           status: card.status,
           sortOrder: card.sortOrder,
-          version: card.version.toString()
+          version: card.version.toString(),
+          futureInstallmentCount: futureInstallmentCountByCardId.get(card.id) ?? 0
         };
       });
-      const { year: currentYear, monthDate: currentMonthIso } = getKstDateParts();
       const currentYearStartIso = `${currentYear}-01-01`;
       const lastYearStartIso = `${currentYear - 1}-01-01`;
       const lastYearEndIso = `${currentYear - 1}-12-01`;
@@ -384,10 +410,12 @@ export class LedgerSettingsQueryService {
           discountAmount: decrypt(rule.discountAmountCipher, 'recurring_rules', rule.id, 'discount_amount'),
           cardPoints: decrypt(rule.cardPointsCipher, 'recurring_rules', rule.id, 'card_points'),
           performanceIncluded: rule.performanceIncluded ?? null,
+          discountPerformanceRule: (rule.discountPerformanceRule as CardDiscountPerformanceRule | null) ?? null,
           ownerMemberId: rule.ownerMemberId,
           personId: rule.userMemberId,
           cardId: rule.cardId,
           assetId: rule.assetId,
+          fundingAssetId: rule.fundingAssetId,
           categoryId: rule.categoryId,
           startMonth: rule.startMonth.slice(0, 7),
           day: rule.dayOfMonth,

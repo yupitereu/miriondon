@@ -12,6 +12,7 @@ import { LedgerBudgetSettingsService } from './ledger-budget-settings.service';
 @Module({
   imports: [DatabaseModule, CryptoModule, AuthModule, LedgerAccessModule, SettlementModule],
   controllers: [LedgerBudgetSettingsController],
-  providers: [LedgerBudgetSettingsService]
+  providers: [LedgerBudgetSettingsService],
+  exports: [LedgerBudgetSettingsService]
 })
 export class LedgerBudgetModule {}

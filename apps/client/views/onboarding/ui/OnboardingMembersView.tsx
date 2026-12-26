@@ -127,6 +127,7 @@ export const OnboardingMembersView = () => {
         taxEnabled={taxEnabled}
         taxProfilesByKey={taxProfilesByKey}
         showHeading={false}
+        inviteHint="가족·연인 등 여러 사람이 함께 관리할 수 있어요. 구성원 초대는 가계부를 시작한 후 설정에서 할 수 있어요."
         emptyOutsiderText="가계부에 가입하지 않은 가족·지인을 실사용자나 정산 상대로 기록할 때 추가할 수 있어요."
         onOpenAddOutsider={() => setOutsiderOpen(true)}
         onManageMember={(member) => {

@@ -9,6 +9,31 @@ export class AuthMeResponseDto {
 
   @ApiProperty({ type: String, nullable: true, example: 'user@example.com' })
   email!: string | null;
+
+  @ApiProperty({ example: true })
+  termsAccepted!: boolean;
+
+  @ApiProperty({ example: false, required: false })
+  isDemo?: boolean;
+}
+
+export class AuthConsentRequestDto {
+  @ApiProperty({ example: true })
+  termsAgreed!: boolean;
+
+  @ApiProperty({ example: true })
+  privacyAgreed!: boolean;
+}
+
+export class AuthConsentResponseDto {
+  @ApiProperty({ example: true })
+  ok!: boolean;
+
+  @ApiProperty({ example: true })
+  termsAccepted!: boolean;
+
+  @ApiProperty({ example: false, required: false })
+  isDemo?: boolean;
 }
 
 export class AuthErrorResponseDto {

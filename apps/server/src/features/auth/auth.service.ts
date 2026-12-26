@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
 
@@ -12,7 +12,7 @@ import { RedisService } from '../../infra/redis/redis.service';
 
 import { KakaoService } from './kakao.service';
 
-type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean };
+type Session = { userRef: string; authVersion: string; issuedAt: number; lastSeenAt: number; newAccount?: boolean; isDemo?: boolean };
 export type AuthFinishStage = 'oauth-state' | 'kakao-profile' | 'account-lookup' | 'account-key' | 'account-persist' | 'account-reload' | 'session-store';
 
 export class AuthFinishError extends Error {
@@ -26,6 +26,8 @@ export class AuthFinishError extends Error {
 }
 
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
+export const DEMO_SESSION_SECONDS = 60 * 60;
+export const CURRENT_TERMS_VERSION = '2026-12-22';
 
 @Injectable()
 export class AuthService {
@@ -87,6 +89,14 @@ export class AuthService {
     return { raw: details.raw, token: created, issued: true };
   }
 
+  async enforceStartRateLimit(clientIp: string) {
+    const ipHash = createHash('sha256').update(clientIp || 'unknown').digest('hex').slice(0, 32);
+    const result = await this.redis.consumeRateLimit(`ratelimit:auth-start:${ipHash}`, 30, 60);
+    if (!result.allowed) {
+      throw new HttpException('로그인 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
   async start(forceLogin = false): Promise<{ state: string; url: string }> {
     let stage: 'client-origin' | 'crypto-config' | 'kakao-config' | 'redis-state' = 'client-origin';
     try {
@@ -102,7 +112,8 @@ export class AuthService {
     } catch (error) {
       console.error('[auth] Kakao login start failed', {
         stage,
-        causeType: error instanceof Error ? error.name : 'unknown'
+        causeType: error instanceof Error ? error.name : 'unknown',
+        ...(stage !== 'redis-state' && error instanceof Error ? { reason: error.message } : {})
       });
       throw error;
     }
@@ -172,11 +183,30 @@ export class AuthService {
         newAccount
       };
       stage = 'session-store';
-      await this.redis.setWithExpiry(this.sessionKey(id), session, SESSION_IDLE_SECONDS);
+      const sessionKey = this.sessionKey(id);
+      await this.redis.setWithExpiry(sessionKey, session, SESSION_IDLE_SECONDS);
+      await this.redis.registerUserSession(session.userRef, sessionKey, SESSION_IDLE_SECONDS);
       return { id, keySecret };
     } catch (error) {
       throw new AuthFinishError(stage, error);
     }
+  }
+
+  async createDemoSession(account: typeof users.$inferSelect) {
+    const id = randomBytes(32).toString('base64url');
+    const keySecret = this.newKeySecret(id);
+    const now = Date.now();
+    const session: Session = {
+      userRef: account.sessionUserRef.toString('hex'),
+      authVersion: String(account.authVersion),
+      issuedAt: now,
+      lastSeenAt: now,
+      isDemo: true
+    };
+    const sessionKey = this.sessionKey(id);
+    await this.redis.setWithExpiry(sessionKey, session, DEMO_SESSION_SECONDS);
+    await this.redis.registerUserSession(session.userRef, sessionKey, DEMO_SESSION_SECONDS);
+    return { id, keySecret, sessionKey };
   }
 
   async authenticate(id: string | undefined) {
@@ -201,11 +231,13 @@ export class AuthService {
       .where(and(eq(users.sessionUserRef, Buffer.from(session.userRef, 'hex')), eq(users.accountStatus, 'active'), eq(users.authVersion, BigInt(session.authVersion))))
       .limit(1);
     if (!user) throw new UnauthorizedException();
-    const touched = await this.redis.touchSession(key, Date.now(), SESSION_IDLE_SECONDS);
+    if (user.isDemo && user.demoExpiresAt && user.demoExpiresAt.getTime() <= Date.now()) throw new UnauthorizedException();
+    const ttl = user.isDemo || session.isDemo ? DEMO_SESSION_SECONDS : SESSION_IDLE_SECONDS;
+    const touched = await this.redis.touchSession(key, Date.now(), ttl);
     if (!touched) throw new UnauthorizedException();
     const refreshed = typeof touched === 'string' ? (JSON.parse(touched) as Session) : (touched as Session);
     if (!refreshed || refreshed.userRef !== session.userRef || refreshed.authVersion !== session.authVersion || refreshed.issuedAt !== session.issuedAt) throw new UnauthorizedException();
-    return { id, key, user, userRef: session.userRef, newAccount: session.newAccount === true };
+    return { id, key, user, userRef: session.userRef, newAccount: session.newAccount === true, isDemo: Boolean(user.isDemo) };
   }
 
   async me(authenticated: Awaited<ReturnType<AuthService['authenticate']>>, keySecret: string | undefined) {
@@ -238,13 +270,39 @@ export class AuthService {
       return this.crypto.decrypt(accountKey, value, `account:${user.id}:users:${user.id}:${field}:${version}`);
     };
     try {
-      return { id: user.id, displayName: await readField(user.displayNameCipher, 'display_name'), email: await readField(user.emailCipher, 'email') };
+      const termsAccepted = Boolean(user.termsAgreedAt && user.privacyAgreedAt && user.termsVersion === CURRENT_TERMS_VERSION);
+      return {
+        id: user.id,
+        displayName: await readField(user.displayNameCipher, 'display_name'),
+        email: await readField(user.emailCipher, 'email'),
+        termsAccepted,
+        isDemo: Boolean(user.isDemo)
+      };
     } finally {
       decryptedKeys.forEach((accountKey) => accountKey.fill(0));
     }
   }
 
+  async acceptTerms(userId: string) {
+    const now = new Date();
+    await this.db.orm
+      .update(users)
+      .set({
+        termsAgreedAt: now,
+        privacyAgreedAt: now,
+        termsVersion: CURRENT_TERMS_VERSION,
+        updatedAt: now
+      })
+      .where(eq(users.id, userId));
+    return { ok: true, termsAccepted: true };
+  }
+
   async logout(id: string | undefined) {
     if (this.validRandom(id)) await this.redis.deleteSession(this.sessionKey(id));
+  }
+
+  async revokeAllSessions(userRef: string, fallbackSessionId?: string) {
+    await this.redis.deleteAllUserSessions(userRef);
+    if (this.validRandom(fallbackSessionId)) await this.redis.deleteSession(this.sessionKey(fallbackSessionId));
   }
 }

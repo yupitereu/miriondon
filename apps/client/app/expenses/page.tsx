@@ -1,4 +1,8 @@
+import { createRouteMetadata } from '../route-metadata';
+
 import { ExpensesScreen } from '@/views/expenses';
+
+export const metadata = createRouteMetadata({ title: '지출 내역', description: '월별 지출과 카드 사용 내역을 확인하고 관리하세요.', path: '/expenses', noIndex: true });
 
 type SearchParams = Promise<{ month?: string | string[] }>;
 

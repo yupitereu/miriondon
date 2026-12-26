@@ -5,7 +5,7 @@ export type LedgerCategoryItem = LedgerSettingsResponseDto['categories'][number]
 export type LedgerRecurringRuleItem = LedgerSettingsResponseDto['recurringRules'][number];
 export type CategoryNature = 'consumption' | 'saving_investment';
 
-/** 디자인 시스템과 동일한 분류 팔레트 (21색). */
+/** 디자인 시스템과 동일한 분류 팔레트 (28색: 기본·무채색 21색 + 파스텔 7색). DB 저장 인덱스 호환을 위해 기존 인덱스를 유지한다. */
 export const CATEGORY_COLORS = [
   { name: '보라', value: 'hsl(var(--chart-1))' },
   { name: '청록', value: 'hsl(var(--chart-2))' },
@@ -16,19 +16,44 @@ export const CATEGORY_COLORS = [
   { name: '진분홍', value: '#B23670' },
   { name: '자주', value: '#932C70' },
   { name: '남보라', value: '#663B9A' },
-  { name: '남색', value: '#414C9C' },
+  { name: '네이비', value: '#1E325C', isDark: true },
   { name: '파랑', value: '#2869A7' },
   { name: '하늘색', value: '#087F9C' },
-  { name: '바다색', value: '#0B777F' },
+  { name: '검정', value: '#18181B', isDark: true },
   { name: '초록', value: '#318052' },
   { name: '연두', value: '#5C7A2E' },
   { name: '올리브', value: '#7C7423' },
   { name: '황토', value: '#A56814' },
   { name: '갈색', value: '#955538' },
-  { name: '회갈색', value: '#796056' },
+  { name: '진회색', value: '#475569' },
   { name: '회색', value: '#62717C' },
-  { name: '진청록', value: '#32665E' }
-] as const;
+  { name: '먹색', value: '#27272A', isDark: true },
+  { name: '파스텔 분홍', value: '#F5B8CC', isLight: true },
+  { name: '파스텔 살구', value: '#F7C9A6', isLight: true },
+  { name: '파스텔 레몬', value: '#F3DF93', isLight: true },
+  { name: '파스텔 민트', value: '#A9DFC8', isLight: true },
+  { name: '파스텔 하늘', value: '#AED7F2', isLight: true },
+  { name: '파스텔 라벤더', value: '#CDBFF5', isLight: true },
+  { name: '파스텔 그레이', value: '#CFD6DE', isLight: true }
+] as const satisfies ReadonlyArray<{ name: string; value: string; isLight?: boolean; isDark?: boolean }>;
+
+/** 색상 피커 표시 순서 (유사 색상군·무채색 4단계·파스텔 7색 순). */
+export const CATEGORY_COLOR_PICKER_INDICES: ReadonlyArray<number> = [
+  0, 1, 2, 3, 4, 5, 6,
+  7, 8, 9, 10, 11, 13, 14,
+  15, 16, 17, 19, 18, 20, 12,
+  21, 22, 23, 24, 25, 26, 27
+];
+
+const LIGHT_CATEGORY_COLOR_VALUES: ReadonlySet<string> = new Set(CATEGORY_COLORS.filter((item) => 'isLight' in item && item.isLight).map((item) => item.value));
+const DARK_CATEGORY_COLOR_VALUES: ReadonlySet<string> = new Set(CATEGORY_COLORS.filter((item) => 'isDark' in item && item.isDark).map((item) => item.value));
+
+/** 파스텔 배경 칩은 짙은 아이콘과 미세 테두리를, 초암색 배경 칩은 다크모드 경계선을, 일반 배경 칩은 흰색 아이콘을 적용한다. */
+export const getCategoryChipToneClass = (colorValue: string): string => {
+  if (LIGHT_CATEGORY_COLOR_VALUES.has(colorValue)) return 'text-slate-900 ring-1 ring-inset ring-black/10';
+  if (DARK_CATEGORY_COLOR_VALUES.has(colorValue)) return 'text-white dark:ring-1 dark:ring-inset dark:ring-white/20';
+  return 'text-white';
+};
 
 /** 새 분류 추가 모달에서 빠르게 선택할 수 있는 추천 분류명 목록. */
 export const RECOMMENDED_CATEGORY_NAMES = ['카페', '구독', '여가', '미용', '보험', '경조사', '반려동물', '교육', '육아', '여행', '용돈'] as const;

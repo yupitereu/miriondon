@@ -1,12 +1,13 @@
 'use client';
 
-import { Button, Card, CardContent, Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
-import { useQuery } from '@tanstack/react-query';
+import { FilterChipGroup, FilterMultiSelect } from '@repo/ui-composition';
+import { Button, Card, CardContent } from '@repo/ui-core';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
-import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
-import { apiClient } from '@/shared/api';
-import type { ProfileSettingsDto } from '@/shared/types';
+import { LEDGER_ICON_OPTIONS, MemberAvatar, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -15,10 +16,7 @@ const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.fin
 export const useSettlementLedgerShell = () => {
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
 
-  const profile = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => (await apiClient.get<ProfileSettingsDto>('/profile')).data
-  });
+  const profile = useRequiredLedgerProfile();
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = ledgers.find((ledger) => ledger.id === selectedLedgerId)?.id ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
@@ -32,19 +30,38 @@ export const useSettlementLedgerShell = () => {
   return { profile, activeLedgerId, shellLedgers, setSelectedLedgerId };
 };
 
-/** 월별/연간 결산 라우트 전환용 세그먼트 탭. */
-export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => (
-  <Tabs variant="segment" value={mode} className="w-auto">
-    <TabsList className="w-auto">
-      <TabsTrigger value="monthly" asChild className="px-3.5 md:px-4">
-        <Link href="/settlement/monthly">월별</Link>
-      </TabsTrigger>
-      <TabsTrigger value="annual" asChild className="px-3.5 md:px-4">
-        <Link href="/settlement/annual">연간</Link>
-      </TabsTrigger>
-    </TabsList>
-  </Tabs>
-);
+export const getSettlementOwnerFilters = (ledgerId: string, options: string[], selected: Set<string>, onChange: (ids: Set<string>) => void) => {
+  if (options.length < 2) return { mobile: null, desktop: null };
+
+  const filter = {
+    options,
+    selected: new Set(options.filter((id) => selected.has(id))),
+    onChange,
+    renderOption: (id: string) => <MemberAvatar ledgerId={ledgerId} memberId={id} size="xs" variant="compact" />
+  };
+
+  return {
+    mobile: (
+      <div role="group" aria-label="구성원" className="w-full min-w-0 overflow-x-auto">
+        <FilterChipGroup {...filter} className="w-max [&>div]:flex-nowrap [&_button]:max-w-48" />
+      </div>
+    ),
+    desktop: <FilterMultiSelect {...filter} label="구성원" allLabel="전체 구성원" align="end" variant="ghost" className="min-h-8" />
+  };
+};
+
+/** 월별/연간 결산 라우트 전환 버튼. */
+export const SettlementModeTabs = ({ mode }: { mode: 'monthly' | 'annual' }) => {
+  const isMonthly = mode === 'monthly';
+  return (
+    <Button asChild variant="outline" size="sm" className="shrink-0 gap-1 max-md:border-transparent max-md:bg-transparent max-md:px-1 max-md:text-primary max-md:shadow-none">
+      <Link href={isMonthly ? '/settlement/annual' : '/settlement/monthly'}>
+        <span>{isMonthly ? '연간 보기' : '월별 보기'}</span>
+        <ArrowRight aria-hidden="true" className="size-3.5 max-[350px]:hidden" />
+      </Link>
+    </Button>
+  );
+};
 
 /** 결산 데이터 로딩 중 AppShell 레이아웃과 스피너를 표시한다. */
 export const SettlementLoadingShell = ({
@@ -52,17 +69,30 @@ export const SettlementLoadingShell = ({
   mode,
   ledgers,
   ledgerId,
-  onLedgerChange
+  onLedgerChange,
+  periodControl
 }: {
   title: string;
   mode: 'monthly' | 'annual';
   ledgers: LedgerSummary[];
   ledgerId: string;
   onLedgerChange: (id: string) => void;
+  periodControl?: ReactNode;
 }) => {
   const tabs = <SettlementModeTabs mode={mode} />;
   return (
-    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs}>
+    <AppShell
+      activeNav="settlement"
+      title={title}
+      ledgers={ledgers}
+      ledgerId={ledgerId}
+      onLedgerChange={onLedgerChange}
+      periodControl={periodControl}
+      mobileTitleAction={tabs}
+      mobileActions={periodControl ? null : tabs}
+      desktopActions={tabs}
+      disableConfirmationAutoOpen
+    >
       <AppShellSpinner />
     </AppShell>
   );
@@ -75,6 +105,7 @@ export const SettlementErrorShell = ({
   ledgers,
   ledgerId,
   onLedgerChange,
+  periodControl,
   message,
   onRetry
 }: {
@@ -83,12 +114,13 @@ export const SettlementErrorShell = ({
   ledgers: LedgerSummary[];
   ledgerId: string;
   onLedgerChange: (id: string) => void;
+  periodControl?: ReactNode;
   message: string;
   onRetry: () => void;
 }) => {
   const tabs = <SettlementModeTabs mode={mode} />;
   return (
-    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} mobileActions={tabs} desktopActions={tabs}>
+    <AppShell activeNav="settlement" title={title} ledgers={ledgers} ledgerId={ledgerId} onLedgerChange={onLedgerChange} periodControl={periodControl} mobileTitleAction={tabs} mobileActions={periodControl ? null : tabs} desktopActions={tabs}>
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
           <p className="text-sm text-muted-foreground">{message}</p>

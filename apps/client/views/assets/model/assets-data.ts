@@ -1,10 +1,10 @@
-import { ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
-import { Handshake, Landmark, PiggyBank, Wallet } from 'lucide-react';
+import { metalValue, ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
+import { Building2, Handshake, Landmark, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-import { getAssetBalance, type AssetStates } from '@/entities/asset';
+import { getAssetBalance, getAssetPrincipal, type AssetStates } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
-import type { AssetOverviewItemDto, AssetsOverviewResponseDto, UpdateAssetBalanceResponseDto } from '@/shared/types';
+import type { AssetExpectedFlowDto, AssetOverviewItemDto, AssetsOverviewResponseDto } from '@/shared/types';
 
 export type AssetGroupMeta = {
   key: AssetKind;
@@ -14,7 +14,9 @@ export type AssetGroupMeta = {
 
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
   { key: 'cash_account', label: '생활 자금', description: '생활비 입출금 계좌 · 현금' },
-  { key: 'savings_investment', label: '저축·투자·외화', description: '입출금 계좌 · 예·적금 · 디지털 자산 · 주식·채권·펀드 · 연금 · 외화 · 금 · 부동산' },
+  { key: 'savings_deposit', label: '저축·예적금', description: '입출금 계좌 · 예·적금' },
+  { key: 'investment', label: '투자·연금·외화', description: '주식·채권·펀드 · 디지털 자산 · 연금 · 보험 · 외화 · 금 · 은' },
+  { key: 'real_estate', label: '부동산', description: '아파트 · 오피스텔 · 토지 등 부동산' },
   { key: 'receivable_deposit', label: '대여·임차보증금', description: '돌려받을 대여 원금 · 임차 보증금' },
   { key: 'liability', label: '부채', description: '대출 남은 원금 · 차입금 · 임대 보증금' }
 ] as const;
@@ -34,10 +36,22 @@ export const ASSET_GROUP_VISUALS: Record<
     headerBgClass: 'bg-primary-tint/35',
     totalTextClass: 'text-foreground'
   },
-  savings_investment: {
+  savings_deposit: {
     icon: PiggyBank,
     iconBoxClass: 'bg-positive-tint text-positive',
     headerBgClass: 'bg-positive-tint/35',
+    totalTextClass: 'text-foreground'
+  },
+  investment: {
+    icon: TrendingUp,
+    iconBoxClass: 'bg-income-tint text-income',
+    headerBgClass: 'bg-income-tint/35',
+    totalTextClass: 'text-foreground'
+  },
+  real_estate: {
+    icon: Building2,
+    iconBoxClass: 'bg-accent text-foreground',
+    headerBgClass: 'bg-muted/60',
     totalTextClass: 'text-foreground'
   },
   receivable_deposit: {
@@ -56,16 +70,6 @@ export const ASSET_GROUP_VISUALS: Record<
 
 export const fetchAssetsOverview = async (ledgerId: string): Promise<AssetsOverviewResponseDto> => (await apiClient.get<AssetsOverviewResponseDto>(`/ledgers/${ledgerId}/assets`)).data;
 
-export type UpdateAssetBalancePayload = {
-  balance?: string;
-  quantity?: string;
-  quantityUnit?: 'g' | '돈';
-  version: string;
-};
-
-export const patchAssetBalance = async (ledgerId: string, assetId: string, payload: UpdateAssetBalancePayload): Promise<UpdateAssetBalanceResponseDto> =>
-  (await apiClient.patch<UpdateAssetBalanceResponseDto>(`/ledgers/${ledgerId}/assets/${assetId}/balance`, payload)).data;
-
 /** 공통 수량·잔액을 화면의 시세·예정 내역과 조합한다. */
 export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, states: AssetStates): AssetsOverviewResponseDto => ({
   ...overview,
@@ -74,20 +78,21 @@ export const applyAssetStatesToOverview = (overview: AssetsOverviewResponseDto, 
     if (!state) return [];
 
     const quote = asset.marketQuote;
-    if (!quote) return [{ ...asset, version: state.version, currentValuation: getAssetBalance(state) }];
+    const principal = getAssetPrincipal(state);
+    if (!quote) return [{ ...asset, version: state.version, principal, currentValuation: getAssetBalance(state) }];
 
     const quantity = Number(state.quantity ?? 0);
-    const unitLabel = quote.assetKind === 'gold' ? (state.quantityUnit ?? quote.unitLabel) : quote.unitLabel;
-    const ratePerUnit =
-      quote.assetKind === 'gold' && unitLabel !== quote.unitLabel
-        ? ((unitLabel === '돈' ? overview.goldReferenceRate?.ratePerDon : overview.goldReferenceRate?.ratePerGram) ?? null)
-        : quote.ratePerUnit;
+    const unitLabel = quote.assetKind !== 'fx' ? (state.quantityUnit ?? quote.unitLabel) : quote.unitLabel;
+    const reference = quote.assetKind === 'silver' ? overview.silverReferenceRate : overview.goldReferenceRate;
+    const ratePerUnit = quote.assetKind !== 'fx' && unitLabel !== quote.unitLabel ? (reference ? Number(metalValue(reference.gramPrice, unitLabel)) : null) : quote.ratePerUnit;
     return [
       {
         ...asset,
         version: state.version,
+        principal,
         marketQuote: { ...quote, quantity, unitLabel, ratePerUnit },
-        currentValuation: ratePerUnit === null ? null : Math.round(quantity * ratePerUnit)
+        currentValuation:
+          quote.assetKind !== 'fx' ? (reference ? Number(metalValue(reference.gramPrice, unitLabel, state.quantity ?? '0')) : null) : ratePerUnit === null ? null : Math.round(quantity * ratePerUnit)
       }
     ];
   })
@@ -99,10 +104,137 @@ export const getCounterpartyRoleLabel = (kind: AssetKind): string => (kind === '
 
 export const getAssetCurrentValuation = (asset: AssetOverviewItemDto): number | null => asset.currentValuation;
 
-export const getAssetExpectedTotals = (asset: AssetOverviewItemDto): { inflow: number; outflow: number } => {
+/** 투자 원금과 현재 평가액이 모두 있을 때 평가손익과 수익률(소수 첫째 자리)을 계산한다. */
+export const computeAssetReturn = (currentValuation: number | null, principal: number | null): { profit: number; ratePct: number | null } | null => {
+  if (currentValuation === null || principal === null) return null;
+  const profit = currentValuation - principal;
+  const ratePct = principal > 0 ? Math.round((profit / principal) * 1000) / 10 : null;
+  return { profit, ratePct };
+};
+
+export const formatAssetReturnRate = (ratePct: number): string => `${ratePct > 0 ? '+' : ratePct < 0 ? '−' : ''}${Math.abs(ratePct).toFixed(1)}%`;
+
+export interface AssetDisplayExpectedFlow {
+  id: string;
+  label: string;
+  subLabel: string;
+  inflowAmount: number | null;
+  outflowAmount: number | null;
+  children?: AssetDisplayExpectedFlow[];
+}
+
+type PairedExpectedFlow = {
+  entry: AssetDisplayExpectedFlow;
+  cardId?: string;
+  cardName?: string;
+  dueDate?: string;
+  isTransferOut: boolean;
+};
+
+const formatDueMonthDay = (isoDate: string): string => `${isoDate.slice(5, 7)}.${isoDate.slice(8, 10)}`;
+
+export const groupAssetExpectedFlows = (flows: readonly AssetExpectedFlowDto[]): AssetDisplayExpectedFlow[] => {
+  const outflowByOccId = new Map<string, AssetExpectedFlowDto>();
+  for (const flow of flows) {
+    if (flow.id.startsWith('occ-') && flow.direction === 'outflow') {
+      outflowByOccId.set(flow.id.slice('occ-'.length), flow);
+    }
+  }
+
+  const consumedOutflowIds = new Set<string>();
+  const paired: PairedExpectedFlow[] = [];
+
+  for (const flow of flows) {
+    if (consumedOutflowIds.has(flow.id)) continue;
+
+    if (flow.id.startsWith('transfer-in-') && flow.direction === 'inflow') {
+      const occId = flow.id.slice('transfer-in-'.length);
+      const pairedOutflow = outflowByOccId.get(occId);
+      if (pairedOutflow) {
+        consumedOutflowIds.add(pairedOutflow.id);
+        paired.push({
+          entry: {
+            id: pairedOutflow.id,
+            label: pairedOutflow.label,
+            subLabel: flow.subLabel,
+            inflowAmount: flow.amount,
+            outflowAmount: pairedOutflow.amount
+          },
+          cardId: pairedOutflow.cardId ?? flow.cardId,
+          cardName: pairedOutflow.cardName ?? flow.cardName,
+          dueDate: pairedOutflow.dueDate ?? flow.dueDate,
+          isTransferOut: false
+        });
+        continue;
+      }
+    }
+
+    paired.push({
+      entry: {
+        id: flow.id,
+        label: flow.label,
+        subLabel: flow.subLabel,
+        inflowAmount: flow.direction === 'inflow' ? flow.amount : null,
+        outflowAmount: flow.direction === 'outflow' ? flow.amount : null
+      },
+      cardId: flow.cardId,
+      cardName: flow.cardName,
+      dueDate: flow.dueDate,
+      isTransferOut: flow.id.startsWith('transfer-out-')
+    });
+  }
+
+  const groupedByKey = new Map<string, PairedExpectedFlow[]>();
+  for (const item of paired) {
+    if (!item.cardId || !item.cardName || !item.dueDate) continue;
+    const key = `${item.cardId}:${item.dueDate}:${item.isTransferOut ? 'out' : 'pay'}`;
+    const bucket = groupedByKey.get(key) ?? [];
+    bucket.push(item);
+    groupedByKey.set(key, bucket);
+  }
+
+  const emittedGroupKeys = new Set<string>();
+  const result: AssetDisplayExpectedFlow[] = [];
+
+  for (const item of paired) {
+    if (!item.cardId || !item.cardName || !item.dueDate) {
+      result.push(item.entry);
+      continue;
+    }
+
+    const key = `${item.cardId}:${item.dueDate}:${item.isTransferOut ? 'out' : 'pay'}`;
+    if (emittedGroupKeys.has(key)) continue;
+    emittedGroupKeys.add(key);
+
+    const items = groupedByKey.get(key) ?? [item];
+    if (items.length === 1) {
+      result.push(item.entry);
+      continue;
+    }
+
+    const inflowSum = items.reduce((sum, curr) => sum + (curr.entry.inflowAmount ?? 0), 0);
+    const outflowSum = items.reduce((sum, curr) => sum + (curr.entry.outflowAmount ?? 0), 0);
+    const dateLabel = formatDueMonthDay(item.dueDate);
+    const baseSubLabel = item.isTransferOut ? `${dateLabel} 납부 송금 · ${items.length}건` : `${dateLabel} 납부 · ${items.length}건`;
+
+    result.push({
+      id: `card-group-${key}`,
+      label: `${item.cardName} 결제대금`,
+      subLabel: baseSubLabel,
+      inflowAmount: inflowSum > 0 ? inflowSum : null,
+      outflowAmount: outflowSum > 0 ? outflowSum : null,
+      children: items.map((curr) => curr.entry)
+    });
+  }
+
+  return result;
+};
+
+export const getAssetExpectedTotals = (asset: AssetOverviewItemDto, excludeTransfersWithin?: ReadonlySet<string>): { inflow: number; outflow: number } => {
   let inflow = 0;
   let outflow = 0;
   for (const flow of asset.expectedFlows) {
+    if (flow.transferAccountId && excludeTransfersWithin?.has(flow.transferAccountId)) continue;
     if (flow.direction === 'inflow') inflow += flow.amount;
     else outflow += flow.amount;
   }

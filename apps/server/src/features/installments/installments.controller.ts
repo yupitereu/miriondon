@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { PREPAY_METHODS } from '@repo/domain';
 import type { Response } from 'express';
 import { z } from 'zod';
 
@@ -33,9 +34,11 @@ export class InstallmentsController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['occurrenceIds', 'payoffAmount', 'budgetMonth', 'payoffDate', 'status'],
+      required: ['rounds', 'method', 'payoffFee', 'payoffAmount', 'budgetMonth', 'payoffDate', 'status'],
       properties: {
-        occurrenceIds: { type: 'array', items: { type: 'string' } },
+        rounds: { type: 'array', items: { type: 'object', required: ['id', 'version'], properties: { id: { type: 'string' }, version: { type: 'string' } } } },
+        method: { type: 'string', enum: [...PREPAY_METHODS] },
+        payoffFee: { type: 'string' },
         payoffAmount: { type: 'string' },
         budgetMonth: { type: 'string' },
         payoffDate: { type: 'string' },

@@ -3,6 +3,7 @@
 import { INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, INCOME_TYPE_LABELS, type IncomeKind } from '@repo/domain';
 import {
   DatePicker,
+  PaymentStatusChip,
   PeriodPicker,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -12,22 +13,7 @@ import {
   ResponsiveOverlayTitle,
   type PeriodMonthValue
 } from '@repo/ui-composition';
-import {
-  Button,
-  Checkbox,
-  FormField,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  cn,
-  useIsMobileView
-} from '@repo/ui-core';
+import { Button, Checkbox, FormField, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger, cn, useIsMobileView } from '@repo/ui-core';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -41,6 +27,8 @@ import {
   type IncomeEditorDraft,
   type IncomeStatusCode
 } from '../model/types';
+
+import { IncomeKindIcon } from './IncomeKindIcon';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
 import { MemberAvatar, MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
@@ -57,10 +45,10 @@ import {
   type IncomeDetails,
   type IncomeLineDraft
 } from '@/features/ledger-budget';
-import { formatSignedWon, formatWon, showValidationAlert } from '@/shared/lib';
+import { formatSignedWon, formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
 import type { CreateIncomeRequest, IncomeDepositAccountDto, IncomeMemberDto, IncomeRelatedAssetDto } from '@/shared/types';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
 const sectionClassName = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4';
 
@@ -112,12 +100,18 @@ const Field = ({ label, help, children }: { label: string; help?: ReactNode; chi
   );
 };
 
-const validLineAmount = (amount: number | null) => amount === null || (Number.isSafeInteger(amount) && amount >= 0);
+const validLineAmount = (amount: number | null, payment = false) => amount === null || (Number.isSafeInteger(amount) && (payment || amount >= 0));
 const hasPositiveLine = (rows: readonly IncomeLineDraft[]) => rows.some((row) => row.amount !== null && row.amount > 0);
 const validLines = (rows: readonly IncomeLineDraft[], section: 'payments' | 'deductions', taxEnabled: boolean) =>
   rows.every((row) => {
-    if (row.templateCode) return validLineAmount(row.amount);
-    return Boolean(row.label.trim() && row.amount !== null && row.amount > 0 && Number.isSafeInteger(row.amount) && (section === 'deductions' || !taxEnabled || row.taxClass));
+    if (row.templateCode) return validLineAmount(row.amount, section === 'payments');
+    return Boolean(
+      row.label.trim() &&
+      row.amount !== null &&
+      (section === 'payments' ? row.amount !== 0 : row.amount > 0) &&
+      Number.isSafeInteger(row.amount) &&
+      (section === 'deductions' || !taxEnabled || row.taxClass)
+    );
   }) && Number.isSafeInteger(sumIncomeLines(rows));
 
 const toMemberTaxProfile = (member: IncomeMemberDto | undefined): MemberTaxProfile | undefined => {
@@ -130,6 +124,9 @@ const toMemberTaxProfile = (member: IncomeMemberDto | undefined): MemberTaxProfi
 export type IncomeEditorProps = {
   ledgerId: string;
   initialDraft: IncomeEditorDraft;
+  confirmDeleteOnOpen?: boolean;
+  reviewDraft?: IncomeEditorDraft;
+  fromAssistant?: boolean;
   members: readonly IncomeMemberDto[];
   depositAccounts: readonly IncomeDepositAccountDto[];
   assetStates: AssetStates;
@@ -151,20 +148,28 @@ export type IncomeEditorProps = {
       reflectAccountBalance?: boolean;
       balanceAccountVersion?: string;
       previousBalanceAccountVersion?: string;
-    }
+    },
+    draft?: IncomeEditorDraft
   ) => Promise<void>;
   onDelete?: (draft: IncomeEditorDraft, options?: { confirmed?: boolean; reflectAccountBalance?: boolean; balanceAccountVersion?: string }) => Promise<void>;
   onApplyFixedIncomes?: (rules: readonly LedgerSettingsResponseDto['recurringRules'][number][], reflectRuleIds: readonly string[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
+  submitLabel?: '저장' | '적용';
+  renderSecondaryActions?: RenderSecondaryActions;
+  reviewContent?: ReactNode;
 };
 
 type PendingBalanceConfirmation =
   | { kind: 'save'; payload: CreateIncomeRequest; options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode } }
   | { kind: 'delete'; draft: IncomeEditorDraft };
 
+/** 수입 내역을 편집하고 입금 상태에 따라 잔액 반영 여부를 확인한 뒤 저장을 호출자에게 맡긴다. */
 export const IncomeEditor = ({
   ledgerId,
   initialDraft,
+  confirmDeleteOnOpen,
+  reviewDraft,
+  fromAssistant = false,
   members,
   depositAccounts,
   assetStates,
@@ -179,7 +184,10 @@ export const IncomeEditor = ({
   onSave,
   onDelete,
   onApplyFixedIncomes,
-  onOpenAssistant
+  onOpenAssistant,
+  submitLabel = '저장',
+  renderSecondaryActions,
+  reviewContent
 }: IncomeEditorProps) => {
   const isMobile = useIsMobileView();
   const [open, setOpen] = useState(true);
@@ -200,7 +208,7 @@ export const IncomeEditor = ({
     closeTimerRef.current = setTimeout(done, 220);
   };
 
-  const [draft, setDraft] = useState<IncomeEditorDraft>(() => initialDraft);
+  const [draft, setDraft] = useState<IncomeEditorDraft>(() => reviewDraft ?? initialDraft);
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIncomeIds, setSelectedFixedIncomeIds] = useState<Set<string>>(() => new Set());
   const [pendingFixedIncomeRules, setPendingFixedIncomeRules] = useState<readonly LedgerSettingsResponseDto['recurringRules'][number][] | null>(null);
@@ -242,7 +250,7 @@ export const IncomeEditor = ({
   const paymentSum = sumIncomeLines(draft.payments);
   const deductionSum = sumIncomeLines(draft.deductions);
   const net = paymentSum - deductionSum;
-  const hasPositivePayment = hasPositiveLine(draft.payments);
+  const hasPositivePayment = paymentSum > 0;
   const hasAmounts = hasPositivePayment && validLines(draft.payments, 'payments', incomeTaxEnabled) && validLines(draft.deductions, 'deductions', incomeTaxEnabled) && net >= 0;
   const eligibleFixedIncomeRules = fixedIncomeRules.filter(
     (rule) => rule.kind === 'income' && rule.status === 'active' && rule.assetId && rule.incomeType && rule.startMonth.slice(0, 7) <= draft.month
@@ -290,7 +298,7 @@ export const IncomeEditor = ({
       .filter(
         (row) =>
           !hasPositivePayment ||
-          (row.templateCode ? !validLineAmount(row.amount) : row.amount === null || row.amount <= 0 || !Number.isSafeInteger(row.amount)) ||
+          (row.templateCode ? !validLineAmount(row.amount, true) : row.amount === null || row.amount === 0 || !Number.isSafeInteger(row.amount)) ||
           (paymentsOverflow && row.amount !== null)
       )
       .map((row) => row.id)
@@ -412,6 +420,10 @@ export const IncomeEditor = ({
       previousStatus: draft.existingStatus
     };
 
+    if (submitLabel === '적용') {
+      await onSave(payload, options, { ...draft, status: finalStatus });
+      return;
+    }
     const previousTakeHome = sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions);
     const nextTakeHome = sumIncomeLines(draft.payments) - sumIncomeLines(draft.deductions);
     const receivedAccountChanged = draft.existing && draft.existingStatus === 'received' && finalStatus === 'received' && draft.accountId !== initialDraft.accountId;
@@ -423,11 +435,18 @@ export const IncomeEditor = ({
       return;
     }
 
-    await onSave(payload, options);
+    if (fromAssistant) await onSave(payload, options, draft);
+    else await onSave(payload, options);
   };
 
   const title = draft.existing ? '수입 수정' : '수입 추가';
   const showDeleteButton = draft.existing && Boolean(onDelete);
+  // 입금 완료 수입은 수동 삭제와 똑같이 계좌 반영 선택을 거쳐야 한다.
+  const requestDelete = () => {
+    if (initialDraft.existingStatus === 'received') setPendingBalanceConfirmation({ kind: 'delete', draft: initialDraft });
+    else void onDelete?.(draft);
+  };
+  useAssistantConfirmation(confirmDeleteOnOpen && showDeleteButton ? requestDelete : undefined);
   const showConfirmDepositButton = draft.existing && draft.existingStatus === 'pending' && draft.status === 'received';
   const pendingSave = pendingBalanceConfirmation?.kind === 'save' ? pendingBalanceConfirmation : null;
   const pendingDelete = pendingBalanceConfirmation?.kind === 'delete' ? pendingBalanceConfirmation : null;
@@ -471,7 +490,7 @@ export const IncomeEditor = ({
       return;
     }
     if (pendingSave) {
-      void onSave(pendingSave.payload, {
+      const options = {
         ...pendingSave.options,
         ...(shouldReflect && canReflectBalance && balanceAdjustmentState
           ? {
@@ -480,7 +499,9 @@ export const IncomeEditor = ({
               ...(isAccountSwitch && previousAccountState ? { previousBalanceAccountVersion: previousAccountState.version } : {})
             }
           : {})
-      });
+      };
+      if (fromAssistant) void onSave(pendingSave.payload, options, { ...draft, status: pendingSave.payload.status });
+      else void onSave(pendingSave.payload, options);
     }
   };
 
@@ -500,32 +521,32 @@ export const IncomeEditor = ({
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
         </ResponsiveOverlayHeader>
         <ResponsiveOverlayBody className="gap-3.5">
+          {reviewContent}
           {!draft.existing && onOpenAssistant ? (
             <div className="mt-1">
               <AiChatEntryBanner source="income" prompt="명세서·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
             </div>
           ) : null}
 
-          {!draft.existing ? (
-            <div role="tablist" aria-label="수입 입력 방식" className="grid grid-cols-2 rounded-xl bg-muted p-1">
-              {(
-                [
-                  ['manual', '직접 입력'],
-                  ['fixed', '고정 수입 적용']
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={entryMode === mode}
-                  onClick={() => setEntryMode(mode)}
-                  className={cn('min-h-9 rounded-lg px-2 text-sm font-semibold transition-colors', entryMode === mode ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          {!draft.existing && onApplyFixedIncomes ? (
+            <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+              <TabsList aria-label="수입 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+                {(
+                  [
+                    ['manual', '직접 입력'],
+                    ['fixed', '고정 수입 적용']
+                  ] as const
+                ).map(([mode, label]) => (
+                  <TabsTrigger
+                    key={mode}
+                    value={mode}
+                    className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                  >
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           ) : null}
 
           {entryMode === 'fixed' && !draft.existing ? (
@@ -604,8 +625,11 @@ export const IncomeEditor = ({
                     help={
                       <dl className="divide-y divide-border">
                         {INCOME_KINDS.map((kind) => (
-                          <div key={kind} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
-                            <dt className="font-semibold text-foreground">{kind}</dt>
+                          <div key={kind} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
+                            <dt className="flex items-center gap-1.5 font-semibold text-foreground">
+                              <IncomeKindIcon kind={kind} size="xs" withChip decorative />
+                              <span>{kind}</span>
+                            </dt>
                             <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
                           </div>
                         ))}
@@ -638,7 +662,10 @@ export const IncomeEditor = ({
                         <SelectContent>
                           {INCOME_KINDS.map((kind) => (
                             <SelectItem key={kind} value={kind}>
-                              {kind}
+                              <span className="inline-flex items-center gap-2">
+                                <IncomeKindIcon kind={kind} size="xs" withChip decorative />
+                                <span>{kind}</span>
+                              </span>
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -687,30 +714,50 @@ export const IncomeEditor = ({
                     )}
                   </Field>
 
-                  <Field label="입금 상태">
-                    {(id) => (
-                      <div className="flex flex-col gap-1.5">
-                        <Select
-                          value={INCOME_STATUS_LABELS[draft.status]}
-                          onValueChange={(label) => {
-                            const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
-                            statusManuallyChanged.current = true;
-                            setDraft((current) => ({ ...current, status: nextStatus }));
-                          }}
-                        >
-                          <SelectTrigger id={id} className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {INCOME_STATUS_OPTIONS.map((option) => (
-                              <SelectItem key={option} value={option} disabled={option === '입금 완료' && isFuturePaymentDate}>
-                                {option}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {isFuturePaymentDate ? <p className="text-xs text-muted-foreground">미래 입금일은 입금 예정으로만 등록할 수 있어요.</p> : null}
+                  <Field
+                    label="입금 상태"
+                    help={
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex items-start gap-2">
+                          <PaymentStatusChip tone="scheduled" label="입금 예정" decorative className="mt-0.5 size-4 [&_svg]:size-2.5" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground">입금 예정</p>
+                            <p className="text-muted-foreground">아직 입금되지 않은 상태예요. 미래 입금일은 입금 예정으로만 등록할 수 있어요.</p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <PaymentStatusChip tone="done" label="입금 완료" decorative className="mt-0.5 size-4 [&_svg]:size-2.5" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground">입금 완료</p>
+                            <p className="text-muted-foreground">실제로 계좌에 입금된 상태예요.</p>
+                          </div>
+                        </div>
                       </div>
+                    }
+                  >
+                    {(id) => (
+                      <Select
+                        value={INCOME_STATUS_LABELS[draft.status]}
+                        onValueChange={(label) => {
+                          const nextStatus: IncomeStatusCode = label === '입금 완료' ? 'received' : 'pending';
+                          statusManuallyChanged.current = true;
+                          setDraft((current) => ({ ...current, status: nextStatus }));
+                        }}
+                      >
+                        <SelectTrigger id={id} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {INCOME_STATUS_OPTIONS.map((option) => (
+                            <SelectItem key={option} value={option} disabled={option === '입금 완료' && isFuturePaymentDate}>
+                              <span className="inline-flex items-center gap-2">
+                                <PaymentStatusChip tone={option === '입금 완료' ? 'done' : 'scheduled'} label={option} decorative />
+                                <span>{option}</span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     )}
                   </Field>
 
@@ -765,6 +812,7 @@ export const IncomeEditor = ({
               </section>
 
               <IncomeLineItemsEditor
+                manualEntry={!draft.existing && !fromAssistant}
                 kind={draft.kind}
                 key={draft.kind}
                 payments={draft.payments}
@@ -839,26 +887,11 @@ export const IncomeEditor = ({
         <ResponsiveOverlayFooter>
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
             {showDeleteButton ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                disabled={saving}
-                className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive"
-                onClick={() => {
-                  if (initialDraft.existingStatus === 'received') {
-                    setPendingBalanceConfirmation({ kind: 'delete', draft: initialDraft });
-                    return;
-                  }
-                  void onDelete?.(draft);
-                }}
-              >
+              <Button type="button" variant="ghost" size="md" disabled={saving} className="mr-auto shrink-0 text-destructive hover:bg-destructive-tint hover:text-destructive" onClick={requestDelete}>
                 삭제
               </Button>
             ) : null}
-            <Button type="button" variant="outline" size="md" disabled={saving} onClick={() => finishWithExit(onClose)}>
-              취소
-            </Button>
+            <FormSecondaryActions render={renderSecondaryActions} saving={saving} onClose={() => finishWithExit(onClose)} />
             <Button
               type="button"
               variant="income"
@@ -866,7 +899,7 @@ export const IncomeEditor = ({
               disabled={saving || (entryMode === 'fixed' ? selectedFixedIncomeRules.length === 0 : draft.existing && !isDirty)}
               onClick={() => (entryMode === 'fixed' ? beginFixedIncomeSave() : void handleSave(showConfirmDepositButton))}
             >
-              {entryMode === 'fixed' ? '선택한 고정 수입 저장' : showConfirmDepositButton ? '입금 완료' : '저장'}
+              {entryMode === 'fixed' ? '선택한 고정 수입 저장' : showConfirmDepositButton && submitLabel === '저장' ? '입금 완료' : submitLabel}
             </Button>
           </div>
         </ResponsiveOverlayFooter>
@@ -930,7 +963,7 @@ export const IncomeEditor = ({
                     ? '변경된 금액이나 입금 계좌에 맞춰 계좌 잔액에 반영해 주세요.'
                     : '실제 입금을 확인한 후 계좌 잔액에 반영해 주세요.'
             }
-            confirmLabel={pendingDelete ? '삭제' : '저장'}
+            confirmLabel={pendingDelete ? '삭제' : submitLabel}
             confirmVariant={pendingDelete ? 'destructive' : 'income'}
             saving={saving}
             unselectedNotice={
@@ -940,7 +973,10 @@ export const IncomeEditor = ({
                   ? '입금 상태만 변경하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
                   : '내역만 저장하며, 자산 현황의 현재 계좌 잔액은 바뀌지 않아요.'
             }
-            onClose={() => setPendingBalanceConfirmation(null)}
+            onClose={() => {
+              if (pendingDelete && confirmDeleteOnOpen) onClose();
+              else setPendingBalanceConfirmation(null);
+            }}
             onConfirm={(selectedIds) => confirmBalanceAction(selectedIds.includes('income-balance'))}
           />
         ) : null}

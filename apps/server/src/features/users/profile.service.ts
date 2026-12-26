@@ -17,7 +17,9 @@ import {
   ledgerMembers,
   ledgerSubscriptions,
   ledgers,
+  promotions,
   trialUses,
+  userPasses,
   userBusinesses,
   userKeys,
   users
@@ -86,53 +88,82 @@ export class ProfileService {
 
   async get(auth: Auth, secret?: string, cachedAvatarUrl?: string) {
     const userId = auth.user.id;
-    const settings = await this.readSettings(auth, secret, auth.user.profileSettingsCipher);
-    const rows = await this.db.orm
-      .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon })
-      .from(ledgerMembers)
-      .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
-      .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)));
+    const [settings, rows, existingFreeOrTrialRows, passRows] = await Promise.all([
+      this.readSettings(auth, secret, auth.user.profileSettingsCipher),
+      this.db.orm
+        .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon, role: ledgerMembers.role })
+        .from(ledgerMembers)
+        .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
+        .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt))),
+      this.db.orm
+        .select({ id: ledgers.id })
+        .from(ledgerMembers)
+        .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
+        .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
+        .where(
+          and(
+            eq(ledgerMembers.userId, userId),
+            eq(ledgerMembers.role, 'owner'),
+            eq(ledgerMembers.status, 'joined'),
+            isNull(ledgers.deletedAt),
+            or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
+          )
+        )
+        .limit(1),
+      this.db.orm
+        .select({
+          id: userPasses.id,
+          name: promotions.name,
+          benefitKind: userPasses.benefitKind,
+          targetPlan: userPasses.targetPlan,
+          durationMonths: userPasses.durationMonths,
+          trialUseId: userPasses.trialUseId,
+          expiresAt: userPasses.expiresAt
+        })
+        .from(userPasses)
+        .innerJoin(promotions, eq(promotions.code, userPasses.promotionCode))
+        .where(and(eq(userPasses.userId, userId), isNull(userPasses.revokedAt)))
+        .orderBy(asc(userPasses.issuedAt))
+    ]);
+    const ledgerIds = rows.map((row) => row.id);
+    const keyRecords = ledgerIds.length
+      ? await this.db.orm.select().from(ledgerKeys).where(inArray(ledgerKeys.ledgerId, ledgerIds))
+      : [];
+    const keyMap = new Map(keyRecords.map((record) => [`${record.ledgerId}:${record.keyVersion}`, record]));
     const items = await Promise.all(
       rows.map(async (row) => {
         const version = this.crypto.keyVersion(row.nameCipher);
-        const [record] = await this.db.orm
-          .select()
-          .from(ledgerKeys)
-          .where(and(eq(ledgerKeys.ledgerId, row.id), eq(ledgerKeys.keyVersion, version)))
-          .limit(1);
+        const record = keyMap.get(`${row.id}:${version}`);
         if (!record) throw new Error('Ledger key is unavailable');
         const scope = { kind: 'ledger' as const, id: row.id };
         const key = secret
           ? await this.keyCache.getKey({ scope, sessionKey: auth.key, userRef: auth.userRef, version, secret, kmsKeyRef: record.kmsKeyRef, wrappedKey: record.wrappedKey })
           : await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, scope);
         try {
-          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon };
+          return { id: row.id, name: this.crypto.decrypt(key, row.nameCipher, `ledger:${row.id}:ledgers:${row.id}:name:${version}`), icon: row.icon, role: row.role };
         } finally {
           key.fill(0);
         }
       })
     );
-    const [existingFreeOrTrial] = await this.db.orm
-      .select({ id: ledgers.id })
-      .from(ledgerMembers)
-      .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-      .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
-      .where(
-        and(
-          eq(ledgerMembers.userId, userId),
-          eq(ledgerMembers.role, 'owner'),
-          eq(ledgerMembers.status, 'joined'),
-          isNull(ledgers.deletedAt),
-          or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
-        )
-      )
-      .limit(1);
+    const [existingFreeOrTrial] = existingFreeOrTrialRows;
+    const now = new Date();
+    const passes = passRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      benefitKind: row.benefitKind,
+      targetPlan: row.targetPlan,
+      durationMonths: row.durationMonths,
+      status: (row.trialUseId ? 'used' : row.expiresAt && row.expiresAt <= now ? 'expired' : 'available') as 'available' | 'used' | 'expired',
+      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null
+    }));
     return {
       avatarColor: settings.avatarColor ?? 'wine',
       avatarSrc: settings.avatarObjectKey ? await this.storage.signedReadUrl(settings.avatarObjectKey, 7 * 24 * 60 * 60, cachedAvatarUrl) : null,
       defaultLedgerId: items.some((item) => item.id === settings.defaultLedgerId) ? settings.defaultLedgerId : null,
       canCreateLedger: !existingFreeOrTrial,
-      ledgers: items
+      ledgers: items,
+      passes
     };
   }
 
@@ -432,7 +463,7 @@ export class ProfileService {
         }
 
         if (membership.status === 'joined') {
-          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, role: null, leftAt: now, updatedAt: now }).where(eq(ledgerMembers.id, membership.memberId));
+          await tx.update(ledgerMembers).set({ status: 'unjoined', userId: null, aiRulesCipher: null, role: null, leftAt: now, updatedAt: now }).where(eq(ledgerMembers.id, membership.memberId));
         }
       }
 
@@ -447,6 +478,7 @@ export class ProfileService {
       }
       await tx.update(ledgers).set({ recoveryAllowed: false, updatedAt: now }).where(eq(ledgers.deletedOwnerUserId, userId));
       await tx.delete(userBusinesses).where(eq(userBusinesses.userId, userId));
+      await tx.delete(userPasses).where(eq(userPasses.userId, userId));
       await tx.update(trialUses).set({ userId: null }).where(eq(trialUses.userId, userId));
       await tx.update(freeCreditEligibilityEvents).set({ userId: null }).where(eq(freeCreditEligibilityEvents.userId, userId));
       await tx

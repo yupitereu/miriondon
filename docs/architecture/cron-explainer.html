@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>미리온돈 Cron 등록과 실행 흐름</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--panel2:#19243a;--line:#2a3954;--ink:#eef4ff;--muted:#a8b6cc;--blue:#78a9ff;--cyan:#69d8d0;--amber:#ffce7b;--red:#ff8c8c;--green:#8fe0af}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 18% 0%,#1d3150 0,transparent 42%),var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:var(--blue)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}code{color:#c7dcff}pre{overflow:auto;padding:16px;border:1px solid var(--line);border-radius:12px;background:#090e19;color:#d7e4f7;font-size:13px;line-height:1.55}
+    .wrap{max-width:1120px;margin:auto;padding:42px 24px 90px}.eyebrow{color:var(--cyan);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:12px}h1{font-size:clamp(34px,5vw,56px);line-height:1.12;margin:12px 0 16px;letter-spacing:-.04em}h2{font-size:26px;letter-spacing:-.025em;margin:0 0 14px}h3{font-size:18px;margin:0 0 8px}.lead{max-width:780px;color:var(--muted);font-size:18px}.callout{border:1px solid #71552a;background:#2a2115;border-radius:14px;padding:16px 18px;margin:24px 0}.callout strong{color:var(--amber)}
+    nav{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 34px}nav a{font-size:13px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--muted)}section{margin:48px 0}.panel{background:linear-gradient(150deg,#172238,#101827);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 16px 50px #0003}.muted{color:var(--muted)}.small{font-size:13px;color:var(--muted)}
+    .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;align-items:stretch;margin:22px 0}.node{min-height:150px;padding:17px 15px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);position:relative}.node:not(:last-child):after{content:"→";position:absolute;right:-17px;top:50%;z-index:2;transform:translate(50%,-50%);color:var(--cyan);font-size:22px;font-weight:800}.node b{display:block;color:var(--cyan);margin-bottom:8px}.node p{font-size:13px;color:var(--muted);margin:0}.node .num{font-size:11px;color:var(--blue);font-weight:700;letter-spacing:.08em}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.step{border-top:2px solid var(--blue);padding:15px 14px;background:#111a2a;border-radius:0 0 14px 14px}.step .n{color:var(--blue);font-weight:800;font-size:12px}.step p{color:var(--muted);font-size:14px;margin:7px 0 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.table{width:100%;border-collapse:collapse;font-size:14px}.table th,.table td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}.table th{color:var(--muted);font-weight:600}.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}.ok{background:#173526;color:var(--green)}.warn{background:#382719;color:var(--amber)}.bad{background:#3a2024;color:var(--red)}
+    .screens{display:grid;grid-template-columns:1fr;gap:16px}.screen{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#101722}.screen-head{padding:11px 15px;background:#1a2639;color:var(--muted);font-size:13px}.screen-body{padding:18px}.mini-table{width:100%;border-collapse:collapse;font:12px ui-monospace,monospace}.mini-table td,.mini-table th{padding:9px 8px;border-bottom:1px solid #2a3954;text-align:left}.pill{color:var(--green)}.logline{padding:12px;background:#080d16;border-radius:8px;color:#f2cd72;font:13px ui-monospace,monospace}.record{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.record div{border:1px solid var(--line);border-radius:13px;padding:14px}.record b{display:block;font-size:21px;margin:4px 0}.caption{font-size:12px;color:var(--muted);margin-top:10px}.source-list li{margin:9px 0;color:var(--muted)}
+    .foot{border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:13px}.top{position:fixed;bottom:18px;right:18px;background:#243a5d;color:var(--ink);padding:10px 13px;border-radius:999px;text-decoration:none}
+    @media(max-width:850px){.flow{grid-template-columns:1fr}.node{min-height:auto}.node:not(:last-child):after{content:"↓";right:50%;top:auto;bottom:-20px;transform:translate(50%,50%)}.steps,.cols{grid-template-columns:1fr 1fr}.record{grid-template-columns:1fr}.wrap{padding:28px 16px 70px}.table{font-size:12px}.table th,.table td{padding:8px 6px}}
+    @media(max-width:520px){.steps,.cols{grid-template-columns:1fr}.panel{padding:17px}.table{display:block;overflow:auto;white-space:nowrap}}
+  </style>
+</head>
+<body id="top">
+<main class="wrap">
+  <div class="eyebrow">Miriondon · 시스템 흐름 설명</div>
+  <h1>Cron은 ‘예약표’이고,<br>실제 일은 서버가 합니다</h1>
+  <p class="lead">Supabase 데이터베이스가 정해진 시간에 깨워 주고, SQL 함수가 인증된 HTTP 요청을 만들며, Vercel 서버가 업무를 처리합니다. 그래서 <b>Cron 목록에 작업이 보인다</b>는 것과 <b>업무가 성공했다</b>는 것은 서로 다른 확인입니다.</p>
+  <div class="callout"><strong>시세 수집 확인 방법</strong> PRD에서 스케줄 실행과 HTTP 응답을 확인한 뒤 PRD·DEV·LOC의 당일 시세 행을 대조합니다.</div>
+  <nav><a href="#overview">전체 흐름</a><a href="#register">등록 단계</a><a href="#schedules">현재 작업·시간</a><a href="#run">실행·확인</a><a href="#code">코드 구조</a><a href="#issue">현재 관찰된 문제</a></nav>
+
+  <section id="overview">
+    <h2>1. 큰 그림: 다섯 칸으로 이어짐</h2>
+    <div class="panel">
+      <div class="flow" role="img" aria-label="pg_cron에서 app.dispatch_job, pg_net을 거쳐 Vercel 작업 컨트롤러와 서비스 및 DB로 이어지는 흐름">
+        <div class="node"><span class="num">01 · 시계</span><b>Supabase pg_cron</b><p>저장된 시간표를 보고 SQL 명령을 시작함. 작업표는 <code>cron.job</code>에 저장됨.</p></div>
+        <div class="node"><span class="num">02 · 분배</span><b>app.dispatch_job()</b><p>실행 경로를 허용 목록과 비교하고 KST 시간 창·Vault 비밀값을 확인함.</p></div>
+        <div class="node"><span class="num">03 · 전송</span><b>pg_net</b><p><code>net.http_post</code>로 서버에 비동기 HTTP 요청을 넣음. 반환값은 응답이 아니라 요청 ID.</p></div>
+        <div class="node"><span class="num">04 · 처리</span><b>Vercel · NestJS</b><p>Bearer 비밀값을 검사한 뒤 월 생성·시세 수집·재전송 같은 서비스를 호출함.</p></div>
+        <div class="node"><span class="num">05 · 저장·전달</span><b>DB와 수신 서버</b><p>PRD에 원본을 저장하고 DEV·LOC 수신 서버에 보내 결과/전달 시각을 기록함.</p></div>
+      </div>
+      <p class="small">생각해 볼 비유: Cron은 알람시계, SQL 함수는 배달 접수, 서버는 실제 일을 하는 담당자입니다. 알람이 울렸다는 사실만으로 업무가 끝난 것은 아닙니다.</p>
+    </div>
+  </section>
+
+  <section id="register">
+    <h2>2. 등록은 한 번, 실행은 반복</h2>
+    <div class="panel steps">
+      <article class="step"><span class="n">준비 A · 서버</span><h3>Vercel 환경변수</h3><p>서버 URL과 작업 인증 비밀값을 설정합니다. 시세 수집에는 환율 API 키, DEV/LOC 수신 URL·각 수신 비밀값도 필요합니다.</p></article>
+      <article class="step"><span class="n">준비 B · DB</span><h3>Supabase Vault</h3><p>DB가 서버에 요청할 때 쓸 목적지 URL과 대응 인증 비밀값을 저장합니다. SQL이나 브라우저 화면에 실제 비밀값을 노출하지 않습니다.</p></article>
+      <article class="step"><span class="n">등록 · SQL Editor</span><h3><code>jobs.sql</code> 실행</h3><p><code>pg_cron</code>, <code>pg_net</code> 확장과 <code>app.dispatch_job</code>을 준비하고 조건이 갖춰진 이름별 작업을 <code>cron.schedule</code>로 등록합니다.</p></article>
+      <article class="step"><span class="n">확인 · Cron 메뉴</span><h3><code>cron.job</code> 확인</h3><p>작업 이름, 일정, 다음 실행 시각, 명령, Active 스위치를 봅니다. SQL을 다시 실행해도 관리 대상은 먼저 지웠다가 다시 등록합니다.</p></article>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="panel"><h3>왜 비밀값이 두 군데인가요?</h3><p class="muted">요청을 보내는 DB(Vault)와 요청을 받는 서버(Vercel)가 같은 값을 각각 보관하고 비교해야 합니다. <code>jobs_secret</code>은 월/삭제 작업용, <code>price_collect_secret</code>은 가격 수집용입니다. DEV/LOC 수신 인증은 또 별도의 환경별 비밀값 쌍입니다.</p></div>
+      <div class="panel"><h3>실행 시각은 UTC 표현</h3><p class="muted">`pg_cron` 일정 문자열은 UTC 기준입니다. 월별 장부는 코드에서 한국 시간 실행 창을 한 번 더 확인합니다. 그래서 후보 시간표가 호출되더라도 지정된 KST 창 밖이면 서버 요청 없이 종료됩니다.</p></div>
+    </div>
+  </section>
+
+  <section id="schedules">
+    <h2>3. 지금 PRD에 보이는 작업</h2>
+    <div class="panel">
+      <table class="table"><thead><tr><th>이름</th><th>Cron 일정(UTC)</th><th>화면의 다음 실행 시각(KST)</th><th>현재 화면 상태</th><th>실행 명령</th></tr></thead><tbody>
+        <tr><td><code>miriondon-expire-invitation-email</code></td><td><code>*/15 * * * *</code></td><td>15분마다</td><td><span class="tag ok">Active · 최근 Succeeded</span></td><td>만료 초대 정리 SQL</td></tr>
+        <tr><td><code>ledger-month-end</code></td><td><code>50,55 14 28-31 * *</code></td><td>월말 23:50, 23:55</td><td><span class="tag ok">Active · 아직 미실행</span></td><td><code>dispatch_job('months')</code></td></tr>
+        <tr><td><code>ledger-month-start</code></td><td><code>0,5,10 15 28-31 * *</code></td><td>월 경계 00:00, 00:05, 00:10</td><td><span class="tag ok">Active · 아직 미실행</span></td><td><code>dispatch_job('months')</code></td></tr>
+        <tr><td><code>daily-prices</code></td><td><code>0 3 * * *</code></td><td>매일 12:00</td><td><span class="tag ok">Active · 실행 확인</span></td><td><code>dispatch_job('prices')</code></td></tr>
+        <tr><td><code>retry-prices</code></td><td><code>15,45 3-14 * * *</code></td><td>매일 12:15–23:45, 매시 15·45분</td><td><span class="tag ok">Active · 실행 확인</span></td><td><code>dispatch_job('prices/retry')</code></td></tr>
+      </tbody></table>
+      <p class="caption">2026-12-16 Supabase Cron 화면에서 총 5개와 활성 스위치, 작업별 “Last run / Next run”을 직접 확인했습니다. 이 화면은 현재 화면 캡처와 함께 대화에 첨부돼 있습니다. 초대 만료 정리는 별도 <a href="../../apps/server/scripts/configure-invitation-cleanup.sql">configure-invitation-cleanup.sql</a>에서 독립 SQL로 등록합니다. Purge 작업은 Vault의 <code>deletion_journal_ready</code>가 없어 아직 등록 조건이 충족되지 않았으며, 현재 5개 목록에 없습니다.</p>
+      <p class="small">삭제 사건 재처리 크론은 매시간 20분, 영구 삭제 검사는 매일 01:00 KST(UTC 전날 16:00)로 구성합니다. 둘 다 삭제 사건 저장소 준비 표시가 있어야 등록됩니다. 실제 삭제는 별도로 <code>LEDGER_PURGE_ENABLED=true</code>일 때만 실행됩니다.</p>
+    </div>
+  </section>
+
+  <section id="run">
+    <h2>4. 실행은 세 단계로 확인</h2>
+    <div class="panel">
+      <div class="record">
+        <div><span class="small">1 · 예약/활성</span><b><code>cron.job</code></b><span class="small">작업이 등록돼 있고 Active인지 확인</span></div>
+        <div><span class="small">2 · 요청/HTTP</span><b><code>cron.job_run_details</code><br><code>net._http_response</code></b><span class="small">SQL 실행 결과, HTTP 상태·응답 확인</span></div>
+        <div><span class="small">3 · 실제 업무 결과</span><b>서버 로그 + DB</b><span class="small">처리 경고/오류와 데이터·수신 상태 확인</span></div>
+      </div>
+      <div class="callout"><strong>비동기라서 중요한 점:</strong> <code>app.dispatch_job()</code>이 돌려준 숫자는 <code>pg_net</code> 요청 ID입니다. 서버가 일을 끝냈다는 성공 응답이 아닙니다. 나중에 <code>net._http_response</code>와 Vercel 로그, 실제 DB 결과까지 확인해야 합니다.</div>
+      <div class="steps">
+        <div class="step"><span class="n">성공 증거 A</span><p>Cron에 이름이 있고 Active 켜짐</p></div><div class="step"><span class="n">성공 증거 B</span><p>최근 실행이 예정 시각에 발생</p></div><div class="step"><span class="n">성공 증거 C</span><p>HTTP가 2xx이며 응답 본문 정상</p></div><div class="step"><span class="n">성공 증거 D</span><p>기대 DB 행 및 DEV/LOC 수신 확인</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="code">
+    <h2>5. 코드가 각 단계에서 하는 일</h2>
+    <div class="panel">
+      <h3>A. SQL 등록부: 확장, 라우터, 일정표</h3>
+      <p class="muted"><a href="../../apps/server/scripts/cron/jobs.sql">jobs.sql</a>은 DB 안에서 실행합니다. <code>CREATE EXTENSION</code>은 기능을 켜고, dispatch 함수는 허용된 route만 HTTPS 요청으로 바꿉니다. 아래처럼 DB 함수가 일정을 영구 목록에 등록합니다.</p>
+      <pre><code>cron.schedule('daily-prices', '0 3 * * *',
+  $job$select app.dispatch_job('prices')$job$);
+
+-- rerun 시 이전 버전의 동일 이름 작업부터 제거
+perform cron.unschedule(jobid)
+from cron.job
+where jobname in (...);</code></pre>
+      <p class="small">일정 조건도 확인합니다. 월별 장부 작업은 <code>jobs_origin</code>과 <code>jobs_secret</code> 둘 다 있을 때 등록됩니다. 가격 작업은 <code>price_collect_secret</code>이 있을 때 등록됩니다. Purge는 독립 삭제 기록 준비 신호가 있어야 추가됩니다.</p>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="panel"><h3>B. HTTP 입구와 인증</h3><p class="muted"><a href="../../apps/server/src/features/jobs/cron-jobs.controller.ts">CronJobsController.ts · 12–56행</a>는 <code>/internal/jobs/prices</code>, <code>/prices/retry</code>, <code>/months</code>, <code>/purge</code>를 연결합니다. <a href="../../apps/server/src/features/jobs/authorize.ts">authorize.ts · 4–10행</a>는 환경변수의 32자 이상 비밀값과 Bearer 헤더를 길이 및 타이밍 안전 비교로 검사합니다.</p><pre><code>@Post('prices')
+collect(@Headers('authorization') auth: string) {
+  authorize(auth, 'PRICE_COLLECT_SECRET');
+  return this.prices.collect();
+}</code></pre></div>
+      <div class="panel"><h3>C. 가격 수집 서비스</h3><p class="muted"><a href="../../apps/server/src/features/jobs/prices.service.ts">PricesService</a>는 KST 당일 스냅샷에서 누락된 출처만 조회하고, 날짜/단위/값 형식과 직전 시세 대비 20% 변동을 검증한 뒤 스냅샷과 가격행을 저장합니다.</p><p class="muted">그다음 DEV·LOC 각각의 미전달 데이터를 받아 URL·비밀값을 확인해 HTTPS POST를 합니다. 수신 서버가 날짜와 <code>accepted: true</code>를 응답해야 전달 완료 시각을 기록합니다.</p></div>
+      <div class="panel"><h3>D. 외부 가격 출처</h3><p class="muted"><a href="../../apps/server/src/features/jobs/quotes.ts">quotes.ts</a>에서 환율은 수출입은행 API의 <code>deal_bas_r</code>를 읽습니다. 금은 KB국민은행 원문 표의 고시일과 열 제목을 확인한 뒤 적용시간과 기준가격(원/gram)을 직접 읽습니다.</p></div>
+      <div class="panel"><h3>E. 환경별 수신기</h3><p class="muted"><a href="../../apps/server/src/features/jobs/receiver.module.ts">ReceiverModule</a>는 각 DEV/LOC 서버의 <code>/internal/jobs/prices/receive</code>를 제공합니다. 각 서버는 독립된 <code>PRICE_RECEIVE_SECRET</code>으로 요청을 검사하고 유효한 스냅샷의 신규 단위만 추가합니다. 빈 요청과 기존 값 변경은 거부합니다.</p></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>월별 장부는 가격 수집과 어디가 다른가?</h3><p class="muted">호출 경로와 인증 라우터를 공유하지만 실제 로직은 <code>MonthsService</code>가 처리합니다. SQL은 월말·월초 후보 시각마다 호출할 수 있고, <code>dispatch_job('months')</code>가 KST 실행 창 밖이면 바로 끝냅니다. 서버에서는 <code>POST /internal/jobs/months</code>가 <code>months.run()</code>을 부릅니다. 결과 판단은 월 목록/생성된 장부 행으로 확인합니다.</p></div>
+  </section>
+
+  <section id="issue">
+    <h2>6. 시세 저장 확인</h2>
+    <div class="screens">
+      <div class="screen"><div class="screen-head">PRD · 작업 요청</div><div class="screen-body">정오 수집과 재시도 모두 <code>app.dispatch_job</code>을 사용합니다. 요청 ID로 <code>net._http_response</code>의 응답을 확인합니다.</div></div>
+      <div class="screen"><div class="screen-head">PRD · 일별 스냅샷</div><div class="screen-body">2026-12-16 기준 환율 12건과 금 1건이 저장됐으며 DEV·LOC 수신 확인 시각이 모두 기록돼 있습니다.</div></div>
+      <div class="screen"><div class="screen-head">세 환경 · 시세 원장</div><div class="screen-body">각 DB의 <code>app.market_prices</code>에서 같은 고시일의 단위·가격·시각·행 ID를 비교합니다. 재시도 후에도 같은 단위가 중복되지 않아야 합니다.</div></div>
+    </div>
+    <div class="callout"><strong>전달 완료 조건</strong> 빈 결과는 전송하지 않습니다. 누락된 출처의 시세가 추가되면 두 환경의 전달 상태를 초기화하고 최신 스냅샷에 대한 수신 확인을 다시 받습니다.</div>
+  </section>
+
+  <section id="reading">
+    <h2>7. 어디를 보면 상태를 이해할 수 있나?</h2>
+    <div class="panel">
+      <table class="table"><thead><tr><th>증상</th><th>우선 확인할 곳</th><th>의미</th></tr></thead><tbody>
+        <tr><td>작업이 목록에 없음</td><td><code>cron.job</code>, SQL 등록 조건, Vault 이름</td><td>SQL 미실행 또는 설정 조건 미충족</td></tr>
+        <tr><td>목록은 있으나 실행 안 됨</td><td>Active 스위치, next run, <code>cron.job_run_details</code></td><td>비활성 또는 예약 시각 전</td></tr>
+        <tr><td>실행은 됐지만 HTTP 실패</td><td><code>net._http_response</code> 상태/본문</td><td>잘못된 주소, 인증, 서버 오류, 시간 초과</td></tr>
+        <tr><td>HTTP 2xx지만 결과 이상</td><td>Vercel 로그, PRD snapshot, DEV/LOC DB</td><td>비즈니스 로직·외부 데이터·저장/전달 상태 문제</td></tr>
+      </tbody></table>
+      <p class="small">앱 경로: <a href="https://supabase.com/dashboard/project/jfpzlzzhfcvbtwhlvgpp/integrations/cron/jobs">Supabase PRD Cron 작업 목록</a> · 서버 경로: <a href="https://vercel.com/nines-projects-fa0a3268/miriondon-server/logs">Vercel 서버 로그</a></p>
+    </div>
+  </section>
+
+  <div class="foot">기준: 저장소의 현재 Cron SQL/서버 구현과 2026-12-16 Supabase·Vercel 화면 관찰. SQL 일정은 UTC, UI의 실행 시각은 KST(+09:00) 표기를 기준으로 설명함. 비밀값은 이 문서에 기록하지 않음.</div>
+</main><a class="top" href="#top">맨 위 ↑</a>
+</body>
+</html>

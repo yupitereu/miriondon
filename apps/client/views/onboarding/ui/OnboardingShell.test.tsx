@@ -258,4 +258,55 @@ describe('onboarding draft cleanup', () => {
     expect(useOnboardingDraftStore.getState().members).toHaveLength(2);
     expect(push).not.toHaveBeenCalled();
   });
+
+  it('mentions the available signup pass in the completion alert', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/profile') {
+        return Promise.resolve({
+          data: {
+            avatarColor: 'wine',
+            avatarSrc: null,
+            defaultLedgerId: null,
+            canCreateLedger: true,
+            ledgers: [],
+            passes: [
+              {
+                id: 'pass-beta-1',
+                name: '베타테스터 플러스 무료 체험',
+                benefitKind: 'signup_trial',
+                targetPlan: 'plus',
+                durationMonths: 6,
+                status: 'available',
+                expiresAt: '2099-01-20T01:00:00.000Z'
+              }
+            ]
+          }
+        });
+      }
+      return Promise.resolve({ data: { id: 'user', displayName: null, email: null } });
+    });
+    useOnboardingDraftStore.getState().setLedgerName('우리집');
+    useOnboardingDraftStore.getState().setLivingAssets([{ id: 'asset', kind: '현금', name: '현금', ownerMemberId: 'me', balance: 1000 }]);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <OnboardingShell>
+          <span>content</span>
+        </OnboardingShell>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/profile'));
+    expect(await screen.findByRole('region', { name: '무료 체험 이용권 안내' })).toBeTruthy();
+    expect(screen.getByText('플러스 6개월 무료 체험 이용권이 있어요')).toBeTruthy();
+    expect(screen.queryByText('2099.01.20까지')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '가계부 시작하기' }));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith({
+        title: "'우리집' 준비를 마쳤어요",
+        description: '플러스 6개월 무료 체험 이용권이 발급됐어요. 2099.01.20까지 가계부 설정에서 사용할 수 있어요.'
+      })
+    );
+  });
 });

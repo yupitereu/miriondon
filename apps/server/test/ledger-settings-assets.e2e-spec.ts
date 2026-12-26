@@ -9,6 +9,8 @@ import { AuthService } from '../src/features/auth/auth.service';
 import { SessionGuard } from '../src/features/auth/session.guard';
 import { LedgerAssetSettingsController } from '../src/features/ledger-settings/assets/ledger-asset-settings.controller';
 import { LedgerAssetSettingsService } from '../src/features/ledger-settings/assets/ledger-asset-settings.service';
+import { LedgerBudgetSettingsController } from '../src/features/ledger-settings/budget/ledger-budget-settings.controller';
+import { LedgerBudgetSettingsService } from '../src/features/ledger-settings/budget/ledger-budget-settings.service';
 import { LedgerBasicSettingsController } from '../src/features/ledger-settings/ledger-basic-settings.controller';
 import { LedgerBasicSettingsService } from '../src/features/ledger-settings/ledger-basic-settings.service';
 import { LedgerPlanController } from '../src/features/ledger-settings/plan/ledger-plan.controller';
@@ -26,12 +28,13 @@ describe('ledger asset and basic settings HTTP', () => {
     createAsset: jest.fn().mockResolvedValue({ ok: true }),
     updateCard: jest.fn().mockResolvedValue({ ok: true }),
     getExchangeRate: jest.fn().mockResolvedValue({ currency: 'JPY', baseUnit: 'JPY(100)', price: '819.96' }),
-    getGoldPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
+    getMetalPrice: jest.fn().mockResolvedValue({ baseUnit: 'g', price: '160630' })
   };
   const assetStates = {
     getAssetStates: jest.fn(),
     updateAssetBalance: jest.fn()
   };
+  const budget = { createRecurringRule: jest.fn().mockResolvedValue({ ok: true }), updateRecurringRule: jest.fn().mockResolvedValue({ ok: true }) };
   const basicSettings = { deleteLedger: jest.fn().mockResolvedValue({ ok: true }) };
   const planSettings = {
     getPlan: jest.fn().mockResolvedValue({ plan: 'free', status: 'free' }),
@@ -43,8 +46,9 @@ describe('ledger asset and basic settings HTTP', () => {
   const asset = { name: '비상금', institution: '은행', ownerMemberId, kind: 'savings_investment', subtype: 'bank_account', memo: '', currency: 'KRW' };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [AssetsController, LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
+      controllers: [LedgerBudgetSettingsController, AssetsController, LedgerAssetSettingsController, LedgerBasicSettingsController, LedgerPlanController],
       providers: [
+        { provide: LedgerBudgetSettingsService, useValue: budget },
         { provide: AuthService, useValue: auth },
         { provide: LedgerAssetSettingsService, useValue: assetSettings },
         { provide: AssetsService, useValue: assetStates },
@@ -58,6 +62,37 @@ describe('ledger asset and basic settings HTTP', () => {
     await app.init();
   });
   afterAll(async () => app.close());
+
+  it('고정 지출 등록과 수정에서 송금 계좌를 전달하고 해제할 수 있다', async () => {
+    const endpoint = `/ledgers/${ledgerId}/recurring-rules`;
+    const fundingAssetId = '44444444-4444-4444-8444-444444444444';
+    const input = {
+      title: '월세',
+      payer: null,
+      amount: '5000',
+      ownerMemberId,
+      personId: null,
+      assetId: ownerMemberId,
+      cardId: null,
+      categoryId: ledgerId,
+      startMonth: '2026-12',
+      day: 1,
+      monthOffset: 0,
+      incomeType: null
+    };
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Origin', 'https://client.example')
+      .send({ ...input, kind: 'expense', fundingAssetId })
+      .expect(201);
+    expect(budget.createRecurringRule).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ fundingAssetId }), 'secret');
+    await request(app.getHttpServer())
+      .patch(`${endpoint}/${ledgerId}`)
+      .set('Origin', 'https://client.example')
+      .send({ ...input, status: 'active', version: '1', fundingAssetId: null })
+      .expect(200);
+    expect(budget.updateRecurringRule).toHaveBeenCalledWith(expect.anything(), ledgerId, ledgerId, expect.objectContaining({ fundingAssetId: null }), 'secret');
+  });
 
   it('requires authentication for shared asset state and returns the confirmed balance and version on save', async () => {
     const id = '44444444-4444-4444-8444-444444444444';
@@ -80,6 +115,30 @@ describe('ledger asset and basic settings HTTP', () => {
   it('accepts a savings account without the former flag and defaults its balance to zero', async () => {
     await request(app.getHttpServer()).post(`/ledgers/${ledgerId}/assets`).set('Origin', 'https://client.example').send(asset).expect(201);
     expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ kind: 'savings_investment', subtype: 'bank_account', balance: '0' }), 'secret');
+  });
+
+  it('accepts an insurance asset under savings_investment and rejects it under other kinds', async () => {
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '종신보험', institution: '삼성생명', kind: 'savings_investment', subtype: 'insurance', balance: '3500000', principal: '3000000' })
+      .expect(201);
+    expect(assetSettings.createAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      ledgerId,
+      expect.objectContaining({ kind: 'savings_investment', subtype: 'insurance', balance: '3500000', principal: '3000000' }),
+      'secret'
+    );
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '종신보험', kind: 'cash_account', subtype: 'insurance' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/ledgers/${ledgerId}/assets`)
+      .set('Origin', 'https://client.example')
+      .send({ ...asset, name: '비상금', kind: 'savings_investment', subtype: 'bank_account', principal: '1000000' })
+      .expect(400);
   });
 
   it('rejects the removed flag and invalid category and subtype combinations', async () => {
@@ -144,6 +203,14 @@ describe('ledger asset and basic settings HTTP', () => {
 
   it('accepts gold quantities with a supported unit and rejects incomplete or invalid input', async () => {
     const endpoint = `/ledgers/${ledgerId}/assets`;
+    for (const subtype of ['physical_silver', 'silver_account', 'gold_account', 'physical_gold']) {
+      for (const quantityUnit of ['g', '돈', 'kg'])
+        await request(app.getHttpServer())
+          .post(endpoint)
+          .set('Origin', 'https://client.example')
+          .send({ ...asset, subtype, quantityUnit, quantity: '0.012345' })
+          .expect(201);
+    }
     const gold = { ...asset, subtype: 'physical_gold', quantity: '1.250000', quantityUnit: '돈' };
     await request(app.getHttpServer()).post(endpoint).set('Origin', 'https://client.example').send(gold).expect(201);
     await request(app.getHttpServer())
@@ -155,7 +222,7 @@ describe('ledger asset and basic settings HTTP', () => {
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...gold, quantityUnit: 'kg' })
+      .send({ ...gold, quantityUnit: 'oz' })
       .expect(400);
     await request(app.getHttpServer())
       .post(endpoint)
@@ -173,17 +240,20 @@ describe('ledger asset and basic settings HTTP', () => {
       .send({ ...gold, currency: 'USD' })
       .expect(400);
     await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/gold-price`).set('Origin', 'https://client.example').expect(200);
-    expect(assetSettings.getGoldPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret');
+    expect(assetSettings.getMetalPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret', 'gold');
+    await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/silver-price`).set('Origin', 'https://client.example').expect(200);
+    expect(assetSettings.getMetalPrice).toHaveBeenCalledWith(expect.anything(), ledgerId, 'secret', 'silver');
     await request(app.getHttpServer()).get('/ledgers/invalid/assets/gold-price').set('Origin', 'https://client.example').expect(400);
   });
 
-  it('allows only the five editable card fields and rejects changes to protected fields', async () => {
+  it('allows editable card fields including ownerMemberId and rejects changes to protected fields', async () => {
     const cardId = '44444444-4444-4444-8444-444444444444';
     const accountId = '55555555-5555-4555-8555-555555555555';
     const input = { name: '카드', lastFour: '0042', paymentAssetId: accountId, fundingAssetId: accountId, paymentDay: 14, version: '1' };
     const endpoint = `/ledgers/${ledgerId}/cards/${cardId}`;
     await request(app.getHttpServer()).patch(endpoint).set('Origin', 'https://client.example').send(input).expect(200);
-    for (const extra of [{ exclusionText: '임의 조건', exclusionEffectiveOn: '2026-01-01' }, { issuer: '임의 카드사' }, { status: 'inactive' }, { ownerMemberId }]) {
+    await request(app.getHttpServer()).patch(endpoint).set('Origin', 'https://client.example').send({ ...input, ownerMemberId }).expect(200);
+    for (const extra of [{ exclusionText: '임의 조건', exclusionEffectiveOn: '2026-01-01' }, { issuer: '임의 카드사' }, { status: 'inactive' }]) {
       await request(app.getHttpServer())
         .patch(endpoint)
         .set('Origin', 'https://client.example')

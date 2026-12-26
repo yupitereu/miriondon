@@ -62,6 +62,9 @@ export interface ReceivableOccurrenceRecordDto {
   cardDiscount: string;
   discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
   cardPoints?: string | null;
+  prepaidAmount?: string | null;
+  prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  prepaidReceiptAmount?: string | null;
   cardId?: string | null;
   assetId?: string | null;
   ownerMemberId: string;
@@ -128,6 +131,16 @@ export interface BulkReceiveResponseDto {
   ok: boolean;
   updatedReceivableIds: string[];
   adjustedAccounts: ReceivableAdjustedAccountDto[];
+}
+
+/** GET /ledgers/{ledgerId}/receivables — path params */
+export interface GetReceivablesParams {
+  ledgerId: string;
+}
+
+/** POST /ledgers/{ledgerId}/receivables/bulk-receive — path params */
+export interface BulkReceiveReceivablesParams {
+  ledgerId: string;
 }
 
 /** POST /ledgers/{ledgerId}/receivables/bulk-receive — request body */

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, type CardDiscountPerformanceRule } from '@repo/domain';
 import { z } from 'zod';
 
 export const basicSettingsSchema = z
@@ -96,6 +97,7 @@ export class LedgerSettingsCardDto {
   @ApiProperty() status!: string;
   @ApiProperty() sortOrder!: number;
   @ApiProperty() version!: string;
+  @ApiProperty({ required: false }) futureInstallmentCount?: number;
 }
 
 export class LedgerSettingsCategoryDto {
@@ -139,6 +141,7 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) personId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) cardId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) assetId!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid', required: false }) fundingAssetId?: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) categoryId!: string | null;
   @ApiProperty() startMonth!: string;
   @ApiProperty() day!: number;
@@ -148,6 +151,8 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty({ type: String, nullable: true, required: false }) discountAmount?: string | null;
   @ApiProperty({ type: String, nullable: true, required: false }) cardPoints?: string | null;
   @ApiProperty({ type: Boolean, nullable: true, required: false }) performanceIncluded?: boolean | null;
+  @ApiProperty({ type: String, enum: [...CARD_DISCOUNT_PERFORMANCE_RULE_VALUES], nullable: true, required: false })
+  discountPerformanceRule?: CardDiscountPerformanceRule | null;
   @ApiProperty({ type: Object, nullable: true, required: false }) expenseDetails?: Record<string, unknown> | null;
   @ApiProperty() status!: string;
   @ApiProperty() sortOrder!: number;

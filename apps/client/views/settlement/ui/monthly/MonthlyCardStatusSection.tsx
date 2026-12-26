@@ -11,12 +11,43 @@ import { MonthlyCardPayments } from './MonthlyCardPayments';
 
 import { CardPerformanceCard } from '@/entities/card';
 import { MemberAvatar } from '@/entities/ledger';
+import { formatWon, useStoredJson } from '@/shared/lib';
 
 const isUnusedCard = (card: SettlementCardItem): boolean => {
   if (card.needsReview) return false;
   if ((card.currentPerformance ?? 0) !== 0 || (card.previousPerformance ?? 0) !== 0) return false;
   if (card.bills.some((bill) => bill.amount !== 0)) return false;
+  if (card.merchantBenefits.length) return false;
   return card.rules.every((rule) => (rule.currentAmount ?? 0) === 0 && (rule.applied?.amount ?? 0) === 0);
+};
+
+const getBenefitTotals = (items: SettlementCardItem['merchantBenefits']) => {
+  let discount = 0;
+  let points = 0;
+  for (const item of items) {
+    discount += item.discount;
+    points += item.points;
+  }
+  return { discount, points };
+};
+
+const renderBenefitValues = (discount: number, points: number) => {
+  const parts: Array<{ key: string; label: string; value: string; toneClass: string }> = [];
+  if (discount > 0) parts.push({ key: 'discount', label: '할인', value: formatWon(discount), toneClass: 'text-positive' });
+  if (points > 0) parts.push({ key: 'points', label: '적립', value: `${points.toLocaleString('ko-KR')}P`, toneClass: 'text-primary' });
+  if (parts.length === 0) return null;
+
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
+      {parts.map((part, index) => (
+        <span key={part.key} className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          {index > 0 ? <span className="mr-1 text-border-strong" aria-hidden="true">·</span> : null}
+          <span className="text-[11px] font-medium text-muted-foreground">{part.label}</span>
+          <span className={cn('text-xs font-bold', part.toneClass)}>{part.value}</span>
+        </span>
+      ))}
+    </span>
+  );
 };
 
 const splitCardsForGrid = (cards: SettlementCardItem[]) =>
@@ -29,7 +60,7 @@ const splitCardsForGrid = (cards: SettlementCardItem[]) =>
     (acc, card) => {
       const hasPerformanceSection = card.rules.some((rule) => !rule.isNoCondition);
       const rulesWeight = hasPerformanceSection ? 1 + card.rules.reduce((sum, rule) => sum + (rule.isNoCondition ? 1 : 2), 0) : 0;
-      const weight = 3 + (card.cardType === 'credit' ? 1 : 0) + rulesWeight;
+      const weight = 3 + (card.cardType === 'credit' ? 1 : 0) + (card.merchantBenefits.length ? 1 : 0) + rulesWeight;
       if (acc.leftWeight <= acc.rightWeight) {
         acc.leftCards.push(card);
         acc.leftWeight += weight;
@@ -41,6 +72,99 @@ const splitCardsForGrid = (cards: SettlementCardItem[]) =>
     },
     { leftWeight: 0, rightWeight: 0, leftCards: [], rightCards: [] }
   );
+
+const CollapsibleBenefitSection = ({
+  month,
+  visibleBenefits,
+  totals
+}: {
+  month: number;
+  visibleBenefits: SettlementCardItem['merchantBenefits'];
+  totals: { discount: number; points: number };
+}) => {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <h3 className="text-sm font-bold text-foreground">{month}월 받은 혜택</h3>
+        <span className="text-[11px] text-muted-foreground">거래일 기준 · 할인 및 적립 예정 합산</span>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <span>합계 ({visibleBenefits.length}곳)</span>
+            <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+          </span>
+          {renderBenefitValues(totals.discount, totals.points)}
+        </button>
+        {open ? (
+          <ul className="divide-y divide-border border-t border-border">
+            {visibleBenefits.map((item) => (
+              <li key={item.merchant} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <span className="min-w-0 flex-1 font-medium text-foreground break-keep">{item.merchant}</span>
+                <span className="shrink-0">{renderBenefitValues(item.discount, item.points)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
+  );
+};
+
+const CollapsiblePerformanceSection = ({ month, items }: { month: number; items: NonNullable<SettlementCardItem['performanceItems']> }) => {
+  const [open, setOpen] = useState(false);
+  const totalAmount = items.reduce((sum, item) => sum + item.performanceAmount, 0);
+
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <h3 className="text-sm font-bold text-foreground">{month}월 실적 반영 지출</h3>
+        <span className="text-[11px] text-muted-foreground">예산월 기준 · 제외 건 미포함</span>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <span>합계 ({items.length}건)</span>
+            <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+          </span>
+          <span className="font-bold text-foreground tabular-nums">{formatWon(totalAmount)}</span>
+        </button>
+        {open ? (
+          <ul className="divide-y divide-border border-t border-border">
+            {items.map((item) => (
+              <li key={item.occurrenceId} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span className="text-[11px] text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
+                    <span className="font-medium text-foreground break-keep">{item.merchant}</span>
+                  </div>
+                  {item.payableAmount !== item.performanceAmount ? (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p>
+                  ) : null}
+                </div>
+                <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatWon(item.performanceAmount)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
+  );
+};
+
+const parseBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
 
 export const MonthlyCardStatusSection = ({
   ledgerId,
@@ -59,34 +183,54 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
-  const [unusedOpen, setUnusedOpen] = useState(false);
-
-  const renderCard = (card: SettlementCardItem) => (
-    <CardPerformanceCard
-      key={card.id}
-      card={{
-        id: card.id,
-        name: card.name,
-        issuer: card.issuer,
-        last4: card.lastFour,
-        kind: card.cardType,
-        tiers: card.tiers,
-        rules: card.rules,
-        needsReview: card.needsReview,
-        benefitDescription: card.benefitDescription,
-        officialUrl: card.officialUrl,
-        meta: (
-          <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-            <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />
-            <span>{card.lastFour}</span>
-          </span>
-        ),
-        totalAmount: card.currentPerformance
-      }}
-      paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}
-      period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: card.previousPerformance }}
-    />
+  const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(
+    ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '',
+    false,
+    parseBoolean
   );
+
+  const renderCard = (card: SettlementCardItem) => {
+    const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
+    const benefitTotals = getBenefitTotals(visibleBenefits);
+    const hasRecordedBenefit = benefitTotals.discount > 0 || benefitTotals.points > 0;
+
+    return (
+      <CardPerformanceCard
+        key={card.id}
+        card={{
+          id: card.id,
+          name: card.name,
+          issuer: card.issuer,
+          last4: card.lastFour,
+          kind: card.cardType,
+          tiers: card.tiers,
+          rules: card.rules,
+          needsReview: card.needsReview,
+          benefitDescription: card.benefitDescription,
+          officialUrl: card.officialUrl,
+          meta: (
+            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+              <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />
+              <span>{card.lastFour}</span>
+            </span>
+          ),
+          totalAmount: card.currentPerformance
+        }}
+        paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}
+        benefitSummary={
+          hasRecordedBenefit ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+              <span className="font-semibold text-muted-foreground">{periodMonth.month}월 받은 혜택</span>
+              {renderBenefitValues(benefitTotals.discount, benefitTotals.points)}
+            </div>
+          ) : undefined
+        }
+        benefitDetails={hasRecordedBenefit ? <CollapsibleBenefitSection month={periodMonth.month} visibleBenefits={visibleBenefits} totals={benefitTotals} /> : undefined}
+        performanceDetails={card.performanceItems?.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={card.performanceItems} /> : undefined}
+        period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: card.previousPerformance }}
+      />
+    );
+  };
 
   const renderCardGrid = (cards: SettlementCardItem[]) => {
     const { leftCards, rightCards } = splitCardsForGrid(cards);
@@ -115,11 +259,7 @@ export const MonthlyCardStatusSection = ({
       <CardContent className="flex flex-col gap-3">
         {visibleCards.length ? (
           <>
-            {activeCards.length ? (
-              renderCardGrid(activeCards)
-            ) : (
-              <p className="py-2 text-center text-sm text-muted-foreground">이번 달 사용 내역이 있는 카드가 없어요.</p>
-            )}
+            {activeCards.length ? renderCardGrid(activeCards) : <p className="py-2 text-center text-sm text-muted-foreground">이번 달 사용 내역이 있는 카드가 없어요.</p>}
             {unusedCards.length ? (
               <div className="border-t border-border">
                 <button
@@ -130,10 +270,19 @@ export const MonthlyCardStatusSection = ({
                   className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-semibold text-primary"
                 >
                   <span>미사용 카드 ({unusedCards.length}장)</span>
-                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', unusedOpen && 'rotate-180')} />
+                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-200', unusedOpen && 'rotate-180')} />
                 </button>
-                <div id="monthly-unused-cards" className={cn('pt-1', !unusedOpen && 'hidden')}>
-                  {renderCardGrid(unusedCards)}
+                <div
+                  id="monthly-unused-cards"
+                  aria-hidden={!unusedOpen}
+                  className={cn(
+                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                    unusedOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden" inert={!unusedOpen || undefined}>
+                    <div className="pt-1">{renderCardGrid(unusedCards)}</div>
+                  </div>
                 </div>
               </div>
             ) : null}

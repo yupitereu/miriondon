@@ -3,7 +3,7 @@
 import { Badge, Button, cn } from '@repo/ui-core';
 import { ArrowDown, ArrowUp, GripVertical, type LucideIcon } from 'lucide-react';
 
-import { usePointerReorder } from '@/shared/lib';
+import { getReorderShiftY, usePointerReorder } from '@/shared/lib';
 
 export type ReorderGroupItem = {
   id: string;
@@ -73,23 +73,29 @@ export const SameGroupReorderList = ({
             <ul ref={setListRef(group.key)} className="divide-y divide-border/80" aria-label={`${group.label} 순서 편집 목록`}>
               {orderedItems.map((item, index) => {
                 const isDragging = dragging?.groupKey === group.key && dragging.id === item.id;
-                const showTopDropLine = index === 0 && effectiveDropGap === 0;
-                const showBottomDropLine = effectiveDropGap === index + 1;
+                const isGroupDragging = dragging?.groupKey === group.key;
+                const shiftY = isGroupDragging && !isDragging ? getReorderShiftY(index, dragSourceIndex, effectiveDropGap, dragging.height) : 0;
 
                 return (
                   <li
                     key={item.id}
                     data-reorder-id={item.id}
+                    style={
+                      isDragging
+                        ? { transform: `translate3d(0, ${dragging.offsetY}px, 0) scale(1.01)` }
+                        : shiftY !== 0
+                          ? { transform: `translate3d(0, ${shiftY}px, 0)` }
+                          : undefined
+                    }
                     onPointerDown={canReorderGroup ? (event) => startDrag(group.key, item.id, event) : undefined}
                     className={cn(
-                      'relative flex min-h-11 items-center justify-between gap-2 bg-card px-3 py-2.5 transition-opacity select-none',
+                      'relative flex min-h-11 items-center justify-between gap-2 bg-card px-3 py-2.5 select-none',
+                      isGroupDragging && !isDragging && 'transition-transform duration-150 ease-out motion-reduce:transition-none',
                       canReorderGroup && 'cursor-grab active:cursor-grabbing',
-                      isDragging && 'bg-muted/35 opacity-45',
+                      isDragging && 'z-20 rounded-lg bg-card shadow-md ring-1 ring-primary/25',
                       item.inactive && 'bg-muted/25 opacity-75'
                     )}
                   >
-                    {showTopDropLine ? <span aria-hidden="true" data-drop-line="top" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[3px] bg-primary" /> : null}
-                    {showBottomDropLine ? <span aria-hidden="true" data-drop-line="bottom" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[3px] bg-primary" /> : null}
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         aria-hidden="true"

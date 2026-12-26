@@ -1,22 +1,23 @@
 'use client';
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
-import { dialog } from '@repo/ui-composition';
-import { Badge, Button, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
+import { TransactionListHeader, dialog } from '@repo/ui-composition';
+import { Badge, Button, Card, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowRight, ArrowUpDown, CircleHelp, Pencil, Plus, RotateCcw, Tags } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, ChevronRight, CircleHelp, Plus, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
 import { useSettingsData } from '../shared/SettingsFrame';
 
-import { CategoryIcon, type CategoryIconKey } from '@/entities/ledger';
+import { type CategoryIconKey } from '@/entities/ledger';
 import {
   CategoryAddOverlay,
   CategoryBlockingOverlay,
   CategoryDisableOverlay,
   CategoryEditOverlay,
+  CategoryIconChip,
   CategoryReorderList,
   buildCategoryUsageSections,
   computeFixedIncomeSummary,
@@ -27,7 +28,7 @@ import {
   type LedgerCategoryItem
 } from '@/features/ledger-budget';
 import { apiClient } from '@/shared/api';
-import { showValidationAlert } from '@/shared/lib';
+import { useAssistantReview, showValidationAlert } from '@/shared/lib';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-5';
@@ -41,6 +42,8 @@ export const BudgetSettingsView = () => {
 
   const [draftBudgets, setDraftBudgets] = useState<Record<string, number | null>>({});
   const [invalidBudgetIds, setInvalidBudgetIds] = useState<Set<string>>(() => new Set());
+  const [proposedName, setProposedName] = useState<string>();
+  const [addition, setAddition] = useState<{ name: string; type: CategoryNature; defaultBudget: string }>();
   const [addOpen, setAddOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<LedgerCategoryItem | null>(null);
   const [disablingCategory, setDisablingCategory] = useState<LedgerCategoryItem | null>(null);
@@ -49,7 +52,7 @@ export const BudgetSettingsView = () => {
   const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
 
   const invalidateSettings = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })]);
   };
 
   const handleMutationError = (error: unknown, fallbackTitle: string) => {
@@ -59,8 +62,8 @@ export const BudgetSettingsView = () => {
   };
 
   const createCategory = useMutation({
-    mutationFn: async (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey }) =>
-      (await apiClient.post(`/ledgers/${ledgerId}/categories`, { ...payload, defaultBudget: '0' })).data,
+    mutationFn: async (payload: { name: string; type: CategoryNature; color: number; iconKey: CategoryIconKey; defaultBudget: string }) =>
+      (await apiClient.post(`/ledgers/${ledgerId}/categories`, payload)).data,
     onSuccess: async () => {
       await invalidateSettings();
     },
@@ -225,7 +228,7 @@ export const BudgetSettingsView = () => {
     if (payload.type !== category.type) {
       const confirmed = await dialog.confirm({
         title: '분류 유형을 변경할까요?',
-        description: '과거·현재·미래 모든 월의 소비 지출과 저축·투자 통계가 다시 집계돼요.',
+        description: '과거·현재·미래 모든 월의 소비성 지출과 저축성 지출 통계가 다시 집계돼요.',
         confirmText: '변경',
         cancelText: '취소'
       });
@@ -312,9 +315,33 @@ export const BudgetSettingsView = () => {
     setDraftBudgets((prev) => ({ ...prev, [category.id]: 0 }));
   };
 
-  const handleStartReorder = () => {
+  const resolveProposedOrderIds = (proposedText: string | null | undefined): string[] => {
+    const defaultIds = activeCategories.map((item) => item.id);
+    if (!proposedText?.trim()) return defaultIds;
+    const byName = new Map(activeCategories.map((item) => [item.name.trim(), item.id]));
+    const tokens = proposedText
+      .split(/[\n,>→]+/)
+      .map((token) => token.replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      const matchedId = byName.get(token);
+      if (matchedId && !seen.has(matchedId)) {
+        ordered.push(matchedId);
+        seen.add(matchedId);
+      }
+    }
+    if (ordered.length === 0) return defaultIds;
+    for (const id of defaultIds) {
+      if (!seen.has(id)) ordered.push(id);
+    }
+    return ordered;
+  };
+
+  const handleStartReorder = (proposedIds?: string[]) => {
     if (!canConfigure || activeCategories.length < 2) return;
-    setOrderDraftIds(activeCategories.map((item) => item.id));
+    setOrderDraftIds(proposedIds && proposedIds.length === activeCategories.length ? proposedIds : activeCategories.map((item) => item.id));
     setIsReordering(true);
   };
 
@@ -336,122 +363,193 @@ export const BudgetSettingsView = () => {
     moveOrderDraft(fromIndex, targetIndex);
   };
 
+  useAssistantReview(settings.ledger.id, ['defaultBudget', 'categoryCreate', 'categoryEdit', 'categoryOrder', 'categoryDelete', 'categoryDisable', 'categoryRestore'], (action) => {
+    if (!canConfigure) return;
+    if (action.kind === 'categoryCreate') {
+      if (addOpen) return void dialog.alert({ title: '먼저 작성 중인 분류를 저장하거나 취소해 주세요.' });
+      setAddition(action.value ? { name: action.value, type: action.categoryType ?? 'consumption', defaultBudget: action.defaultBudget ?? '0' } : undefined);
+      return setAddOpen(true);
+    }
+    setProposedName(action.kind === 'categoryEdit' && action.field === 'name' && action.value ? action.value : undefined);
+    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value));
+    const category = allCategories.find((row) => row.id === action.targetId);
+    if (!category) return;
+    switch (action.kind) {
+      case 'categoryDelete':
+        void handleDeleteUnused(category);
+        break;
+      case 'categoryRestore':
+        void handleRestoreCategory(category);
+        break;
+      case 'categoryDisable':
+        void handleRequestDisable(category);
+        break;
+      case 'defaultBudget':
+        if (action.after) handleDraftBudgetChange(category.id, Number(action.after));
+        Array.from(document.querySelectorAll<HTMLElement>('[data-budget-id]'))
+          .find((el) => el.dataset.budgetId === category.id && el.getClientRects().length)
+          ?.scrollIntoView({ block: 'center' });
+        break;
+      default:
+        setEditingCategory(category);
+    }
+  });
+
   const settlementTargets = disablingCategory ? activeCategories.filter((item) => item.id !== disablingCategory.id) : [];
 
   return (
     <div className="flex flex-col gap-5">
       {!canConfigure ? <NoticeBox variant="warning">분류·예산 설정을 볼 수는 있지만, 현재 권한(구성원)으로는 수정할 수 없어요.</NoticeBox> : null}
 
-      {/* 활성 분류 · 기본 예산 */}
-      <section className={sectionClass} aria-label="분류 및 기본 예산 관리">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Tags aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            <h2 className="truncate text-base font-bold">분류 · 기본 예산</h2>
+      {/* 상단 고정 수입 대비 기본 예산 비교 요약 박스 */}
+      <section className={cn(sectionClass, 'flex flex-col gap-section-gap')} aria-label="기본 예산 요약">
+        <div className="flex flex-col gap-1.5 tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col items-start gap-0.5">
+              <span className="text-sm font-semibold text-foreground">고정 수입 대비 차액</span>
+              <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
+            </div>
+            {!hasFixedIncome ? (
+              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
+                <Link href="/settings/fixed">
+                  고정 수입 설정 <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            ) : difference !== null ? (
+              <Badge size="sm" variant={difference === 0 ? 'neutral' : difference > 0 ? 'income' : 'expense'}>
+                {difference === 0 ? '일치' : difference > 0 ? '추가 배정 필요' : '초과 배정'}
+              </Badge>
+            ) : null}
           </div>
-          {isReordering ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={reorderCategories.isPending}
-                onClick={() => {
-                  setIsReordering(false);
-                  setOrderDraftIds([]);
-                }}
-              >
-                취소
-              </Button>
-              <Button type="button" variant="primary" size="sm" disabled={reorderCategories.isPending} onClick={() => reorderCategories.mutate(orderDraftIds)}>
-                {reorderCategories.isPending ? '저장 중…' : '완료'}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {activeCategories.length > 1 ? (
-                <Button type="button" variant="outline" size="sm" aria-label="분류 순서 변경" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={handleStartReorder}>
-                  <ArrowUpDown className="size-3.5" />
-                  <span className="hidden min-[380px]:inline">순서 변경</span>
-                </Button>
-              ) : null}
-              <Button type="button" variant="outline" size="sm" aria-label="분류 추가" className="shrink-0 px-2.5 min-[380px]:px-3" disabled={!canConfigure} onClick={() => setAddOpen(true)}>
-                <Plus className="size-4" /> 추가
-              </Button>
-            </div>
-          )}
+          <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
         </div>
 
+        <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3 tabular-nums">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
+            <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
+            <dt className="text-[11px] font-medium text-muted-foreground">기본 예산 총액</dt>
+            <dd className="text-sm font-bold whitespace-nowrap text-foreground">{formatWon(activeDefaultBudgetTotal)}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* 활성 분류 · 기본 예산 */}
+      <Card padding="none" className="gap-0 overflow-hidden" aria-label="분류 및 기본 예산 관리">
+        <TransactionListHeader
+          title="분류 · 기본 예산"
+          count={activeCategories.length}
+          trailing={
+            isReordering ? (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={reorderCategories.isPending}
+                  onClick={() => {
+                    setIsReordering(false);
+                    setOrderDraftIds([]);
+                  }}
+                >
+                  취소
+                </Button>
+                <Button type="button" variant="primary" size="sm" disabled={reorderCategories.isPending} onClick={() => reorderCategories.mutate(orderDraftIds)}>
+                  {reorderCategories.isPending ? '저장 중…' : '완료'}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {activeCategories.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="분류 순서 변경"
+                    className="shrink-0 px-2.5 sm:px-3"
+                    disabled={!canConfigure}
+                    onClick={() => handleStartReorder()}
+                  >
+                    <ArrowUpDown className="size-3.5" />
+                    <span className="hidden sm:inline">순서 변경</span>
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="분류 추가"
+                  className="shrink-0 px-3 min-[380px]:px-3"
+                  disabled={!canConfigure || addOpen}
+                  onClick={() => setAddOpen(true)}
+                >
+                  <Plus className="size-4" /> 추가
+                </Button>
+              </div>
+            )
+          }
+        />
+
+        <CategoryAddOverlay
+          key={addOpen ? 'add' : 'closed'}
+          proposal={addition}
+          open={addOpen}
+          onOpenChange={(open) => {
+            setAddOpen(open);
+            if (!open) setAddition(undefined);
+          }}
+          categories={allCategories}
+          isPending={createCategory.isPending}
+          onSubmit={async (payload) => {
+            try {
+              await createCategory.mutateAsync(payload);
+              return true;
+            } catch {
+              return false;
+            }
+          }}
+        />
+
         {isReordering ? (
-          <CategoryReorderList
-            orderedCategories={orderedActiveCategories}
-            allCategories={allCategories}
-            orderDraftIds={orderDraftIds}
-            getDraftBudget={getDraftBudget}
-            onMove={moveOrderDraft}
-            onMoveToGap={moveOrderDraftToGap}
-          />
+          <div className="p-4 sm:p-5">
+            <CategoryReorderList
+              orderedCategories={orderedActiveCategories}
+              allCategories={allCategories}
+              orderDraftIds={orderDraftIds}
+              getDraftBudget={getDraftBudget}
+              onMove={moveOrderDraft}
+              onMoveToGap={moveOrderDraftToGap}
+            />
+          </div>
         ) : (
           <>
-            {/* 고정 수입 대비 기본 예산 비교 요약 바 */}
-            <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-border bg-muted/25 p-3 sm:p-3.5">
-              <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3.5 py-3 shadow-2xs tabular-nums">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-col items-start gap-0.5">
-                    <span className="text-sm font-semibold text-foreground">고정 수입 − 기본 예산</span>
-                    <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
-                  </div>
-                  {!hasFixedIncome ? (
-                    <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
-                      <Link href="/settings/fixed">
-                        고정 수입 설정 <ArrowRight className="size-3.5" />
-                      </Link>
-                    </Button>
-                  ) : null}
-                </div>
-                <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
-              </div>
-
-              <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-2.5 tabular-nums">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
-                  <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
-                  <dt className="text-[11px] font-medium text-muted-foreground">기본 예산 총액</dt>
-                  <dd className="text-sm font-bold whitespace-nowrap text-foreground">{formatWon(activeDefaultBudgetTotal)}</dd>
-                </div>
-              </dl>
-            </div>
-
             {/* 모바일 목록 */}
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border md:hidden">
+            <div className="divide-y divide-border md:hidden">
               {activeCategories.map((category) => {
                 const currentBudget = getDraftBudget(category);
                 const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
-                  <div key={category.id} className="flex flex-col gap-2.5 p-3">
-                    <div className="flex items-center gap-2">
-                      <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
-                        <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
+                  <div key={category.id} data-budget-id={category.id} className="flex flex-col gap-section-gap p-3">
+                    <button
+                      type="button"
+                      disabled={!canConfigure}
+                      aria-label={`${category.name} 수정`}
+                      onClick={() => setEditingCategory(category)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <CategoryIconChip name={category.name} iconKey={category.iconKey} color={colorValue} />
+                        <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
+                        <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
+                          {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                        </Badge>
                       </span>
-                      <strong className="truncate text-sm font-bold text-foreground">{category.name}</strong>
-                      <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
-                        {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
-                      </Badge>
-                      <button
-                        type="button"
-                        disabled={!canConfigure}
-                        aria-label={`${category.name} 수정`}
-                        title={`${category.name} 수정`}
-                        onClick={() => setEditingCategory(category)}
-                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                    </div>
+                      {canConfigure ? <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : null}
+                    </button>
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
@@ -509,14 +607,14 @@ export const BudgetSettingsView = () => {
             </div>
 
             {/* 태블릿/PC 테이블 */}
-            <div className="hidden overflow-hidden rounded-lg border border-border md:block">
-              <table className="w-full table-fixed border-collapse text-sm">
+            <div className="hidden md:block">
+              <table className="w-full border-collapse text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr className="border-b border-border">
-                    <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
                       분류
                     </th>
-                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>전년 평균 지출</span>
                         <Popover>
@@ -535,7 +633,7 @@ export const BudgetSettingsView = () => {
                         </Popover>
                       </div>
                     </th>
-                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-32 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>올해 평균 지출</span>
                         <Popover>
@@ -554,10 +652,10 @@ export const BudgetSettingsView = () => {
                         </Popover>
                       </div>
                     </th>
-                    <th scope="col" className="w-24 px-2 py-2.5 text-right font-medium whitespace-nowrap">
+                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       당월 지출
                     </th>
-                    <th scope="col" className="w-36 px-3 py-2.5 text-right font-medium">
+                    <th scope="col" className="w-36 px-3 py-list-y text-right font-medium">
                       기본 예산
                     </th>
                   </tr>
@@ -569,37 +667,40 @@ export const BudgetSettingsView = () => {
                     const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
-                      <tr key={category.id} className="hover:bg-muted/20">
-                        <td className="px-3 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-white" style={{ backgroundColor: colorValue }}>
-                              <CategoryIcon name={category.name} iconKey={category.iconKey as CategoryIconKey} size="xs" />
-                            </span>
-                            <span className="truncate font-semibold text-foreground">{category.name}</span>
-                            <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="shrink-0">
+                      <tr
+                        key={category.id}
+                        data-budget-id={category.id}
+                        onClick={(event) => {
+                          if (!canConfigure) return;
+                          if ((event.target as HTMLElement).closest('input, button, label, a')) return;
+                          setEditingCategory(category);
+                        }}
+                        className={cn('transition-colors', canConfigure && 'cursor-pointer hover:bg-muted/35')}
+                      >
+                        <td className="px-3 py-list-y">
+                          <button
+                            type="button"
+                            disabled={!canConfigure}
+                            aria-label={`${category.name} 수정`}
+                            onClick={() => setEditingCategory(category)}
+                            className="flex cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
+                          >
+                            <CategoryIconChip name={category.name} iconKey={category.iconKey} color={colorValue} />
+                            <span className="font-semibold whitespace-nowrap text-foreground">{category.name}</span>
+                            <Badge size="sm" variant={category.type === 'saving_investment' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
                               {category.type === 'saving_investment' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
                             </Badge>
-                            <button
-                              type="button"
-                              disabled={!canConfigure}
-                              aria-label={`${category.name} 수정`}
-                              title={`${category.name} 수정`}
-                              onClick={() => setEditingCategory(category)}
-                              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <Pencil className="size-3.5" />
-                            </button>
-                          </div>
+                          </button>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
                             {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
                         </td>
-                        <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums">
+                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(toSafeInt(category.currentMonthSpent))}</span>
                         </td>
                         <td className="px-3 py-2">
@@ -632,22 +733,24 @@ export const BudgetSettingsView = () => {
                 </tbody>
               </table>
             </div>
-
-            <div className="mt-4 flex justify-end">
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                className="w-full sm:w-auto"
-                disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
-                onClick={() => void handleSaveDefaultBudgets()}
-              >
-                {saveDefaultBudgets.isPending ? '저장 중…' : '기본 예산 저장'}
-              </Button>
-            </div>
           </>
         )}
-      </section>
+      </Card>
+
+      {!isReordering ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            className="w-full sm:w-auto"
+            disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
+            onClick={() => void handleSaveDefaultBudgets()}
+          >
+            {saveDefaultBudgets.isPending ? '저장 중…' : '기본 예산 저장'}
+          </Button>
+        </div>
+      ) : null}
 
       {/* 비활성화된 분류 */}
       {disabledCategories.length > 0 ? (
@@ -655,7 +758,7 @@ export const BudgetSettingsView = () => {
           <h2 className="mb-3 text-base font-bold">비활성화된 분류</h2>
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
             {disabledCategories.map((category) => (
-              <div key={category.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2.5">
+              <div key={category.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-list-y">
                 <div className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ backgroundColor: getCategoryColorValue(category.color, allCategories.indexOf(category)) }} />
                   <span className="truncate text-sm font-semibold text-muted-foreground">{category.name}</span>
@@ -670,28 +773,17 @@ export const BudgetSettingsView = () => {
         </section>
       ) : null}
 
-      <CategoryAddOverlay
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        categories={allCategories}
-        isPending={createCategory.isPending}
-        onSubmit={async (payload) => {
-          try {
-            await createCategory.mutateAsync(payload);
-            return true;
-          } catch {
-            return false;
-          }
-        }}
-      />
-
       <CategoryEditOverlay
         key={editingCategory?.id ?? 'none'}
+        proposedName={proposedName}
         category={editingCategory}
         categories={allCategories}
         recurringRules={settings.recurringRules}
         isPending={updateCategory.isPending || deleteCategory.isPending || disableCategory.isPending}
-        onClose={() => setEditingCategory(null)}
+        onClose={() => {
+          setEditingCategory(null);
+          setProposedName(undefined);
+        }}
         onSubmit={handleEditSubmit}
         onDeleteUnused={(category) => void handleDeleteUnused(category)}
         onRequestDisable={(category) => void handleRequestDisable(category)}

@@ -23,6 +23,7 @@
 - 응답에는 필요한 필드만 포함하고 데이터베이스 row나 내부 security state를 무심코 그대로 노출하지 않습니다.
 - `main.ts`의 로컬 서버와 `api/index.ts`의 Vercel handler는 [`src/app.setup.ts`](../../apps/server/src/app.setup.ts)의 `configureApp`으로 동일한 `AppModule`, CORS, Swagger 설정을 공유합니다. 부트스트랩·CORS·보안 미들웨어·전역 pipe를 바꾸면 `app.setup.ts`를 단일 기준으로 수정합니다.
 - 새 Controller·엔드포인트·DTO를 추가하거나 변경할 때는 `@nestjs/swagger`(`@ApiTags`, `@ApiOperation`, `@ApiCookieAuth`, 요청/응답 스키마)를 함께 작성하고, 새 기능 모듈은 [`src/openapi-export.ts`](../../apps/server/src/openapi-export.ts)에 등록한 뒤 루트에서 `pnpm api:types`를 실행해 도메인별 클라이언트 OpenAPI 타입(`apps/client/shared/types/api/*.d.ts`)을 최신화합니다. Swagger UI는 로컬·Preview 환경에서만 활성화하며 운영(`VERCEL_ENV === 'production'`)에서는 비활성화를 유지합니다.
+- 도메인 기능·DB 스키마·암호화 필드·라우트가 추가되거나 변경될 때는 AI 비서 도구([`src/features/ai/ai-tools.service.ts`](../../apps/server/src/features/ai/ai-tools.service.ts))와 허용 이동 경로([`src/features/ai/ai.dto.ts`](../../apps/server/src/features/ai/ai.dto.ts))도 함께 동기화합니다.
 - `CORS_ALLOW_ORIGINS`는 쉼표 구분 allowlist입니다. 와일드카드로 완화하거나 credentials와 함께 임의 origin을 허용하지 않습니다.
 - 데이터베이스 URL, Redis URL/token, 허용 origin은 환경 변수로만 주입합니다. 값 자체나 연결 문자열을 로그에 기록하지 않습니다.
 

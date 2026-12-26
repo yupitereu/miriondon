@@ -30,9 +30,9 @@ export class LedgerPlanController {
     return this.plan.getPlan(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
-  /** 플러스 1개월 무료 체험을 시작한다. */
+  /** 이용권으로 플러스 무료 체험을 시작한다. */
   @Post('trial')
-  @ApiOperation({ operationId: 'startLedgerPlanTrial', summary: '플러스 1개월 무료 체험 시작' })
+  @ApiOperation({ operationId: 'startLedgerPlanTrial', summary: '이용권으로 플러스 무료 체험 시작' })
   @ApiOkResponse({ type: LedgerOkDto })
   startTrial(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
     const parsedId = ledgerIdSchema.safeParse(ledgerId);
