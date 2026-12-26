@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
-import { ledgerInvitations, ledgerMembers, ledgers } from '../../../infra/database/schema';
+import { ledgerInvitations, ledgerMembers } from '../../../infra/database/schema';
 
 import { LedgerMemberSettingsService } from './ledger-member-settings.service';
 

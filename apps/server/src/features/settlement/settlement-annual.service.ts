@@ -6,9 +6,9 @@ import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
 import { cards, categories, expenseOccurrences, expenses, expenseSplits, incomeItems, incomes, ledgerMonths, ledgers, monthlyBudgets, receivables } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
-import { allocateOccurrenceCategoryExpenses } from './expense-allocation';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
+import { allocateOccurrenceCategoryExpenses } from './expense-allocation';
 import { SettlementTotalsService } from './settlement-totals.service';
 import type { AnnualQueryInput, AnnualSettlementExpenseItemDto, AnnualSettlementIncomeItemDto, AnnualSettlementResponseDto, SettlementMonthlyIncomeTotalsDto } from './settlement.dto';
 

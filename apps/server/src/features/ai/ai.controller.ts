@@ -15,10 +15,10 @@ import { AiActionApplyService } from './ai-action-apply.service';
 import { actionSchema, AiActionApplyRequestDto, AiActionApplyResponseDto, AiActionDto, AiActionReviewDto, applyAiActionsSchema } from './ai-actions.dto';
 import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
-import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS } from './ai-transaction-table';
 import { AiImportService } from './ai-import.service';
 import { casualNotice, prefersCasual } from './ai-reply';
 import { AiRulesService } from './ai-rules.service';
+import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS } from './ai-transaction-table';
 import { AI_ENTRY_SOURCES, AI_RULE_MAX_LENGTH, AiChatResponseDto, AiRulesDto, aiChatRequestSchema, updateAiRulesSchema } from './ai.dto';
 import { AiService } from './ai.service';
 

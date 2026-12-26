@@ -112,17 +112,12 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
   const periodControl = <LedgerMonthPicker value={periodMonth} onChange={(val) => void handlePeriodChange(val)} getCellStatus={getMonthCellStatus} disabled={isPeriodPickerDisabled} />;
 
-  if (profile.isPending || (!activeLedgerId && profile.isFetching) || (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))) {
-    return (
-      <SettlementLoadingShell
-        title="월별 결산"
-        mode="monthly"
-        ledgers={shellLedgers}
-        ledgerId={activeLedgerId}
-        onLedgerChange={setSelectedLedgerId}
-        periodControl={periodControl}
-      />
-    );
+  if (
+    profile.isPending ||
+    (!activeLedgerId && profile.isFetching) ||
+    (Boolean(activeLedgerId) && (settlementQuery.isPending || incomesQuery.isPending || memberProfiles.isPending || ledgerMonthKeysQuery.isPending))
+  ) {
+    return <SettlementLoadingShell title="월별 결산" mode="monthly" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} periodControl={periodControl} />;
   }
 
   if (profile.isError || (Boolean(activeLedgerId) && (settlementQuery.isError || incomesQuery.isError || memberProfiles.isError || ledgerMonthKeysQuery.isError))) {
@@ -221,7 +216,6 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
 
   const draftValues = categoryBudgets.map((item) => budgetDraft[item.id]);
   const draftTotal = draftValues.every((value) => value != null && Number.isSafeInteger(value)) ? draftValues.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
-  const monthKey = ({ year, month }: PeriodMonthValue) => `${year}-${String(month).padStart(2, '0')}`;
 
   // 수입이 등록된 월에서 수입 합계와 다른 예산을 저장할 때는 의도된 차액인지 재확인한다.
   const handleSaveBudget = async (event: FormEvent<HTMLFormElement>) => {

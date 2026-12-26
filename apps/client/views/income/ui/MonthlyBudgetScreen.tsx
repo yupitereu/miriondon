@@ -17,8 +17,8 @@ import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-b
 import { apiClient } from '@/shared/api';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { AnnualSettlementResponseDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
-import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 import { useUnsavedChanges } from '@/shared/ui';
+import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const budgetDifferenceSummary = (difference: number) => (difference > 0 ? `월 예산이 수입보다 ${formatWon(difference)} 적어요.` : `월 예산이 수입보다 ${formatWon(-difference)} 많아요.`);
@@ -153,10 +153,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
       return data;
     },
     onSuccess: async (_result, input) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'settlement'] }),
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', input.ledgerId] })
-      ]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', input.ledgerId] })]);
       toast({ title: `${input.period.month}월 예산을 저장했어요` });
     },
     onError: (err) => {
@@ -268,9 +265,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
       <Accordion type="single" collapsible>
         <AccordionItem value="mismatch" className="border-b-0">
           <AccordionTrigger className="items-start py-0 text-left leading-5 font-bold hover:no-underline [&>svg]:mt-0.5">
-            <span>
-              수입과 예산이 일치하지 않는 월이 있습니다. ({formatMismatchSummary(mismatchMonths)})
-            </span>
+            <span>수입과 예산이 일치하지 않는 월이 있습니다. ({formatMismatchSummary(mismatchMonths)})</span>
           </AccordionTrigger>
           <AccordionContent className="[&>div]:pb-0">
             <div className="mt-2.5 divide-y divide-warning/20 border-t border-warning/20 pt-1">
@@ -281,10 +276,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                     key={`${item.year}-${item.month}`}
                     type="button"
                     onClick={() => void handlePeriodChange({ year: item.year, month: item.month })}
-                    className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-3 py-1.5 text-left text-xs tabular-nums transition-opacity hover:opacity-80',
-                      isCurrent && 'font-bold'
-                    )}
+                    className={cn('flex w-full cursor-pointer items-center justify-between gap-3 py-1.5 text-left text-xs tabular-nums transition-opacity hover:opacity-80', isCurrent && 'font-bold')}
                   >
                     <span>
                       {item.year}년 {item.month}월{isCurrent ? ' (현재)' : ''}
@@ -384,174 +376,183 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
               <>
                 {/* 모바일 목록 */}
                 <div className="divide-y divide-border md:hidden">
-                {categories.map((item) => {
-                  const draftValue = draft[item.id] ?? null;
-                  const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
-                  const delta = isValidInt ? draftValue - item.budget : 0;
-                  const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
-                  const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
-                  const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
-                  const colorValue = getCategoryColorValue(item.color);
+                  {categories.map((item) => {
+                    const draftValue = draft[item.id] ?? null;
+                    const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
+                    const delta = isValidInt ? draftValue - item.budget : 0;
+                    const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
+                    const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
+                    const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
+                    const colorValue = getCategoryColorValue(item.color);
 
-                  return (
-                    <div key={item.id} className="flex flex-col gap-section-gap p-3">
-                      <div className="flex items-center gap-2">
-                        <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                        <strong className="truncate text-sm font-bold text-foreground">{item.name}</strong>
-                        <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="shrink-0">
-                          {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
-                        </Badge>
-                      </div>
-
-                      <div className="flex flex-col gap-1 text-xs tabular-nums">
-                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                          <span>기존 월 예산</span>
-                          <span className={cn('font-semibold', delta !== 0 ? 'text-primary' : 'text-foreground')}>
-                            {delta !== 0 ? `${formatWon(item.budget)} (${formatSignedWon(delta)})` : formatWon(item.budget)}
-                          </span>
+                    return (
+                      <div key={item.id} className="flex flex-col gap-section-gap p-3">
+                        <div className="flex items-center gap-2">
+                          <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                          <strong className="truncate text-sm font-bold text-foreground">{item.name}</strong>
+                          <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="shrink-0">
+                            {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                          </Badge>
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                          <span>당월 지출</span>
-                          <span className={cn('font-semibold', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(item.spent)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                          <span>예상 잔액</span>
-                          <span className={cn('font-semibold', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
-                            {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
-                          </span>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-2">
-                        <label htmlFor={`mobile-monthly-budget-${item.id}`} className="shrink-0 text-xs text-muted-foreground">
-                          월 예산
-                        </label>
-                        <NumberInput
-                          id={`mobile-monthly-budget-${item.id}`}
-                          size="md"
-                          placeholder="0"
-                          suffix="원"
-                          allowNegative={false}
-                          wrapperClassName="flex-1"
-                          value={draftValue}
-                          onValueChange={(value) => {
-                            setDraft((current) => ({ ...current, [item.id]: value }));
-                            setError('');
-                          }}
-                        />
-                      </div>
+                        <div className="flex flex-col gap-1 text-xs tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                            <span>기존 월 예산</span>
+                            <span className={cn('font-semibold', delta !== 0 ? 'text-primary' : 'text-foreground')}>
+                              {delta !== 0 ? `${formatWon(item.budget)} (${formatSignedWon(delta)})` : formatWon(item.budget)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                            <span>당월 지출</span>
+                            <span className={cn('font-semibold', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(item.spent)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                            <span>예상 잔액</span>
+                            <span className={cn('font-semibold', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
+                              {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
+                            </span>
+                          </div>
+                        </div>
 
-                      {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                        <div className="flex items-center gap-2">
+                          <label htmlFor={`mobile-monthly-budget-${item.id}`} className="shrink-0 text-xs text-muted-foreground">
+                            월 예산
+                          </label>
+                          <NumberInput
+                            id={`mobile-monthly-budget-${item.id}`}
+                            size="md"
+                            placeholder="0"
+                            suffix="원"
+                            allowNegative={false}
+                            wrapperClassName="flex-1"
+                            value={draftValue}
+                            onValueChange={(value) => {
+                              setDraft((current) => ({ ...current, [item.id]: value }));
                               setError('');
                             }}
-                            className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
-                          >
-                            {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
-                          </button>
+                          />
                         </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
 
-              {/* 태블릿/PC 테이블 */}
-              <div className="hidden md:block">
-                <table className="w-full border-collapse text-sm">
-                  <thead className="bg-muted/40 text-xs text-muted-foreground">
-                    <tr className="border-b border-border">
-                      <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
-                        분류
-                      </th>
-                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
-                        기존 예산
-                      </th>
-                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
-                        당월 지출
-                      </th>
-                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
-                        예상 잔액
-                      </th>
-                      <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-40">
-                        월 예산
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {categories.map((item) => {
-                      const draftValue = draft[item.id] ?? null;
-                      const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
-                      const delta = isValidInt ? draftValue - item.budget : 0;
-                      const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
-                      const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
-                      const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
-                      const colorValue = getCategoryColorValue(item.color);
+                        {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                                setError('');
+                              }}
+                              className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                            >
+                              {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
 
-                      return (
-                        <tr key={item.id}>
-                          <td className="px-3 py-list-y">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                              <label htmlFor={`monthly-budget-${item.id}`} className="font-semibold whitespace-nowrap text-foreground">
-                                {item.name}
-                              </label>
-                              <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
-                                {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
-                              </Badge>
-                            </div>
-                          </td>
-                          <td className="px-2 py-list-y text-right tabular-nums">
-                            <div className="flex flex-col items-end">
-                              <span className="font-medium text-foreground whitespace-nowrap">{formatWon(item.budget)}</span>
-                              {delta !== 0 ? <span className={cn('text-[11px] font-semibold whitespace-nowrap', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>{formatSignedWon(delta)}</span> : null}
-                            </div>
-                          </td>
-                          <td className={cn('px-2 py-list-y text-right font-medium whitespace-nowrap tabular-nums', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatWon(item.spent)}</td>
-                          <td className={cn('px-2 py-list-y text-right font-semibold whitespace-nowrap tabular-nums', projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground')}>
-                            {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
-                          </td>
-                          <td className="px-3 py-list-y">
-                            <div className="flex flex-col items-end gap-1">
-                              <NumberInput
-                                id={`monthly-budget-${item.id}`}
-                                size="md"
-                                placeholder="0"
-                                suffix="원"
-                                allowNegative={false}
-                                wrapperClassName="w-full"
-                                value={draftValue}
-                                onValueChange={(value) => {
-                                  setDraft((current) => ({ ...current, [item.id]: value }));
-                                  setError('');
-                                }}
-                              />
-                              {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                {/* 태블릿/PC 테이블 */}
+                <div className="hidden md:block">
+                  <table className="w-full border-collapse text-sm">
+                    <thead className="bg-muted/40 text-xs text-muted-foreground">
+                      <tr className="border-b border-border">
+                        <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
+                          분류
+                        </th>
+                        <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                          기존 예산
+                        </th>
+                        <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
+                          당월 지출
+                        </th>
+                        <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                          예상 잔액
+                        </th>
+                        <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-40">
+                          월 예산
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {categories.map((item) => {
+                        const draftValue = draft[item.id] ?? null;
+                        const isValidInt = draftValue !== null && Number.isSafeInteger(draftValue);
+                        const delta = isValidInt ? draftValue - item.budget : 0;
+                        const projectedRemaining = isValidInt ? draftValue + item.carryOver - item.spent : null;
+                        const adjustedValue = difference !== null && difference !== 0 && isValidInt ? draftValue + difference : null;
+                        const canApplyDifference = adjustedValue !== null && Number.isSafeInteger(adjustedValue) && adjustedValue >= 0;
+                        const colorValue = getCategoryColorValue(item.color);
+
+                        return (
+                          <tr key={item.id}>
+                            <td className="px-3 py-list-y">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                                <label htmlFor={`monthly-budget-${item.id}`} className="font-semibold whitespace-nowrap text-foreground">
+                                  {item.name}
+                                </label>
+                                <Badge size="sm" variant={item.nature === 'saving' ? 'income' : 'neutral'} className="hidden shrink-0 lg:inline-flex">
+                                  {item.nature === 'saving' ? CATEGORY_NATURE_LABELS.saving_investment : CATEGORY_NATURE_LABELS.consumption}
+                                </Badge>
+                              </div>
+                            </td>
+                            <td className="px-2 py-list-y text-right tabular-nums">
+                              <div className="flex flex-col items-end">
+                                <span className="font-medium text-foreground whitespace-nowrap">{formatWon(item.budget)}</span>
+                                {delta !== 0 ? (
+                                  <span className={cn('text-[11px] font-semibold whitespace-nowrap', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>{formatSignedWon(delta)}</span>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td className={cn('px-2 py-list-y text-right font-medium whitespace-nowrap tabular-nums', item.spent > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                              {formatWon(item.spent)}
+                            </td>
+                            <td
+                              className={cn(
+                                'px-2 py-list-y text-right font-semibold whitespace-nowrap tabular-nums',
+                                projectedRemaining !== null && projectedRemaining < 0 ? 'text-destructive' : 'text-foreground'
+                              )}
+                            >
+                              {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
+                            </td>
+                            <td className="px-3 py-list-y">
+                              <div className="flex flex-col items-end gap-1">
+                                <NumberInput
+                                  id={`monthly-budget-${item.id}`}
+                                  size="md"
+                                  placeholder="0"
+                                  suffix="원"
+                                  allowNegative={false}
+                                  wrapperClassName="w-full"
+                                  value={draftValue}
+                                  onValueChange={(value) => {
+                                    setDraft((current) => ({ ...current, [item.id]: value }));
                                     setError('');
                                   }}
-                                  className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
-                                >
-                                  {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                                />
+                                {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                                      setError('');
+                                    }}
+                                    className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                                  >
+                                    {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </Card>
 
           {error ? (

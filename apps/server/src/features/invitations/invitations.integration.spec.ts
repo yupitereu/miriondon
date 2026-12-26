@@ -11,9 +11,9 @@ import { MailService } from '../../infra/mail/mail.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
-import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
 import { InvitationsService } from './invitations.service';
 
