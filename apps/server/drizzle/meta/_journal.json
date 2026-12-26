@@ -526,6 +526,13 @@
       "when": 1798270100000,
       "tag": "0074_other_asset_membership_gift_card",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798319100000,
+      "tag": "0075_card_plate_colors",
+      "breakpoints": true
     }
   ]
 }

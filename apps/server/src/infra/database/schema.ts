@@ -1105,7 +1105,10 @@ export const cards = app.table(
   (t) => [
     check('cards_annual_fee_month_check', sql`annual_fee_month BETWEEN 1 AND 12`),
     check('cards_plate_orientation_check', sql`plate_orientation IN ('vertical', 'horizontal')`),
-    check('cards_plate_color_check', sql`plate_color IS NULL OR plate_color IN ('obsidian', 'slate', 'silver', 'sand', 'ocean', 'indigo', 'sky', 'teal', 'emerald', 'amber', 'rose', 'coral')`),
+    check(
+      'cards_plate_color_check',
+      sql`plate_color IS NULL OR plate_color IN ('obsidian', 'charcoal', 'slate', 'silver', 'pearl', 'sand', 'espresso', 'bronze', 'champagne', 'amber', 'lemon', 'tangerine', 'coral', 'crimson', 'rose', 'wine', 'blush', 'plum', 'violet', 'lavender', 'indigo', 'navy', 'ocean', 'sky', 'aqua', 'mint', 'teal', 'emerald', 'olive', 'sage')`
+    ),
     unique('cards_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'cards_ledger_owner_member_id_fk', columns: [t.ledgerId, t.ownerMemberId], foreignColumns: [ledgerMembers.ledgerId, ledgerMembers.id] })
       .onDelete('restrict')
