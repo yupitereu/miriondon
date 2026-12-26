@@ -2,4 +2,4 @@ export type { CardBenefitGuideItem, CardPerformanceItem, CardPerformanceRuleProg
 export { CardBenefitGuide } from './ui/CardBenefitGuide';
 export { CardConditionText } from './ui/CardConditionText';
 export { CardPerformanceCard } from './ui/CardPerformanceCard';
-export { MiniCardPlate } from './ui/MiniCardPlate';
+export { CARD_PLATE_PRESETS, MiniCardPlate, getIssuerPlateStyle } from './ui/MiniCardPlate';

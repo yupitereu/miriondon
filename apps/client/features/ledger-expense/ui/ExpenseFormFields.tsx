@@ -1142,8 +1142,83 @@ export const ExpenseFormFields = ({
           </Button>
         </div>
 
-        {draft.recoveries.length > 0 ? (
+        {draft.recoveries.length > 0 ? (() => {
+          const recoveryBaseAmount = draft.paymentPlan === 'installment' ? metrics.installmentRoundTotal : metrics.actualPaid;
+          const count = draft.recoveries.length;
+          const totalRecoveryTarget = draft.recoveries.reduce((sum, item) => sum + (item.targetAmount ?? 0), 0);
+          const totalRecoveryReceived = draft.recoveries.reduce((sum, item) => sum + (item.receivedAmount ?? 0), 0);
+          const remainingRecovery = Math.max(0, totalRecoveryTarget - totalRecoveryReceived);
+          const recoveryPct = totalRecoveryTarget > 0 ? Math.min(100, Math.round((totalRecoveryReceived / totalRecoveryTarget) * 100)) : 0;
+          const isAllReceived = totalRecoveryTarget > 0 && totalRecoveryReceived >= totalRecoveryTarget;
+
+          const applySplit = (includeSelf: boolean) => {
+            if (recoveryBaseAmount <= 0) return;
+            const divisor = includeSelf ? count + 1 : count;
+            const baseShare = Math.floor(recoveryBaseAmount / divisor);
+            const remainder = includeSelf ? 0 : recoveryBaseAmount - baseShare * count;
+            onChange({
+              ...draft,
+              recoveries: draft.recoveries.map((item, idx) => ({
+                ...item,
+                targetAmount: baseShare + (idx === 0 ? remainder : 0)
+              }))
+            });
+          };
+
+          const applyAllReceived = () => {
+            onChange({
+              ...draft,
+              recoveries: draft.recoveries.map((item) => ({
+                ...item,
+                receivedAmount: item.targetAmount ?? 0
+              }))
+            });
+          };
+
+          return (
           <div className="flex flex-col gap-2.5">
+            {recoveryBaseAmount > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button type="button" variant="outline" size="sm" onClick={() => applySplit(true)}>
+                  {count === 1 ? '1/2 분할' : `나 포함 1/${count + 1}`}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => applySplit(false)}>
+                  {count === 1 ? '전액' : `상대만 1/${count}`}
+                </Button>
+                {count >= 2 && totalRecoveryTarget > 0 && !isAllReceived ? (
+                  <Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={applyAllReceived}>
+                    전액 받음
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {totalRecoveryTarget > 0 ? (
+              <div className="flex flex-col gap-1.5 rounded-lg bg-muted/45 px-3 py-2 text-xs tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    받은 금액 {formatWon(totalRecoveryReceived)} <span className="font-normal text-muted-foreground">/ {formatWon(totalRecoveryTarget)}</span>
+                  </span>
+                  <span className={isAllReceived ? 'font-bold text-positive' : 'font-semibold text-muted-foreground'}>
+                    {isAllReceived ? '정산 완료 (100%)' : `남은 금액 ${formatWon(remainingRecovery)} (${recoveryPct}%)`}
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="1/N 정산 회수 진행률"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={recoveryPct}
+                  className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                >
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${isAllReceived ? 'bg-positive' : 'bg-primary'}`}
+                    style={{ width: `${recoveryPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
             {draft.recoveries.map((rec, index) => {
               const isCustomPerson = Boolean(rec.isCustomPerson) || !rec.counterpartyMemberId;
 
@@ -1219,11 +1294,13 @@ export const ExpenseFormFields = ({
                     ) : null}
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor={`${idPrefix}-rec-target-${rec.id}`} className="text-xs font-semibold text-foreground">
-                        회수 대상 금액
-                      </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-h-5 items-center">
+                        <label htmlFor={`${idPrefix}-rec-target-${rec.id}`} className="text-xs font-semibold text-foreground">
+                          총 받을 금액
+                        </label>
+                      </div>
                       <NumberInput
                         id={`${idPrefix}-rec-target-${rec.id}`}
                         value={rec.targetAmount}
@@ -1234,35 +1311,22 @@ export const ExpenseFormFields = ({
                             recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, targetAmount: value } : item))
                           })
                         }
+                        wrapperClassName="min-w-0"
                         suffix="원"
                         placeholder="0"
                       />
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor={`${idPrefix}-rec-received-${rec.id}`} className="text-xs font-semibold text-foreground">
-                        회수한 금액
-                      </label>
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <NumberInput
-                          id={`${idPrefix}-rec-received-${rec.id}`}
-                          value={rec.receivedAmount}
-                          invalid={Boolean(invalidFields?.recoveryReceived[rec.id])}
-                          onValueChange={(value) =>
-                            onChange({
-                              ...draft,
-                              recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, receivedAmount: value } : item))
-                            })
-                          }
-                          wrapperClassName="min-w-0 flex-1"
-                          suffix="원"
-                          placeholder="0"
-                        />
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-h-5 items-center justify-between gap-1">
+                        <label htmlFor={`${idPrefix}-rec-received-${rec.id}`} className="truncate text-xs font-semibold text-foreground">
+                          받은 금액
+                        </label>
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant="outline"
                           size="sm"
-                          className="shrink-0"
+                          className="h-5 min-h-0 shrink-0 rounded px-1.5 text-[10px] leading-none"
                           onClick={() =>
                             onChange({
                               ...draft,
@@ -1270,40 +1334,66 @@ export const ExpenseFormFields = ({
                             })
                           }
                         >
-                          전액
+                          전액 받음
                         </Button>
                       </div>
+                      <NumberInput
+                        id={`${idPrefix}-rec-received-${rec.id}`}
+                        value={rec.receivedAmount}
+                        invalid={Boolean(invalidFields?.recoveryReceived[rec.id])}
+                        onValueChange={(value) =>
+                          onChange({
+                            ...draft,
+                            recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, receivedAmount: value } : item))
+                          })
+                        }
+                        wrapperClassName="min-w-0"
+                        suffix="원"
+                        placeholder="0"
+                      />
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <span className="text-xs font-semibold text-foreground">입금 계좌</span>
-                    <Select
-                      value={rec.depositAccountId || undefined}
-                      onValueChange={(value) =>
-                        onChange({
-                          ...draft,
-                          recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, depositAccountId: value } : item))
-                        })
-                      }
-                    >
-                      <SelectTrigger aria-label={`입금 계좌 ${index + 1}`} invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id])}>
-                        <SelectValue placeholder="입금 계좌 선택" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {depositAccounts.map((account) => (
-                          <SelectItem key={account.id} value={account.id}>
-                            {account.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {(() => {
+                    const isDepositUnavailable = Boolean(rec.depositAccountId && !depositAccounts.some((account) => account.id === rec.depositAccountId));
+                    return (
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs font-semibold text-foreground">입금 계좌</span>
+                        <Select
+                          value={isDepositUnavailable ? undefined : rec.depositAccountId || undefined}
+                          onValueChange={(value) =>
+                            onChange({
+                              ...draft,
+                              recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, depositAccountId: value } : item))
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            aria-label={`입금 계좌 ${index + 1}`}
+                            invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id] || isDepositUnavailable)}
+                          >
+                            <SelectValue placeholder="입금 계좌 선택" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {depositAccounts.map((account) => (
+                              <SelectItem key={account.id} value={account.id}>
+                                {account.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {isDepositUnavailable ? (
+                          <p className="text-[11px] font-medium text-warning break-keep">기존 계좌가 비공개 처리되어 공개 계좌를 다시 선택해 주세요.</p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
           </div>
-        ) : null}
+          );
+        })() : null}
       </section>
 
       {/* Section 4: 세무 정보 */}

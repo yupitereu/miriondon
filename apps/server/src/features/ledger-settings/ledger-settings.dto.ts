@@ -85,6 +85,10 @@ export class LedgerSettingsCardDto {
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty({ format: 'uuid' }) paymentAssetId!: string;
   @ApiProperty({ format: 'uuid' }) fundingAssetId!: string;
+  @ApiPropertyOptional({ type: Number, nullable: true }) annualFeeMonth?: number | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) plateColor?: string | null;
+  @ApiPropertyOptional({ enum: ['vertical', 'horizontal'] }) plateOrientation?: 'vertical' | 'horizontal';
+  @ApiPropertyOptional({ type: String, nullable: true }) plateLabel?: string | null;
   @ApiProperty({ type: Number, nullable: true }) paymentDay!: number | null;
   @ApiProperty() cardType!: string;
   @ApiProperty({ format: 'uuid' }) conditionId!: string;

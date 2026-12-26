@@ -1,8 +1,9 @@
 'use client';
 
-import { Badge, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
+import { Badge, Popover, PopoverContent, PopoverTrigger } from '@repo/ui-core';
 import { Link2 } from 'lucide-react';
 
+import { MiniCardPlate } from '@/entities/card';
 import { MemberAvatar } from '@/entities/ledger';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
@@ -10,44 +11,21 @@ export type AssetCardOwner = { id: string; name: string; pending: boolean };
 type Asset = LedgerSettingsResponseDto['assets'][number];
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 
-const issuerStyles = [
-  [/국민|KB/i, 'KB', 'from-[#6D5A47] to-[#4A3C2E]'],
-  [/신한/, 'SH', 'from-[#1D4E89] to-[#102E56]'],
-  [/현대/, 'HD', 'from-[#2A2D34] to-[#121418]'],
-  [/삼성/, 'SS', 'from-[#1E40AF] to-[#172554]'],
-  [/롯데/, 'LT', 'from-[#881337] to-[#4C0519]'],
-  [/하나/, 'HN', 'from-[#0F766E] to-[#134E4A]'],
-  [/우리/, 'WR', 'from-[#0284C7] to-[#075985]'],
-  [/농협|NH/i, 'NH', 'from-[#15803D] to-[#14532D]'],
-  [/비씨|BC/i, 'BC', 'from-[#B91C1C] to-[#7F1D1D]'],
-  [/카카오/, 'KK', 'from-[#3C3522] to-[#262011]']
-] as const;
-
 /**
- * 카드사 브랜드 톤과 마지막 4자리를 표시하는 세로형 카드 플레이트 썸네일.
+ * 카드사 브랜드 톤과 사용자 지정 스타일(색상·방향)을 반영해 카드 플레이트 썸네일을 표시한다.
  */
-export const CardPlate = ({ card }: { card: LedgerCard }) => {
-  const [, mark, tone] = issuerStyles.find(([pattern]) => pattern.test(card.issuer)) ?? [null, 'CD', 'from-[#475569] to-[#1E293B]'];
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex h-11 w-7.5 shrink-0 flex-col justify-between bg-linear-to-br p-1 text-white shadow-xs ring-1 ring-white/15 ring-inset',
-        tone,
-        card.status === 'inactive' && 'opacity-55 grayscale'
-      )}
-    >
-      <span className="text-[7px] leading-none font-bold">
-        {mark}
-        <span className="mt-1 block h-2.5 w-2 rounded-[1px] bg-amber-200/85" />
-      </span>
-      <span className="self-end text-right text-[7px] leading-none font-bold tabular-nums">
-        {card.cardType === 'debit' ? <span className="block text-[6px] text-white/65">CHK</span> : null}
-        {card.lastFour}
-      </span>
-    </span>
-  );
-};
+export const CardPlate = ({ card }: { card: LedgerCard }) => (
+  <MiniCardPlate
+    issuer={card.issuer}
+    last4={card.lastFour}
+    kind={card.cardType === 'debit' ? 'debit' : 'credit'}
+    color={card.plateColor}
+    orientation={card.plateOrientation ?? 'vertical'}
+    label={card.plateLabel}
+    inactive={card.status === 'inactive'}
+    size="md"
+  />
+);
 
 /**
  * 계좌 자산에 연결된 카드(출금·결제·송금)와 고정 수입·지출 규칙을 요약해 팝오버로 보여주는 배지.

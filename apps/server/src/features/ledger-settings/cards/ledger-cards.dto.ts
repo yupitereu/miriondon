@@ -1,5 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { CARD_INSTALLMENT_RULE_VALUES, CARD_RULE_PERIOD_OPTIONS, CARD_TYPE_VALUES, type CardInstallmentRule, type CardType } from '@repo/domain';
+import {
+  CARD_INSTALLMENT_RULE_VALUES,
+  CARD_PLATE_COLOR_VALUES,
+  CARD_PLATE_LABEL_MAX_LENGTH,
+  CARD_PLATE_ORIENTATION_VALUES,
+  CARD_RULE_PERIOD_OPTIONS,
+  CARD_TYPE_VALUES,
+  type CardInstallmentRule,
+  type CardType
+} from '@repo/domain';
 import { z } from 'zod';
 
 export const cardQuerySchema = z
@@ -18,12 +27,17 @@ export const createCardSchema = z
     lastFour: z.string().regex(/^\d{4}$/),
     paymentAssetId: z.uuid(),
     fundingAssetId: z.uuid(),
+    annualFeeMonth: z.number().int().min(1).max(12).nullable().optional(),
+    plateColor: z.enum(CARD_PLATE_COLOR_VALUES).nullable().optional(),
+    plateOrientation: z.enum(CARD_PLATE_ORIENTATION_VALUES).optional(),
+    plateLabel: z.string().trim().max(CARD_PLATE_LABEL_MAX_LENGTH).nullable().optional(),
     paymentDay: z.number().int().min(1).max(31).nullable(),
     requestId: z.uuid()
   })
   .strict();
 
 export class CardProductDto {
+  @ApiProperty({ required: false, type: Boolean }) requiresAnnualFeeMonth?: boolean;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() issuer!: string;

@@ -180,7 +180,7 @@ export class SettlementMonthlyService {
         this.db.orm
           .select()
           .from(cards)
-          .where(and(eq(cards.ledgerId, ledgerId), eq(cards.status, 'active')))
+          .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted')))
           .orderBy(asc(cards.sortOrder), asc(cards.createdAt))
       ]);
 
@@ -213,6 +213,7 @@ export class SettlementMonthlyService {
       // 청구월은 이용월에서 최대 두 달 뒤이며 휴일 이월로 한 달 더 넘어갈 수 있다.
       const earliestUsage = shiftMonth(year, month, -4);
       const afterNext = shiftMonth(year, month, 2);
+      const annualRuleStart = shiftMonth(year, month, -11);
       const allOccurrences = await this.db.orm
         .select({
           occurrenceId: expenseOccurrences.id,
@@ -242,6 +243,15 @@ export class SettlementMonthlyService {
             isNull(expenses.deletedAt),
             or(
               and(gte(expenseOccurrences.budgetMonth, expenseStartDate), lte(expenseOccurrences.budgetMonth, nextMonthDate)),
+              ...(cardRows.some((card) => card.status === 'active' && card.annualFeeMonth != null)
+                ? [
+                    and(
+                      sql`${expenses.cardId} is not null`,
+                      gte(expenseOccurrences.budgetMonth, toMonthDate(annualRuleStart.year, annualRuleStart.month)),
+                      lte(expenseOccurrences.budgetMonth, targetMonthDate)
+                    )
+                  ]
+                : []),
               sql`${expenses.transactionDate} >= ${prevMonthDate}::date and ${expenses.transactionDate} < ${toMonthDate(afterNext.year, afterNext.month)}::date`,
               sql`${expenses.cardId} is not null and
                 date_trunc('month', ${expenses.transactionDate}::timestamp) + (coalesce(${expenseOccurrences.installmentNo}, 1) - 1) * interval '1 month'
@@ -436,19 +446,25 @@ export class SettlementMonthlyService {
         ])
       );
       const cardMetaById = new Map(
-        cardRows.map((c) => [
-          c.id,
-          {
-            id: c.id,
-            name: decrypt(c.displayNameCipher, 'cards', c.id, 'display_name') ?? '',
-            issuer: decrypt(c.issuerCipher, 'cards', c.id, 'issuer') ?? '',
-            lastFour: decrypt(c.lastFourCipher, 'cards', c.id, 'last_four') ?? '',
-            cardType: c.cardType === 'debit' ? ('debit' as const) : ('credit' as const),
-            ownerMemberId: c.ownerMemberId,
-            paymentDay: c.paymentDay,
-            conditionId: c.conditionId
-          }
-        ])
+        cardRows
+          .filter((c) => c.status === 'active')
+          .map((c) => [
+            c.id,
+            {
+              id: c.id,
+              name: decrypt(c.displayNameCipher, 'cards', c.id, 'display_name') ?? '',
+              issuer: decrypt(c.issuerCipher, 'cards', c.id, 'issuer') ?? '',
+              lastFour: decrypt(c.lastFourCipher, 'cards', c.id, 'last_four') ?? '',
+              plateColor: c.plateColor ?? null,
+              plateOrientation: c.plateOrientation === 'horizontal' ? ('horizontal' as const) : ('vertical' as const),
+              plateLabel: c.plateLabelCipher ? decrypt(c.plateLabelCipher, 'cards', c.id, 'plate_label') : null,
+              cardType: c.cardType === 'debit' ? ('debit' as const) : ('credit' as const),
+              ownerMemberId: c.ownerMemberId,
+              paymentDay: c.paymentDay,
+              annualFeeMonth: c.annualFeeMonth,
+              conditionId: c.conditionId
+            }
+          ])
       );
 
       // 5. Card billing schedules and performance
@@ -505,6 +521,16 @@ export class SettlementMonthlyService {
         tiersByConditionId.set(tier.conditionId, condList);
       }
 
+      // 사용을 중지한 카드도 해당 주기에 이미 기록한 실적은 유지한다.
+      const issuerCards = cardRows
+        .filter((row) => row.status === 'inactive')
+        .map((row) => ({
+          id: row.id,
+          ownerMemberId: row.ownerMemberId,
+          issuer: decrypt(row.issuerCipher, 'cards', row.id, 'issuer') ?? ''
+        }));
+      issuerCards.push(...cardMetaById.values());
+
       const cardsResult = Array.from(cardMetaById.values()).map((card) => {
         const cond = conditionById.get(card.conditionId);
         const tiers = tiersByConditionId.get(card.conditionId) ?? [];
@@ -519,11 +545,34 @@ export class SettlementMonthlyService {
         let hasCurrPerf = false;
         let prevPerf = 0;
         let hasPrevPerf = false;
+        let annualPerf = 0;
+
         const quarterEntries: QuarterPerformanceEntry[] = [];
         const performanceItems: Array<{ occurrenceId: string; transactionDate: string; merchant: string; payableAmount: number; performanceAmount: number }> = [];
 
+        const definedRules = perfRulesByConditionId.get(card.conditionId) ?? [];
+        const feeRule = definedRules.find((rule) => rule.periodUnit === 'year' && rule.anchorType === 'annual_fee_month');
+        const cycleMonth = feeRule && card.annualFeeMonth ? shiftMonth(year, card.annualFeeMonth, feeRule.periodOffset).month : null;
+        const annualCycleStart = cycleMonth ? toMonthDate(year - (month < cycleMonth ? 1 : 0), cycleMonth) : null;
+        const annualIssuerCardIds = annualCycleStart
+          ? new Set(issuerCards.filter((candidate) => candidate.ownerMemberId === card.ownerMemberId && candidate.issuer === card.issuer).map((candidate) => candidate.id))
+          : null;
+
         const billsMap = new Map<string, SettlementCardBillDto>();
         for (const occ of paymentRows) {
+          if (
+            annualCycleStart &&
+            occ.cardId &&
+            annualIssuerCardIds?.has(occ.cardId) &&
+            occ.budgetMonth >= annualCycleStart &&
+            occ.budgetMonth <= targetMonthDate &&
+            occ.performanceState !== 'excluded'
+          ) {
+            const amount = occ.performanceAmountCipher
+              ? parseIntAmount(decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount'))
+              : parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
+            annualPerf += amount;
+          }
           if (occ.cardId !== card.id) continue;
           const payable = parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
           const dueMonth = occ.billing?.scheduledMonth ?? occ.transactionDate.slice(0, 7) + '-01';
@@ -567,7 +616,6 @@ export class SettlementMonthlyService {
         const bills = Array.from(billsMap.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
         performanceItems.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate) || a.occurrenceId.localeCompare(b.occurrenceId));
 
-        const definedRules = perfRulesByConditionId.get(card.conditionId) ?? [];
         const rules = definedRules.length
           ? definedRules.map((rule) => {
               const ruleTiers = tiersByRuleId.get(rule.id) ?? tiers;
@@ -582,6 +630,15 @@ export class SettlementMonthlyService {
                   ...(rule.periodOffset === -1 ? { applied: { title: `${month}월 적용 혜택`, basisLabel: `직전 분기 ${previousQuarter.caption}`, amount: previousAmount } } : {}),
                   currentAmount,
                   tiers: tiersByRuleId.get(rule.id) ?? []
+                };
+              }
+              if (rule.periodUnit === 'year' && rule.anchorType === 'annual_fee_month') {
+                return {
+                  id: rule.id,
+                  title: rule.name,
+                  periodCaption: annualCycleStart ? `${annualCycleStart.slice(0, 7).replace('-', '.')}~${targetMonthDate.slice(0, 7).replace('-', '.')} 누적` : '연회비 결제월 확인 필요',
+                  currentAmount: annualCycleStart ? annualPerf : null,
+                  tiers: ruleTiers
                 };
               }
               const isRuleNoCondition = rule.periodType === 'none' || ruleTiers.length === 0;
@@ -642,9 +699,12 @@ export class SettlementMonthlyService {
           name: card.name,
           issuer: card.issuer,
           lastFour: card.lastFour,
+          plateColor: card.plateColor,
+          plateOrientation: card.plateOrientation,
+          plateLabel: card.plateLabel,
           cardType: card.cardType,
           ownerMemberId: card.ownerMemberId,
-          needsReview: hasIncompleteCardConditions(cond, card.cardType, definedRules.length > 0),
+          needsReview: hasIncompleteCardConditions(cond, card.cardType, definedRules.length > 0) || Boolean(feeRule && !annualCycleStart),
           ...(cond?.sourceUrl && /^https?:\/\//i.test(cond.sourceUrl) ? { officialUrl: cond.sourceUrl } : {}),
           benefitDescription: cond?.benefitDescription?.trim() || null,
           currentPerformance: hasCurrPerf ? currPerf : 0,

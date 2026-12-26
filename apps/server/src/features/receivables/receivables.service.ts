@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { CardDiscountPerformanceRule, ExpensePaymentStatusCode, ExpenseSourceKind, InstallmentKindCode } from '@repo/domain';
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -67,7 +67,7 @@ export class ReceivablesService {
   ) {}
 
   async getReceivables(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<ReceivablesResponseDto> {
-    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    const { row: access, key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
@@ -88,7 +88,7 @@ export class ReceivablesService {
         this.db.orm
           .select()
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm.select({ id: ledgerMembers.id, userId: ledgerMembers.userId }).from(ledgerMembers).where(eq(ledgerMembers.ledgerId, ledgerId))
       ]);
@@ -515,7 +515,7 @@ export class ReceivablesService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, actorMemberId))))
         .limit(1);
 
       if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {

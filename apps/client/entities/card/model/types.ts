@@ -33,6 +33,9 @@ export type CardPerformanceItem = {
   name: string;
   issuer?: string;
   last4?: string;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
+  plateLabel?: string | null;
   kind?: 'credit' | 'debit';
   totalAmount: number | null;
   meta: ReactNode;

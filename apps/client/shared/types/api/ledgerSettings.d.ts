@@ -9,7 +9,7 @@ export interface LedgerSettingsLedgerDto {
   name: string;
   icon: string;
   taxEnabled: boolean;
-  role: "owner" | "admin" | "member";
+  role: 'owner' | 'admin' | 'member';
   version: string;
   createdAt: string;
   firstMonth: string | null;
@@ -17,7 +17,7 @@ export interface LedgerSettingsLedgerDto {
 
 export interface LedgerSettingsMemberDto {
   id: string;
-  role: "소유자" | "관리자" | "구성원";
+  role: '소유자' | '관리자' | '구성원';
   pending: boolean;
   invitationExpired?: boolean;
   linkedPersonId?: string;
@@ -69,6 +69,10 @@ export interface LedgerSettingsCardRuleDto {
 }
 
 export interface LedgerSettingsCardDto {
+  annualFeeMonth?: number | null;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
+  plateLabel?: string | null;
   id: string;
   name: string;
   productName: string | null;
@@ -80,7 +84,7 @@ export interface LedgerSettingsCardDto {
   paymentDay: number | null;
   cardType: string;
   conditionId: string;
-  installmentRule: "first_month_total" | "monthly_payment";
+  installmentRule: 'first_month_total' | 'monthly_payment';
   exclusionText: string | null;
   performanceDescription: string | null;
   performanceRules: LedgerSettingsCardRuleDto[];
@@ -115,7 +119,7 @@ export interface LedgerSettingsCategoryDto {
 
 export interface LedgerSettingsRecurringIncomeItemDto {
   id: string;
-  itemType: "payment" | "deduction";
+  itemType: 'payment' | 'deduction';
   label: string;
   amount: string | null;
   taxClass: string | null;
@@ -143,7 +147,7 @@ export interface LedgerSettingsRecurringRuleDto {
   discountAmount?: string | null;
   cardPoints?: string | null;
   performanceIncluded?: boolean | null;
-  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
+  discountPerformanceRule?: 'approved_amount' | 'actual_paid' | 'excluded' | null;
   expenseDetails?: Record<string, unknown> | null;
   status: string;
   sortOrder: number;
@@ -200,12 +204,13 @@ export interface LedgerAssetUpdatedDto {
 }
 
 export interface CardProductDto {
+  requiresAnnualFeeMonth?: boolean;
   id: string;
   name: string;
   issuer: string;
   partner: string | null;
   edition: string | null;
-  cardType: "credit" | "debit";
+  cardType: 'credit' | 'debit';
   sourceUrl: string | null;
 }
 
@@ -230,8 +235,8 @@ export interface ManualCardAnalysisRuleDto {
 export interface ManualCardAnalysisDto {
   name: string;
   issuer: string | null;
-  cardType: "credit" | "debit";
-  installmentRule: "first_month_total" | "monthly_payment";
+  cardType: 'credit' | 'debit';
+  installmentRule: 'first_month_total' | 'monthly_payment';
   performanceRules: ManualCardAnalysisRuleDto[];
   exclusionText: string | null;
   benefitDescription: string | null;
@@ -256,7 +261,7 @@ export interface LedgerMemberProfilesResponseDto {
 }
 
 export interface LedgerPlanScheduledChangeDto {
-  targetPlan: "free" | "basic" | "plus";
+  targetPlan: 'free' | 'basic' | 'plus';
   effectiveDate: string;
   retainMemberId: string | null;
 }
@@ -282,13 +287,13 @@ export interface LedgerPlanCreditsDto {
 }
 
 export interface LedgerPlanResponseDto {
-  plan: "free" | "basic" | "plus" | "family";
-  status: "free" | "trial" | "paid";
+  plan: 'free' | 'basic' | 'plus' | 'family';
+  status: 'free' | 'trial' | 'paid';
   monthlyPrice: number;
   seatLimit: number;
   monthlyCreditQuota: number;
   nextBillingDate: string | null;
-  trialPassStatus: "available" | "used" | "expired" | "revoked" | null;
+  trialPassStatus: 'available' | 'used' | 'expired' | 'revoked' | null;
   trialEligible: boolean;
   trialMonths: number | null;
   trialPassExpiresAt: string | null;
@@ -310,7 +315,7 @@ export interface UpdateLedgerBasicSettingsParams {
 /** PATCH /ledgers/{ledgerId}/basic — request body */
 export interface UpdateLedgerBasicSettingsRequest {
   name: string;
-  icon: "home" | "book" | "user" | "users" | "heart" | "baby" | "wallet" | "piggy-bank" | "briefcase" | "plane" | "graduation" | "sparkles";
+  icon: 'home' | 'book' | 'user' | 'users' | 'heart' | 'baby' | 'wallet' | 'piggy-bank' | 'briefcase' | 'plane' | 'graduation' | 'sparkles';
   taxEnabled: boolean;
 }
 
@@ -351,7 +356,7 @@ export interface UpdateLedgerSettingsAssetRequest {
   name: string;
   institution: string;
   ownerMemberId: string;
-  kind: "cash_account" | "savings_deposit" | "investment" | "real_estate" | "receivable_deposit" | "liability";
+  kind: 'cash_account' | 'savings_deposit' | 'investment' | 'real_estate' | 'other_asset' | 'receivable_deposit' | 'liability';
   subtype: string;
   inactive: boolean;
   isPrivate?: boolean;
@@ -375,14 +380,14 @@ export interface CreateLedgerSettingsAssetRequest {
   name: string;
   institution: string;
   ownerMemberId: string;
-  kind: "cash_account" | "savings_deposit" | "investment" | "real_estate" | "receivable_deposit" | "liability";
+  kind: 'cash_account' | 'savings_deposit' | 'investment' | 'real_estate' | 'other_asset' | 'receivable_deposit' | 'liability';
   subtype: string;
   balance?: string | null;
   memo: string;
   isPrivate?: boolean;
   currency: string;
   quantity?: string;
-  quantityUnit?: "g" | "돈" | "kg";
+  quantityUnit?: 'g' | '돈' | 'kg';
 }
 
 /** PATCH /ledgers/{ledgerId}/cards/reorder — path params */
@@ -398,6 +403,10 @@ export interface UpdateLedgerSettingsCardParams {
 
 /** PATCH /ledgers/{ledgerId}/cards/{cardId} — request body */
 export interface UpdateLedgerSettingsCardRequest {
+  annualFeeMonth?: number | null;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
+  plateLabel?: string | null;
   name: string;
   ownerMemberId?: string;
   lastFour: string;
@@ -433,9 +442,9 @@ export interface UpdateLedgerSettingsCategoryParams {
 /** PATCH /ledgers/{ledgerId}/categories/{categoryId} — request body */
 export interface UpdateLedgerSettingsCategoryRequest {
   name: string;
-  type: "consumption" | "saving_investment";
+  type: 'consumption' | 'saving_investment';
   order: number;
-  status: "active" | "inactive";
+  status: 'active' | 'inactive';
   color?: number;
   iconKey?: string;
   defaultBudget: string;
@@ -471,7 +480,7 @@ export interface CreateLedgerSettingsRecurringRuleParams {
 
 /** POST /ledgers/{ledgerId}/recurring-rules — request body */
 export interface CreateLedgerSettingsRecurringRuleRequest {
-  kind: "income" | "expense";
+  kind: 'income' | 'expense';
   title: string;
   payer: string | null;
   amount: string | null;
@@ -489,7 +498,7 @@ export interface CreateLedgerSettingsRecurringRuleRequest {
   discountAmount?: string | null;
   cardPoints?: string | null;
   performanceIncluded?: boolean | null;
-  discountPerformanceRule?: "approved_amount" | "actual_paid" | "excluded" | null;
+  discountPerformanceRule?: 'approved_amount' | 'actual_paid' | 'excluded' | null;
   expenseDetails?: Record<string, unknown> | null;
   items?: Record<string, unknown>[];
   applyToExistingMonths?: boolean;
@@ -536,6 +545,10 @@ export interface CreateLedgerCardParams {
 
 /** POST /ledgers/{ledgerId}/cards — request body */
 export interface CreateLedgerCardRequest {
+  annualFeeMonth?: number | null;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
+  plateLabel?: string | null;
   productId: string;
   ownerMemberId?: string;
   name: string;
@@ -555,7 +568,7 @@ export interface InviteLedgerSettingsMemberParams {
 export interface InviteLedgerSettingsMemberRequest {
   name: string;
   email: string;
-  role: "admin" | "member";
+  role: 'admin' | 'member';
   personId?: string;
 }
 
@@ -595,7 +608,7 @@ export interface UpdateLedgerSettingsOutsiderTaxProfileParams {
 
 /** PATCH /ledgers/{ledgerId}/outsiders/{personId}/tax-profile — request body */
 export interface UpdateLedgerSettingsOutsiderTaxProfileRequest {
-  taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  taxStatus?: '해당 없음' | '근로자' | '근로자의 부양가족';
   businesses: Record<string, unknown>[];
 }
 
@@ -607,7 +620,7 @@ export interface UpdateLedgerSettingsMemberRoleParams {
 
 /** PATCH /ledgers/{ledgerId}/members/{memberId} — request body */
 export interface UpdateLedgerSettingsMemberRoleRequest {
-  role: "owner" | "admin" | "member";
+  role: 'owner' | 'admin' | 'member';
 }
 
 /** DELETE /ledgers/{ledgerId}/members/{memberId} — path params */
@@ -624,7 +637,7 @@ export interface UpdateLedgerSettingsMemberTaxProfileParams {
 
 /** PATCH /ledgers/{ledgerId}/members/{memberId}/tax-profile — request body */
 export interface UpdateLedgerSettingsMemberTaxProfileRequest {
-  taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  taxStatus?: '해당 없음' | '근로자' | '근로자의 부양가족';
   businesses: Record<string, unknown>[];
 }
 
@@ -655,7 +668,7 @@ export interface ChangeLedgerPlanParams {
 
 /** POST /ledgers/{ledgerId}/plan/change — request body */
 export interface ChangeLedgerPlanRequest {
-  targetPlan: "free" | "basic" | "plus" | "family";
+  targetPlan: 'free' | 'basic' | 'plus' | 'family';
   retainMemberId?: string | null;
 }
 
@@ -681,5 +694,5 @@ export interface ChargeLedgerCreditsParams {
 
 /** POST /ledgers/{ledgerId}/plan/credits/charge — request body */
 export interface ChargeLedgerCreditsRequest {
-  pack: "500" | "1500";
+  pack: '500' | '1500';
 }

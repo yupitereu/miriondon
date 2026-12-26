@@ -38,6 +38,15 @@ export {
 } from './assets';
 
 export { CATEGORY_NATURE_LABELS, CATEGORY_NATURE_OPTIONS, type CategoryType } from './category';
+export {
+  CARD_PLATE_COLOR_OPTIONS,
+  CARD_PLATE_COLOR_VALUES,
+  CARD_PLATE_LABEL_MAX_LENGTH,
+  CARD_PLATE_ORIENTATION_OPTIONS,
+  CARD_PLATE_ORIENTATION_VALUES,
+  type CardPlateColor,
+  type CardPlateOrientation
+} from './card-plate';
 
 export {
   EXPENSE_CASH_RECEIPT_OPTIONS,
@@ -63,6 +72,6 @@ export { BATCH_APPLICABLE_ACTION_KINDS, type BatchApplicableActionKind } from '.
 export { PREPAY_METHODS, defaultPrepayMethod, prepayFunding, prepayPrincipals, type PrepayMethod } from './installment-prepayment';
 export { getKstDateParts, getKstYearMonth } from './kst';
 
-export { CREDIT_PACK_CODE_VALUES, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';
+export { CREDIT_PACK_CODE_VALUES, MAX_OWNED_LEDGERS, PLAN_CODE_VALUES, PLAN_SEAT_LIMITS, getPlanSeatLimit, type CreditPackCode, type PlanCode } from './plan';
 
 export const MAX_INITIAL_CARRYOVER_AMOUNT = 999_999_999_999;

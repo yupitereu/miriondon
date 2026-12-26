@@ -215,12 +215,12 @@ export const BulkReceiveDialog = ({
           <DialogHeader>
             <DialogTitle className="break-keep">회수 완료 처리 ({records.length}건)</DialogTitle>
             <DialogDescription className="break-keep">
-              선택한 거래의 남은 미회수 금액 합계 <strong className="font-bold text-foreground tabular-nums">{formatWon(totalUncollected)}</strong>을 상대별 입금 계좌로 일괄 회수 처리해요.
+              선택한 거래의 남은 금액 합계 <strong className="font-bold text-foreground tabular-nums">{formatWon(totalUncollected)}</strong>을 상대별 입금 계좌로 일괄 회수 처리해요.
             </DialogDescription>
           </DialogHeader>
 
           <DialogBody className="flex flex-col gap-3.5 pt-4">
-            <NoticeBox variant="info">입금일은 별도로 입력하지 않아요. 기존 회수한 금액은 유지하며, 일부만 받은 건은 거래 행을 클릭해 지출 상세에서 직접 입력해 주세요.</NoticeBox>
+            <NoticeBox variant="info">입금일은 별도로 입력하지 않아요. 기존 받은 금액은 유지하며, 일부만 받은 건은 거래 행을 클릭해 지출 상세에서 직접 입력해 주세요.</NoticeBox>
 
             <div className="flex flex-col gap-3">
               {groups.map((group) => {

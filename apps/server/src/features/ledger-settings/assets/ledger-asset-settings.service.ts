@@ -90,10 +90,7 @@ export class LedgerAssetSettingsService {
       if (input.ownerMemberId !== asset.ownerMemberId) throw new BadRequestException('자산 소유자는 변경할 수 없습니다.');
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
-      if (
-        input.kind !== asset.kind &&
-        !(asset.subtype === 'bank_account' && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))
-      ) {
+      if (input.kind !== asset.kind && !(asset.subtype === 'bank_account' && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))) {
         throw new BadRequestException('이 자산은 선택한 구분으로 변경할 수 없습니다.');
       }
       const nameCipher = this.crypto.encrypt(key, input.name, `ledger:${ledgerId}:assets:${assetId}:name:${nameVersion}`, nameVersion);
@@ -256,6 +253,10 @@ export class LedgerAssetSettingsService {
         ownerMemberId: card.ownerMemberId,
         paymentAssetId: card.paymentAssetId,
         fundingAssetId: card.fundingAssetId,
+        annualFeeMonth: card.annualFeeMonth,
+        plateColor: card.plateColor,
+        plateOrientation: card.plateOrientation,
+        plateLabel: card.plateLabelCipher ? this.crypto.decrypt(key, card.plateLabelCipher, `ledger:${ledgerId}:cards:${cardId}:plate_label:${nameVersion}`) : null,
         paymentDay: card.paymentDay,
         status: card.status
       };
@@ -267,6 +268,10 @@ export class LedgerAssetSettingsService {
             lastFourCipher: enc(input.lastFour, 'last_four'),
             paymentAssetId: input.paymentAssetId,
             fundingAssetId: input.fundingAssetId,
+            annualFeeMonth: input.annualFeeMonth,
+            ...(input.plateColor !== undefined ? { plateColor: input.plateColor } : {}),
+            ...(input.plateOrientation !== undefined ? { plateOrientation: input.plateOrientation } : {}),
+            ...(input.plateLabel !== undefined ? { plateLabelCipher: input.plateLabel?.trim() ? enc(input.plateLabel.trim(), 'plate_label') : null } : {}),
             paymentDay: input.paymentDay,
             status: nextStatus,
             updatedAt: now,

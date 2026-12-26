@@ -14,7 +14,7 @@ export const ALLOWED_AI_ROUTES = [
   '/receivables',
   '/assets',
   '/settings/ledger',
-  '/settings/assets',
+  '/settings/cards',
   '/settings/budget',
   '/settings/fixed'
 ] as const;

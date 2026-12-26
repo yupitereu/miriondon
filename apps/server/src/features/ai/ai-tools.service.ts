@@ -271,6 +271,7 @@ export const matchesIncome = (title: string, payer: string | null, query: string
 
 const sanitize = (value: string, maxLength = 120) =>
   value
+    // eslint-disable-next-line no-control-regex -- 검색·표시 문자열의 제어 문자를 공백으로 치환한다.
     .replace(/[\r\n\t\u0000-\u001f\u007f]+/g, ' ')
     .trim()
     .slice(0, maxLength);
@@ -1002,6 +1003,7 @@ export class AiToolsService {
         ownerName: memberNames.get(card.ownerMemberId) ?? null,
         issuer: sanitize(card.issuer, 40),
         cardType: card.cardType,
+        ...(cfg?.performanceRules.some((rule) => rule.anchorType === 'annual_fee_month') ? { annualFeeMonth: cfg.annualFeeMonth ?? null } : {}),
         paymentDay: cfg?.paymentDay ?? null,
         paymentAssetName: cfg?.paymentAssetId ? (assetNames.get(cfg.paymentAssetId) ?? null) : null,
         separateFundingAccount: cfg?.fundingAssetId && cfg.paymentAssetId ? cfg.fundingAssetId !== cfg.paymentAssetId : null,
@@ -1171,7 +1173,10 @@ export class AiToolsService {
         .limit(scanLimit),
       this.db.orm.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.ledgerId, ledgerId)),
       this.db.orm.select({ id: cards.id, displayNameCipher: cards.displayNameCipher }).from(cards).where(eq(cards.ledgerId, ledgerId)),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
+      this.db.orm
+        .select({ id: assets.id, nameCipher: assets.nameCipher })
+        .from(assets)
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const occIds = rows.map((row) => row.occurrence.id);
@@ -1329,7 +1334,10 @@ export class AiToolsService {
         .where(and(eq(incomes.ledgerId, ledgerId), monthCondition, statusCondition, isNull(incomes.deletedAt)))
         .orderBy(desc(incomes.paymentDate), desc(incomes.createdAt))
         .limit(scanLimit),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
+      this.db.orm
+        .select({ id: assets.id, nameCipher: assets.nameCipher })
+        .from(assets)
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const assetMap = new Map(assetRows.map((a) => [a.id, sanitize(this.decryptText(key, ledgerId, 'assets', a.id, 'name', a.nameCipher) ?? '계좌', 40)]));
@@ -1605,7 +1613,10 @@ export class AiToolsService {
         .where(and(eq(receivables.ledgerId, ledgerId), stateCondition, yearCondition, isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt)))
         .orderBy(desc(expenses.transactionDate))
         .limit(queryFilter || yearFilter ? 300 : 80),
-      this.db.orm.select({ id: assets.id, nameCipher: assets.nameCipher }).from(assets).where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
+      this.db.orm
+        .select({ id: assets.id, nameCipher: assets.nameCipher })
+        .from(assets)
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.isPrivate, false)))
     ]);
 
     const assetMap = new Map(assetRows.map((a) => [a.id, sanitize(this.decryptText(key, ledgerId, 'assets', a.id, 'name', a.nameCipher) ?? '계좌', 40)]));
@@ -2022,19 +2033,10 @@ export class AiToolsService {
           : null;
         const reviewPerformance = matchedCard && condition?.hasPerformanceCondition !== false;
         const hasConditionInfo = Boolean(condition?.exclusionText || condition?.performanceDescription);
-        const includeInCardPerformance =
-          typeof raw.includeInCardPerformance === 'boolean' && (hasConditionInfo || raw.performanceReason?.trim())
-            ? raw.includeInCardPerformance
-            : null;
+        const includeInCardPerformance = typeof raw.includeInCardPerformance === 'boolean' && (hasConditionInfo || raw.performanceReason?.trim()) ? raw.includeInCardPerformance : null;
         if (reviewPerformance && includeInCardPerformance === null) missingFields.push('performance');
         const discountPerformanceRule =
-          matchedCard && (raw.cardDiscount ?? 0) > 0
-            ? includeInCardPerformance === false
-              ? 'excluded'
-              : includeInCardPerformance === true
-                ? (raw.discountPerformanceRule ?? null)
-                : null
-            : null;
+          matchedCard && (raw.cardDiscount ?? 0) > 0 ? (includeInCardPerformance === false ? 'excluded' : includeInCardPerformance === true ? (raw.discountPerformanceRule ?? null) : null) : null;
         const defaultStatus = matchedCard?.cardType === 'credit' ? 'needs_preparation' : 'paid';
         const status = raw.status === 'needs_preparation' || raw.status === 'pending' || raw.status === 'paid' ? raw.status : defaultStatus;
 

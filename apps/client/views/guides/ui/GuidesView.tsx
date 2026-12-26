@@ -52,8 +52,8 @@ const GUIDE_CARD_VISUALS: Record<
     icon: Users,
     gradientClass: 'from-primary-tint/65 via-primary-tint/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
-    kpiLabel: '비공개 개인 자산 · 구성원별 결산',
-    kpiValue: '우리 집 생활비 120,000원'
+    kpiLabel: '미참여 가족 자산 · 비공개 공동 관리',
+    kpiValue: '우리 집 생활비 150,000원'
   },
   'split-bill': {
     icon: Split,
@@ -74,7 +74,7 @@ const GUIDE_CARD_VISUALS: Record<
     gradientClass: 'from-primary-tint/55 via-muted/20 to-card border-primary/20',
     iconToneClass: 'bg-primary-tint text-primary',
     kpiLabel: '비밀번호 무수집 · KMS 키 분리',
-    kpiValue: '민감 항목 개별 암호화'
+    kpiValue: '금액·잔액·거래·계좌 개별 암호화'
   },
   'data-integrity-vs-auto-input': {
     icon: ListChecks,
@@ -155,7 +155,7 @@ export const GuidesHubView = () => (
             <span className="text-primary">{GUIDE_ARTICLES.length}가지 핵심 가이드</span>
           </h1>
           <p className="text-xs leading-relaxed text-muted-foreground break-keep sm:text-sm">
-            랜딩에서 축약된 카드사별 선결제 계산, 공휴일 반영 출금일, 다중 카테고리 1/N 차감, 비공개 자산 분리, 필드 암호화 구조까지 실제 금액 예시로 확인하세요.
+            랜딩에서 축약된 카드사별 선결제 계산, 공휴일 반영 출금일, 다중 카테고리 1/N 차감, 미참여 가족·비공개 자산 분리, 필드 암호화 구조까지 실제 금액 예시로 확인하세요.
           </p>
         </div>
       </section>
@@ -233,32 +233,47 @@ export const GuideDetailView = ({ article }: { article: GuideArticle }) => {
               <GuideVisualMockup slug={article.slug} />
             </div>
           </header>
-          {rows && (
-            <section className="rounded-2xl bg-primary-tint/50 px-4 py-5 sm:p-6">
-              <h2 className="text-lg font-bold tracking-tight sm:text-xl">{article.calculationTitle}</h2>
-              <dl className="my-4 flex flex-col gap-2 md:flex-row md:items-stretch">
-                {rows.map((row, index) => {
-                  const result = index === rows.length - 1;
-                  return (
-                    <div
-                      key={row.label}
-                      className={cn(
-                        'relative flex flex-1 flex-wrap items-center justify-between gap-1 py-1 pl-5 md:flex-col md:justify-center md:text-center',
-                        result && 'border-t border-primary/20 pt-3 text-primary md:border-0 md:pt-1'
-                      )}
-                    >
-                      <dt className="text-sm">
-                        {row.operator && <span className="absolute top-1/2 left-0 -translate-y-1/2 text-lg font-medium text-muted-foreground">{row.operator}</span>}
-                        {row.label}
-                      </dt>
-                      <dd className={cn('ml-auto font-bold tabular-nums md:ml-0', result ? 'text-xl lg:text-2xl' : 'text-base lg:text-lg')}>{row.amount}</dd>
-                    </div>
-                  );
-                })}
-              </dl>
-              <p className="text-sm leading-relaxed text-muted-foreground">{article.calculationCaption}</p>
-            </section>
-          )}
+          {rows &&
+            (() => {
+              const isCalculation = rows.some((row) => Boolean(row.operator));
+              return (
+                <section className="rounded-2xl bg-primary-tint/50 px-4 py-5 sm:p-6">
+                  <h2 className="text-lg font-bold tracking-tight sm:text-xl">{article.calculationTitle}</h2>
+                  {isCalculation ? (
+                    <dl className="my-4 flex flex-col gap-2 md:flex-row md:items-stretch">
+                      {rows.map((row, index) => {
+                        const result = index === rows.length - 1;
+                        return (
+                          <div
+                            key={row.label}
+                            className={cn(
+                              'relative flex flex-1 flex-wrap items-center justify-between gap-1 py-1 pl-5 md:flex-col md:justify-center md:text-center',
+                              result && 'border-t border-primary/20 pt-3 text-primary md:border-0 md:pt-1'
+                            )}
+                          >
+                            <dt className="text-sm">
+                              {row.operator && <span className="absolute top-1/2 left-0 -translate-y-1/2 text-lg font-medium text-muted-foreground">{row.operator}</span>}
+                              {row.label}
+                            </dt>
+                            <dd className={cn('ml-auto font-bold tabular-nums md:ml-0', result ? 'text-xl lg:text-2xl' : 'text-base lg:text-lg')}>{row.amount}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  ) : (
+                    <dl className="my-4 grid grid-cols-1 divide-y divide-primary/15 md:grid-cols-2 md:gap-x-8 md:divide-y-0">
+                      {rows.map((row) => (
+                        <div key={row.label} className="flex flex-col gap-0.5 py-3 first:pt-1 last:pb-1 md:border-t md:border-primary/15 md:py-3.5">
+                          <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
+                          <dd className="text-sm font-bold text-foreground sm:text-[15px]">{row.amount}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  <p className="text-sm leading-relaxed text-muted-foreground">{article.calculationCaption}</p>
+                </section>
+              );
+            })()}
           <section>
             <h2 className="mb-5 text-xl font-bold tracking-tight sm:text-2xl">{isChat ? '꿀이에게 이렇게 말해 보세요' : '미리온돈 사용법'}</h2>
             <Tabs key={article.slug} orientation="vertical" defaultValue={article.tutorialSteps[0]?.step} className="grid items-center gap-4 md:grid-cols-[2fr_3fr] md:gap-10">

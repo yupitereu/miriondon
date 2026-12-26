@@ -9,6 +9,7 @@ export type CardDetailsFormValue = {
   paymentAssetId: string;
   fundingAssetId: string;
   paymentDay: string;
+  annualFeeMonth: string;
 };
 
 export type AssetDetailsFormValue = {

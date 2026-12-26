@@ -41,7 +41,11 @@ const renderBenefitValues = (discount: number, points: number) => {
     <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
       {parts.map((part, index) => (
         <span key={part.key} className="inline-flex items-baseline gap-1 whitespace-nowrap">
-          {index > 0 ? <span className="mr-1 text-border-strong" aria-hidden="true">·</span> : null}
+          {index > 0 ? (
+            <span className="mr-1 text-border-strong" aria-hidden="true">
+              ·
+            </span>
+          ) : null}
           <span className="text-[11px] font-medium text-muted-foreground">{part.label}</span>
           <span className={cn('text-xs font-bold', part.toneClass)}>{part.value}</span>
         </span>
@@ -73,15 +77,7 @@ const splitCardsForGrid = (cards: SettlementCardItem[]) =>
     { leftWeight: 0, rightWeight: 0, leftCards: [], rightCards: [] }
   );
 
-const CollapsibleBenefitSection = ({
-  month,
-  visibleBenefits,
-  totals
-}: {
-  month: number;
-  visibleBenefits: SettlementCardItem['merchantBenefits'];
-  totals: { discount: number; points: number };
-}) => {
+const CollapsibleBenefitSection = ({ month, visibleBenefits, totals }: { month: number; visibleBenefits: SettlementCardItem['merchantBenefits']; totals: { discount: number; points: number } }) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -150,9 +146,7 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
                     <span className="text-[11px] text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
                     <span className="font-medium text-foreground break-keep">{item.merchant}</span>
                   </div>
-                  {item.payableAmount !== item.performanceAmount ? (
-                    <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p>
-                  ) : null}
+                  {item.payableAmount !== item.performanceAmount ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p> : null}
                 </div>
                 <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatWon(item.performanceAmount)}</span>
               </li>
@@ -183,11 +177,7 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
-  const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(
-    ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '',
-    false,
-    parseBoolean
-  );
+  const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
 
   const renderCard = (card: SettlementCardItem) => {
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
@@ -202,6 +192,9 @@ export const MonthlyCardStatusSection = ({
           name: card.name,
           issuer: card.issuer,
           last4: card.lastFour,
+          plateColor: card.plateColor,
+          plateOrientation: card.plateOrientation,
+          plateLabel: card.plateLabel,
           kind: card.cardType,
           tiers: card.tiers,
           rules: card.rules,

@@ -12,7 +12,29 @@ export interface NumberInputProps extends Omit<InputProps, 'type' | 'inputMode' 
   onValueChange?: (value: number | null) => void;
   allowNegative?: boolean;
   formatThousands?: boolean;
+  showKoreanHint?: boolean;
 }
+
+/** 금액을 숫자+한글 단위 혼합형으로 포맷한다 (예: 12500000 → "1,250만원"). 1만원 미만은 null 반환. */
+export const formatKoreanWon = (val: number | null | undefined): string | null => {
+  if (val === null || val === undefined || !Number.isFinite(val)) return null;
+  const truncated = Math.trunc(val);
+  const abs = Math.abs(truncated);
+  if (abs < 10_000) return null;
+
+  const jo = Math.floor(abs / 1_0000_0000_0000);
+  const eok = Math.floor((abs % 1_0000_0000_0000) / 1_0000_0000);
+  const man = Math.floor((abs % 1_0000_0000) / 10_000);
+  const won = abs % 10_000;
+
+  const parts: string[] = [];
+  if (jo > 0) parts.push(`${jo.toLocaleString('ko-KR')}조`);
+  if (eok > 0) parts.push(`${eok.toLocaleString('ko-KR')}억`);
+  if (man > 0) parts.push(`${man.toLocaleString('ko-KR')}만`);
+  if (won > 0) parts.push(won.toLocaleString('ko-KR'));
+
+  return `${truncated < 0 ? '−' : ''}${parts.join(' ')}원`;
+};
 
 const formatNumericDisplay = (val: number | null | undefined, formatThousands: boolean): string => {
   if (val === null || val === undefined || Number.isNaN(val)) {
@@ -42,15 +64,34 @@ const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits
   };
 };
 
-const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false, formatThousands = true, className, onFocus, onMouseUp, onBlur, onKeyDown, onBeforeInput, onPaste, ...props }: NumberInputProps) => {
+const NumberInput = ({
+  value,
+  defaultValue,
+  onValueChange,
+  allowNegative = false,
+  formatThousands = true,
+  showKoreanHint,
+  wrapperClassName,
+  className,
+  onFocus,
+  onMouseUp,
+  onBlur,
+  onKeyDown,
+  onBeforeInput,
+  onPaste,
+  ...props
+}: NumberInputProps) => {
   const isControlled = value !== undefined;
   const [uncontrolledValue, setUncontrolledValue] = useState<number | null>(defaultValue ?? null);
   const [pendingMinus, setPendingMinus] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const selectAllOnMouseUpRef = useRef(false);
   const startedWithZeroRef = useRef(false);
 
   const currentNumber = isControlled ? (value ?? null) : uncontrolledValue;
   const displayValue = pendingMinus && currentNumber === null ? '-' : formatNumericDisplay(currentNumber, formatThousands);
+  const hintEnabled = showKoreanHint ?? props.suffix === '원';
+  const koreanHint = hintEnabled && isFocused ? formatKoreanWon(currentNumber) : null;
 
   const canInsertMinus = (target: HTMLInputElement) => {
     if (!allowNegative) return false;
@@ -124,6 +165,7 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
   };
 
   const handleFocus = (e: FocusEvent<HTMLInputElement>) => {
+    setIsFocused(true);
     onFocus?.(e);
     const isZero = currentNumber === 0 && !pendingMinus;
     startedWithZeroRef.current = isZero;
@@ -142,6 +184,7 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
   };
 
   const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+    setIsFocused(false);
     selectAllOnMouseUpRef.current = false;
     const shouldRestoreZero = startedWithZeroRef.current && currentNumber === null;
     startedWithZeroRef.current = false;
@@ -157,21 +200,51 @@ const NumberInput = ({ value, defaultValue, onValueChange, allowNegative = false
     onBlur?.(e);
   };
 
+  if (!hintEnabled) {
+    return (
+      <Input
+        type="text"
+        inputMode={allowNegative ? 'text' : 'numeric'}
+        value={displayValue}
+        onKeyDown={handleKeyDown}
+        onBeforeInput={handleBeforeInput}
+        onPaste={handlePaste}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onMouseUp={handleMouseUp}
+        onBlur={handleBlur}
+        wrapperClassName={wrapperClassName}
+        className={cn('text-right tabular-nums', className)}
+        {...props}
+      />
+    );
+  }
+
   return (
-    <Input
-      type="text"
-      inputMode={allowNegative ? 'text' : 'numeric'}
-      value={displayValue}
-      onKeyDown={handleKeyDown}
-      onBeforeInput={handleBeforeInput}
-      onPaste={handlePaste}
-      onChange={handleChange}
-      onFocus={handleFocus}
-      onMouseUp={handleMouseUp}
-      onBlur={handleBlur}
-      className={cn('text-right tabular-nums', className)}
-      {...props}
-    />
+    <div className={cn('relative', wrapperClassName)}>
+      <Input
+        type="text"
+        inputMode={allowNegative ? 'text' : 'numeric'}
+        value={displayValue}
+        onKeyDown={handleKeyDown}
+        onBeforeInput={handleBeforeInput}
+        onPaste={handlePaste}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onMouseUp={handleMouseUp}
+        onBlur={handleBlur}
+        className={cn('text-right tabular-nums', className)}
+        {...props}
+      />
+      {koreanHint ? (
+        <span
+          aria-live="polite"
+          className="pointer-events-none absolute right-0 bottom-[calc(100%+2px)] z-30 rounded border border-border bg-popover px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground shadow-sm tabular-nums"
+        >
+          {koreanHint}
+        </span>
+      ) : null}
+    </div>
   );
 };
 

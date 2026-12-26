@@ -341,7 +341,7 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예적금, investment: 투자·연금·외화, real_estate: 부동산, receivable_deposit: 채권·보증금, liability: 부채) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예적금, investment: 투자·연금·외화, real_estate: 부동산, other_asset: 실물·기타 자산, receivable_deposit: 채권·보증금, liability: 부채) */
     kind: text('kind').notNull(),
     /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension, insurance 등) */
     subtype: text('subtype').notNull(),
@@ -417,6 +417,7 @@ export const assets = app.table(
         OR (${t.kind} = 'savings_deposit' AND ${t.subtype} IN ('bank_account', 'savings'))
         OR (${t.kind} = 'investment' AND ${t.subtype} IN ('digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver'))
         OR (${t.kind} = 'real_estate' AND ${t.subtype} = 'real_estate')
+        OR (${t.kind} = 'other_asset' AND ${t.subtype} IN ('luxury_goods', 'vehicle', 'collectible', 'membership', 'gift_card', 'other_asset'))
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
@@ -1000,7 +1001,7 @@ export const cardPerformanceRules = app.table(
     periodUnit: text('period_unit').notNull(),
     /** 산정 기간 길이 (예: 1, 3, 6, 12) */
     periodLength: integer('period_length').notNull().default(1),
-    /** calendar_month: 달력 월 / calendar_quarter: 달력 분기 / calendar_year: 달력 연도 / card_issued_month: 카드 발급일 기준 / anchor_month: 기준월 / none: 없음 */
+    /** calendar_month: 달력 월 / calendar_quarter: 달력 분기 / calendar_year: 달력 연도 / annual_fee_month: 연회비 결제월 기준 카드사 회원 합산 / card_issued_month: 카드 발급일 기준 / anchor_month: 기준월 / none: 없음 */
     anchorType: text('anchor_type').notNull(),
     /** anchor_type이 anchor_month일 때 기준 시작 월(1~12) */
     anchorMonth: smallint('anchor_month'),
@@ -1015,7 +1016,7 @@ export const cardPerformanceRules = app.table(
     unique('card_performance_rules_condition_id_sort_order_unique').on(t.conditionId, t.sortOrder),
     check('card_performance_rules_period_type_check', sql`period_type IN ('fixed', 'rolling', 'none')`),
     check('card_performance_rules_period_unit_check', sql`period_unit IN ('month', 'quarter', 'year', 'none')`),
-    check('card_performance_rules_anchor_type_check', sql`anchor_type IN ('calendar_month', 'calendar_quarter', 'calendar_year', 'card_issued_month', 'anchor_month', 'none')`),
+    check('card_performance_rules_anchor_type_check', sql`anchor_type IN ('calendar_month', 'calendar_quarter', 'calendar_year', 'annual_fee_month', 'card_issued_month', 'anchor_month', 'none')`),
     check(
       'card_performance_rules_quarter_check',
       sql`(period_unit <> 'quarter' AND anchor_type <> 'calendar_quarter') OR (period_unit = 'quarter' AND anchor_type = 'calendar_quarter' AND period_type = 'fixed' AND period_length = 1 AND aggregation_type = 'sum' AND period_offset IN (-1, 0))`
@@ -1076,6 +1077,14 @@ export const cards = app.table(
     fundingAssetId: uuid('funding_asset_id').notNull(),
     /** 신용카드 결제일의 일 숫자 */
     paymentDay: smallint('payment_day'),
+    /** 연회비 결제월(1~12), 모르면 null */
+    annualFeeMonth: smallint('annual_fee_month'),
+    /** 카드 플레이트 색상 프리셋 키, null이면 카드사 기본 색상 */
+    plateColor: text('plate_color'),
+    /** 카드 플레이트 방향(vertical | horizontal) */
+    plateOrientation: text('plate_orientation').notNull().default('vertical'),
+    /** 카드 플레이트 표시 레이블 암호문, null이면 카드사 기본 약칭 */
+    plateLabelCipher: bytea('plate_label_cipher'),
     /** 카드 발급 달력 날짜 */
     issuedOn: date('issued_on'),
     /** active: 활성 inactive: 사용 중지 deleted: 논리 삭제 */
@@ -1094,6 +1103,9 @@ export const cards = app.table(
     cardType: text('card_type').notNull()
   },
   (t) => [
+    check('cards_annual_fee_month_check', sql`annual_fee_month BETWEEN 1 AND 12`),
+    check('cards_plate_orientation_check', sql`plate_orientation IN ('vertical', 'horizontal')`),
+    check('cards_plate_color_check', sql`plate_color IS NULL OR plate_color IN ('obsidian', 'slate', 'silver', 'sand', 'ocean', 'indigo', 'sky', 'teal', 'emerald', 'amber', 'rose', 'coral')`),
     unique('cards_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'cards_ledger_owner_member_id_fk', columns: [t.ledgerId, t.ownerMemberId], foreignColumns: [ledgerMembers.ledgerId, ledgerMembers.id] })
       .onDelete('restrict')

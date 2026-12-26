@@ -12,7 +12,7 @@ import type { SettlementOnboardingStateDto } from '@/shared/types';
 
 const CHECKLIST_ITEMS = [
   { id: 'members', label: '구성원 · 초대 관리', description: '혼자 쓰거나 가족·배우자를 초대해 함께 기록해요.', href: '/settings/ledger', icon: Users },
-  { id: 'cards', label: '보유 자산 · 카드 등록', description: '예적금·투자·대출과 신용·체크카드를 등록해요.', href: '/settings/assets', icon: CreditCard },
+  { id: 'cards', label: '카드 등록', description: '신용·체크카드를 등록하고 결제 계좌를 연결해요.', href: '/settings/cards', icon: CreditCard },
   { id: 'fixed', label: '고정 수입 · 지출 등록', description: '급여, 월세, 구독료를 미리 넣어둬요.', href: '/settings/fixed', icon: Repeat },
   { id: 'budget', label: '분류 · 기본 예산 맞추기', description: '월별 기본 예산을 분류별로 정해요.', href: '/settings/budget', icon: Tags }
 ] as const;

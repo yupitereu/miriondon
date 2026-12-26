@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { MAX_OWNED_LEDGERS } from '@repo/domain';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -15,7 +16,6 @@ import {
   ledgerInvitations,
   ledgerKeys,
   ledgerMembers,
-  ledgerSubscriptions,
   ledgers,
   promotions,
   trialUses,
@@ -88,28 +88,13 @@ export class ProfileService {
 
   async get(auth: Auth, secret?: string, cachedAvatarUrl?: string) {
     const userId = auth.user.id;
-    const [settings, rows, existingFreeOrTrialRows, passRows] = await Promise.all([
+    const [settings, rows, passRows] = await Promise.all([
       this.readSettings(auth, secret, auth.user.profileSettingsCipher),
       this.db.orm
         .select({ id: ledgers.id, nameCipher: ledgers.nameCipher, icon: ledgers.icon, role: ledgerMembers.role })
         .from(ledgerMembers)
         .innerJoin(ledgers, eq(ledgerMembers.ledgerId, ledgers.id))
         .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt))),
-      this.db.orm
-        .select({ id: ledgers.id })
-        .from(ledgerMembers)
-        .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-        .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
-        .where(
-          and(
-            eq(ledgerMembers.userId, userId),
-            eq(ledgerMembers.role, 'owner'),
-            eq(ledgerMembers.status, 'joined'),
-            isNull(ledgers.deletedAt),
-            or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
-          )
-        )
-        .limit(1),
       this.db.orm
         .select({
           id: userPasses.id,
@@ -126,9 +111,7 @@ export class ProfileService {
         .orderBy(asc(userPasses.issuedAt))
     ]);
     const ledgerIds = rows.map((row) => row.id);
-    const keyRecords = ledgerIds.length
-      ? await this.db.orm.select().from(ledgerKeys).where(inArray(ledgerKeys.ledgerId, ledgerIds))
-      : [];
+    const keyRecords = ledgerIds.length ? await this.db.orm.select().from(ledgerKeys).where(inArray(ledgerKeys.ledgerId, ledgerIds)) : [];
     const keyMap = new Map(keyRecords.map((record) => [`${record.ledgerId}:${record.keyVersion}`, record]));
     const items = await Promise.all(
       rows.map(async (row) => {
@@ -146,7 +129,7 @@ export class ProfileService {
         }
       })
     );
-    const [existingFreeOrTrial] = existingFreeOrTrialRows;
+    const ownedLedgerCount = rows.filter((row) => row.role === 'owner').length;
     const now = new Date();
     const passes = passRows.map((row) => ({
       id: row.id,
@@ -161,7 +144,7 @@ export class ProfileService {
       avatarColor: settings.avatarColor ?? 'wine',
       avatarSrc: settings.avatarObjectKey ? await this.storage.signedReadUrl(settings.avatarObjectKey, 7 * 24 * 60 * 60, cachedAvatarUrl) : null,
       defaultLedgerId: items.some((item) => item.id === settings.defaultLedgerId) ? settings.defaultLedgerId : null,
-      canCreateLedger: !existingFreeOrTrial,
+      canCreateLedger: ownedLedgerCount < MAX_OWNED_LEDGERS,
       ledgers: items,
       passes
     };

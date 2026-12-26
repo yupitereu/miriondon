@@ -20,7 +20,7 @@ it('허용된 모든 기능 화면을 다루며 선택한 주제만 제공한다
 
 it('계좌 분리 안내는 관련 주제를 요청했을 때만 제공한다', () => {
   const topic = productGuideTopics.find((name) => name.startsWith('생활비 계좌 분리'));
-  expect(readProductGuide({ topics: [topic] })).toMatchObject([{ path: '/settings/assets', policy: expect.stringContaining('선택 사항') }]);
+  expect(readProductGuide({ topics: [topic] })).toMatchObject([{ path: '/settings/cards', policy: expect.stringContaining('선택 사항') }]);
   expect(JSON.stringify(readProductGuide({ topics: ['연간 결산·전년 비교'] }))).not.toContain('지출 전용 계좌');
 });
 

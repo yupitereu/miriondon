@@ -81,7 +81,7 @@ export const AssetDetailsFields = ({
     });
   const isDebt = value.kind === 'liability';
   const nameLabel = isDebt ? '부채명' : '자산명';
-  const showInstitution = !['cash', 'foreign_cash', 'physical_gold', 'physical_silver', 'real_estate'].includes(value.subtype);
+  const showInstitution = !['cash', 'foreign_cash', 'physical_gold', 'physical_silver', 'real_estate', 'luxury_goods', 'vehicle', 'collectible', 'membership', 'gift_card', 'other_asset'].includes(value.subtype);
   const nameField = (
     <SettingsTextField label={nameLabel} placeholder={namePlaceholder} maxLength={80} value={value.name} invalid={nameInvalid} onChange={(event) => onChangeName(event.target.value)} />
   );

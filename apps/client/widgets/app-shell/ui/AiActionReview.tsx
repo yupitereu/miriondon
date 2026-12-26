@@ -20,7 +20,8 @@ import { requestAssistantReview } from '@/shared/lib';
 import type { AiActionReviewDto } from '@/shared/types';
 
 const settings = '/settings/ledger';
-const assets = '/settings/assets';
+const assets = '/assets';
+const cards = '/settings/cards';
 const budget = '/settings/budget';
 // 경로는 앱에서만 지정한다. 새 작업이 생기면 컴파일 시 연결되지 않은 화면을 확인할 수 있다.
 const routes = {
@@ -29,10 +30,10 @@ const routes = {
   assetEdit: assets,
   assetDelete: assets,
   assetOrder: assets,
-  cardCreate: assets,
-  cardEdit: assets,
-  cardDelete: assets,
-  cardOrder: assets,
+  cardCreate: cards,
+  cardEdit: cards,
+  cardDelete: cards,
+  cardOrder: cards,
   expenseEdit: '/expenses',
   expenseDelete: '/expenses',
   incomeEdit: '/income',
@@ -81,7 +82,8 @@ const routes = {
 // 실제 이동 경로에서 안내 문구를 결정한다. 새 경로의 화면명이 빠지면 타입 검사에서 확인한다.
 const destinationNames = {
   [settings]: '가계부 관리',
-  [assets]: '자산·카드 설정',
+  [assets]: '자산 현황',
+  [cards]: '카드 설정',
   [budget]: '분류·예산 설정',
   '/expenses': '지출 내역',
   '/income': '수입 내역',

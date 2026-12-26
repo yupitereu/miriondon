@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_OWNED_LEDGERS } from '@repo/domain';
 import { dialog } from '@repo/ui-composition';
 import { Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { Check, ChevronDown, Plus } from 'lucide-react';
@@ -62,8 +63,8 @@ export const LedgerOptionList = ({ ledgers, currentLedgerId, onSelectLedger, onA
             onAfterAction?.();
             if (!canCreateLedger) {
               void dialog.alert({
-                title: '무료 가계부는 1개만 만들 수 있어요',
-                description: '새 가계부를 만들려면 기존 가계부를 유료 플랜으로 전환해 주세요.'
+                title: `가계부는 최대 ${MAX_OWNED_LEDGERS}개까지 만들 수 있어요`,
+                description: '새 가계부를 만들려면 기존 가계부를 정리해 주세요.'
               });
               return;
             }

@@ -60,7 +60,7 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
     icon: Settings,
     href: '/settings',
     children: [
-      { label: '자산 · 카드', href: '/settings/assets' },
+      { label: '카드', href: '/settings/cards' },
       { label: '고정 수입 · 지출', href: '/settings/fixed' },
       { label: '분류 · 예산', href: '/settings/budget' }
     ]

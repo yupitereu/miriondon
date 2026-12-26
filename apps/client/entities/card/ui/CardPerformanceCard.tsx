@@ -147,7 +147,17 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {card.issuer || card.last4 ? <MiniCardPlate issuer={card.issuer ?? card.name} last4={card.last4} kind={card.kind} size="md" /> : null}
+          {card.issuer || card.last4 ? (
+            <MiniCardPlate
+              issuer={card.issuer ?? card.name}
+              last4={card.last4}
+              kind={card.kind}
+              color={card.plateColor}
+              orientation={card.plateOrientation ?? 'vertical'}
+              label={card.plateLabel}
+              size="md"
+            />
+          ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h3 className="text-sm font-bold leading-snug text-foreground break-keep sm:text-base">{card.name}</h3>
             <p className={cn('text-xs break-keep', card.needsReview && !hasSheetTrigger ? 'font-medium text-warning' : 'text-muted-foreground')}>{card.meta}</p>

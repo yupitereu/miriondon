@@ -287,15 +287,18 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-2.5">
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
-                <Landmark aria-hidden="true" className="size-4" />
-              </span>
+              <ProfileAvatar name="하은" variant="non-member" className="size-7 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-foreground">우리집 가계부</p>
-                <p className="text-[11px] text-muted-foreground">생활비 계좌 1개로 시작</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-foreground">하은</span>
+                  <Badge size="sm" variant="neutral">
+                    미참여 구성원
+                  </Badge>
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">로그인 초대 없이 자산·카드·지출 연결</p>
               </div>
               <Badge size="sm" variant="positive">
-                무료 시작
+                무료 등록
               </Badge>
             </div>
           </PreviewFrame>
@@ -303,23 +306,9 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
       case '02':
         return (
           <PreviewFrame>
-            <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-2.5">
-              <ProfileAvatar name="준호" color="indigo" className="size-7" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">준호</span>
-                  <Badge size="sm" variant="warning">
-                    초대중
-                  </Badge>
-                </div>
-                <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <Mail aria-hidden="true" className="size-3" />
-                  <span>초대 링크 7일 유효</span>
-                </p>
-              </div>
-              <Button type="button" size="sm" variant="outline" tabIndex={-1} className="h-7 px-2.5 text-[11px]">
-                다시 초대
-              </Button>
+            <div className="space-y-2">
+              <ReadonlyField label="자산 소유자 (미참여 구성원)" value="하은 · 주택청약 종합저축" suffix="혼자 관리" />
+              <ReadonlyField label="카드 명의자 (미참여 구성원)" value="하은 · 생활 체크카드" suffix="실적·지출 분리" />
             </div>
           </PreviewFrame>
         );
@@ -327,7 +316,21 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="space-y-2">
-              <ReadonlyField label="공동 생활비 계좌" value="우리집 생활비 통장" suffix="함께 관리" />
+              <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-2.5">
+                <ProfileAvatar name="준호" color="indigo" className="size-7 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-foreground">준호</span>
+                    <Badge size="sm" variant="warning">
+                      초대중
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                    <Mail aria-hidden="true" className="size-3" />
+                    <span>함께 접속할 때만 이메일 초대</span>
+                  </p>
+                </div>
+              </div>
               <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                   <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
@@ -343,12 +346,13 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
       case '04':
         return (
           <PreviewFrame>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               <Badge variant="wine">전체</Badge>
               <Badge variant="neutral">민지</Badge>
               <Badge variant="neutral">준호</Badge>
+              <Badge variant="neutral">하은 (미참여)</Badge>
             </div>
-            <p className="mt-3 text-sm font-bold">이번 달 지출 120,000원</p>
+            <p className="mt-3 text-sm font-bold tabular-nums">이번 달 지출 150,000원</p>
           </PreviewFrame>
         );
     }
@@ -369,9 +373,9 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="space-y-2">
-              <ReadonlyField label="민지 · 회수 대상 금액" value="20,000" suffix="원" />
-              <ReadonlyField label="준호 · 회수 대상 금액" value="40,000" suffix="원" />
-              <ReadonlyField label="지수 · 회수 대상 금액" value="30,000" suffix="원" />
+              <ReadonlyField label="민지 · 총 받을 금액" value="20,000" suffix="원" />
+              <ReadonlyField label="준호 · 총 받을 금액" value="40,000" suffix="원" />
+              <ReadonlyField label="지수 · 총 받을 금액" value="30,000" suffix="원" />
             </div>
           </PreviewFrame>
         );
@@ -422,7 +426,7 @@ export const GuideStepUiPreview = ({ slug, step }: { slug: GuideSlug; step: stri
         return (
           <PreviewFrame>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
-              <span className="font-semibold text-foreground">가맹점 · 금액 · 메모 · 잔액</span>
+              <span className="font-semibold text-foreground">금액 · 잔액 · 예산 · 거래명 · 계좌 · 이름</span>
               <Badge size="sm" variant="wine">
                 개별 암호화
               </Badge>

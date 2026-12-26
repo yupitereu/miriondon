@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { Calculator, ChevronDown, HelpCircle, Lock, Settings, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { ArrowUpDown, Calculator, ChevronDown, HelpCircle, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -40,8 +40,9 @@ import {
 import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
 import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { ASSET_SUBTYPES, SameGroupReorderList, type ReorderGroup } from '@/features/ledger-assets';
 import { formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
-import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto } from '@/shared/types';
+import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
 const VALID_ASSET_KINDS = new Set<string>(ASSET_GROUP_ORDER.map((g) => g.key));
@@ -153,7 +154,19 @@ export const AssetsView = ({
   onLedgerChange,
   isSavingBalance,
   onSaveBalance,
-  onOpenAssetSettings
+  onAddAsset,
+  onEditAssetInfo,
+  inactiveAssets = [],
+  onEditInactiveAsset,
+  canReorderAssets = false,
+  isReordering = false,
+  reorderGroups = [],
+  orderDraftByGroup = {},
+  isSavingOrder = false,
+  onStartReorder,
+  onCancelReorder,
+  onSaveReorder,
+  onMoveReorderItem
 }: {
   data: AssetsOverviewResponseDto;
   memberProfiles: readonly LedgerMemberProfileDto[];
@@ -162,7 +175,19 @@ export const AssetsView = ({
   onLedgerChange: (ledgerId: string) => void;
   isSavingBalance: boolean;
   onSaveBalance: (payload: AssetBalanceEditSubmitPayload, onDone: () => void) => void;
-  onOpenAssetSettings: () => void;
+  onAddAsset: () => void;
+  onEditAssetInfo: (assetId: string) => void;
+  inactiveAssets?: readonly LedgerSettingsResponseDto['assets'][number][];
+  onEditInactiveAsset?: (asset: LedgerSettingsResponseDto['assets'][number]) => void;
+  canReorderAssets?: boolean;
+  isReordering?: boolean;
+  reorderGroups?: readonly ReorderGroup[];
+  orderDraftByGroup?: Record<string, string[]>;
+  isSavingOrder?: boolean;
+  onStartReorder?: () => void;
+  onCancelReorder?: () => void;
+  onSaveReorder?: () => void;
+  onMoveReorderItem?: (groupKey: string, fromIndex: number, toIndex: number) => void;
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
@@ -182,6 +207,7 @@ export const AssetsView = ({
     nonce: 0
   });
   const [diffDialogOpen, setDiffDialogOpen] = useState(false);
+  const [inactiveExpanded, setInactiveExpanded] = useState(false);
 
   const memberById = useMemo(() => new Map(memberProfiles.map((member) => [member.id, member])), [memberProfiles]);
   const ownerOptions = useMemo(() => memberProfiles.map((member) => member.name), [memberProfiles]);
@@ -326,6 +352,31 @@ export const AssetsView = ({
       </NoticeBox>
     ) : null;
 
+  const renderHeaderActions = (size: 'sm' | 'md') =>
+    isReordering ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button type="button" variant="outline" size={size} disabled={isSavingOrder} onClick={onCancelReorder}>
+          취소
+        </Button>
+        <Button type="button" variant="primary" size={size} disabled={isSavingOrder} onClick={onSaveReorder}>
+          {isSavingOrder ? '저장 중…' : '완료'}
+        </Button>
+      </div>
+    ) : (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {canReorderAssets && onStartReorder ? (
+          <Button type="button" variant="outline" size={size} aria-label="자산 순서 변경" onClick={onStartReorder}>
+            <ArrowUpDown className="size-3.5" />
+            <span className={size === 'sm' ? 'hidden min-[390px]:inline' : undefined}>순서 변경</span>
+          </Button>
+        ) : null}
+        <Button type="button" variant="primary" size={size} onClick={onAddAsset} className="gap-1">
+          <Plus className="size-4" />
+          <span>자산 추가</span>
+        </Button>
+      </div>
+    );
+
   return (
     <AppShell
       activeNav="assets"
@@ -333,20 +384,14 @@ export const AssetsView = ({
       ledgers={ledgers}
       ledgerId={activeLedgerId}
       onLedgerChange={onLedgerChange}
-      topNotice={topNotice}
-      mobileActions={
-        <Button variant="outline" size="sm" className="shrink-0 gap-1.5" aria-label="자산·카드 설정" onClick={onOpenAssetSettings}>
-          <Settings className="size-4" />
-          <span>자산·카드 설정</span>
-        </Button>
-      }
-      desktopActions={
-        <Button variant="outline" size="md" onClick={onOpenAssetSettings} className="gap-1.5">
-          <Settings className="size-4" />
-          <span>자산·카드 설정</span>
-        </Button>
-      }
+      topNotice={isReordering ? null : topNotice}
+      mobileActions={renderHeaderActions('sm')}
+      desktopActions={renderHeaderActions('md')}
     >
+      {isReordering && onMoveReorderItem ? (
+        <SameGroupReorderList groups={reorderGroups} orderDraftByGroup={orderDraftByGroup} onMove={onMoveReorderItem} />
+      ) : (
+      <>
       <section aria-label="자산 요약">
         <SummaryHeroCard
           variant="hero"
@@ -454,10 +499,11 @@ export const AssetsView = ({
           <CardContent className="p-0">
             <EmptyState
               title="등록된 자산·부채가 없어요"
-              description="가계부 설정에서 계좌, 현금, 저축·투자, 부채 항목을 등록하면 자산 현황을 한눈에 확인할 수 있어요."
+              description="계좌, 현금, 저축·투자, 부채 항목을 등록하면 자산 현황을 한눈에 확인할 수 있어요."
               actions={
-                <Button type="button" variant="outline" size="sm" onClick={onOpenAssetSettings}>
-                  자산·카드 설정으로 이동
+                <Button type="button" variant="primary" size="sm" onClick={onAddAsset}>
+                  <Plus className="size-4" />
+                  <span>자산 추가</span>
                 </Button>
               }
             />
@@ -939,6 +985,49 @@ export const AssetsView = ({
         </section>
       ) : null}
 
+      {/* Inactive Assets Section (for reactivation or deletion) */}
+      {inactiveAssets.length > 0 && onEditInactiveAsset ? (
+        <section aria-label="사용 중지 자산" className="overflow-hidden rounded-xl border border-border bg-card">
+          <button
+            type="button"
+            aria-expanded={inactiveExpanded}
+            onClick={() => setInactiveExpanded((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/35 px-list-x py-list-y text-left transition-colors hover:bg-muted/55 md:px-4"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="text-sm font-bold text-muted-foreground">사용 중지 자산</h2>
+              <Badge size="sm" variant="neutral" className="shrink-0">
+                {inactiveAssets.length}건
+              </Badge>
+            </div>
+            <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', inactiveExpanded && 'rotate-180')} />
+          </button>
+          {inactiveExpanded ? (
+            <div className="divide-y divide-border/80 border-t border-border">
+              {inactiveAssets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onEditInactiveAsset(item)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors hover:bg-muted/25 md:px-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-muted-foreground line-through">{item.name}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                      {ASSET_SUBTYPES[item.kind]?.find(({ value }) => value === item.subtype)?.label ?? '유형 확인 필요'}
+                      {item.institution ? ` · ${item.institution}` : ''}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-primary">관리</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      </>
+      )}
+
       {/* Dialogs */}
       {detailAsset ? (
         <AssetDetailDialog
@@ -959,10 +1048,14 @@ export const AssetsView = ({
           metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
           onSave={(payload) => onSaveBalance(payload, () => setDetailAssetState((prev) => ({ ...prev, open: false })))}
-          onOpenSettings={() => {
-            setDetailAssetState((prev) => ({ ...prev, open: false }));
-            onOpenAssetSettings();
-          }}
+          onEditInfo={
+            detailAsset.canEdit
+              ? () => {
+                  setDetailAssetState((prev) => ({ ...prev, open: false }));
+                  onEditAssetInfo(detailAsset.id);
+                }
+              : undefined
+          }
         />
       ) : null}
 

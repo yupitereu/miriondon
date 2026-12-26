@@ -23,7 +23,7 @@ export { FormField } from './components/form/FormField';
 export { MoonIcon } from './components/icon/MoonIcon';
 export { SunIcon } from './components/icon/SunIcon';
 export { Input, type InputProps } from './components/input/Input';
-export { NumberInput, type NumberInputProps } from './components/input/NumberInput';
+export { NumberInput, formatKoreanWon, type NumberInputProps } from './components/input/NumberInput';
 export { SearchInput, type SearchInputProps } from './components/input/SearchInput';
 export { NoticeBox, noticeBoxVariants, type NoticeBoxProps } from './components/notice-box/NoticeBox';
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './components/popover/Popover';

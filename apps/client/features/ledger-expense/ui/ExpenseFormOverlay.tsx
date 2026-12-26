@@ -122,7 +122,7 @@ export const ExpenseFormOverlay = ({
         : draft.paymentPlan === 'installment' && draft.hasLockedSiblingRounds
           ? '납부 대기·납부 완료 상태의 다른 회차가 있어 삭제할 수 없어요.'
           : draft.recoveries.some((rec) => (rec.receivedAmount ?? 0) > 0)
-            ? '이미 회수한 금액이 기록된 지출은 삭제할 수 없어요. 회수한 금액을 0원으로 먼저 정정해 주세요.'
+            ? '이미 받은 금액이 기록된 지출은 삭제할 수 없어요. 받은 금액을 0원으로 먼저 정정해 주세요.'
             : null;
 
   const renderDeleteButton = (size: 'lg' | 'md') => {

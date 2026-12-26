@@ -196,6 +196,9 @@ export class SettlementCardItemDto {
   @ApiProperty() name!: string;
   @ApiProperty() issuer!: string;
   @ApiProperty() lastFour!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) plateColor?: string | null;
+  @ApiPropertyOptional({ enum: ['vertical', 'horizontal'] }) plateOrientation?: 'vertical' | 'horizontal';
+  @ApiPropertyOptional({ type: String, nullable: true }) plateLabel?: string | null;
   @ApiProperty({ enum: ['credit', 'debit'] }) cardType!: 'credit' | 'debit';
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty() needsReview!: boolean;

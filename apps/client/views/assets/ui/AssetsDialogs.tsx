@@ -83,6 +83,7 @@ const getAssetAmountLabel = (asset: AssetOverviewItemDto): string => {
       return '보유량';
     case 'investment':
     case 'real_estate':
+    case 'other_asset':
       return '평가액';
     case 'receivable_deposit':
       if (asset.subtype === 'loan_receivable') return '대여 원금';
@@ -102,7 +103,7 @@ export const AssetDetailDialog = ({
   metalReferenceRate,
   isSaving,
   onSave,
-  onOpenSettings
+  onEditInfo
 }: {
   ledgerId: string;
   open: boolean;
@@ -112,7 +113,7 @@ export const AssetDetailDialog = ({
   metalReferenceRate: GoldReferenceRateDto | null;
   isSaving: boolean;
   onSave: (payload: AssetBalanceEditSubmitPayload) => void;
-  onOpenSettings: () => void;
+  onEditInfo?: () => void;
 }) => {
   const counterpartyProfile = useLedgerMemberProfile(ledgerId, asset.counterpartyMemberId ?? undefined);
   const quote = asset.marketQuote;
@@ -546,17 +547,19 @@ export const AssetDetailDialog = ({
               </p>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-list-y text-xs">
-              <span className="text-muted-foreground">자산 정보도 수정하고 싶나요?</span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-bold whitespace-nowrap text-foreground transition-colors hover:text-primary"
-              >
-                자산·카드 설정
-                <ChevronRight aria-hidden="true" className="size-3.5" />
-              </button>
-            </div>
+            {onEditInfo ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-list-y text-xs">
+                <span className="text-muted-foreground">이름·유형·메모 등 자산 정보도 수정할까요?</span>
+                <button
+                  type="button"
+                  onClick={onEditInfo}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-bold whitespace-nowrap text-foreground transition-colors hover:text-primary"
+                >
+                  정보 수정
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
           </DialogBody>
 
           <DialogFooter>

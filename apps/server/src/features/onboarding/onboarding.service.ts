@@ -1,9 +1,8 @@
-import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
-import { getKstDateParts } from '@repo/domain';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { ConflictException, Injectable } from '@nestjs/common';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { MAX_OWNED_LEDGERS, getKstDateParts } from '@repo/domain';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DataKeyCacheService } from '../../infra/crypto/data-key-cache.service';
@@ -23,6 +22,7 @@ import {
   users
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 
 import { type OnboardingInput } from './onboarding.dto';
 
@@ -150,22 +150,15 @@ export class OnboardingService {
           throw new ConflictException('이미 처리된 요청과 내용이 다릅니다.');
         return { ledgerId };
       }
-      const [existingFree] = await tx
+      const ownedLedgers = await tx
         .select({ id: ledgers.id })
         .from(ledgerMembers)
         .innerJoin(ledgers, eq(ledgers.id, ledgerMembers.ledgerId))
-        .innerJoin(ledgerSubscriptions, eq(ledgerSubscriptions.ledgerId, ledgers.id))
-        .where(
-          and(
-            eq(ledgerMembers.userId, user.id),
-            eq(ledgerMembers.role, 'owner'),
-            eq(ledgerMembers.status, 'joined'),
-            isNull(ledgers.deletedAt),
-            or(eq(ledgerSubscriptions.plan, 'free'), eq(ledgerSubscriptions.status, 'trial'))
-          )
-        )
-        .limit(1);
-      if (existingFree) throw new ConflictException('무료 또는 무료 체험 중인 가계부를 소유하고 있어 새 무료 가계부를 만들 수 없습니다.');
+        .where(and(eq(ledgerMembers.userId, user.id), eq(ledgerMembers.role, 'owner'), eq(ledgerMembers.status, 'joined'), isNull(ledgers.deletedAt)))
+        .limit(MAX_OWNED_LEDGERS);
+      if (ownedLedgers.length >= MAX_OWNED_LEDGERS) {
+        throw new ConflictException(`가계부는 계정당 최대 ${MAX_OWNED_LEDGERS}개까지 만들 수 있습니다.`);
+      }
       const [collision] = await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1);
       if (collision) throw new ConflictException('가계부 생성 요청이 중복되었습니다.');
       const memberId = randomUUID();

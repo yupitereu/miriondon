@@ -96,7 +96,7 @@ const toEditableRules = (card: AdminCardProduct | null): EditableRule[] => {
   }));
 };
 
-const createPresetRule = (preset: 'prev_month' | 'current_month' | 'prev_quarter'): EditableRule => {
+const createPresetRule = (preset: 'prev_month' | 'current_month' | 'prev_quarter' | 'year'): EditableRule => {
   if (preset === 'current_month') {
     return {
       key: createKey(),
@@ -125,6 +125,20 @@ const createPresetRule = (preset: 'prev_month' | 'current_month' | 'prev_quarter
       tiers: [{ key: createKey(), threshold: '900000', benefitText: '' }]
     };
   }
+  if (preset === 'year') {
+    return {
+      key: createKey(),
+      name: '연회비 결제월 기준 연간 실적',
+      periodType: 'fixed',
+      periodUnit: 'year',
+      periodLength: 1,
+      anchorType: 'annual_fee_month',
+      anchorMonth: null,
+      periodOffset: -2,
+      aggregationType: 'sum',
+      tiers: [{ key: createKey(), threshold: '', benefitText: '' }]
+    };
+  }
   return {
     key: createKey(),
     name: '전월 실적',
@@ -144,6 +158,7 @@ const formatRuleMeta = (rule: EditableRule): string => {
     return rule.periodOffset === 0 ? '당분기 합산' : '직전 분기 합산';
   }
   if (rule.periodUnit === 'year') {
+    if (rule.anchorType === 'annual_fee_month') return '연회비 결제월 기준 연간 실적 합산 (전전월 기준)';
     return rule.periodOffset === 0 ? '당해 연도 합산' : '전년도 합산';
   }
   if (rule.periodUnit === 'month') {
@@ -162,9 +177,7 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
   const [cardType, setCardType] = useState<'credit' | 'debit'>(card?.cardType ?? 'credit');
   const [partner, setPartner] = useState(card?.partner ?? '');
   const [edition, setEdition] = useState(card?.edition ?? '');
-  const [reviewStatus, setReviewStatus] = useState<'pending' | 'approved' | 'rejected'>(
-    card?.reviewStatus === 'pending' || card?.reviewStatus === 'rejected' ? card.reviewStatus : 'approved'
-  );
+  const [reviewStatus, setReviewStatus] = useState<'pending' | 'approved' | 'rejected'>(card?.reviewStatus === 'pending' || card?.reviewStatus === 'rejected' ? card.reviewStatus : 'approved');
   const [installmentRule, setInstallmentRule] = useState<'first_month_total' | 'monthly_payment'>(card?.installmentRule ?? 'first_month_total');
   const [effectiveOn, setEffectiveOn] = useState(card?.effectiveOn ?? '');
   const [sourceUrl, setSourceUrl] = useState(card?.sourceUrl ?? '');
@@ -175,7 +188,7 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleAddRule = (preset: 'prev_month' | 'current_month' | 'prev_quarter') => {
+  const handleAddRule = (preset: 'prev_month' | 'current_month' | 'prev_quarter' | 'year') => {
     setRules((prev) => [...prev, createPresetRule(preset)]);
   };
 
@@ -328,44 +341,19 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
               <span>{isEdit ? '카드 상품 수정' : '카드 상품 등록'}</span>
               <Badge variant={env === 'prd' ? 'destructive' : env === 'dev' ? 'warning' : 'wine'}>{env.toUpperCase()}</Badge>
             </DialogTitle>
-            <DialogDescription>
-              {isEdit ? `${card.issuer} · ${card.productName} 정보를 수정합니다.` : `선택된 환경(${env.toUpperCase()})에 공용 카드 상품을 등록합니다.`}
-            </DialogDescription>
+            <DialogDescription>{isEdit ? `${card.issuer} · ${card.productName} 정보를 수정합니다.` : `선택된 환경(${env.toUpperCase()})에 공용 카드 상품을 등록합니다.`}</DialogDescription>
           </DialogHeader>
 
           <DialogBody className="space-y-5 overflow-y-auto py-4">
-            {env === 'prd' ? (
-              <NoticeBox variant="error">
-                운영(PRD) DB에 직접 쓰기 작업을 수행합니다. 가능하면 LOC에서 수정 후 동기화하는 것을 권장합니다.
-              </NoticeBox>
-            ) : null}
+            {env === 'prd' ? <NoticeBox variant="error">운영(PRD) DB에 직접 쓰기 작업을 수행합니다. 가능하면 LOC에서 수정 후 동기화하는 것을 권장합니다.</NoticeBox> : null}
 
             {errorMessage ? <NoticeBox variant="error">{errorMessage}</NoticeBox> : null}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField label="카드사 *">
-                {(id) => (
-                  <Combobox
-                    id={id}
-                    options={ISSUER_OPTIONS}
-                    value={issuer}
-                    onChange={setIssuer}
-                    placeholder="예: 삼성카드"
-                    maxLength={60}
-                  />
-                )}
-              </FormField>
+              <FormField label="카드사 *">{(id) => <Combobox id={id} options={ISSUER_OPTIONS} value={issuer} onChange={setIssuer} placeholder="예: 삼성카드" maxLength={60} />}</FormField>
 
               <FormField label="상품명 *">
-                {(id) => (
-                  <Input
-                    id={id}
-                    value={productName}
-                    onChange={(e) => setProductName(e.target.value)}
-                    placeholder="예: 삼성 iD SIMPLE 카드"
-                    maxLength={120}
-                  />
-                )}
+                {(id) => <Input id={id} value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="예: 삼성 iD SIMPLE 카드" maxLength={120} />}
               </FormField>
 
               <FormField label="카드 종류">
@@ -397,13 +385,9 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                 )}
               </FormField>
 
-              <FormField label="제휴사 (선택)">
-                {(id) => <Input id={id} value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="예: 네이버, 쿠팡" maxLength={80} />}
-              </FormField>
+              <FormField label="제휴사 (선택)">{(id) => <Input id={id} value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="예: 네이버, 쿠팡" maxLength={80} />}</FormField>
 
-              <FormField label="에디션 (선택)">
-                {(id) => <Input id={id} value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="예: Edition2, V2" maxLength={80} />}
-              </FormField>
+              <FormField label="에디션 (선택)">{(id) => <Input id={id} value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="예: Edition2, V2" maxLength={80} />}</FormField>
 
               <FormField label="할부 실적 반영 기준">
                 {(id) => (
@@ -419,20 +403,18 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                 )}
               </FormField>
 
-              <FormField label="시행일 (선택)">
-                {(id) => <Input id={id} value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} placeholder="YYYY-MM-DD" maxLength={10} />}
-              </FormField>
+              <FormField label="시행일 (선택)">{(id) => <Input id={id} value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} placeholder="YYYY-MM-DD" maxLength={10} />}</FormField>
             </div>
 
-            <FormField label="공식 안내 URL">
-              {(id) => <Input id={id} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." maxLength={1000} />}
-            </FormField>
+            <FormField label="공식 안내 URL">{(id) => <Input id={id} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." maxLength={1000} />}</FormField>
 
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">실적 규칙 및 구간 ({rules.length}개)</h3>
-                  <p className="text-xs text-muted-foreground">전월/당월/분기 실적 조건이 없는 무실적 카드는 규칙을 비워두면 됩니다.</p>
+                  <p className="text-xs text-muted-foreground">
+                    전월/당월/분기 실적 조건이 없는 무실적 카드는 규칙을 비워두면 됩니다. 연회비 결제월 기준을 선택하면 결제월의 두 달 전부터 12개월간 같은 소유자의 동일 카드사 이용액을 합산합니다.
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Button type="button" size="sm" variant="outline" onClick={() => handleAddRule('prev_month')}>
@@ -446,6 +428,10 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                   <Button type="button" size="sm" variant="outline" onClick={() => handleAddRule('prev_quarter')}>
                     <Plus className="size-3.5" />
                     분기 실적
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => handleAddRule('year')}>
+                    <Plus className="size-3.5" />
+                    연간 실적
                   </Button>
                 </div>
               </div>
@@ -461,17 +447,12 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Badge variant="count">#{ruleIndex + 1}</Badge>
-                          <Input
-                            value={rule.name}
-                            onChange={(e) => handleUpdateRule(rule.key, { name: e.target.value })}
-                            placeholder="규칙명 (예: 전월 실적)"
-                            className="h-8 max-w-[220px] text-xs"
-                          />
+                          <Input value={rule.name} onChange={(e) => handleUpdateRule(rule.key, { name: e.target.value })} placeholder="규칙명 (예: 전월 실적)" className="h-8 max-w-[220px] text-xs" />
                           <Badge variant="neutral">{formatRuleMeta(rule)}</Badge>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <Select
-                            value={`${rule.periodUnit}:${rule.periodOffset}`}
+                            value={rule.anchorType === 'annual_fee_month' ? 'year:-2:annual_fee_month' : `${rule.periodUnit}:${rule.periodOffset}`}
                             onValueChange={(value) => {
                               if (value === 'month:-1') {
                                 handleUpdateRule(rule.key, {
@@ -518,6 +499,24 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                                   periodOffset: -1,
                                   aggregationType: 'sum'
                                 });
+                              } else if (value === 'year:-2:annual_fee_month') {
+                                handleUpdateRule(rule.key, {
+                                  periodType: 'fixed',
+                                  periodUnit: 'year',
+                                  periodLength: 1,
+                                  anchorType: 'annual_fee_month',
+                                  periodOffset: -2,
+                                  aggregationType: 'sum'
+                                });
+                              } else if (value === 'year:0') {
+                                handleUpdateRule(rule.key, {
+                                  periodType: 'fixed',
+                                  periodUnit: 'year',
+                                  periodLength: 1,
+                                  anchorType: 'calendar_year',
+                                  periodOffset: 0,
+                                  aggregationType: 'sum'
+                                });
                               }
                             }}
                           >
@@ -529,6 +528,8 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                               <SelectItem value="month:0">당월 (월간)</SelectItem>
                               <SelectItem value="quarter:-1">직전 분기</SelectItem>
                               <SelectItem value="quarter:0">당분기</SelectItem>
+                              <SelectItem value="year:-2:annual_fee_month">연회비 결제월 기준 연간 실적</SelectItem>
+                              <SelectItem value="year:0">당해 연도</SelectItem>
                               <SelectItem value="year:-1">전년도</SelectItem>
                             </SelectContent>
                           </Select>
@@ -542,9 +543,7 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                         {rule.tiers.map((tier, tierIndex) => {
                           const numericThreshold = tier.threshold ? Number(tier.threshold) : null;
                           const manwonPreview =
-                            numericThreshold !== null && Number.isFinite(numericThreshold) && numericThreshold >= 10000
-                              ? `${(numericThreshold / 10000).toLocaleString('ko-KR')}만원`
-                              : null;
+                            numericThreshold !== null && Number.isFinite(numericThreshold) && numericThreshold >= 10000 ? `${(numericThreshold / 10000).toLocaleString('ko-KR')}만원` : null;
 
                           return (
                             <div key={tier.key} className="space-y-2 rounded-md border border-border/80 bg-muted/20 p-2.5">
@@ -560,13 +559,7 @@ export const CardProductModal = ({ open, env, card, onOpenChange, onSaved }: Car
                                   />
                                   {manwonPreview ? <span className="text-xs font-medium text-muted-foreground tabular-nums">{manwonPreview} 이상</span> : null}
                                 </div>
-                                <Button
-                                  type="button"
-                                  size="icon-xs"
-                                  variant="ghost"
-                                  onClick={() => handleRemoveTier(rule.key, tier.key)}
-                                  aria-label="구간 삭제"
-                                >
+                                <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleRemoveTier(rule.key, tier.key)} aria-label="구간 삭제">
                                   <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
                                 </Button>
                               </div>
