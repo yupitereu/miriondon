@@ -72,8 +72,19 @@ export class LedgerAssetSettingsService {
       if (!asset || (asset.isPrivate && asset.ownerMemberId !== access.memberId)) throw new NotFoundException('자산을 찾을 수 없습니다.');
       if (access.role === 'member' && asset.ownerMemberId !== access.memberId) throw new ForbiddenException('본인 자산만 관리할 수 있습니다.');
       const nextIsPrivate = input.isPrivate ?? asset.isPrivate;
+      const isOwnerChanged = input.ownerMemberId !== asset.ownerMemberId;
+      if (isOwnerChanged) {
+        if (asset.isPrivate || nextIsPrivate) throw new BadRequestException('비공개 자산의 소유자는 변경할 수 없어요.');
+        if (access.role === 'member') throw new ForbiddenException('자산 소유자 변경은 소유자·관리자만 가능해요.');
+        const [nextOwner] = await this.db.orm
+          .select({ id: ledgerMembers.id })
+          .from(ledgerMembers)
+          .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.id, input.ownerMemberId), isNull(ledgerMembers.hiddenAt)))
+          .limit(1);
+        if (!nextOwner) throw new NotFoundException('자산 소유자를 찾을 수 없습니다.');
+      }
       if (nextIsPrivate && !asset.isPrivate) {
-        if (asset.ownerMemberId !== access.memberId) throw new BadRequestException('비공개 자산은 본인 명의로만 설정할 수 있어요.');
+        if (input.ownerMemberId !== access.memberId) throw new BadRequestException('비공개 자산은 본인 명의로만 설정할 수 있어요.');
         const [linkedCard] = await this.db.orm
           .select({ id: cards.id })
           .from(cards)
@@ -87,7 +98,6 @@ export class LedgerAssetSettingsService {
           .limit(1);
         if (linkedRule) throw new ConflictException('연결된 고정 거래가 있어 비공개로 전환할 수 없어요.');
       }
-      if (input.ownerMemberId !== asset.ownerMemberId) throw new BadRequestException('자산 소유자는 변경할 수 없습니다.');
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
       if (input.kind !== asset.kind && !(asset.subtype === 'bank_account' && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))) {
@@ -115,6 +125,7 @@ export class LedgerAssetSettingsService {
             nameCipher,
             institutionCipher,
             noteCipher,
+            ownerMemberId: input.ownerMemberId,
             kind: input.kind,
             status: input.inactive ? 'inactive' : 'active',
             isPrivate: nextIsPrivate,

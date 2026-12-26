@@ -2,6 +2,7 @@
 
 import { metalCentigrams, metalValue, supportsAssetPrincipal, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
 import {
+  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -20,7 +21,7 @@ import {
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, Pencil } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import {
@@ -212,6 +213,7 @@ export const AssetDetailDialog = ({
   const previewValuation = asset.canEdit ? (quote ? computedKrw : manualAmount) : current;
   const previewPrincipal = asset.canEdit ? principalInput : asset.principal;
   const previewReturn = supportsPrincipal ? computeAssetReturn(previewValuation, previewPrincipal) : null;
+  const [expectedFlowsOpen, setExpectedFlowsOpen] = useState(false);
   const [expandedFlowIds, setExpandedFlowIds] = useState<Set<string>>(() => new Set());
   const toggleFlowExpanded = (flowId: string) => {
     setExpandedFlowIds((prev) => {
@@ -226,153 +228,189 @@ export const AssetDetailDialog = ({
   const displayFlows = groupAssetExpectedFlows(asset.expectedFlows);
   const hasExpectedFlows = displayFlows.length > 0;
 
+  const hasMetaItems = Boolean(ownerMember || asset.institution || counterpartyName || asset.currency || updatedAtLabel || asset.memo);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" preventOutsideDismiss={hasChanges}>
-        <DialogHeader>
-          <DialogTitle>{asset.name}</DialogTitle>
-          <DialogDescription>
-            {groupLabel} · {subtypeLabel}
-          </DialogDescription>
+        <DialogHeader className={cn(onEditInfo && 'pr-9')}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <DialogTitle className="break-keep">{asset.name}</DialogTitle>
+              <DialogDescription>
+                {groupLabel} · {subtypeLabel}
+              </DialogDescription>
+            </div>
+            {onEditInfo ? (
+              <Button type="button" variant="outline" size="sm" onClick={onEditInfo} className="shrink-0 gap-1">
+                <Pencil aria-hidden="true" className="size-3.5" />
+                <span>정보 수정</span>
+              </Button>
+            ) : null}
+          </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col">
           <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto py-3">
-            <div className="flex flex-col gap-section-gap rounded-xl border border-border bg-muted/35 p-4 text-xs">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] text-muted-foreground">자산 분류</span>
-                  <span className="font-semibold text-foreground">{groupLabel}</span>
+            {hasMetaItems ? (
+              <div className="flex flex-col gap-3 rounded-xl bg-muted/40 p-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                  {ownerMember ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">소유자</span>
+                      <MemberAvatar ledgerId={ledgerId} memberId={ownerMember.id} size="xs" variant="compact" />
+                    </div>
+                  ) : null}
+                  {asset.institution ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">금융기관</span>
+                      <span className="font-semibold text-foreground">{asset.institution}</span>
+                    </div>
+                  ) : null}
+                  {counterpartyName ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">{counterpartyRole}</span>
+                      <span className="font-semibold text-foreground">{counterpartyName}</span>
+                    </div>
+                  ) : null}
+                  {asset.currency ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">통화</span>
+                      <span className="font-semibold text-foreground">{asset.currency}</span>
+                    </div>
+                  ) : null}
+                  {updatedAtLabel ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">최근 수정</span>
+                      <span className="font-medium text-foreground tabular-nums">{updatedAtLabel}</span>
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] text-muted-foreground">세부 유형</span>
-                  <span className="font-semibold text-foreground">{subtypeLabel}</span>
-                </div>
-                {ownerMember ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[11px] text-muted-foreground">소유자</span>
-                    <MemberAvatar ledgerId={ledgerId} memberId={ownerMember.id} size="xs" variant="compact" />
-                  </div>
-                ) : null}
-                {asset.institution ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[11px] text-muted-foreground">금융기관</span>
-                    <span className="font-semibold text-foreground">{asset.institution}</span>
-                  </div>
-                ) : null}
-                {counterpartyName ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[11px] text-muted-foreground">{counterpartyRole}</span>
-                    <span className="font-semibold text-foreground">{counterpartyName}</span>
-                  </div>
-                ) : null}
-                {asset.currency ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[11px] text-muted-foreground">통화</span>
-                    <span className="font-semibold text-foreground">{asset.currency}</span>
-                  </div>
-                ) : null}
-                {updatedAtLabel ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[11px] text-muted-foreground">최근 수정</span>
-                    <span className="font-medium text-foreground tabular-nums">{updatedAtLabel}</span>
+
+                {asset.memo ? (
+                  <div className="border-t border-border/70 pt-2.5">
+                    <p className="mb-0.5 text-[11px] text-muted-foreground">메모</p>
+                    <p className="leading-relaxed whitespace-pre-wrap text-foreground break-keep">{asset.memo}</p>
                   </div>
                 ) : null}
               </div>
-
-              {asset.memo ? (
-                <div className="border-t border-border/80 pt-3">
-                  <p className="mb-0.5 text-[11px] text-muted-foreground">메모</p>
-                  <p className="leading-relaxed whitespace-pre-wrap text-foreground break-keep">{asset.memo}</p>
-                </div>
-              ) : null}
-            </div>
+            ) : null}
 
             {hasExpectedFlows ? (
-              <div className="flex flex-col gap-section-gap border-t border-border pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-foreground">입출금 예정 내역</span>
-                  <span className="text-[11px] text-muted-foreground">총 {displayFlows.length}건</span>
-                </div>
-
-                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-                  {displayFlows.map((flow) => {
-                    const hasChildren = Boolean(flow.children && flow.children.length > 1);
-                    const isExpanded = hasChildren && expandedFlowIds.has(flow.id);
-
-                    if (!hasChildren) {
-                      return (
-                        <div key={flow.id} className="flex items-center justify-between gap-3 px-list-x py-list-y text-sm">
-                          <div className="min-w-0 flex-1">
-                            <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
-                            <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
-                            {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
-                            {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div key={flow.id} className="flex flex-col">
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() => toggleFlowExpanded(flow.id)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-list-y text-left text-sm transition-colors hover:bg-muted/35"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
-                              <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
-                            </div>
-                            <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
-                            {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
-                            {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
-                          </div>
-                        </button>
-                        {isExpanded ? (
-                          <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/30">
-                            {flow.children!.map((child) => (
-                              <div key={child.id} className="flex items-center justify-between gap-3 py-2 pl-5 pr-4 text-xs">
-                                <div className="min-w-0 flex-1">
-                                  <p className="wrap-anywhere font-medium text-foreground">{child.label}</p>
-                                  <p className="wrap-anywhere text-[11px] text-muted-foreground">{child.subLabel}</p>
-                                </div>
-                                <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
-                                  {child.inflowAmount !== null ? <span className="font-semibold text-income">{formatSignedWon(child.inflowAmount)}</span> : null}
-                                  {child.outflowAmount !== null ? <span className="font-semibold text-expense">{formatSignedWon(-child.outflowAmount)}</span> : null}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-border bg-muted/35 p-3 text-center text-xs tabular-nums">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-muted-foreground">보유량</span>
-                    <strong className={cn('text-sm font-bold', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>{current !== null ? formatWon(current) : '—'}</strong>
+              <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+                <dl className="grid grid-cols-3 divide-x divide-border/70 rounded-xl bg-muted/40 py-2.5 text-center text-xs tabular-nums">
+                  <div className="flex flex-col gap-0.5 px-2">
+                    <dt className="text-[11px] font-medium text-muted-foreground">보유량</dt>
+                    <dd className={cn('truncate text-xs font-bold sm:text-sm', current !== null && current < 0 ? 'text-destructive' : 'text-foreground')}>{current !== null ? formatWon(current) : '—'}</dd>
                   </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-muted-foreground">입출금 예정</span>
-                    <div className="flex flex-col items-center gap-0.5 leading-tight">
+                  <div className="flex flex-col gap-0.5 px-2">
+                    <dt className="text-[11px] font-medium text-muted-foreground">입출금 예정</dt>
+                    <dd className="flex flex-col items-center gap-0.5 leading-tight">
                       {inflow > 0 ? <strong className="text-xs font-bold text-income">{formatSignedWon(inflow)}</strong> : null}
                       {outflow > 0 ? <strong className="text-xs font-bold text-expense">{formatSignedWon(-outflow)}</strong> : null}
-                    </div>
+                    </dd>
                   </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-muted-foreground">예상 잔액</span>
-                    <strong className={cn('text-sm font-extrabold', projected !== null && projected < 0 ? 'text-destructive' : 'text-primary')}>
+                  <div className="flex flex-col gap-0.5 px-2">
+                    <dt className="text-[11px] font-medium text-muted-foreground">예상 잔액</dt>
+                    <dd className={cn('truncate text-xs font-extrabold sm:text-sm', projected !== null && projected < 0 ? 'text-destructive' : 'text-primary')}>
                       {projected !== null ? formatWon(projected) : '—'}
-                    </strong>
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="overflow-hidden rounded-xl border border-border bg-card">
+                  <button
+                    type="button"
+                    aria-expanded={expectedFlowsOpen}
+                    onClick={() => setExpectedFlowsOpen((prev) => !prev)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/35 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/60"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                      <span>입출금 예정 내역</span>
+                      <Badge size="sm" variant="neutral" className="tabular-nums">
+                        {displayFlows.length}건
+                      </Badge>
+                    </span>
+                    <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', expectedFlowsOpen && 'rotate-180')} />
+                  </button>
+
+                  <div
+                    aria-hidden={!expectedFlowsOpen}
+                    className={cn(
+                      'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                      expectedFlowsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    )}
+                  >
+                    <div className="min-h-0 overflow-hidden" inert={!expectedFlowsOpen || undefined}>
+                      <div className="divide-y divide-border border-t border-border">
+                        {displayFlows.map((flow) => {
+                          const hasChildren = Boolean(flow.children && flow.children.length > 1);
+                          const isExpanded = hasChildren && expandedFlowIds.has(flow.id);
+
+                          if (!hasChildren) {
+                            return (
+                              <div key={flow.id} className="flex items-center justify-between gap-3 px-list-x py-list-y text-sm">
+                                <div className="min-w-0 flex-1">
+                                  <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
+                                  <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                                  {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
+                                  {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div key={flow.id} className="flex flex-col">
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleFlowExpanded(flow.id)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-list-y text-left text-sm transition-colors hover:bg-muted/35"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="wrap-anywhere font-semibold text-foreground">{flow.label}</p>
+                                    <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-180')} />
+                                  </div>
+                                  <p className="wrap-anywhere text-xs text-muted-foreground">{flow.subLabel}</p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                                  {flow.inflowAmount !== null ? <strong className="font-bold text-income">{formatSignedWon(flow.inflowAmount)}</strong> : null}
+                                  {flow.outflowAmount !== null ? <strong className="font-bold text-expense">{formatSignedWon(-flow.outflowAmount)}</strong> : null}
+                                </div>
+                              </button>
+                              <div
+                                aria-hidden={!isExpanded}
+                                className={cn(
+                                  'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                                  isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                                )}
+                              >
+                                <div className="min-h-0 overflow-hidden" inert={!isExpanded || undefined}>
+                                  <div className="divide-y divide-border/70 border-t border-border/70 bg-muted/30">
+                                    {flow.children!.map((child) => (
+                                      <div key={child.id} className="flex items-center justify-between gap-3 py-2 pl-5 pr-4 text-xs">
+                                        <div className="min-w-0 flex-1">
+                                          <p className="wrap-anywhere font-medium text-foreground">{child.label}</p>
+                                          <p className="wrap-anywhere text-[11px] text-muted-foreground">{child.subLabel}</p>
+                                        </div>
+                                        <div className="flex shrink-0 flex-col items-end gap-0.5 leading-tight tabular-nums">
+                                          {child.inflowAmount !== null ? <span className="font-semibold text-income">{formatSignedWon(child.inflowAmount)}</span> : null}
+                                          {child.outflowAmount !== null ? <span className="font-semibold text-expense">{formatSignedWon(-child.outflowAmount)}</span> : null}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -546,20 +584,6 @@ export const AssetDetailDialog = ({
                 {errorMessage}
               </p>
             ) : null}
-
-            {onEditInfo ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-list-y text-xs">
-                <span className="text-muted-foreground">이름·유형·메모 등 자산 정보도 수정할까요?</span>
-                <button
-                  type="button"
-                  onClick={onEditInfo}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-bold whitespace-nowrap text-foreground transition-colors hover:text-primary"
-                >
-                  정보 수정
-                  <ChevronRight aria-hidden="true" className="size-3.5" />
-                </button>
-              </div>
-            ) : null}
           </DialogBody>
 
           <DialogFooter>
@@ -613,8 +637,13 @@ export const LivingBudgetDiffDialog = ({
           <DialogDescription>생활 자금 계좌·현금의 예상 잔액 합계와 {currentMonthLabel} 남은 예산을 비교한 내역이에요.</DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="flex flex-col gap-4 py-3">
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/35 p-4 text-sm tabular-nums">
+        <DialogBody className="flex flex-col gap-3.5 py-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/45 px-3.5 py-2.5 text-xs tabular-nums">
+            <span className="font-semibold text-muted-foreground">예산 대비 차액</span>
+            <strong className={cn('text-base font-extrabold', diff > 0 ? 'text-positive' : diff < 0 ? 'text-warning' : 'text-foreground')}>{formatSignedWon(diff)}</strong>
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-xs tabular-nums">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">생활 자금 현재 잔액</span>
               <span className="font-semibold text-foreground">{formatWon(livingCurrentTotal)}</span>
@@ -627,17 +656,13 @@ export const LivingBudgetDiffDialog = ({
               <span>− 출금 예정</span>
               <span className="font-semibold">{formatSignedWon(-livingOutflowTotal)}</span>
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2 font-bold">
+            <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-border pt-2 font-bold text-foreground">
               <span>생활비 예상 잔액</span>
               <span className="text-primary">{formatWon(livingProjectedTotal)}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">{currentMonthLabel} 남은 예산 합계</span>
               <span className="font-semibold text-foreground">{formatWon(livingBudgetBaseline)}</span>
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2 font-extrabold">
-              <span>예산 대비 차액</span>
-              <span className={cn(diff > 0 ? 'text-positive' : diff < 0 ? 'text-warning' : 'text-foreground')}>{formatSignedWon(diff)}</span>
             </div>
           </div>
 

@@ -457,7 +457,7 @@ export const AssetsView = ({
             onClick={() => setFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -525,7 +525,7 @@ export const AssetsView = ({
             const isCollapsed = !hasActiveFilters && collapsedGroups.has(meta.key);
 
             return (
-              <section key={meta.key} aria-label={meta.label} className="flex flex-col overflow-hidden rounded-xl border border-border-strong/75 bg-card">
+              <section key={meta.key} aria-label={meta.label} className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
                 <button
                   type="button"
                   aria-expanded={!isCollapsed}
@@ -669,7 +669,7 @@ export const AssetsView = ({
                       {showExpectedFlow ? (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">현재 잔액</th>
@@ -762,7 +762,7 @@ export const AssetsView = ({
                       ) : isInvestmentGroup ? (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">원금 / 보유량</th>
@@ -842,7 +842,7 @@ export const AssetsView = ({
                       ) : (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               {showCounterpartyColumn ? <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th> : null}
@@ -915,7 +915,7 @@ export const AssetsView = ({
 
       {/* Private Assets Section (Owner Only, Excluded from Default Totals) */}
       {privateAssets.length > 0 ? (
-        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border-strong bg-card">
+        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-list-x py-list-y md:px-4">
             <div className="flex min-w-0 items-center gap-2">
               <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">

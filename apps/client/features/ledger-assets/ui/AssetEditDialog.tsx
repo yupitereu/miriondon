@@ -50,7 +50,8 @@ export const AssetEditDialog = ({
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const canTogglePrivate = asset.ownerMemberId === settings.ledger.memberId;
+  const canTogglePrivate = asset.ownerMemberId === settings.ledger.memberId && ownerMemberId === settings.ledger.memberId;
+  const canChangeOwner = settings.ledger.role !== 'member' && !asset.isPrivate && !isPrivate && [...settings.members, ...settings.outsiders].length > 1;
   const hasChanges =
     kind !== asset.kind ||
     name.trim() !== asset.name ||
@@ -258,7 +259,7 @@ export const AssetEditDialog = ({
           ownerOptions={owners}
           kindDisabled={!canSwitchBankAccountKind}
           subtypeDisabled
-          ownerDisabled
+          ownerDisabled={!canChangeOwner}
           nameInvalid={nameInvalid}
           isEdit
           onChangeKind={(nextKind) => {
@@ -289,7 +290,11 @@ export const AssetEditDialog = ({
                   }
                   checked={isPrivate}
                   disabled={busy || privateBlocked}
-                  onCheckedChange={(checked) => setIsPrivate(checked === true)}
+                  onCheckedChange={(checked) => {
+                    const nextChecked = checked === true;
+                    setIsPrivate(nextChecked);
+                    if (nextChecked) setOwnerMemberId(asset.ownerMemberId);
+                  }}
                 />
               </div>
             );
