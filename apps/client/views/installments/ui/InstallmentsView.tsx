@@ -45,7 +45,7 @@ import {
 import { CalendarRange, ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import type { LedgerSummary } from '@/entities/ledger';
+import { PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import {
   PrepayInstallmentDialog,
   computeInstallmentPlanSummary,
@@ -82,6 +82,7 @@ const STATUS_CHIP_TONE: Record<ExpensePaymentStatusLabel, PaymentStatusChipTone>
 
 export type InstallmentsViewProps = {
   data: InstallmentsResponseDto;
+  paymentMethodVisuals?: ReadonlyMap<string, PaymentMethodVisual>;
   initialTab?: InstallmentTabKey;
   currentPeriod: PeriodMonthValue;
   ledgers: LedgerSummary[];
@@ -99,6 +100,7 @@ export type InstallmentsViewProps = {
 /** 할부 현황 화면의 요약, 월별 청구 예정, 진행/완료 탭 및 선결제·삭제 기능을 렌더링한다. */
 export const InstallmentsView = ({
   data,
+  paymentMethodVisuals,
   initialTab,
   currentPeriod,
   ledgers,
@@ -137,6 +139,16 @@ export const InstallmentsView = ({
   });
 
   const currentYmString = `${currentPeriod.year}.${String(currentPeriod.month).padStart(2, '0')}`;
+
+  const renderMethodOption = (option: string) => {
+    const visual = paymentMethodVisuals?.get(option);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
 
   const cardOptions = useMemo(
     () =>
@@ -423,8 +435,14 @@ export const InstallmentsView = ({
                 ) : null}
               </span>
               {plan.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{plan.memo}</span> : null}
-              <span className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground tabular-nums">
-                {plan.paymentMethod} · {plan.totalMonths}개월 {interestLabel}
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-tight text-muted-foreground tabular-nums">
+                {(() => {
+                  const visual = paymentMethodVisuals?.get(plan.paymentMethod);
+                  return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={plan.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                })()}
+                <span className="truncate">
+                  {plan.paymentMethod} · {plan.totalMonths}개월 {interestLabel}
+                </span>
               </span>
             </span>
 
@@ -854,7 +872,7 @@ export const InstallmentsView = ({
                   </div>
                 </div>
               ) : null}
-              <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
+              <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} renderOption={renderMethodOption} />
               {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
             </>
           }
@@ -959,7 +977,7 @@ export const InstallmentsView = ({
               </div>
             ) : null}
 
-            <FilterChipGroup label="결제 수단" mode="multi" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
+            <FilterChipGroup label="결제 수단" mode="multi" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} renderOption={renderMethodOption} />
           </SheetBody>
           <SheetFooter className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" size="lg" onClick={handleResetDetailFilters}>

@@ -39,7 +39,7 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodSelect } from '@/entities/ledger';
+import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodIcon, PaymentMethodSelect } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
@@ -427,7 +427,10 @@ export const ExpenseFormFields = ({
                 label: method.label,
                 ownerMemberId: method.ownerMemberId,
                 kind: method.kind,
-                recommended: isRecommended(method)
+                recommended: isRecommended(method),
+                issuer: method.issuer,
+                plateColor: method.plateColor,
+                plateOrientation: method.plateOrientation
               }))}
             />
           </div>
@@ -1377,7 +1380,10 @@ export const ExpenseFormFields = ({
                           <SelectContent>
                             {depositAccounts.map((account) => (
                               <SelectItem key={account.id} value={account.id}>
-                                {account.name}
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                  <span className="truncate">{account.name}</span>
+                                </span>
                               </SelectItem>
                             ))}
                           </SelectContent>

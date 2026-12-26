@@ -18,7 +18,7 @@ import { ChevronRight, PieChart, Plus, Settings, SlidersHorizontal } from 'lucid
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, type LedgerSummary } from '@/entities/ledger';
 import { INCOME_STATUS_LABELS, INCOME_STATUS_OPTIONS, IncomeKindIcon, getIncomeKindLabel, netIncomeRecord, sumIncomeItemDtos } from '@/features/ledger-income';
 import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
@@ -147,6 +147,7 @@ export const IncomeView = ({
     resetFilters();
   };
 
+  const showMemberColumn = memberProfiles.length > 1;
   return (
     <AppShell
       activeNav="income"
@@ -296,22 +297,27 @@ export const IncomeView = ({
               <table className="w-full table-fixed border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th scope="col" className="w-16 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap lg:w-16">
                       입금일
                     </th>
-                    <th scope="col" className="w-28 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap xl:w-28">
                       분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium text-muted-foreground">
                       내용
                     </th>
-                    <th scope="col" className="w-36 px-3 py-3 text-left font-medium text-muted-foreground whitespace-nowrap lg:w-44">
-                      입금 계좌 · 구성원
+                    <th scope="col" className="w-32 px-3 py-3 text-left font-medium text-muted-foreground whitespace-nowrap lg:w-36 xl:w-44">
+                      입금 계좌
                     </th>
-                    <th scope="col" className="w-28 px-3 py-3 text-right font-medium text-muted-foreground whitespace-nowrap">
+                    {showMemberColumn ? (
+                      <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap xl:w-24">
+                        구성원
+                      </th>
+                    ) : null}
+                    <th scope="col" className="w-24 px-3 py-3 text-right font-medium text-muted-foreground whitespace-nowrap lg:w-28">
                       실수령액
                     </th>
-                    <th scope="col" className="w-16 py-3 pr-4 pl-2 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-12 py-3 pr-4 pl-2 text-center font-medium text-muted-foreground whitespace-nowrap lg:w-16">
                       상태
                     </th>
                   </tr>
@@ -320,12 +326,17 @@ export const IncomeView = ({
                   {visibleIncomes.map((record) => {
                     const kindLabel = getIncomeKindLabel(record.incomeType);
                     const owner = memberById.get(record.ownerMemberId);
-                    const depositAccountName = accountById.get(record.assetId)?.name ?? null;
+                    const depositAccount = accountById.get(record.assetId);
+                    const depositAccountName = depositAccount?.name ?? null;
+                    const depositAccountKind = depositAccount?.subtype === 'cash' ? 'cash' : 'account';
                     return (
                       <tr key={record.id} onClick={() => onEditIncome(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
                         <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
                         <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">
-                          <div className="inline-flex items-center justify-center gap-1.5">
+                          <span className="inline-flex justify-center xl:hidden" title={kindLabel}>
+                            <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />
+                          </span>
+                          <div className="hidden items-center justify-center gap-1.5 xl:inline-flex">
                             <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />
                             <span>{kindLabel}</span>
                           </div>
@@ -337,15 +348,27 @@ export const IncomeView = ({
                           </div>
                         </td>
                         <td className="min-w-0 px-3 py-4">
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <p className="truncate text-xs font-medium text-foreground">{depositAccountName ?? '—'}</p>
-                            {owner ? (
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" />
-                              </div>
-                            ) : null}
-                          </div>
+                          <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+                            {depositAccountName ? <PaymentMethodIcon kind={depositAccountKind} /> : null}
+                            <span className="truncate">{depositAccountName ?? '—'}</span>
+                          </p>
                         </td>
+                        {showMemberColumn ? (
+                          <td className="px-2 py-4 text-center whitespace-nowrap">
+                            {owner ? (
+                              <>
+                                <span className="inline-flex justify-center xl:hidden" title={owner.name}>
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
+                                </span>
+                                <span className="hidden justify-center xl:inline-flex">
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" />
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        ) : null}
                         <td className="px-3 py-4 text-right whitespace-nowrap tabular-nums">
                           <strong className="font-extrabold text-income">{formatWon(netIncomeRecord(record))}</strong>
                         </td>

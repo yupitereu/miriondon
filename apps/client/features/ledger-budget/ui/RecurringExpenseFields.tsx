@@ -206,7 +206,10 @@ export const RecurringExpenseFields = ({
                 value: `card:${card.id}`,
                 label: `${card.name}${card.lastFour ? `(${card.lastFour})` : ''}`,
                 ownerMemberId: card.ownerMemberId,
-                kind: 'card'
+                kind: 'card',
+                issuer: card.issuer,
+                plateColor: card.plateColor,
+                plateOrientation: card.plateOrientation
               })),
               ...activeBankAccounts.map((asset): PaymentMethodSelectOption => ({
                 value: `asset:${asset.id}`,

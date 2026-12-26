@@ -20,7 +20,7 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ArrowUpDown, Calculator, ChevronDown, HelpCircle, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { ArrowUpDown, Calculator, ChevronDown, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -419,48 +419,32 @@ export const AssetsView = ({
           }
           value={formatWon(overallProjectedNetWorth)}
           items={overallExpectedNet === 0 ? summaryItems : undefined}
-        >
-          {overallExpectedNet !== 0 ? (
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hero-foreground/20 pt-3 text-sm md:grid-cols-2">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">총자산</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">총부채</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</dd>
-                </div>
-              </div>
-              <div className="space-y-2 border-t border-hero-foreground/20 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">현재 순자산</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.netWorth)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="flex items-center gap-1 text-xs font-medium text-hero-foreground/85">
-                    <span>예정 순변동</span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="예정 순변동 안내"
-                          className="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-hero-foreground/85 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-2 focus-visible:outline-hero-foreground"
-                        >
-                          <HelpCircle className="size-3.5" aria-hidden="true" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                        자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.
-                      </PopoverContent>
-                    </Popover>
-                  </dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatSignedWon(overallExpectedNet)}</dd>
-                </div>
-              </div>
-            </dl>
-          ) : null}
-        </SummaryHeroCard>
+          groups={
+            overallExpectedNet !== 0
+              ? [
+                  {
+                    key: 'assets-debt',
+                    items: [
+                      { label: '총자산', value: formatWon(overallSummary.totalAssets) },
+                      { label: '총부채', value: formatWon(overallSummary.totalDebt) }
+                    ]
+                  },
+                  {
+                    key: 'current-expected',
+                    items: [
+                      { label: '현재 순자산', value: formatWon(overallSummary.netWorth) },
+                      {
+                        label: '예정 순변동',
+                        value: formatSignedWon(overallExpectedNet),
+                        helpLabel: '예정 순변동 안내',
+                        helpText: '자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.'
+                      }
+                    ]
+                  }
+                ]
+              : undefined
+          }
+        />
       </section>
 
       <SearchFilterToolbar

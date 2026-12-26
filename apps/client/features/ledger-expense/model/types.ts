@@ -106,6 +106,9 @@ export type ResolvedPaymentMethod = {
   paymentAssetId: string;
   defaultFundingAssetId: string;
   label: string;
+  issuer?: string;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
   installmentRule?: string | null;
   performanceRuleConfirmed?: boolean;
   hasPerformanceCondition?: boolean;

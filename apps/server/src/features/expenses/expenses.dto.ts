@@ -391,6 +391,15 @@ export class ExpenseCardOptionDto {
   @ApiProperty()
   lastFour!: string;
 
+  @ApiPropertyOptional()
+  issuer?: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  plateColor?: string | null;
+
+  @ApiPropertyOptional({ enum: ['vertical', 'horizontal'] })
+  plateOrientation?: 'vertical' | 'horizontal';
+
   @ApiProperty({ enum: ['credit', 'debit'] })
   cardType!: 'credit' | 'debit';
 

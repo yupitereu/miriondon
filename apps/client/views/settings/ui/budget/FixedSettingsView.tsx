@@ -6,7 +6,7 @@ import { useSettingsData } from '../shared/SettingsFrame';
 
 import { FixedRuleSection } from './FixedRuleSection';
 
-import { useLedgerMemberProfiles, type CategoryIconKey } from '@/entities/ledger';
+import { useLedgerMemberProfiles, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
 import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
 import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -42,6 +42,27 @@ export const FixedSettingsView = () => {
   const incomeMethodOrder = sortedAssets.map((asset) => `asset:${asset.id}`);
   const expenseMethodOrder = [...sortedCards.map((card) => `card:${card.id}`), ...incomeMethodOrder];
 
+  const assetById = new Map(sortedAssets.map((asset) => [asset.id, asset]));
+  const cardById = new Map(sortedCards.map((card) => [card.id, card]));
+  const resolveMethodVisual = (methodKey: string): PaymentMethodVisual | undefined => {
+    if (methodKey.startsWith('card:')) {
+      const card = cardById.get(methodKey.slice('card:'.length));
+      if (!card) return undefined;
+      return {
+        kind: 'card',
+        issuer: card.issuer,
+        plateColor: card.plateColor ?? null,
+        plateOrientation: card.plateOrientation ?? 'vertical'
+      };
+    }
+    if (methodKey.startsWith('asset:')) {
+      const asset = assetById.get(methodKey.slice('asset:'.length));
+      if (!asset) return undefined;
+      return { kind: asset.subtype === 'cash' ? 'cash' : 'account' };
+    }
+    return undefined;
+  };
+
   const resolveMember = (memberId: string) => memberMap.get(memberId) ?? { id: memberId, name: '구성원' };
   const resolveIncomeBadge = (rule: Rule) => (rule.incomeType ? resolveIncomeKind(rule.incomeType) : '수입');
   const resolveExpenseBadge = (rule: Rule) => (rule.categoryId ? (categoryMap.get(rule.categoryId) ?? '미분류') : '미분류');
@@ -68,6 +89,7 @@ export const FixedSettingsView = () => {
           resolveMember={resolveMember}
           resolveBadgeLabel={resolveIncomeBadge}
           resolveMethodLabel={resolveIncomeMethod}
+          resolveMethodVisual={resolveMethodVisual}
           methodOrder={incomeMethodOrder}
           onAdd={() => setEditor({ kind: 'income' })}
           onEdit={(rule) => setEditor({ kind: 'income', rule })}
@@ -80,6 +102,7 @@ export const FixedSettingsView = () => {
           resolveBadgeLabel={resolveExpenseBadge}
           resolveCategoryMeta={resolveExpenseCategoryMeta}
           resolveMethodLabel={resolveExpenseMethod}
+          resolveMethodVisual={resolveMethodVisual}
           methodOrder={expenseMethodOrder}
           onAdd={() => setEditor({ kind: 'expense' })}
           onEdit={(rule) => setEditor({ kind: 'expense', rule })}

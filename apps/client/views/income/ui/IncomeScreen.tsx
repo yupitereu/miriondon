@@ -30,14 +30,7 @@ import {
   type IncomeEditorProps,
   type IncomeStatusCode
 } from '@/features/ledger-income';
-import {
-  BudgetEditOverlay,
-  LedgerMonthPicker,
-  START_MONTH_CHANGED_NOTICE,
-  useLedgerMonthPeriod,
-  type BudgetEditCategoryItem,
-  type BudgetEditPeriodTab
-} from '@/features/settlement-budget';
+import { BudgetEditOverlay, LedgerMonthPicker, START_MONTH_CHANGED_NOTICE, useLedgerMonthPeriod, type BudgetEditCategoryItem, type BudgetEditPeriodTab } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { AffectedMonthIncomeSummaryDto, CreateIncomeRequest, IncomeRecordDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
@@ -304,13 +297,16 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   useAssistantReview(
     incomesQuery.data && assetStates.data && memberProfiles.data ? activeLedgerId : undefined,
     ['incomeEdit', 'incomeDelete'],
-    ({ kind, targetId, field, value, mode, paymentDate }) => {
-      const record = incomesQuery.data?.incomes.find((row) => row.id === targetId);
+    ({ kind, targetId, field, value, mode, paymentDate, lookup }) => {
+      const incomes = incomesQuery.data?.incomes ?? [];
+      const record = (targetId ? incomes.find((row) => row.id === targetId) : undefined) ?? (lookup ? incomes.find((row) => row.paymentDate === lookup.date && row.title === lookup.title) : undefined);
       if (!record) return void toast({ title: '요청한 수입 내역을 찾지 못했어요.' });
       const original = toIncomeEditorDraft(record);
       setDeleteOnOpen(kind === 'incomeDelete');
       setEditingDraft(original);
-      setProposedIncome(kind === 'incomeEdit' ? applyIncomeAssistantPatch(original, { field, value, mode, paymentDate }) : undefined);
+      setProposedIncome(
+        kind === 'incomeEdit' && (field !== null || value !== null || paymentDate !== undefined) ? applyIncomeAssistantPatch(original, { field, value, mode, paymentDate }) : undefined
+      );
     },
     { periodMonth, setPeriodMonth }
   );
@@ -322,15 +318,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     (Boolean(activeLedgerId) && (incomesQuery.isPending || assetStates.isPending || memberProfiles.isPending || ledgerSettingsQuery.isPending || ledgerMonthKeysQuery.isPending))
   ) {
     return (
-      <AppShell
-        activeNav="income"
-        title="수입 내역"
-        ledgers={shellLedgers}
-        ledgerId={activeLedgerId}
-        onLedgerChange={setSelectedLedgerId}
-        periodControl={periodControl}
-        disableConfirmationAutoOpen
-      >
+      <AppShell activeNav="income" title="수입 내역" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} periodControl={periodControl} disableConfirmationAutoOpen>
         <AppShellSpinner />
       </AppShell>
     );

@@ -28,4 +28,4 @@ export { LedgerIconPicker } from './ui/LedgerIconPicker';
 export { MemberAvatar, type MemberAvatarSize, type MemberAvatarVariant } from './ui/MemberAvatar';
 export { FundingAccountSelect } from './ui/FundingAccountSelect';
 export { MemberSelect } from './ui/MemberSelect';
-export { PaymentMethodSelect, type PaymentMethodSelectOption } from './ui/PaymentMethodSelect';
+export { PaymentMethodIcon, PaymentMethodSelect, type PaymentMethodSelectOption, type PaymentMethodVisual } from './ui/PaymentMethodSelect';

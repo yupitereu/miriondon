@@ -33,6 +33,9 @@ export interface ExpenseCardOptionDto {
   id: string;
   displayName: string;
   lastFour: string;
+  issuer?: string;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
   cardType: "credit" | "debit";
   ownerMemberId: string;
   paymentAssetId: string;

@@ -66,7 +66,7 @@ export const getIssuerPlateStyle = (issuer?: string): PlateStyle => {
   return ISSUER_PLATE_RULES.find((rule) => rule.keywords.some((keyword) => normalized.includes(keyword))) ?? DEFAULT_PLATE_STYLE;
 };
 
-const resolvePlateStyle = (issuer?: string, color?: CardPlateColor | string | null): PlateStyle => {
+export const resolvePlateStyle = (issuer?: string, color?: CardPlateColor | string | null): PlateStyle => {
   const issuerStyle = getIssuerPlateStyle(issuer);
   if (color && color in CARD_PLATE_PRESETS) {
     const preset = CARD_PLATE_PRESETS[color as CardPlateColor];
@@ -154,20 +154,13 @@ export const MiniCardPlate = ({
               )}
             />
           ) : (
-            <span
-              className={cn(
-                'pointer-events-none absolute top-1/2 right-1.5 inline-block h-[5px] w-[7px] -translate-y-1/2 rounded-[1px]',
-                isLight ? 'bg-slate-900/18' : 'bg-white/30'
-              )}
-            />
+            <span className={cn('pointer-events-none absolute top-1/2 right-1.5 inline-block h-[5px] w-[7px] -translate-y-1/2 rounded-[1px]', isLight ? 'bg-slate-900/18' : 'bg-white/30')} />
           )}
         </>
       ) : (
         <span className="relative flex w-full min-w-0 flex-col items-center">
           {isLg ? (
-            <span
-              className={cn('inline-block h-[16px] w-[12px] shrink-0 rounded-[2px] border', isLight ? 'border-slate-700/20 bg-slate-900/10' : 'border-amber-100/35 bg-amber-200/45')}
-            />
+            <span className={cn('inline-block h-[16px] w-[12px] shrink-0 rounded-[2px] border', isLight ? 'border-slate-700/20 bg-slate-900/10' : 'border-amber-100/35 bg-amber-200/45')} />
           ) : (
             <span className={cn('inline-block shrink-0 rounded-[1px]', isSm ? 'h-[7px] w-[5px]' : 'h-[8px] w-[6px]', isLight ? 'bg-slate-900/18' : 'bg-white/30')} />
           )}

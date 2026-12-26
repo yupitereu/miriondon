@@ -21,7 +21,7 @@ import {
 import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { MemberAvatar, type CategoryIconKey } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
@@ -102,6 +102,7 @@ type FixedRuleSectionProps = {
   resolveBadgeLabel: (rule: Rule) => string;
   resolveCategoryMeta?: (rule: Rule) => { iconKey?: CategoryIconKey; color?: number } | undefined;
   resolveMethodLabel: (rule: Rule) => string;
+  resolveMethodVisual?: (methodKey: string) => PaymentMethodVisual | undefined;
   methodOrder?: readonly string[];
   onAdd: () => void;
   onEdit: (rule: Rule) => void;
@@ -121,7 +122,7 @@ const getRuleDisplayAmount = (kind: 'income' | 'expense', rule: Rule) => {
 };
 
 /** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
-export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, methodOrder, onAdd, onEdit }: FixedRuleSectionProps) => {
+export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, resolveMethodVisual, methodOrder, onAdd, onEdit }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
   const Icon = kind === 'income' ? ArrowDownCircle : ArrowUpCircle;
 
@@ -262,7 +263,17 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
       options: methodOptions,
       selected: selectedMethods,
       onChange: setSelectedMethods,
-      renderOption: (option: string) => methodMap.get(option) ?? option
+      renderOption: (option: string) => {
+        const label = methodMap.get(option) ?? option;
+        const visual = resolveMethodVisual?.(option);
+        if (!visual) return label;
+        return (
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+            <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={label} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} />
+            <span className="truncate">{label}</span>
+          </span>
+        );
+      }
     }
   ] as const;
 
@@ -434,7 +445,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
+                {filteredRules.map(({ rule, member, badgeLabel, methodKey, methodLabel }) => {
                   const isPaused = rule.status === 'paused';
                   const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
                   const { net, discount } = getRuleDisplayAmount(kind, rule);
@@ -471,7 +482,13 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         </p>
                       </td>
                       <td className="px-2 py-list-y">
-                        <p className="truncate text-xs font-medium text-foreground">{methodLabel}</p>
+                        <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+                          {(() => {
+                            const visual = resolveMethodVisual?.(methodKey);
+                            return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                          })()}
+                          <span className="truncate">{methodLabel}</span>
+                        </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
                         </div>

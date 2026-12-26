@@ -41,7 +41,7 @@ import {
 import { ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import type { LedgerSummary } from '@/entities/ledger';
+import { PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { toPaymentStatusCode } from '@/features/ledger-expense';
 import {
   AdjustmentEditDialog,
@@ -128,6 +128,7 @@ const EMPTY_STATE_COPY: Record<ExpensePaymentStatusLabel, { title: string; descr
 
 export type FundsViewProps = {
   data: FundsMonthlyResponseDto;
+  paymentMethodVisuals?: ReadonlyMap<string, PaymentMethodVisual>;
   periodMonth: PeriodMonthValue;
   onChangePeriodMonth: (next: PeriodMonthValue) => void;
   getMonthCellStatus?: (target: { year: number; month?: number }) => PeriodCellStatus | undefined;
@@ -151,6 +152,7 @@ export type FundsViewProps = {
 /** 납부 관리 화면의 상태 탭, 계좌별 현황, 검색/필터 및 일괄 상태 전이 다이얼로그를 렌더링한다. */
 export const FundsView = ({
   data,
+  paymentMethodVisuals,
   periodMonth,
   onChangePeriodMonth,
   getMonthCellStatus,
@@ -313,9 +315,19 @@ export const FundsView = ({
   const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
   const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
 
+  const renderMethodOption = (option: string): ReactNode => {
+    const visual = paymentMethodVisuals?.get(option);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
+
   const filterGroups = [
-    { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames },
-    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods }
+    { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames, renderOption: renderMethodOption },
+    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods, renderOption: renderMethodOption }
   ] as const;
 
   const handleToggleItem = (id: string) => {
@@ -873,6 +885,7 @@ export const FundsView = ({
                 label={group.label}
                 options={group.options}
                 selected={group.selected}
+                renderOption={group.renderOption}
                 onChange={(next) => {
                   group.onChange(next);
                   setExcludedIds(new Set());
@@ -970,7 +983,7 @@ export const FundsView = ({
               <table className="w-full table-fixed border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th className="w-12 py-0 pl-1 pr-0 text-left">
+                    <th className="w-10 py-0 pl-1 pr-0 text-left">
                       <Checkbox
                         aria-label="전체 선택"
                         checked={visibleItems.length > 0 && selectedItems.length === visibleItems.length}
@@ -978,18 +991,22 @@ export const FundsView = ({
                         onCheckedChange={(checked) => handleToggleSelectAllVisible(checked === true)}
                       />
                     </th>
-                    <th className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
+                    <th className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
                     <th className="px-3 py-3 text-left font-medium">내역</th>
-                    <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">결제 수단</th>
-                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">송금 계좌</th>
-                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">결제 계좌 · 현금</th>
-                    <th className="w-24 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap lg:w-28">금액</th>
+                    <th className="w-32 px-2 py-3 text-left font-medium whitespace-nowrap xl:w-40 xl:px-3">결제 수단</th>
+                    <th className="w-36 px-2 py-3 text-left font-medium whitespace-nowrap xl:hidden">송금 · 결제 계좌</th>
+                    <th className="hidden w-36 px-3 py-3 text-left font-medium whitespace-nowrap xl:table-cell">송금 계좌</th>
+                    <th className="hidden w-36 px-3 py-3 text-left font-medium whitespace-nowrap xl:table-cell">결제 계좌</th>
+                    <th className="w-24 py-3 pl-2 pr-4 text-right font-medium whitespace-nowrap">금액</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {visibleItems.map((item) => {
-                    const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                    const paymentAccount = accountById.get(item.paymentAssetId);
+                    const accountName = paymentAccount?.name ?? '결제 계좌';
+                    const paymentAccountKind = paymentAccount?.isCash ? 'cash' : 'account';
                     const fundingAccountName = getFundingAccountName(item.fundingAssetId);
+                    const fundingAccountKind = item.fundingAssetId && sourceAccountById.get(item.fundingAssetId)?.subtype === 'cash' ? 'cash' : 'account';
                     const checked = !excludedIds.has(item.id);
                     const amount = Number(item.amount) || 0;
 
@@ -1005,10 +1022,52 @@ export const FundsView = ({
                             {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
                           </div>
                         </td>
-                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
-                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{fundingAccountName}</td>
-                        <td className="truncate px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
-                        <td className="py-4 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
+                        <td className="px-2 py-4 text-xs text-muted-foreground whitespace-nowrap xl:px-3">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            {(() => {
+                              const visual = paymentMethodVisuals?.get(item.paymentMethod);
+                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            })()}
+                            <span className="truncate">{item.paymentMethod}</span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-4 text-xs whitespace-nowrap xl:hidden">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            {fundingAccountName === accountName ? (
+                              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                                <PaymentMethodIcon kind={paymentAccountKind} />
+                                <span className="truncate">{accountName}</span>
+                              </span>
+                            ) : (
+                              <>
+                                <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-muted-foreground">
+                                  {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} /> : null}
+                                  <span className="truncate">{fundingAccountName}</span>
+                                </span>
+                                <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                                  <span aria-hidden="true" className="text-muted-foreground">
+                                    →
+                                  </span>
+                                  <PaymentMethodIcon kind={paymentAccountKind} />
+                                  <span className="truncate">{accountName}</span>
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                        <td className="hidden px-3 py-4 text-xs text-muted-foreground whitespace-nowrap xl:table-cell">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} /> : null}
+                            <span className="truncate">{fundingAccountName}</span>
+                          </span>
+                        </td>
+                        <td className="hidden px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap xl:table-cell">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            <PaymentMethodIcon kind={paymentAccountKind} />
+                            <span className="truncate">{accountName}</span>
+                          </span>
+                        </td>
+                        <td className="py-4 pl-2 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
                       </tr>
                     );
                   })}
@@ -1095,6 +1154,7 @@ export const FundsView = ({
                 label={group.label}
                 options={group.options}
                 selected={group.selected}
+                renderOption={group.renderOption}
                 onChange={(next) => {
                   group.onChange(next);
                   setExcludedIds(new Set());

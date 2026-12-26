@@ -23,6 +23,7 @@ import { useMemo, useState, type SubmitEvent } from 'react';
 
 import { UNREGISTERED_SOURCE_ACCOUNT_ID, UNREGISTERED_SOURCE_ACCOUNT_LABEL, formatCompactYearMonthDate, getEntryDisplayName, getEntryPersonKey } from '../model/receivablesModel';
 
+import { PaymentMethodIcon } from '@/entities/ledger';
 import { apiAssetUrl } from '@/shared/api';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { BulkReceiveReceivablesRequest, LedgerMemberProfileDto, ReceivableAccountOptionDto, ReceivableRecordDto } from '@/shared/types';
@@ -304,7 +305,10 @@ export const BulkReceiveDialog = ({
                           <SelectContent>
                             {accounts.map((account) => (
                               <SelectItem key={account.id} value={account.id}>
-                                {account.name}
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <PaymentMethodIcon kind={account.isCash || account.subtype === 'cash' ? 'cash' : 'account'} />
+                                  <span className="truncate">{account.name}</span>
+                                </span>
                               </SelectItem>
                             ))}
                           </SelectContent>

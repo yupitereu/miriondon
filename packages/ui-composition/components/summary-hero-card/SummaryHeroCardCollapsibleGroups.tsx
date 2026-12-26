@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 
 import type { SummaryHeroGroup, SummaryHeroMetric } from './SummaryHeroCard';
 import { SummaryHeroCardHelp } from './SummaryHeroCardHelp';
+import { SummaryHeroKoreanTooltip } from './SummaryHeroCardValue';
 
 type SummaryHeroCardCollapsibleGroupsProps = {
   groups: SummaryHeroGroup[];
@@ -23,7 +24,9 @@ export const SummaryHeroCardCollapsibleGroups = ({ groups, mobileSummary, groupC
         {mobileSummary.map((item) => (
           <div key={item.label} className="flex justify-between gap-2">
             <dt className="text-xs font-medium text-hero-foreground/85">{item.label}</dt>
-            <dd className="font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+            <SummaryHeroKoreanTooltip value={item.value}>
+              <dd className="cursor-default font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+            </SummaryHeroKoreanTooltip>
           </div>
         ))}
       </dl>
@@ -61,7 +64,9 @@ export const SummaryHeroCardCollapsibleGroups = ({ groups, mobileSummary, groupC
                       {item.label}
                       {item.helpText ? <SummaryHeroCardHelp label={item.helpLabel ?? `${item.label} 안내`} content={item.helpText} /> : null}
                     </dt>
-                    <dd className="font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+                    <SummaryHeroKoreanTooltip value={item.value}>
+              <dd className="cursor-default font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+            </SummaryHeroKoreanTooltip>
                   </div>
                 ))}
               </div>

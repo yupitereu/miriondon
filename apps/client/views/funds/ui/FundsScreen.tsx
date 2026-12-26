@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { FundsView } from './FundsView';
 
 import { assetStatesQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { formatMonthKey, invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import {
@@ -61,6 +61,21 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
   const assetStates = useAssetStates(activeLedgerId);
 
   const memberNamesById = useMemo(() => new Map((memberProfiles.data?.profiles ?? []).map((member) => [member.id, member.name])), [memberProfiles.data?.profiles]);
+  const paymentMethodVisuals = useMemo(() => {
+    const map = new Map<string, PaymentMethodVisual>();
+    for (const card of ledgerSettingsQuery.data?.cards ?? []) {
+      map.set(card.name, {
+        kind: 'card',
+        issuer: card.issuer,
+        plateColor: card.plateColor ?? null,
+        plateOrientation: card.plateOrientation ?? 'vertical'
+      });
+    }
+    for (const asset of ledgerSettingsQuery.data?.assets ?? []) {
+      map.set(asset.name, { kind: asset.subtype === 'cash' ? 'cash' : 'account' });
+    }
+    return map;
+  }, [ledgerSettingsQuery.data?.cards, ledgerSettingsQuery.data?.assets]);
 
   const invalidateAllRelated = (ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId);
 
@@ -217,6 +232,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
   return (
     <FundsView
       data={fundsData}
+      paymentMethodVisuals={paymentMethodVisuals}
       periodMonth={periodMonth}
       onChangePeriodMonth={(next) => void handlePeriodChange(next)}
       getMonthCellStatus={getMonthCellStatus}

@@ -76,12 +76,18 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
   useAssistantReview(
     expensesQuery.data && assetStates.data && ledgerSettingsQuery.data && memberProfiles.data ? activeLedgerId : undefined,
     ['expenseEdit', 'expenseDelete'],
-    ({ kind, targetId, field, value, mode }) => {
-      const record = expensesQuery.data?.expenses.find((row) => row.id === targetId);
+    ({ kind, targetId, field, value, mode, lookup }) => {
+      const expenses = expensesQuery.data?.expenses ?? [];
+      const record =
+        (targetId ? expenses.find((row) => row.id === targetId) : undefined) ??
+        (lookup
+          ? (expenses.find((row) => row.transactionDate === lookup.date && row.merchant === lookup.title && (lookup.amount == null || Number(row.approvedAmount) === lookup.amount)) ??
+            expenses.find((row) => row.transactionDate === lookup.date && row.merchant === lookup.title))
+          : undefined);
       if (!record) return void toast({ title: '요청한 지출 내역을 찾지 못했어요.' });
       const original = toExpenseFormDraft(record, periodMonth);
       if (kind === 'expenseDelete') return void editor.confirmDelete(original);
-      const draft = kind === 'expenseEdit' ? applyExpenseAssistantPatch(original, { field, value, mode }) : undefined;
+      const draft = kind === 'expenseEdit' && (field !== null || value !== null) ? applyExpenseAssistantPatch(original, { field, value, mode }) : undefined;
       editor.openEdit(record, periodMonth, draft);
     },
     { periodMonth, setPeriodMonth }

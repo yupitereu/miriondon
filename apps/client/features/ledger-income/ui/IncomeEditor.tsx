@@ -31,7 +31,7 @@ import {
 import { IncomeKindIcon } from './IncomeKindIcon';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
-import { MemberAvatar, MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
+import { MemberAvatar, MemberSelect, PaymentMethodIcon, type MemberTaxProfile } from '@/entities/ledger';
 import {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
@@ -706,7 +706,10 @@ export const IncomeEditor = ({
                         <SelectContent>
                           {ownerAccounts.map((account) => (
                             <SelectItem key={account.id} value={account.id}>
-                              {account.name}
+                              <span className="inline-flex min-w-0 items-center gap-1.5">
+                                <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                <span className="truncate">{account.name}</span>
+                              </span>
                             </SelectItem>
                           ))}
                         </SelectContent>

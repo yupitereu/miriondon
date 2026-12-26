@@ -11,7 +11,7 @@ import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recu
 import { IncomeLineItemsEditor } from './IncomeLineItemsEditor';
 import { IncomeTaxSection, getEligibleRelatedAssets } from './IncomeTaxSection';
 
-import { MemberSelect, type MemberTaxProfile } from '@/entities/ledger';
+import { MemberSelect, PaymentMethodIcon, type MemberTaxProfile } from '@/entities/ledger';
 import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -199,7 +199,10 @@ export const RecurringIncomeFields = ({
                   <SelectLabel>입금 계좌</SelectLabel>
                   {activeAccounts.map((asset) => (
                     <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                      {asset.name}
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <PaymentMethodIcon kind={asset.subtype === 'cash' ? 'cash' : 'account'} />
+                        <span className="truncate">{asset.name}</span>
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectGroup>
