@@ -138,7 +138,7 @@ export const computeFixedIncomeSummary = (recurringRules: readonly LedgerRecurri
   return { hasFixedIncome: true, total };
 };
 
-export const formatYearlyAverageSpend = (value: number | null | undefined): string => (typeof value === 'number' && Number.isFinite(value) ? formatWon(value) : '집계 없음');
+export const formatYearlyAverageSpend = (value: number | null | undefined): string => (typeof value === 'number' && Number.isFinite(value) ? formatWon(value) : '—');
 
 export const canHardDeleteCategory = (category: LedgerCategoryItem, recurringRules: readonly LedgerRecurringRuleItem[]): boolean =>
   !category.hasTransactions &&

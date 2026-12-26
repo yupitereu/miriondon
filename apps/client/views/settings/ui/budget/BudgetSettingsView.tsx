@@ -142,6 +142,7 @@ export const BudgetSettingsView = () => {
   const allCategories = settings.categories;
   const activeCategories = allCategories.filter((item) => item.status === 'active');
   const disabledCategories = allCategories.filter((item) => item.status !== 'active');
+  const hasLastYearAverage = activeCategories.some((item) => item.lastYearMonthlyAverageSpend !== null);
   const orderedActiveCategories = isReordering
     ? orderDraftIds.map((id) => activeCategories.find((item) => item.id === id)).filter((item): item is LedgerCategoryItem => Boolean(item))
     : activeCategories;
@@ -543,14 +544,46 @@ export const BudgetSettingsView = () => {
                     </button>
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
+                      {category.lastYearMonthlyAverageSpend !== null ? (
+                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <span>전년 평균 지출</span>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label="전년 평균 지출 산정 기준 안내"
+                                  className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                >
+                                  <CircleHelp aria-hidden="true" className="size-3" />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent align="start" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                                전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                              </PopoverContent>
+                            </Popover>
+                          </span>
+                          <span className="font-semibold text-foreground">{formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}</span>
+                        </div>
+                      ) : null}
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                        <span>전년 평균 지출</span>
-                        <span className={cn('font-semibold', category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground')}>
-                          {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                        <span className="inline-flex items-center gap-1">
+                          <span>올해 평균 지출</span>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="올해 평균 지출 산정 기준 안내"
+                                className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <CircleHelp aria-hidden="true" className="size-3" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                              올해 완료된 월(당월 제외) 기준 지출 평균이에요.
+                            </PopoverContent>
+                          </Popover>
                         </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                        <span>올해 평균 지출</span>
                         <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground')}>
                           {formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}
                         </span>
@@ -605,25 +638,27 @@ export const BudgetSettingsView = () => {
                     <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
                       분류
                     </th>
-                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <span>전년 평균 지출</span>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label="전년 평균 지출 산정 기준 안내"
-                              className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                            >
-                              <CircleHelp aria-hidden="true" className="size-3" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
-                            전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
-                          </PopoverContent>
-                        </Popover>
-                      </div>
-                    </th>
+                    {hasLastYearAverage ? (
+                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <span>전년 평균 지출</span>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="전년 평균 지출 산정 기준 안내"
+                                className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <CircleHelp aria-hidden="true" className="size-3" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                              전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      </th>
+                    ) : null}
                     <th scope="col" className="w-32 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>올해 평균 지출</span>
@@ -683,11 +718,13 @@ export const BudgetSettingsView = () => {
                             </Badge>
                           </button>
                         </td>
-                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
-                          <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
-                            {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
-                          </span>
-                        </td>
+                        {hasLastYearAverage ? (
+                          <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
+                            <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
+                              {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
                         </td>
