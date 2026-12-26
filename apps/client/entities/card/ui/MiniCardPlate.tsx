@@ -13,17 +13,35 @@ type IssuerPlateRule = PlateStyle & {
 
 export const CARD_PLATE_PRESETS: Record<CardPlateColor, Omit<PlateStyle, 'brandShort'>> = {
   obsidian: { gradientClass: 'from-[#2C313A] via-[#1C1F26] to-[#111318]' },
+  charcoal: { gradientClass: 'from-[#4B5563] via-[#374151] to-[#1F2937]' },
   slate: { gradientClass: 'from-[#64748B] via-[#475569] to-[#334155]' },
   silver: { gradientClass: 'from-[#F1F5F9] via-[#E2E8F0] to-[#CBD5E1]', isLight: true },
+  pearl: { gradientClass: 'from-[#FFFFFF] via-[#F8FAFC] to-[#E2E8F0]', isLight: true },
   sand: { gradientClass: 'from-[#F5EFE6] via-[#E8DCCB] to-[#D6C3AA]', isLight: true },
-  ocean: { gradientClass: 'from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A]' },
+  espresso: { gradientClass: 'from-[#7C6855] via-[#5E4E3F] to-[#3E3126]' },
+  bronze: { gradientClass: 'from-[#B8734A] via-[#92522F] to-[#6B371B]' },
+  champagne: { gradientClass: 'from-[#F6E6C9] via-[#E5C996] to-[#C9A465]', isLight: true },
+  amber: { gradientClass: 'from-[#FBBF24] via-[#D97706] to-[#92400E]' },
+  lemon: { gradientClass: 'from-[#FEF08A] via-[#FDE047] to-[#EAB308]', isLight: true },
+  tangerine: { gradientClass: 'from-[#FB923C] via-[#EA580C] to-[#9A3412]' },
+  coral: { gradientClass: 'from-[#FB7185] via-[#E11D48] to-[#BE123C]' },
+  crimson: { gradientClass: 'from-[#EF4444] via-[#DC2626] to-[#991B1B]' },
+  rose: { gradientClass: 'from-[#E11D48] via-[#9F1239] to-[#4C0519]' },
+  wine: { gradientClass: 'from-[#881337] via-[#5E1941] to-[#3B0A28]' },
+  blush: { gradientClass: 'from-[#FCE7F3] via-[#F9A8D4] to-[#F472B6]', isLight: true },
+  plum: { gradientClass: 'from-[#9333EA] via-[#6B21A8] to-[#3B0764]' },
+  violet: { gradientClass: 'from-[#8B5CF6] via-[#6D28D9] to-[#4C1D95]' },
+  lavender: { gradientClass: 'from-[#EDE9FE] via-[#DDD6FE] to-[#C4B5FD]', isLight: true },
   indigo: { gradientClass: 'from-[#6366F1] via-[#4F46E5] to-[#312E81]' },
+  navy: { gradientClass: 'from-[#1E3A8A] via-[#172554] to-[#0B122E]' },
+  ocean: { gradientClass: 'from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A]' },
   sky: { gradientClass: 'from-[#38BDF8] via-[#0284C7] to-[#0369A1]' },
+  aqua: { gradientClass: 'from-[#67E8F9] via-[#06B6D4] to-[#0E7490]', isLight: true },
+  mint: { gradientClass: 'from-[#A7F3D0] via-[#6EE7B7] to-[#34D399]', isLight: true },
   teal: { gradientClass: 'from-[#2DD4BF] via-[#0D9488] to-[#115E59]' },
   emerald: { gradientClass: 'from-[#34D399] via-[#059669] to-[#065F46]' },
-  amber: { gradientClass: 'from-[#FBBF24] via-[#D97706] to-[#92400E]' },
-  rose: { gradientClass: 'from-[#E11D48] via-[#9F1239] to-[#4C0519]' },
-  coral: { gradientClass: 'from-[#FB7185] via-[#E11D48] to-[#BE123C]' }
+  olive: { gradientClass: 'from-[#84A94B] via-[#5D7A32] to-[#3F5320]' },
+  sage: { gradientClass: 'from-[#DCE7DC] via-[#B8CBB8] to-[#8EA88E]', isLight: true }
 };
 
 const ISSUER_PLATE_RULES: readonly IssuerPlateRule[] = [

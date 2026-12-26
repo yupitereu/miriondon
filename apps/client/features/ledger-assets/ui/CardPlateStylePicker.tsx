@@ -73,18 +73,20 @@ export const CardPlateStylePicker = ({
         <label htmlFor={labelInputId} className="text-[11px] font-medium text-muted-foreground">
           플레이트 레이블 <span className="text-muted-foreground/70">(최대 2줄 · 비워두면 {issuerDefault.brandShort})</span>
         </label>
-        <textarea
-          id={labelInputId}
-          rows={2}
-          maxLength={CARD_PLATE_LABEL_MAX_LENGTH}
-          placeholder={`예: ${issuerDefault.brandShort}\n생활비`}
-          value={label}
-          onChange={(event) => {
-            const next = event.target.value.replace(/\r\n/g, '\n').split('\n').slice(0, 2).join('\n');
-            onLabelChange(next);
-          }}
-          className="flex w-full resize-none rounded-lg border border-border-strong bg-card px-3 py-2 text-sm leading-snug text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-        />
+        <div className="relative h-14 w-full overflow-hidden rounded-lg border border-border-strong bg-card transition-colors focus-within:ring-2 focus-within:ring-ring/30 md:h-auto">
+          <textarea
+            id={labelInputId}
+            rows={2}
+            maxLength={CARD_PLATE_LABEL_MAX_LENGTH}
+            placeholder={`예: ${issuerDefault.brandShort}\n생활비`}
+            value={label}
+            onChange={(event) => {
+              const next = event.target.value.replace(/\r\n/g, '\n').split('\n').slice(0, 2).join('\n');
+              onLabelChange(next);
+            }}
+            className="absolute inset-y-0 left-0 h-[calc(100%/0.875)] w-[calc(100%/0.875)] origin-top-left scale-[0.875] resize-none bg-transparent px-3.5 py-2.5 text-base leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none md:static md:block md:h-auto md:w-full md:scale-100 md:px-3 md:py-2 md:text-sm"
+          />
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
