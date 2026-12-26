@@ -579,7 +579,7 @@ export const MonthlyBudgetSection = ({
               <p className="py-6 text-center text-xs text-muted-foreground">해당 조건의 분류가 없어요.</p>
             ) : (
               <>
-                <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden">
+                <div className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden">
                   {sortedSectionCategoryBudgets.map((item, index) => {
                     const available = item.budget + item.carryOver;
                     const remaining = available - item.spent;

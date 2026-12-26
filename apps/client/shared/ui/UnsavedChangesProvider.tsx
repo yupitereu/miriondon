@@ -1,7 +1,7 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
-import { isOverlayHistoryCleanup } from '@repo/ui-core';
+import { isOverlayHistoryCleanup, setOverlayNavigator } from '@repo/ui-core';
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
@@ -97,6 +97,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
 
     document.addEventListener('click', handleClick, true);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    setOverlayNavigator((href) => router.push(href));
 
     if (navigation?.currentEntry) {
       let pendingIndex: number | null = null;
@@ -131,6 +132,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
 
       navigation.addEventListener('navigate', handleNavigate as EventListener);
       return () => {
+        setOverlayNavigator(null);
         document.removeEventListener('click', handleClick, true);
         window.removeEventListener('beforeunload', handleBeforeUnload);
         navigation.removeEventListener('navigate', handleNavigate as EventListener);
@@ -214,6 +216,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
     window.addEventListener('popstate', handlePopState, true);
     return () => {
       active = false;
+      setOverlayNavigator(null);
       document.removeEventListener('click', handleClick, true);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('popstate', handlePopState, true);

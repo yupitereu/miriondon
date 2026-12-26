@@ -386,35 +386,34 @@ export const AnnualBudgetExpenseCard = ({
             <ResponsiveOverlayTitle>고정 지출 연 환산 시뮬레이션</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>현재 등록된 활성 고정 지출 기준(월 합계 × 12)이에요. 스위치를 꺼보면 연간 절감액을 확인할 수 있으며 실제 설정은 바뀌지 않아요.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
-          <ResponsiveOverlayBody className="space-y-3">
-            <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5 tabular-nums">
-              <div className="grid grid-cols-2 divide-x divide-border/70 text-center">
-                <div className="px-2">
-                  <p className="text-[11px] font-medium text-muted-foreground">한 달</p>
-                  <p className="mt-0.5 text-sm font-extrabold text-foreground sm:text-base">{formatWon(simulatedMonthlyRemaining)}</p>
-                </div>
-                <div className="px-2">
-                  <p className="text-[11px] font-medium text-muted-foreground">일 년</p>
-                  <p className="mt-0.5 text-sm font-extrabold text-expense sm:text-base">{formatWon(simulatedAnnualRemaining)}</p>
-                </div>
+          <div className="shrink-0 rounded-xl border border-border/80 bg-muted/35 p-3.5 tabular-nums">
+            <div className="grid grid-cols-2 divide-x divide-border/70 text-center">
+              <div className="px-2">
+                <p className="text-[11px] font-medium text-muted-foreground">한 달</p>
+                <p className="mt-0.5 text-sm font-extrabold text-foreground sm:text-base">{formatWon(simulatedMonthlyRemaining)}</p>
               </div>
-              {simulatedAnnualSaved > 0 ? (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs">
-                  <span className="font-bold text-positive">
-                    {disabledRuleIds.size}건을 끄면 일 년에 {formatWon(simulatedAnnualSaved)} 줄어요
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDisabledRuleIds(new Set())}
-                    className="inline-flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground hover:text-foreground"
-                  >
-                    <RotateCcw aria-hidden="true" className="size-3" />
-                    초기화
-                  </button>
-                </div>
-              ) : null}
+              <div className="px-2">
+                <p className="text-[11px] font-medium text-muted-foreground">일 년</p>
+                <p className="mt-0.5 text-sm font-extrabold text-expense sm:text-base">{formatWon(simulatedAnnualRemaining)}</p>
+              </div>
             </div>
-
+            {simulatedAnnualSaved > 0 ? (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs">
+                <span className="font-bold text-positive">
+                  {disabledRuleIds.size}건을 끄면 일 년에 {formatWon(simulatedAnnualSaved)} 줄어요
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDisabledRuleIds(new Set())}
+                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <RotateCcw aria-hidden="true" className="size-3" />
+                  초기화
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <ResponsiveOverlayBody>
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {fixedExpenseRules.map((rule) => {
                 const isOff = disabledRuleIds.has(rule.id);
@@ -457,7 +456,7 @@ export const AnnualBudgetExpenseCard = ({
             </ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody>
-            <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden">
+            <div className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden">
               {sortedCategoryRows.map((row) => {
                 const isOver = isAll && row.budget !== null && row.spent > row.budget;
                 const showBudget = isAll && row.budget !== null;

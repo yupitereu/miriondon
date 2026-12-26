@@ -17,10 +17,21 @@ const stack: StackEntry[] = [];
 let nextId = 1;
 let pendingCleanup = false;
 let pendingCleanupTimer: number | null = null;
+let pendingNavigation: { href: string; timer: number } | null = null;
+let overlayNavigator: ((href: string) => void) | null = null;
 let listenerAttached = false;
+
+const isIOSDevice = () => {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+};
 
 const shouldUseOverlayHistory = () => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  // iOS Safari는 물리 뒤로가기 버튼이 없고 엣지 스와이프가 페이지 이동과 충돌하므로 제외한다.
+  if (isIOSDevice()) return false;
   return Boolean(window.matchMedia('(max-width: 1023px), (pointer: coarse)')?.matches);
 };
 
@@ -32,6 +43,18 @@ const pushOverlayState = (id: number) => {
 const readActiveOverlayId = () =>
   window.history.state && typeof window.history.state === 'object' ? (window.history.state as Record<string, unknown>)[OVERLAY_HISTORY_KEY] : undefined;
 
+const flushPendingNavigation = () => {
+  if (!pendingNavigation) return;
+  const { href, timer } = pendingNavigation;
+  pendingNavigation = null;
+  window.clearTimeout(timer);
+  if (overlayNavigator) {
+    overlayNavigator(href);
+  } else {
+    window.location.assign(href);
+  }
+};
+
 const clearPendingCleanup = () => {
   pendingCleanup = false;
   if (pendingCleanupTimer !== null) {
@@ -41,15 +64,20 @@ const clearPendingCleanup = () => {
 };
 
 const popOverlayState = () => {
+  if (pendingCleanup) return;
   pendingCleanup = true;
   if (pendingCleanupTimer !== null) window.clearTimeout(pendingCleanupTimer);
-  pendingCleanupTimer = window.setTimeout(clearPendingCleanup, 150);
+  pendingCleanupTimer = window.setTimeout(() => {
+    clearPendingCleanup();
+    flushPendingNavigation();
+  }, 180);
   window.history.back();
 };
 
 const handleGlobalPopState = () => {
   if (pendingCleanup) {
     clearPendingCleanup();
+    flushPendingNavigation();
     return;
   }
 
@@ -72,9 +100,34 @@ const handleGlobalPopState = () => {
   }, 120);
 };
 
+const handleDocumentClick = (event: MouseEvent) => {
+  if (stack.length === 0 || !overlayNavigator || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (!(event.target instanceof Element)) return;
+  const anchor = event.target.closest<HTMLAnchorElement>('a[href]');
+  if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+  const top = stack[stack.length - 1];
+  if (!top || readActiveOverlayId() !== top.id) return;
+  try {
+    const destination = new URL(anchor.href, window.location.href);
+    const current = new URL(window.location.href);
+    if (destination.origin !== current.origin) return;
+    if (destination.pathname === current.pathname && destination.search === current.search && destination.hash === current.hash) return;
+    const href = `${destination.pathname}${destination.search}${destination.hash}`;
+    // 임시 오버레이 엔트리를 먼저 history.back()으로 정리한 뒤 라우트를 이동해 스택 잔여 엔트리를 방지한다.
+    event.preventDefault();
+    if (pendingNavigation) window.clearTimeout(pendingNavigation.timer);
+    pendingNavigation = { href, timer: window.setTimeout(flushPendingNavigation, 180) };
+    top.closedByPopState = true;
+    popOverlayState();
+  } catch {
+    // 잘못된 URL은 무시한다.
+  }
+};
+
 const ensureListener = () => {
   if (listenerAttached || typeof window === 'undefined') return;
   window.addEventListener('popstate', handleGlobalPopState);
+  document.addEventListener('click', handleDocumentClick, true);
   listenerAttached = true;
 };
 
@@ -114,7 +167,7 @@ const useOverlayStackEntry = (active: boolean, requestClose: () => void, isStill
       const idx = stack.indexOf(entry);
       if (idx !== -1) stack.splice(idx, 1);
 
-      if (!entry.closedByPopState && readActiveOverlayId() === id) {
+      if (!entry.closedByPopState && !pendingCleanup && readActiveOverlayId() === id) {
         popOverlayState();
       }
     };
@@ -123,6 +176,11 @@ const useOverlayStackEntry = (active: boolean, requestClose: () => void, isStill
 
 /** 모달 자체 닫기 처리로 발생한 임시 히스토리 popstate인지 반환한다. */
 export const isOverlayHistoryCleanup = () => pendingCleanup;
+
+/** 오버레이 히스토리 정리 후 SPA 라우트 이동에 사용할 네비게이터를 등록한다. */
+export const setOverlayNavigator = (navigator: ((href: string) => void) | null) => {
+  overlayNavigator = navigator;
+};
 
 /** Dialog/Sheet 루트의 onOpenChange를 내부 오버레이 닫기 컨텍스트에 연결한다. */
 export const OverlayCloseProvider = ({ onOpenChange, children }: { onOpenChange?: (open: boolean) => void; children: ReactNode }) => {
