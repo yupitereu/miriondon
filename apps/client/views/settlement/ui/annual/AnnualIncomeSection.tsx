@@ -10,7 +10,7 @@ import {
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
-import { Button, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { Building2, ChevronDown, ChevronRight, ReceiptText } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
@@ -437,26 +437,36 @@ export const AnnualIncomeSection = ({
       </CardContent>
 
       <ResponsiveOverlay open={payersModalOpen} onOpenChange={setPayersModalOpen}>
-        <ResponsiveOverlayContent size="lg">
+        <ResponsiveOverlayContent size="xl">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{year}년 지급처별 수입 합계</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>지급처 기준으로 모은 연간 지급·공제·실수령 합계예요.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody>
-            <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card px-list-x md:hidden">
+            <div className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card px-list-x md:hidden">
               {payerRows.map((row) => (
-                <div key={row.payer} className="flex flex-col gap-1.5 py-3.5 text-xs tabular-nums">
+                <div key={row.payer} className="flex flex-col gap-2 py-3.5 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-bold text-foreground">{row.payer}</span>
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-sm font-bold text-foreground">{row.payer}</span>
+                      <Badge size="sm" variant="neutral" className="shrink-0">
+                        {row.count}건
+                      </Badge>
+                    </span>
                     <span className="shrink-0 text-sm font-bold text-income">{formatWon(row.net)}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                    <span>{row.count}건</span>
-                    <span>
-                      지급 {formatWon(row.payments)}
-                      {row.deductions > 0 ? ` · 공제 ${formatWon(row.deductions)}` : ''}
-                    </span>
-                  </div>
+                  {row.deductions > 0 ? (
+                    <dl className="grid grid-cols-2 divide-x divide-border/70 rounded-lg bg-muted/40 px-2.5 py-2 text-center">
+                      <div className="min-w-0 px-1">
+                        <dt className="text-[10px] font-medium text-muted-foreground">지급액</dt>
+                        <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">{formatWon(row.payments)}</dd>
+                      </div>
+                      <div className="min-w-0 px-1">
+                        <dt className="text-[10px] font-medium text-muted-foreground">공제액</dt>
+                        <dd className="mt-0.5 truncate text-xs font-bold text-warning">{formatWon(row.deductions)}</dd>
+                      </div>
+                    </dl>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -474,15 +484,32 @@ export const AnnualIncomeSection = ({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {payerRows.map((row) => (
-                    <tr key={row.payer}>
+                    <tr key={row.payer} className="transition-colors hover:bg-muted/30">
                       <td className="py-3 pr-3 font-semibold text-foreground">{row.payer}</td>
-                      <td className="px-3 py-3 text-right text-muted-foreground">{row.count}건</td>
-                      <td className="px-3 py-3 text-right text-foreground">{tableAmount(row.payments)}</td>
-                      <td className="px-3 py-3 text-right text-muted-foreground">{tableAmount(row.deductions)}</td>
-                      <td className="py-3 pl-3 text-right font-semibold text-income">{tableAmount(row.net)}</td>
+                      <td className="px-3 py-3 text-right">
+                        <Badge size="sm" variant="neutral">
+                          {row.count}건
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-3 text-right font-medium text-foreground">{tableAmount(row.payments)}</td>
+                      <td className={cn('px-3 py-3 text-right', row.deductions > 0 ? 'font-semibold text-warning' : 'text-muted-foreground')}>{tableAmount(row.deductions)}</td>
+                      <td className="py-3 pl-3 text-right font-bold text-income">{tableAmount(row.net)}</td>
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-border-strong font-bold">
+                    <th scope="row" className="py-3 pr-3 text-left text-foreground">
+                      합계
+                    </th>
+                    <td className="px-3 py-3 text-right text-muted-foreground">{payerRows.reduce((sum, row) => sum + row.count, 0)}건</td>
+                    <td className="px-3 py-3 text-right text-foreground">{tableAmount(payerRows.reduce((sum, row) => sum + row.payments, 0))}</td>
+                    <td className={cn('px-3 py-3 text-right', payerRows.some((row) => row.deductions > 0) ? 'text-warning' : 'text-muted-foreground')}>
+                      {tableAmount(payerRows.reduce((sum, row) => sum + row.deductions, 0))}
+                    </td>
+                    <td className="py-3 pl-3 text-right text-income">{tableAmount(payerRows.reduce((sum, row) => sum + row.net, 0))}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </ResponsiveOverlayBody>
@@ -495,7 +522,7 @@ export const AnnualIncomeSection = ({
       </ResponsiveOverlay>
 
       <ResponsiveOverlay open={itemsModalOpen} onOpenChange={setItemsModalOpen}>
-        <ResponsiveOverlayContent size="lg">
+        <ResponsiveOverlayContent size="xl">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{year}년 항목별 수입 · 공제 내역</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>소득 종류를 누르면 지급·공제 세부 항목 합계를 펼쳐볼 수 있어요.</ResponsiveOverlayDescription>
@@ -524,9 +551,9 @@ export const AnnualIncomeSection = ({
                       </div>
                       <div className="flex justify-between gap-3">
                         <dt className="text-muted-foreground">공제액</dt>
-                        <dd>
+                        <dd className={row.deductions > 0 ? 'font-semibold text-warning' : 'text-muted-foreground'}>
                           {formatWon(row.deductions)}
-                          {row.deductionRate ? <span className="ml-1 text-muted-foreground">({row.deductionRate})</span> : null}
+                          {row.deductionRate ? <span className="ml-1 text-[11px] font-medium opacity-85">({row.deductionRate})</span> : null}
                         </dd>
                       </div>
                       {yoyDiff !== null ? (
@@ -575,12 +602,12 @@ export const AnnualIncomeSection = ({
                               <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
                             </button>
                           </td>
-                          <td className="px-3 py-3 text-right text-foreground">{tableAmount(row.payments)}</td>
-                          <td className="px-3 py-3 text-right text-muted-foreground">
+                          <td className="px-3 py-3 text-right font-medium text-foreground">{tableAmount(row.payments)}</td>
+                          <td className={cn('px-3 py-3 text-right', row.deductions > 0 ? 'font-semibold text-warning' : 'text-muted-foreground')}>
                             {tableAmount(row.deductions)}
-                            {row.deductionRate ? <span className="ml-1 text-xs">({row.deductionRate})</span> : null}
+                            {row.deductionRate ? <span className="ml-1 text-xs font-medium opacity-85">({row.deductionRate})</span> : null}
                           </td>
-                          <td className="px-3 py-3 text-right font-semibold text-income">{tableAmount(row.net)}</td>
+                          <td className="px-3 py-3 text-right font-bold text-income">{tableAmount(row.net)}</td>
                           {hasPrevYearData ? (
                             <td className={cn('py-3 pl-3 text-right font-semibold', yoyDiff && yoyDiff > 0 ? 'text-income' : yoyDiff && yoyDiff < 0 ? 'text-expense' : 'text-muted-foreground')}>
                               {yoyDiff === null ? '—' : yoyDiff === 0 ? '동일' : formatSignedWon(yoyDiff).replace(/원$/, '')}
@@ -599,14 +626,14 @@ export const AnnualIncomeSection = ({
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t border-border font-bold">
+                  <tr className="border-t-2 border-border-strong font-bold">
                     <th scope="row" className="py-3 pr-3 text-left text-foreground">
                       합계
                     </th>
                     <td className="px-3 py-3 text-right text-foreground">{tableAmount(paymentTotal)}</td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">
+                    <td className={cn('px-3 py-3 text-right', (deductionTotal ?? 0) > 0 ? 'text-warning' : 'text-muted-foreground')}>
                       {tableAmount(deductionTotal)}
-                      {totalDeductionRate ? <span className="ml-1 text-xs font-semibold">({totalDeductionRate})</span> : null}
+                      {totalDeductionRate ? <span className="ml-1 text-xs font-semibold opacity-85">({totalDeductionRate})</span> : null}
                     </td>
                     <td className="px-3 py-3 text-right text-income">{tableAmount(incomeTotal)}</td>
                     {hasPrevYearData ? (

@@ -223,6 +223,7 @@ export const AnnualSettlementView = ({
     return {
       id: item.id,
       name: item.name,
+      nature: item.nature,
       color: getCategoryColorValue(item.color, index),
       iconKey: item.iconKey,
       budget,

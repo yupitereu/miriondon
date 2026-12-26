@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -26,6 +27,7 @@ const amountText = (amount: number | null) => (amount === null ? '—' : formatW
 export type AnnualBudgetCategoryRow = {
   id: string;
   name: string;
+  nature?: 'consumption' | 'saving';
   color: string;
   iconKey?: string;
   budget: number | null;
@@ -110,6 +112,24 @@ export const AnnualBudgetExpenseCard = ({
       return bOver - aOver;
     });
   }, [isAll, categoryRows]);
+  const consumptionRows = sortedCategoryRows.filter((row) => row.nature !== 'saving');
+  const savingRows = sortedCategoryRows.filter((row) => row.nature === 'saving');
+  const categorySections = [
+    ...(consumptionRows.length > 0 ? [{ key: 'consumption' as const, label: CATEGORY_NATURE_LABELS.consumption, rows: consumptionRows }] : []),
+    ...(savingRows.length > 0 ? [{ key: 'saving' as const, label: CATEGORY_NATURE_LABELS.saving_investment, rows: savingRows }] : [])
+  ];
+  const hasMultipleSections = categorySections.length > 1;
+  const summarizeRows = (rows: AnnualBudgetCategoryRow[]) => {
+    const budgetRows = rows.filter((row) => row.budget !== null);
+    const sectionBudget = budgetRows.length > 0 ? sum(budgetRows.map((row) => row.budget ?? 0)) : null;
+    const sectionSpent = sum(rows.map((row) => row.spent));
+    const sectionAvg = Math.round(sectionSpent / activeMonthCount);
+    const sectionRemaining = isAll && sectionBudget !== null ? sectionBudget - sectionSpent : null;
+    const sectionPct = isAll && sectionBudget && sectionBudget > 0 ? Math.round((sectionSpent / sectionBudget) * 100) : null;
+    const yoyRows = rows.filter((row) => row.yoyDiff !== null);
+    const sectionYoy = yoyRows.length > 0 ? sum(yoyRows.map((row) => row.yoyDiff ?? 0)) : null;
+    return { budget: sectionBudget, spent: sectionSpent, avg: sectionAvg, remaining: sectionRemaining, pct: sectionPct, yoy: sectionYoy };
+  };
 
   const prevCumulativePoints = months.reduce<{ running: number; items: Array<{ month: number; amount: number }> }>(
     (acc, month) => {
@@ -456,69 +476,102 @@ export const AnnualBudgetExpenseCard = ({
             </ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody>
-            <div className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden">
-              {sortedCategoryRows.map((row) => {
-                const isOver = isAll && row.budget !== null && row.spent > row.budget;
-                const showBudget = isAll && row.budget !== null;
-                const showYoy = row.yoyDiff !== null;
-                const metricCount = 1 + (showBudget ? 1 : 0) + (showYoy ? 1 : 0);
+            <div className="flex shrink-0 flex-col gap-4 md:hidden">
+              {categorySections.map((section) => {
+                const sectionSummary = summarizeRows(section.rows);
+                const isSaving = section.key === 'saving';
                 return (
-                  <div key={row.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                        <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
-                        <span className="truncate">{row.name}</span>
-                        {isOver ? (
-                          <Badge size="sm" variant="destructive" className="shrink-0">
-                            초과
+                  <section key={section.key} className="overflow-hidden rounded-xl border border-border bg-card">
+                    {hasMultipleSections ? (
+                      <div
+                        className={cn(
+                          'flex items-center justify-between gap-2 border-b border-border border-l-4 px-list-x py-2.5 tabular-nums',
+                          isSaving ? 'border-l-income bg-income-tint/45' : 'border-l-expense bg-expense-tint/45'
+                        )}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <h3 className={cn('text-xs font-extrabold', isSaving ? 'text-income' : 'text-expense')}>{section.label}</h3>
+                          <Badge size="sm" variant={isSaving ? 'income' : 'expense'}>
+                            {section.rows.length}
                           </Badge>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
-                    </div>
-                    {row.pct !== null ? (
-                      <div className="space-y-1">
-                        <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                          <span>소진율</span>
-                          <span className={cn(isOver && 'font-bold text-destructive')}>{isOver ? `${row.pct}% 초과` : `${row.pct}%`}</span>
                         </div>
-                        <ProgressBar
-                          aria-label={`${row.name} 연간 예산 대비 소진율`}
-                          value={row.pct}
-                          variant={isOver ? 'over' : 'default'}
-                          className={isOver ? undefined : '[&>div]:bg-[var(--category-color)]'}
-                          style={isOver ? undefined : ({ '--category-color': row.color } as CSSProperties)}
-                        />
+                        <span className="text-xs font-bold text-expense">{formatWon(sectionSummary.spent)}</span>
                       </div>
                     ) : null}
-                    {metricCount === 1 ? (
-                      <dl className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs tabular-nums">
-                        <dt className="text-muted-foreground">월평균</dt>
-                        <dd className="font-semibold text-foreground">{formatWon(row.avg)}</dd>
-                      </dl>
-                    ) : (
-                      <dl className={cn('grid gap-1.5 rounded-lg bg-muted/40 px-2.5 py-2 text-center tabular-nums', metricCount === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-                        {showBudget && row.budget !== null ? (
-                          <div className="min-w-0">
-                            <dt className="text-[10px] font-medium text-muted-foreground">연간 예산</dt>
-                            <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">{formatWon(row.budget)}</dd>
+                    <div className="flex flex-col divide-y divide-border">
+                      {section.rows.map((row) => {
+                        const isOver = isAll && row.budget !== null && row.spent > row.budget;
+                        const showBudget = isAll && row.budget !== null;
+                        const remaining = showBudget && row.budget !== null ? row.budget - row.spent : null;
+                        const showYoy = row.yoyDiff !== null;
+                        const metricCount = 1 + (showBudget ? 2 : 0) + (showYoy ? 1 : 0);
+                        return (
+                          <div key={row.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
+                                <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
+                                <span className="truncate">{row.name}</span>
+                                {isOver ? (
+                                  <Badge size="sm" variant="destructive" className="shrink-0">
+                                    초과
+                                  </Badge>
+                                ) : null}
+                              </span>
+                              <span className="shrink-0 text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
+                            </div>
+                            {row.pct !== null ? (
+                              <div className="space-y-1">
+                                <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                                  <span>소진율</span>
+                                  <span className={cn(isOver && 'font-bold text-destructive')}>{isOver ? `${row.pct}% 초과` : `${row.pct}%`}</span>
+                                </div>
+                                <ProgressBar
+                                  aria-label={`${row.name} 연간 예산 대비 소진율`}
+                                  value={row.pct}
+                                  variant={isOver ? 'over' : 'default'}
+                                  className={isOver ? undefined : '[&>div]:bg-[var(--category-color)]'}
+                                  style={isOver ? undefined : ({ '--category-color': row.color } as CSSProperties)}
+                                />
+                              </div>
+                            ) : null}
+                            {metricCount === 1 ? (
+                              <dl className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs tabular-nums">
+                                <dt className="text-muted-foreground">월평균</dt>
+                                <dd className="font-semibold text-foreground">{formatWon(row.avg)}</dd>
+                              </dl>
+                            ) : (
+                              <dl className={cn('grid gap-x-2 gap-y-2 rounded-lg bg-muted/40 px-2.5 py-2 text-center tabular-nums', metricCount === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+                                {showBudget && row.budget !== null ? (
+                                  <div className="min-w-0">
+                                    <dt className="text-[10px] font-medium text-muted-foreground">연간 예산</dt>
+                                    <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">{formatWon(row.budget)}</dd>
+                                  </div>
+                                ) : null}
+                                {remaining !== null ? (
+                                  <div className="min-w-0">
+                                    <dt className={cn('text-[10px] font-medium', isOver ? 'text-destructive' : 'text-muted-foreground')}>{isOver ? '초과 금액' : '남은 예산'}</dt>
+                                    <dd className={cn('mt-0.5 truncate text-xs font-bold', isOver ? 'text-destructive' : 'text-primary')}>{formatWon(Math.abs(remaining))}</dd>
+                                  </div>
+                                ) : null}
+                                <div className="min-w-0">
+                                  <dt className="text-[10px] font-medium text-muted-foreground">월평균</dt>
+                                  <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">{formatWon(row.avg)}</dd>
+                                </div>
+                                {showYoy && row.yoyDiff !== null ? (
+                                  <div className="min-w-0">
+                                    <dt className="text-[10px] font-medium text-muted-foreground">전년 대비</dt>
+                                    <dd className={cn('mt-0.5 truncate text-xs font-bold', row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground')}>
+                                      {row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff)}
+                                    </dd>
+                                  </div>
+                                ) : null}
+                              </dl>
+                            )}
                           </div>
-                        ) : null}
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-medium text-muted-foreground">월평균</dt>
-                          <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">{formatWon(row.avg)}</dd>
-                        </div>
-                        {showYoy && row.yoyDiff !== null ? (
-                          <div className="min-w-0">
-                            <dt className="text-[10px] font-medium text-muted-foreground">전년 대비</dt>
-                            <dd className={cn('mt-0.5 truncate text-xs font-bold', row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground')}>
-                              {row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff)}
-                            </dd>
-                          </div>
-                        ) : null}
-                      </dl>
-                    )}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  </section>
                 );
               })}
             </div>
@@ -532,61 +585,122 @@ export const AnnualBudgetExpenseCard = ({
                     <th className="px-3 py-2 text-right font-medium whitespace-nowrap">연간 지출</th>
                     <th className="px-3 py-2 text-right font-medium whitespace-nowrap">월평균</th>
                     {isAll ? <th className="w-36 px-3 py-2 text-left font-medium whitespace-nowrap">소진율</th> : null}
+                    {isAll ? <th className="px-3 py-2 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
                     {hasPrevYearData ? <th className="py-2 pl-3 text-right font-medium whitespace-nowrap">전년 대비</th> : null}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
-                  {sortedCategoryRows.map((row) => {
-                    const isOver = isAll && row.budget !== null && row.spent > row.budget;
-                    return (
-                      <tr key={row.id} className={cn(isOver && 'bg-destructive-tint/35')}>
-                        <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
-                          <span className="inline-flex items-center gap-2">
-                            <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
-                            <span>{row.name}</span>
-                            {isOver ? (
-                              <Badge size="sm" variant="destructive" className="shrink-0">
-                                초과
+                {categorySections.map((section, sectionIndex) => {
+                  const sectionSummary = summarizeRows(section.rows);
+                  const isSaving = section.key === 'saving';
+                  const colSpan = 3 + (isAll ? 3 : 0) + (hasPrevYearData ? 1 : 0);
+                  return (
+                    <tbody key={section.key} className="divide-y divide-border">
+                      {hasMultipleSections && sectionIndex > 0 ? (
+                        <tr aria-hidden="true" className="border-0">
+                          <td colSpan={colSpan} className="h-5 border-0 bg-transparent p-0" />
+                        </tr>
+                      ) : null}
+                      {hasMultipleSections ? (
+                        <tr className={cn('border-y border-border-strong/60 border-l-4', isSaving ? 'border-l-income bg-income-tint/45' : 'border-l-expense bg-expense-tint/45')}>
+                          <th scope="colgroup" colSpan={colSpan} className="px-3 py-2 text-left text-xs font-extrabold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className={isSaving ? 'text-income' : 'text-expense'}>{section.label}</span>
+                              <Badge size="sm" variant={isSaving ? 'income' : 'expense'}>
+                                {section.rows.length}
                               </Badge>
+                            </span>
+                          </th>
+                        </tr>
+                      ) : null}
+                      {section.rows.map((row) => {
+                        const isOver = isAll && row.budget !== null && row.spent > row.budget;
+                        const remaining = isAll && row.budget !== null ? row.budget - row.spent : null;
+                        return (
+                          <tr key={row.id} className={cn(isOver && 'bg-destructive-tint/35')}>
+                            <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
+                              <span className="inline-flex items-center gap-2">
+                                <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
+                                <span>{row.name}</span>
+                                {isOver ? (
+                                  <Badge size="sm" variant="destructive" className="shrink-0">
+                                    초과
+                                  </Badge>
+                                ) : null}
+                              </span>
+                            </td>
+                            {isAll ? <td className="px-3 py-3 text-right whitespace-nowrap text-foreground">{amountText(row.budget)}</td> : null}
+                            <td className="px-3 py-3 text-right font-semibold whitespace-nowrap text-expense">{amountText(row.spent)}</td>
+                            <td className="px-3 py-3 text-right whitespace-nowrap text-muted-foreground">{amountText(row.avg)}</td>
+                            {isAll ? (
+                              <td className="px-3 py-3">
+                                {row.pct !== null ? (
+                                  <div className="flex items-center gap-2">
+                                    <ProgressBar
+                                      value={row.pct}
+                                      variant={isOver ? 'over' : 'default'}
+                                      className={cn('flex-1', !isOver && '[&>div]:bg-[var(--category-color)]')}
+                                      style={isOver ? undefined : ({ '--category-color': row.color } as CSSProperties)}
+                                    />
+                                    <span className={cn('w-9 text-right text-xs', isOver ? 'font-bold text-destructive' : 'text-muted-foreground')}>{row.pct}%</span>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">—</span>
+                                )}
+                              </td>
                             ) : null}
-                          </span>
-                        </td>
-                        {isAll ? <td className="px-3 py-3 text-right whitespace-nowrap text-foreground">{amountText(row.budget)}</td> : null}
-                        <td className="px-3 py-3 text-right font-semibold whitespace-nowrap text-expense">{amountText(row.spent)}</td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap text-muted-foreground">{amountText(row.avg)}</td>
-                        {isAll ? (
-                          <td className="px-3 py-3">
-                            {row.pct !== null ? (
-                              <div className="flex items-center gap-2">
-                                <ProgressBar
-                                  value={row.pct}
-                                  variant={isOver ? 'over' : 'default'}
-                                  className={cn('flex-1', !isOver && '[&>div]:bg-[var(--category-color)]')}
-                                  style={isOver ? undefined : ({ '--category-color': row.color } as CSSProperties)}
-                                />
-                                <span className={cn('w-9 text-right text-xs', isOver ? 'font-bold text-destructive' : 'text-muted-foreground')}>{row.pct}%</span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </td>
-                        ) : null}
-                        {hasPrevYearData ? (
-                          <td
-                            className={cn(
-                              'py-3 pl-3 text-right font-semibold whitespace-nowrap',
-                              row.yoyDiff && row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff && row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground'
-                            )}
-                          >
-                            {row.yoyDiff === null ? '—' : row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff)}
-                          </td>
-                        ) : null}
-                      </tr>
-                    );
-                  })}
-                </tbody>
+                            {isAll ? (
+                              <td className={cn('px-3 py-3 text-right font-bold whitespace-nowrap', remaining === null ? 'text-muted-foreground' : isOver ? 'text-destructive' : 'text-primary')}>
+                                {remaining === null ? '—' : formatWon(remaining)}
+                              </td>
+                            ) : null}
+                            {hasPrevYearData ? (
+                              <td
+                                className={cn(
+                                  'py-3 pl-3 text-right font-semibold whitespace-nowrap',
+                                  row.yoyDiff && row.yoyDiff > 0 ? 'text-expense' : row.yoyDiff && row.yoyDiff < 0 ? 'text-positive' : 'text-muted-foreground'
+                                )}
+                              >
+                                {row.yoyDiff === null ? '—' : row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff)}
+                              </td>
+                            ) : null}
+                          </tr>
+                        );
+                      })}
+                      {hasMultipleSections ? (
+                        <tr className="border-t border-border-strong/50 bg-muted/25 text-xs font-bold">
+                          <th scope="row" className="py-2.5 pr-3 pl-3 text-left text-muted-foreground whitespace-nowrap">
+                            {section.label} 소계
+                          </th>
+                          {isAll ? <td className="px-3 py-2 text-right whitespace-nowrap text-foreground">{amountText(sectionSummary.budget)}</td> : null}
+                          <td className="px-3 py-2 text-right whitespace-nowrap text-expense">{amountText(sectionSummary.spent)}</td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap text-muted-foreground">{amountText(sectionSummary.avg)}</td>
+                          {isAll ? (
+                            <td className={cn('px-3 py-2 text-right whitespace-nowrap', sectionSummary.pct !== null && sectionSummary.pct > 100 ? 'text-destructive' : 'text-muted-foreground')}>
+                              {sectionSummary.pct === null ? '—' : `${sectionSummary.pct}%`}
+                            </td>
+                          ) : null}
+                          {isAll ? (
+                            <td className={cn('px-3 py-2 text-right whitespace-nowrap', sectionSummary.remaining === null ? 'text-muted-foreground' : sectionSummary.remaining < 0 ? 'text-destructive' : 'text-primary')}>
+                              {sectionSummary.remaining === null ? '—' : formatWon(sectionSummary.remaining)}
+                            </td>
+                          ) : null}
+                          {hasPrevYearData ? (
+                            <td
+                              className={cn(
+                                'py-2 pl-3 text-right whitespace-nowrap',
+                                sectionSummary.yoy && sectionSummary.yoy > 0 ? 'text-expense' : sectionSummary.yoy && sectionSummary.yoy < 0 ? 'text-positive' : 'text-muted-foreground'
+                              )}
+                            >
+                              {sectionSummary.yoy === null ? '—' : sectionSummary.yoy === 0 ? '동일' : formatSignedWon(sectionSummary.yoy)}
+                            </td>
+                          ) : null}
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  );
+                })}
                 <tfoot>
-                  <tr className="border-t border-border font-bold">
+                  <tr className="border-t-2 border-border-strong font-bold">
                     <th scope="row" className="py-3 pr-3 text-left text-foreground whitespace-nowrap">
                       합계
                     </th>
@@ -596,6 +710,11 @@ export const AnnualBudgetExpenseCard = ({
                     {isAll ? (
                       <td className={cn('px-3 py-3 text-right text-xs whitespace-nowrap', totalUsagePct !== null && totalUsagePct > 100 ? 'text-destructive' : 'text-muted-foreground')}>
                         {totalUsagePct === null ? '—' : `${totalUsagePct}%`}
+                      </td>
+                    ) : null}
+                    {isAll ? (
+                      <td className={cn('px-3 py-3 text-right whitespace-nowrap', totalRemaining === null ? 'text-muted-foreground' : totalRemaining < 0 ? 'text-destructive' : 'text-primary')}>
+                        {totalRemaining === null ? '—' : formatWon(totalRemaining)}
                       </td>
                     ) : null}
                     {hasPrevYearData ? (

@@ -459,13 +459,13 @@ export const MonthlyIncomeSection = ({
       </ResponsiveOverlay>
 
       <ResponsiveOverlay open={detailsModalOpen} onOpenChange={setDetailsModalOpen}>
-        <ResponsiveOverlayContent size="lg">
+        <ResponsiveOverlayContent size="xl">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>지급 · 공제 내역</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>소득 종류를 누르면 지급·공제 세부 항목 합계를 펼쳐볼 수 있어요.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody>
-            <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card px-list-x md:hidden">
+            <div className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card px-list-x md:hidden">
               {kindRows.map((row) => {
                 const isOpen = expandedKinds.includes(row.kind);
                 return (
@@ -487,9 +487,9 @@ export const MonthlyIncomeSection = ({
                       </div>
                       <div className="flex justify-between gap-3">
                         <dt className="text-muted-foreground">공제액</dt>
-                        <dd data-calculator-value={row.deductions}>
+                        <dd data-calculator-value={row.deductions} className={row.deductions > 0 ? 'font-semibold text-warning' : 'text-muted-foreground'}>
                           {formatWon(row.deductions)}
-                          {row.deductionRate ? <span className="ml-1 text-muted-foreground">({row.deductionRate})</span> : null}
+                          {row.deductionRate ? <span className="ml-1 text-[11px] font-medium opacity-85">({row.deductionRate})</span> : null}
                         </dd>
                       </div>
                     </dl>
@@ -526,14 +526,14 @@ export const MonthlyIncomeSection = ({
                               <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
                             </button>
                           </td>
-                          <td data-calculator-value={row.payments} className="px-3 py-3 text-right text-foreground">
+                          <td data-calculator-value={row.payments} className="px-3 py-3 text-right font-medium text-foreground">
                             {tableAmount(row.payments)}
                           </td>
-                          <td data-calculator-value={row.deductions} className="px-3 py-3 text-right text-muted-foreground">
+                          <td data-calculator-value={row.deductions} className={cn('px-3 py-3 text-right', row.deductions > 0 ? 'font-semibold text-warning' : 'text-muted-foreground')}>
                             {tableAmount(row.deductions)}
-                            {row.deductionRate ? <span className="ml-1 text-xs">({row.deductionRate})</span> : null}
+                            {row.deductionRate ? <span className="ml-1 text-xs font-medium opacity-85">({row.deductionRate})</span> : null}
                           </td>
-                          <td data-calculator-value={row.net} className="py-3 pl-3 text-right font-semibold text-income">
+                          <td data-calculator-value={row.net} className="py-3 pl-3 text-right font-bold text-income">
                             {tableAmount(row.net)}
                           </td>
                         </tr>
@@ -549,16 +549,16 @@ export const MonthlyIncomeSection = ({
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t border-border font-bold">
+                  <tr className="border-t-2 border-border-strong font-bold">
                     <th scope="row" className="py-3 pr-3 text-left text-foreground">
                       합계
                     </th>
                     <td data-calculator-value={totalPaymentAmount} className="px-3 py-3 text-right text-foreground">
                       {tableAmount(totalPaymentAmount)}
                     </td>
-                    <td data-calculator-value={totalDeductionAmount} className="px-3 py-3 text-right text-muted-foreground">
+                    <td data-calculator-value={totalDeductionAmount} className={cn('px-3 py-3 text-right', totalDeductionAmount > 0 ? 'text-warning' : 'text-muted-foreground')}>
                       {tableAmount(totalDeductionAmount)}
-                      {totalDeductionRate ? <span className="ml-1 text-xs font-semibold">({totalDeductionRate})</span> : null}
+                      {totalDeductionRate ? <span className="ml-1 text-xs font-semibold opacity-85">({totalDeductionRate})</span> : null}
                     </td>
                     <td data-calculator-value={filteredIncomeTotal} className="py-3 pl-3 text-right text-income">
                       {tableAmount(filteredIncomeTotal)}
