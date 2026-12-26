@@ -151,7 +151,7 @@ export class LedgerAssetSettingsController {
         annualFeeMonth: { type: 'integer', minimum: 1, maximum: 12, nullable: true },
         plateColor: { type: 'string', nullable: true },
         plateOrientation: { type: 'string', enum: ['vertical', 'horizontal'] },
-        plateLabel: { type: 'string', nullable: true, maxLength: 15 },
+        plateLabel: { type: 'string', nullable: true, maxLength: 31 },
         paymentDay: { type: 'integer', nullable: true },
         inactive: { type: 'boolean' },
         version: { type: 'string' }

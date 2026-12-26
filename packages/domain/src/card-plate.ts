@@ -1,7 +1,8 @@
 export const CARD_PLATE_ORIENTATION_VALUES = ['vertical', 'horizontal'] as const;
 export type CardPlateOrientation = (typeof CARD_PLATE_ORIENTATION_VALUES)[number];
 
-export const CARD_PLATE_LABEL_MAX_LENGTH = 15;
+export const CARD_PLATE_LABEL_LINE_MAX_LENGTH = 15;
+export const CARD_PLATE_LABEL_MAX_LENGTH = CARD_PLATE_LABEL_LINE_MAX_LENGTH * 2 + 1;
 
 export const CARD_PLATE_ORIENTATION_OPTIONS: ReadonlyArray<{ value: CardPlateOrientation; label: string }> = [
   { value: 'vertical', label: '세로형' },
