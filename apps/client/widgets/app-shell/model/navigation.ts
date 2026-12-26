@@ -41,18 +41,6 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
     children: [{ label: '카드 관리', href: '/settings/cards' }]
   },
   {
-    key: 'income',
-    pcLabel: '수입 내역',
-    compactLabel: '수입',
-    icon: Wallet,
-    href: '/income',
-    children: [
-      { label: '월 예산 관리', href: '/income/budget' },
-      { label: '고정 수입', href: '/income/fixed' },
-      { label: '분류 관리', href: '/settings/budget' }
-    ]
-  },
-  {
     key: 'expenses',
     pcLabel: '지출 내역',
     compactLabel: '지출',
@@ -63,6 +51,18 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
       { label: '할부 현황', href: '/installments' },
       { label: '고정 지출', href: '/expenses/fixed' },
       { label: '1/N 정산', href: '/receivables' }
+    ]
+  },
+  {
+    key: 'income',
+    pcLabel: '수입 내역',
+    compactLabel: '수입',
+    icon: Wallet,
+    href: '/income',
+    children: [
+      { label: '월 예산 관리', href: '/income/budget' },
+      { label: '고정 수입', href: '/income/fixed' },
+      { label: '분류 관리', href: '/settings/budget' }
     ]
   },
   {

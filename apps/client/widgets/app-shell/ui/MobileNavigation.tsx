@@ -280,7 +280,7 @@ export const MobileBottomNav = ({
         />
       ) : null}
 
-      {/* Mobile Bottom Navigation (< 768px): 결산 · 자산 · AI 비서 · 수입 · 지출 */}
+      {/* Mobile Bottom Navigation (< 768px): 결산 · 자산 · AI 비서 · 지출 · 수입 */}
       <nav
         data-calculator-boundary=""
         aria-label="하단 탭바"
