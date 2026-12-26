@@ -71,6 +71,21 @@ export const MobileHeader = ({
 }: MobileHeaderProps) => {
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
+  const menuButton = onOpenMore ? (
+    <button
+      type="button"
+      aria-label="전체 메뉴"
+      aria-haspopup="dialog"
+      aria-expanded={moreOpen}
+      onClick={onOpenMore}
+      className={cn(
+        'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        MOBILE_OVERFLOW_NAV_KEYS.includes(activeNav) ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+      )}
+    >
+      <Menu aria-hidden="true" className="size-4.5" />
+    </button>
+  ) : null;
 
   if (back) {
     const backLabel = back.ariaLabel ?? `${back.label} 화면으로 돌아가기`;
@@ -94,11 +109,12 @@ export const MobileHeader = ({
               <h1 className="truncate text-base font-bold tracking-tight text-foreground">{title}</h1>
             </div>
           </div>
-          {periodControl || mobileActions || calculatorButton ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {periodControl ? <div className={cn(!mobileActions && !calculatorButton && '-mr-1.5')}>{periodControl}</div> : null}
+          {periodControl || mobileActions || calculatorButton || menuButton ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {periodControl ? <div className={cn(!mobileActions && !calculatorButton && !menuButton && '-mr-1.5')}>{periodControl}</div> : null}
               {calculatorButton}
               {mobileActions}
+              {menuButton}
             </div>
           ) : null}
         </div>
@@ -147,21 +163,7 @@ export const MobileHeader = ({
                 <ConfirmationCountBadge count={confirmationCount} placement="header" />
               </button>
             ) : null}
-            {onOpenMore ? (
-              <button
-                type="button"
-                aria-label="전체 메뉴"
-                aria-haspopup="dialog"
-                aria-expanded={moreOpen}
-                onClick={onOpenMore}
-                className={cn(
-                  'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                  MOBILE_OVERFLOW_NAV_KEYS.includes(activeNav) ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <Menu aria-hidden="true" className="size-4.5" />
-              </button>
-            ) : null}
+            {menuButton}
           </div>
         </div>
       </header>
