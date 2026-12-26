@@ -9,6 +9,8 @@ import { Providers } from './providers';
 import { APPLE_STARTUP_IMAGES } from './pwa-startup-images';
 import { siteDescription, siteName, siteTitle, siteUrl } from './route-metadata';
 
+import { THEME_INIT_SCRIPT } from '@/shared/lib';
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   verification: { other: { 'naver-site-verification': 'f538100fd258bf5a474a2cdc426f82707e5f2f8e' } },
@@ -65,8 +67,11 @@ export default async function RootLayout({
 }>) {
   await connection();
   return (
-    <html lang="ko" style={{ colorScheme: 'light', backgroundColor: '#f8f8f9' }}>
-      <body className="font-sans bg-background text-foreground antialiased" style={{ backgroundColor: '#f8f8f9' }}>
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="font-sans bg-background text-foreground antialiased">
         <Providers>{children}</Providers>
         <CommonDialogHost />
         <CommonToastHost />

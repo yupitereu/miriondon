@@ -11,10 +11,10 @@ import {
   ResponsiveOverlayTitle,
   dialog
 } from '@repo/ui-composition';
-import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { ChevronRight, Loader2, LogOut } from 'lucide-react';
+import { ChevronRight, Loader2, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { Component, Suspense, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -24,6 +24,7 @@ import type { MemberTaxProfile } from '@/entities/ledger';
 import { PROFILE_QUERY_KEY, TAX_PROFILE_QUERY_KEY, useCachedLedgerProfile, useWithdrawAccount } from '@/features/auth-session';
 import { useMemberBusinessSubView } from '@/features/ledger-members';
 import { apiAssetUrl, apiClient } from '@/shared/api';
+import { THEME_OPTIONS, applyThemeMode, readThemeMode, type ThemeMode } from '@/shared/lib';
 import type { AuthMeResponseDto, OnboardingTaxProfileResponseDto, ProfileSettingsDto } from '@/shared/types';
 
 const PASS_PLAN_LABELS: Record<string, string> = { basic: '베이직', plus: '플러스', family: '패밀리' };
@@ -159,6 +160,7 @@ const ProfileContent = ({
   const taxRevision = useRef(0);
   const lastSavedTax = useRef<MemberTaxProfile>(initialTax ?? { businesses: [] });
   const [taxBoundaryKey, setTaxBoundaryKey] = useState(0);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const selectId = useId();
   const profileEditor = useProfileEditorSubView();
   const { withdraw, confirmAndWithdraw } = useWithdrawAccount({ onSuccess: () => onOpenChange(false) });
@@ -254,6 +256,33 @@ const ProfileContent = ({
                     ))}
                   </SelectContent>
                 </Select>
+              </section>
+              <section className="grid gap-1.5 border-t border-border pt-4" aria-label="화면 테마">
+                <span className="text-xs font-bold text-foreground">화면 테마</span>
+                <div role="group" aria-label="화면 테마 선택" className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-muted/40 p-1">
+                  {THEME_OPTIONS.map((option) => {
+                    const active = themeMode === option.value;
+                    const Icon = option.value === 'system' ? Monitor : option.value === 'light' ? Sun : Moon;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setThemeMode(option.value);
+                          applyThemeMode(option.value);
+                        }}
+                        className={cn(
+                          'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                          active ? 'bg-card text-primary shadow-xs ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                        <span>{option.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </section>
               {taxError ? (
                 <TaxProfileSectionFallback onRetry={onRetryTax} />

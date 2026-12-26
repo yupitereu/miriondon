@@ -30,7 +30,7 @@ const MOBILE_NAV_ACTIVE_TEXT_CLASS: Partial<Record<AppNavKey, string>> = {
   income: 'font-bold text-income'
 };
 
-const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-primary dark:to-brand-secondary dark:text-primary-foreground';
+const AI_ASSISTANT_GRADIENT_CLASS = 'bg-linear-to-tr from-[hsl(306_48%_46%)] to-[hsl(210_46%_46%)] text-white dark:from-[hsl(296_52%_48%)] dark:to-[hsl(216_58%_48%)] dark:text-white';
 
 const getMobileNavTextClass = (key: AppNavKey, active: boolean) => (active ? (MOBILE_NAV_ACTIVE_TEXT_CLASS[key] ?? 'font-bold text-primary') : 'text-muted-foreground');
 
@@ -357,7 +357,7 @@ export const MobileBottomNav = ({
                       setAddMenuOpen(false);
                       primaryAction.onAddIncome();
                     }}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-income px-4 text-sm font-bold text-income-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-income"
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-income-solid px-4 text-sm font-bold text-income-solid-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-income"
                   >
                     <Wallet aria-hidden="true" className="size-4" />
                     수입 추가
@@ -369,7 +369,7 @@ export const MobileBottomNav = ({
                       setAddMenuOpen(false);
                       primaryAction.onAddExpense();
                     }}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-expense px-4 text-sm font-bold text-expense-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-expense"
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-expense-solid px-4 text-sm font-bold text-expense-solid-foreground shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-expense"
                   >
                     <List aria-hidden="true" className="size-4" />
                     지출 추가
@@ -382,7 +382,7 @@ export const MobileBottomNav = ({
                 aria-haspopup="menu"
                 aria-label={addMenuOpen ? '내역 추가 닫기' : '내역 추가 종류 선택'}
                 onClick={() => setAddMenuOpen((open) => !open)}
-                className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary-solid text-primary-solid-foreground shadow-md transition-colors hover:bg-primary-solid/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <Plus aria-hidden="true" className={cn('size-5 transition-transform duration-150', addMenuOpen && 'rotate-45')} />
               </button>
@@ -395,10 +395,10 @@ export const MobileBottomNav = ({
               className={cn(
                 'inline-flex size-11 cursor-pointer items-center justify-center rounded-full shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
                 primaryAction.tone === 'income'
-                  ? 'bg-income text-income-foreground hover:bg-income/90'
+                  ? 'bg-income-solid text-income-solid-foreground hover:bg-income-solid/90'
                   : primaryAction.tone === 'expense'
-                    ? 'bg-expense text-expense-foreground hover:bg-expense/90'
-                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                    ? 'bg-expense-solid text-expense-solid-foreground hover:bg-expense-solid/90'
+                    : 'bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid/90'
               )}
             >
               <Plus aria-hidden="true" className="size-5" />

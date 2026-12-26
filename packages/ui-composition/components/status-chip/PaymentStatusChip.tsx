@@ -13,9 +13,9 @@ export type PaymentStatusChipProps = {
 };
 
 const TONE_META: Record<PaymentStatusChipTone, { icon: typeof AlertCircle; className: string }> = {
-  action: { icon: AlertCircle, className: 'bg-expense text-expense-foreground' },
+  action: { icon: AlertCircle, className: 'bg-expense-solid text-expense-solid-foreground' },
   waiting: { icon: Clock, className: 'bg-positive-tint text-positive' },
-  scheduled: { icon: Clock, className: 'bg-income text-income-foreground' },
+  scheduled: { icon: Clock, className: 'bg-income-solid text-income-solid-foreground' },
   done: { icon: CheckCircle2, className: 'bg-muted text-muted-foreground' }
 };
 

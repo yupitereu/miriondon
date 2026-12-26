@@ -9,7 +9,7 @@ export const ConfirmationCountBadge = ({ count, placement = 'inline' }: Confirma
   count > 0 ? (
     <span
       className={cn(
-        'pointer-events-none inline-flex items-center justify-center rounded-full bg-primary font-bold leading-none text-primary-foreground tabular-nums',
+        'pointer-events-none inline-flex items-center justify-center rounded-full bg-primary-solid font-bold leading-none text-primary-solid-foreground tabular-nums',
         placement === 'compact'
           ? 'absolute -top-1.5 -right-2.5 h-4 min-w-4 px-1 text-[10px]'
           : placement === 'header'

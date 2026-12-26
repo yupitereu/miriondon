@@ -10,6 +10,7 @@ import { DemoModeBanner } from '@/features/demo-session';
 import { InvitationDialog } from '@/features/ledger-invitation';
 import { initPwaInstall } from '@/features/pwa-install';
 import { apiClient, createQueryClient, extractMutatedLedgerId, setupLedgerTabSync } from '@/shared/api';
+import { readThemeMode, syncDocumentTheme } from '@/shared/lib';
 import { UnsavedChangesProvider } from '@/shared/ui';
 import { useOnboardingDraftStore } from '@/views/onboarding';
 
@@ -18,6 +19,17 @@ export const Providers = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     initPwaInstall();
+  }, []);
+
+  useEffect(() => {
+    syncDocumentTheme(readThemeMode());
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = () => {
+      if (readThemeMode() === 'system') syncDocumentTheme('system');
+    };
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
   }, []);
 
   useEffect(() => {

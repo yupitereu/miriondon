@@ -9,16 +9,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
-        default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
-        expense: 'bg-expense text-expense-foreground shadow-xs hover:bg-expense/90',
-        income: 'bg-income text-income-foreground shadow-xs hover:bg-income/90',
-        positive: 'bg-positive text-positive-foreground shadow-xs hover:bg-positive/90',
+        primary: 'bg-primary-solid text-primary-solid-foreground shadow-xs hover:bg-primary-solid/90',
+        default: 'bg-primary-solid text-primary-solid-foreground shadow-xs hover:bg-primary-solid/90',
+        expense: 'bg-expense-solid text-expense-solid-foreground shadow-xs hover:bg-expense-solid/90',
+        income: 'bg-income-solid text-income-solid-foreground shadow-xs hover:bg-income-solid/90',
+        positive: 'bg-positive-solid text-positive-solid-foreground shadow-xs hover:bg-positive-solid/90',
         secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
         soft: 'border border-primary/20 bg-primary-tint text-primary shadow-xs hover:bg-accent',
         outline: 'border border-border-strong bg-card text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground',
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
-        destructive: 'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
+        destructive: 'bg-destructive-solid text-destructive-solid-foreground shadow-xs hover:bg-destructive-solid/90',
         link: 'text-primary underline-offset-4 hover:underline'
       },
       size: {

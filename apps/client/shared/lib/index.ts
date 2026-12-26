@@ -8,3 +8,4 @@ export { openChatFiles, chatFiles, rememberChatFiles, restoreChatFile, clearChat
 export { MAX_UPLOAD_TOTAL_BYTES, optimizeUploadImage } from './image-upload';
 export { requestAssistantReview, useAssistantConfirmation, useAssistantReview } from './assistant-action';
 export { identifyAnalyticsUser, initAnalytics, isPublicReplayRoute, resetAnalyticsUser, syncSessionReplayForRoute, trackEvent, trackPageView } from './analytics';
+export { DARK_THEME_COLOR, LIGHT_THEME_COLOR, THEME_INIT_SCRIPT, THEME_OPTIONS, THEME_STORAGE_KEY, applyThemeMode, isThemeMode, readThemeMode, resolveIsDarkTheme, syncDocumentTheme, type ThemeMode } from './theme';
