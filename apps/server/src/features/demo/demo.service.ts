@@ -2,11 +2,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { HttpException, HttpStatus, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { getKstDateParts } from '@repo/domain';
-import { and, count, eq, gt } from 'drizzle-orm';
+import { and, count, eq, exists, gt, isNull } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { creditGrants, ledgerMembers, ledgerMonths, ledgers, ledgerSubscriptions, monthlyBudgets, userKeys, userPasses, users } from '../../infra/database/schema';
+import { cardConditions, cardProducts, creditGrants, ledgerMembers, ledgerMonths, ledgers, ledgerSubscriptions, monthlyBudgets, userKeys, userPasses, users } from '../../infra/database/schema';
 import { RedisService } from '../../infra/redis/redis.service';
 import { AuthService, CURRENT_TERMS_VERSION, DEMO_SESSION_SECONDS } from '../auth/auth.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
@@ -56,15 +56,28 @@ export class DemoService {
     private readonly expenses: ExpensesService
   ) {}
 
+  private async findPublicCardProductId(issuer: string, productName: string): Promise<string | null> {
+    const [existing] = await this.db.orm
+      .select({ id: cardProducts.id })
+      .from(cardProducts)
+      .where(
+        and(
+          isNull(cardProducts.submittedLedgerId),
+          eq(cardProducts.issuer, issuer),
+          eq(cardProducts.productName, productName),
+          eq(cardProducts.cardType, 'credit'),
+          exists(this.db.orm.select({ id: cardConditions.id }).from(cardConditions).where(eq(cardConditions.productId, cardProducts.id)))
+        )
+      )
+      .limit(1);
+    return existing?.id ?? null;
+  }
+
   private async readRemainingDemoCredits(sessionId: string): Promise<bigint | null> {
     try {
       const authenticated = await this.auth.authenticate(sessionId);
       if (!authenticated.isDemo) return null;
-      const memberRows = await this.db.orm
-        .select({ ledgerId: ledgerMembers.ledgerId })
-        .from(ledgerMembers)
-        .where(eq(ledgerMembers.userId, authenticated.user.id))
-        .limit(1);
+      const memberRows = await this.db.orm.select({ ledgerId: ledgerMembers.ledgerId }).from(ledgerMembers).where(eq(ledgerMembers.userId, authenticated.user.id)).limit(1);
       const ledgerId = memberRows[0]?.ledgerId;
       if (!ledgerId) return null;
       const grants = await this.db.orm
@@ -350,56 +363,62 @@ export class DemoService {
       secret
     );
 
-    const shinhanProduct = await this.cardSettings.createManualProduct(
-      auth,
-      ledgerId,
-      {
-        name: '신한 Mr.Life (체험)',
-        issuer: '신한카드',
-        cardType: 'credit',
-        installmentRule: 'first_month_total',
-        performanceRules: [
+    const shinhanPublicId = await this.findPublicCardProductId('신한카드', '신한카드 Mr.Life');
+    const shinhanProduct = shinhanPublicId
+      ? { id: shinhanPublicId }
+      : await this.cardSettings.createManualProduct(
+          auth,
+          ledgerId,
           {
-            period: '전월 1일~말일',
-            tiers: [
-              { threshold: 300000, benefit: '공과금·통신·마트 10% 할인 (월 최대 10,000원)' },
-              { threshold: 500000, benefit: '월 할인 한도 20,000원' },
-              { threshold: 1000000, benefit: '월 할인 한도 30,000원' }
-            ]
+            name: '신한 Mr.Life (체험)',
+            issuer: '신한카드',
+            cardType: 'credit',
+            installmentRule: 'first_month_total',
+            performanceRules: [
+              {
+                period: '전월 1일~말일',
+                tiers: [
+                  { threshold: 300000, benefit: '공과금·통신·마트 10% 할인 (월 최대 10,000원)' },
+                  { threshold: 500000, benefit: '월 할인 한도 20,000원' },
+                  { threshold: 1000000, benefit: '월 할인 한도 30,000원' }
+                ]
+              },
+              {
+                period: '달력 연간 누적',
+                tiers: [{ threshold: 6000000, benefit: '연회비 캐시백 15,000원' }]
+              }
+            ],
+            exclusionText: '세금, 공과금 일부, 상품권, 무이자 할부',
+            benefitDescription: '생활비·통신·주유·마트 할인 특화 카드'
           },
-          {
-            period: '달력 연간 누적',
-            tiers: [{ threshold: 6000000, benefit: '연회비 캐시백 15,000원' }]
-          }
-        ],
-        exclusionText: '세금, 공과금 일부, 상품권, 무이자 할부',
-        benefitDescription: '생활비·통신·주유·마트 할인 특화 카드'
-      },
-      secret
-    );
+          secret
+        );
 
-    const hyundaiProduct = await this.cardSettings.createManualProduct(
-      auth,
-      ledgerId,
-      {
-        name: '현대카드 M (체험)',
-        issuer: '현대카드',
-        cardType: 'credit',
-        installmentRule: 'first_month_total',
-        performanceRules: [
+    const hyundaiPublicId = await this.findPublicCardProductId('현대카드', '현대카드 M');
+    const hyundaiProduct = hyundaiPublicId
+      ? { id: hyundaiPublicId }
+      : await this.cardSettings.createManualProduct(
+          auth,
+          ledgerId,
           {
-            period: '전월 1일~말일',
-            tiers: [
-              { threshold: 500000, benefit: '국내외 가맹점 1.5% M포인트 적립' },
-              { threshold: 1000000, benefit: '온라인·외식 5% M포인트 적립' }
-            ]
-          }
-        ],
-        exclusionText: '세금, 상품권, 선불카드 충전',
-        benefitDescription: '기본 적립 및 할부 결제용 카드'
-      },
-      secret
-    );
+            name: '현대카드 M (체험)',
+            issuer: '현대카드',
+            cardType: 'credit',
+            installmentRule: 'first_month_total',
+            performanceRules: [
+              {
+                period: '전월 1일~말일',
+                tiers: [
+                  { threshold: 500000, benefit: '국내외 가맹점 1.5% M포인트 적립' },
+                  { threshold: 1000000, benefit: '온라인·외식 5% M포인트 적립' }
+                ]
+              }
+            ],
+            exclusionText: '세금, 상품권, 선불카드 충전',
+            benefitDescription: '기본 적립 및 할부 결제용 카드'
+          },
+          secret
+        );
 
     const shinhanCard = await this.cardSettings.create(
       auth,
@@ -581,9 +600,7 @@ export class DemoService {
         .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, `${yearMonth}-01`)))
         .limit(1);
       if (currentMonthRow) {
-        await this.db.orm
-          .delete(monthlyBudgets)
-          .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, currentMonthRow.id)));
+        await this.db.orm.delete(monthlyBudgets).where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, currentMonthRow.id)));
         for (const cat of settings.categories) {
           const id = randomUUID();
           const amount = defaultBudgetMap[cat.id] ?? '200000';
@@ -592,12 +609,7 @@ export class DemoService {
             ledgerId,
             monthId: currentMonthRow.id,
             categoryId: cat.id,
-            budgetCipher: this.crypto.encrypt(
-              resolvedAccess.key,
-              amount,
-              `ledger:${ledgerId}:monthly_budgets:${id}:budget:${resolvedAccess.nameVersion}`,
-              resolvedAccess.nameVersion
-            ),
+            budgetCipher: this.crypto.encrypt(resolvedAccess.key, amount, `ledger:${ledgerId}:monthly_budgets:${id}:budget:${resolvedAccess.nameVersion}`, resolvedAccess.nameVersion),
             version: BigInt(1),
             createdAt: now,
             updatedAt: now
@@ -622,12 +634,7 @@ export class DemoService {
             ledgerId,
             monthId,
             categoryId,
-            budgetCipher: this.crypto.encrypt(
-              resolvedAccess.key,
-              amount,
-              `ledger:${ledgerId}:monthly_budgets:${id}:budget:${resolvedAccess.nameVersion}`,
-              resolvedAccess.nameVersion
-            ),
+            budgetCipher: this.crypto.encrypt(resolvedAccess.key, amount, `ledger:${ledgerId}:monthly_budgets:${id}:budget:${resolvedAccess.nameVersion}`, resolvedAccess.nameVersion),
             version: BigInt(1),
             createdAt: now,
             updatedAt: now
