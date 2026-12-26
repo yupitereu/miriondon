@@ -99,7 +99,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
             const monthlyAmount = Math.max(0, (Number(rule.amount) || 0) - (Number(rule.discountAmount) || 0));
             return {
               id: rule.id,
-              title: rule.title,
+              title: rule.title?.trim() || rule.payer?.trim() || '고정 지출',
               day: rule.day,
               monthlyAmount,
               annualAmount: monthlyAmount * 12
