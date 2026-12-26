@@ -2,6 +2,7 @@
 
 import { FilterMultiSelect, type PeriodMonthValue } from '@repo/ui-composition';
 import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, CreditCard } from 'lucide-react';
 import { useState } from 'react';
 
@@ -10,7 +11,8 @@ import type { SettlementCardItem } from '../../model/monthly-settlement-data';
 import { MonthlyCardPayments } from './MonthlyCardPayments';
 
 import { CardPerformanceCard } from '@/entities/card';
-import { MemberAvatar } from '@/entities/ledger';
+import { ledgerSettingsQueryOptions, MemberAvatar } from '@/entities/ledger';
+import { CardEditDialog } from '@/features/ledger-assets';
 import { formatWon, useStoredJson } from '@/shared/lib';
 
 const isUnusedCard = (card: SettlementCardItem): boolean => {
@@ -184,6 +186,12 @@ export const MonthlyCardStatusSection = ({
   previousMonth: PeriodMonthValue;
 }) => {
   const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const settingsQuery = useQuery({
+    ...ledgerSettingsQueryOptions(ledgerId),
+    enabled: Boolean(ledgerId && editingCardId)
+  });
+  const editingCard = editingCardId ? (settingsQuery.data?.cards.find((item) => item.id === editingCardId) ?? null) : null;
 
   const renderCard = (card: SettlementCardItem) => {
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
@@ -227,6 +235,7 @@ export const MonthlyCardStatusSection = ({
         benefitDetails={hasRecordedBenefit ? <CollapsibleBenefitSection month={periodMonth.month} visibleBenefits={visibleBenefits} totals={benefitTotals} /> : undefined}
         performanceDetails={card.performanceItems?.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={card.performanceItems} /> : undefined}
         period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: card.previousPerformance }}
+        onEditCard={() => setEditingCardId(card.id)}
       />
     );
   };
@@ -304,6 +313,7 @@ export const MonthlyCardStatusSection = ({
           <p className="py-4 text-center text-sm text-muted-foreground">조건에 맞는 카드가 없어요.</p>
         )}
       </CardContent>
+      {editingCard && settingsQuery.data ? <CardEditDialog card={editingCard} settings={settingsQuery.data} onClose={() => setEditingCardId(null)} /> : null}
     </Card>
   );
 };

@@ -11,6 +11,7 @@ import {
 } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 
 import type { CardPerformanceItem, CardPerformanceRuleProgress, CardTierItem } from '../model/types';
@@ -58,9 +59,10 @@ type CardPerformanceCardProps = {
   performanceDetails?: ReactNode;
   stateLabel?: string;
   period?: { month: number; previousMonth: number; previousAmount: number | null };
+  onEditCard?: () => void;
 };
 
-export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, period }: CardPerformanceCardProps) => {
+export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, period, onEditCard }: CardPerformanceCardProps) => {
   const { totalAmount } = card;
 
   const resolvedRules: CardPerformanceRuleProgress[] =
@@ -148,13 +150,60 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                     />
                   ) : null}
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <ResponsiveOverlayTitle className="truncate">{card.name}</ResponsiveOverlayTitle>
+                    <div className="flex items-center gap-2 pr-6">
+                      <ResponsiveOverlayTitle className="min-w-0 truncate">{card.name}</ResponsiveOverlayTitle>
+                      {onEditCard ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 shrink-0 px-2.5 text-xs"
+                          onClick={() => {
+                            setBenefitOpen(false);
+                            onEditCard();
+                          }}
+                        >
+                          정보 수정
+                        </Button>
+                      ) : null}
+                    </div>
                     {card.meta ? <ResponsiveOverlayDescription className="truncate">{card.meta}</ResponsiveOverlayDescription> : null}
                   </div>
                 </div>
               </ResponsiveOverlayHeader>
               <ResponsiveOverlayBody sheetClassName="max-h-[70dvh] gap-5 pb-1" dialogClassName="gap-5">
-                {card.needsReview ? <NoticeBox variant="warning">카드 실적·혜택 조건을 확인해 주세요.</NoticeBox> : null}
+                {card.needsReview ? (
+                  <NoticeBox variant="warning">
+                    <div className="flex flex-col gap-2">
+                      <div className="space-y-1">
+                        <p className="font-semibold">실적·혜택 조건 설정이 끝나지 않아 실적을 계산할 수 없어요.</p>
+                        <p className="text-xs leading-relaxed opacity-90 break-keep">
+                          설정 &gt; 카드 관리에서 이 카드의 <strong>실적 기간·단계</strong> 또는 <strong>연간 실적 기준일(발급일)</strong>을 입력하면 자동 산정돼요.
+                        </p>
+                      </div>
+                      {onEditCard ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-fit bg-card"
+                          onClick={() => {
+                            setBenefitOpen(false);
+                            onEditCard();
+                          }}
+                        >
+                          카드 설정하기
+                        </Button>
+                      ) : (
+                        <Button asChild type="button" variant="outline" size="sm" className="w-fit bg-card">
+                          <Link href="/settings/cards" onClick={() => setBenefitOpen(false)}>
+                            카드 설정하러 가기
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
+                  </NoticeBox>
+                ) : null}
                 {currentMonthAppliedBenefits.length ? (
                   <section className="flex flex-col gap-2">
                     <h3 className="text-sm font-bold text-foreground">{period ? `${period.month}월 적용 혜택` : '이번 달 적용 혜택'}</h3>
@@ -295,6 +344,15 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
             </>
           ) : null}
           {benefitSummary ? <div className={cn((appliedRules.length > 0 || isAllNoCondition) && 'border-t border-dashed border-border pt-2')}>{benefitSummary}</div> : null}
+        </div>
+      ) : null}
+
+      {hasSheetTrigger && card.needsReview && appliedRules.length === 0 && !isAllNoCondition ? (
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs">
+          <span className="font-medium text-warning break-keep">실적 조건 미설정 · 카드 설정에서 입력 필요</span>
+          <Badge variant="warning" className="shrink-0 whitespace-nowrap">
+            설정 필요
+          </Badge>
         </div>
       ) : null}
 

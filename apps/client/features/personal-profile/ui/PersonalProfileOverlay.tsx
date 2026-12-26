@@ -70,13 +70,15 @@ export const PersonalProfileOverlay = ({
   logoutPending: boolean;
 }) => {
   const queryClient = useQueryClient();
+  const [hasOpened, setHasOpened] = useState(open);
+  if (open && !hasOpened) setHasOpened(true);
   const settings = useCachedLedgerProfile(open);
   const tax = useQuery({
     queryKey: TAX_PROFILE_QUERY_KEY,
     enabled: open,
     queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
-  if (!open) return null;
+  if (!open && !hasOpened) return null;
   if (settings.isPending)
     return (
       <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
@@ -115,6 +117,7 @@ export const PersonalProfileOverlay = ({
     );
   return (
     <ProfileContent
+      open={open}
       user={user}
       settings={settings.data}
       initialTax={tax.data?.profile ?? undefined}
@@ -129,6 +132,7 @@ export const PersonalProfileOverlay = ({
 };
 
 const ProfileContent = ({
+  open,
   user,
   settings,
   initialTax,
@@ -139,6 +143,7 @@ const ProfileContent = ({
   logoutPending,
   onTaxSaved
 }: {
+  open: boolean;
   user: AuthMeResponseDto;
   settings: ProfileSettingsDto;
   initialTax?: MemberTaxProfile;
@@ -193,7 +198,7 @@ const ProfileContent = ({
   const availablePasses = (settings.passes ?? []).filter((pass) => pass.status === 'available');
   const activeTitle = business.editing ? business.titleContent : profileEditor.editing ? profileEditor.titleContent : '내 정보';
   return (
-    <ResponsiveOverlay open onOpenChange={onOpenChange}>
+    <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
       <ResponsiveOverlayContent aria-describedby={undefined} preventOutsideDismiss={business.editing || profileEditor.editing}>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{activeTitle}</ResponsiveOverlayTitle>
@@ -302,22 +307,36 @@ const ProfileContent = ({
                   </ul>
                 </section>
               ) : null}
-              <section aria-label="계정 작업" className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={logoutPending || withdraw.isPending} onClick={onLogout}>
+              <div className="flex justify-start border-t border-border pt-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 text-muted-foreground hover:text-foreground"
+                  disabled={logoutPending || withdraw.isPending}
+                  onClick={onLogout}
+                >
                   <LogOut className="size-3.5" />
                   로그아웃
                 </Button>
-                <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={logoutPending || withdraw.isPending} onClick={() => void confirmAndWithdraw()}>
-                  {withdraw.isPending ? '탈퇴 중…' : '회원 탈퇴'}
-                </Button>
-              </section>
+              </div>
             </div>
           )}
         </ResponsiveOverlayBody>
         {business.editing ? (
           <ResponsiveOverlayFooter>{business.footerContent}</ResponsiveOverlayFooter>
         ) : profileEditor.editing ? (
-          <ResponsiveOverlayFooter>{profileEditor.footerContent}</ResponsiveOverlayFooter>
+          <ResponsiveOverlayFooter>
+            <button
+              type="button"
+              className="mr-auto cursor-pointer px-1 text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50"
+              disabled={logoutPending || withdraw.isPending}
+              onClick={() => void confirmAndWithdraw()}
+            >
+              {withdraw.isPending ? '탈퇴 중…' : '회원 탈퇴'}
+            </button>
+            {profileEditor.footerContent}
+          </ResponsiveOverlayFooter>
         ) : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
