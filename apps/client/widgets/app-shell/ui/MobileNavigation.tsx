@@ -48,6 +48,8 @@ type MobileHeaderProps = {
   canCreateLedger?: boolean;
   confirmationCount: number;
   onOpenConfirmations?: () => void;
+  moreOpen?: boolean;
+  onOpenMore?: () => void;
 };
 
 export const MobileHeader = ({
@@ -63,7 +65,9 @@ export const MobileHeader = ({
   createLedgerHref,
   canCreateLedger = true,
   confirmationCount,
-  onOpenConfirmations
+  onOpenConfirmations,
+  moreOpen = false,
+  onOpenMore
 }: MobileHeaderProps) => {
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
@@ -143,14 +147,20 @@ export const MobileHeader = ({
                 <ConfirmationCountBadge count={confirmationCount} placement="header" />
               </button>
             ) : null}
-            {activeNav !== 'settings' ? (
-              <Link
-                href="/settings/ledger"
-                aria-label="가계부 설정"
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            {onOpenMore ? (
+              <button
+                type="button"
+                aria-label="전체 메뉴"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={onOpenMore}
+                className={cn(
+                  'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                  MOBILE_OVERFLOW_NAV_KEYS.includes(activeNav) ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                )}
               >
-                <Settings aria-hidden="true" className="size-4.5" />
-              </Link>
+                <Menu aria-hidden="true" className="size-4.5" />
+              </button>
             ) : null}
           </div>
         </div>
@@ -213,6 +223,8 @@ type MobileBottomNavProps = {
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
   onOpenFeedback?: () => void;
+  moreOpen: boolean;
+  onMoreOpenChange: (open: boolean) => void;
 };
 
 export const MobileBottomNav = ({
@@ -228,10 +240,11 @@ export const MobileBottomNav = ({
   canCreateLedger = true,
   profile,
   onOpenProfile,
-  onOpenFeedback
+  onOpenFeedback,
+  moreOpen,
+  onMoreOpenChange
 }: MobileBottomNavProps) => {
   const pathname = usePathname();
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [sheetLedgerMenuOpen, setSheetLedgerMenuOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
 
@@ -245,12 +258,12 @@ export const MobileBottomNav = ({
   }, [addMenuOpen]);
 
   const mobileLeftItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(0, 2).includes(item.key));
-  const mobileRightItem = APP_NAV_ITEMS.find((item) => item.key === MOBILE_PRIMARY_NAV_KEYS[2]);
+  const mobileRightItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(2).includes(item.key));
 
   const [expandedMenuKey, setExpandedMenuKey] = useState<AppNavKey | null>(activeNav);
 
   const closeSheet = () => {
-    setMobileMoreOpen(false);
+    onMoreOpenChange(false);
     setSheetLedgerMenuOpen(false);
   };
 
@@ -267,7 +280,7 @@ export const MobileBottomNav = ({
         />
       ) : null}
 
-      {/* Mobile Bottom Navigation (< 768px): 결산 · 지출 · AI 비서 · 수입 · 전체 */}
+      {/* Mobile Bottom Navigation (< 768px): 결산 · 자산 · AI 비서 · 수입 · 지출 */}
       <nav
         data-calculator-boundary=""
         aria-label="하단 탭바"
@@ -314,33 +327,24 @@ export const MobileBottomNav = ({
           <span className="translate-y-0.5 whitespace-nowrap">{assistantOpen ? '닫기' : 'AI 비서'}</span>
         </button>
 
-        {mobileRightItem ? (
-          <Link
-            href={mobileRightItem.href}
-            aria-current={activeNav === mobileRightItem.key ? 'page' : undefined}
-            className={cn(
-              'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              getMobileNavTextClass(mobileRightItem.key, activeNav === mobileRightItem.key)
-            )}
-          >
-            <mobileRightItem.icon aria-hidden="true" className="size-5" />
-            <span>{mobileRightItem.compactLabel}</span>
-          </Link>
-        ) : null}
-
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={mobileMoreOpen}
-          onClick={() => setMobileMoreOpen(true)}
-          className={cn(
-            'flex min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-            MOBILE_OVERFLOW_NAV_KEYS.includes(activeNav) ? 'font-bold text-primary' : 'text-muted-foreground'
-          )}
-        >
-          <Menu aria-hidden="true" className="size-5" />
-          <span>전체</span>
-        </button>
+        {mobileRightItems.map((item) => {
+          const NavIcon = item.icon;
+          const active = activeNav === item.key;
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                getMobileNavTextClass(item.key, active)
+              )}
+            >
+              <NavIcon aria-hidden="true" className="size-5" />
+              <span>{item.compactLabel}</span>
+            </Link>
+          );
+        })}
       </nav>
 
       {!assistantOpen && primaryAction ? (
@@ -408,9 +412,9 @@ export const MobileBottomNav = ({
 
       {/* Mobile Whole Menu Sheet (5개 전체 메뉴) */}
       <Sheet
-        open={mobileMoreOpen}
+        open={moreOpen}
         onOpenChange={(open) => {
-          setMobileMoreOpen(open);
+          onMoreOpenChange(open);
           if (open) {
             setExpandedMenuKey(activeNav);
           } else {

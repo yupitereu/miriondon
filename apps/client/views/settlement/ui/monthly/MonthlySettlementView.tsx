@@ -3,9 +3,8 @@
 import { getKstDateParts } from '@repo/domain';
 import { SummaryHeroCard, type PeriodMonthValue, type SummaryHeroGroup, type SummaryHeroMetric } from '@repo/ui-composition';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui-core';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import type { CategoryBudgetItem, SettlementAccountPayment, SettlementCardItem, SettlementDailyPoint, SettlementIncomeEntry } from '../../model/monthly-settlement-data';
 import { resolveExpenseStructure } from '../shared/RatioBreakdownCard';
@@ -96,7 +95,6 @@ export const MonthlySettlementView = ({
   onCreateMonth: () => void;
   creatingMonth: boolean;
 }) => {
-  const router = useRouter();
   const totalConsumptionSpent = totals.spent - totals.savingSpent;
   const filteredExpenseStructure = resolveExpenseStructure(expenseStructure, isAllOwners ? null : selectedOwnerMemberIds);
   const remainingTotal = totals.budget + totals.carryOver - totals.spent;
@@ -218,15 +216,6 @@ export const MonthlySettlementView = ({
                     {!isAllOwners ? <span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground">가계부 전체</span> : null}
                   </>
                 ) : null
-              }
-              action={
-                <button
-                  type="button"
-                  onClick={() => router.push('/assets')}
-                  className="-my-2 inline-flex min-h-9 cursor-pointer items-center gap-0.5 text-xs font-bold text-hero-foreground/90 hover:underline"
-                >
-                  자산 현황 <ChevronRight aria-hidden="true" className="size-4" />
-                </button>
               }
               value={formatWon(remainingTotal)}
               subContent={remainingTotal < 0 ? <p className="text-xs text-hero-foreground/85 break-keep">이월 포함 예산을 {formatWon(-remainingTotal)} 초과했어요.</p> : null}

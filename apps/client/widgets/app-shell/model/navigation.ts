@@ -78,8 +78,8 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
   }
 ];
 
-export const MOBILE_PRIMARY_NAV_KEYS: readonly AppNavKey[] = ['settlement', 'income', 'expenses'];
-export const MOBILE_OVERFLOW_NAV_KEYS: readonly AppNavKey[] = ['assets', 'settings'];
+export const MOBILE_PRIMARY_NAV_KEYS: readonly AppNavKey[] = ['settlement', 'assets', 'income', 'expenses'];
+export const MOBILE_OVERFLOW_NAV_KEYS: readonly AppNavKey[] = ['settings'];
 export const DEFAULT_CREATE_LEDGER_HREF = '/onboarding/basic?entry=add';
 
 export const isRouteActive = (pathname: string | null | undefined, href: string): boolean => {

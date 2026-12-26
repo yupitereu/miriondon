@@ -110,6 +110,7 @@ export const AppShell = ({
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantSource, setAssistantSource] = useState<AiChatEntrySource | null>(null);
   const avatarHints = useProfileAvatarHints();
@@ -240,6 +241,8 @@ export const AppShell = ({
           canCreateLedger={canCreateLedger}
           confirmationCount={confirmationCount}
           onOpenConfirmations={onOpenConfirmations}
+          moreOpen={mobileMoreOpen}
+          onOpenMore={() => setMobileMoreOpen(true)}
         />
 
         {/* Tablet & PC Header (>= 768px) — 사이드바(236px) + 본문(1684px) = 1920px(FHD 100% · UHD 50%) */}
@@ -352,6 +355,8 @@ export const AppShell = ({
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
         onOpenFeedback={() => setFeedbackOpen(true)}
+        moreOpen={mobileMoreOpen}
+        onMoreOpenChange={setMobileMoreOpen}
       />
 
       {useSessionProfile && !onOpenProfile && session.data ? (

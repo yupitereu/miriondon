@@ -507,8 +507,8 @@ describe('AppShell', () => {
       </AppShell>
     );
 
-    const headerSettingsLinks = screen.getAllByRole('link', { name: '가계부 설정' });
-    expect(headerSettingsLinks.some((link) => link.getAttribute('href') === '/settings/ledger')).toBe(true);
+    const headerMenuButton = screen.getByRole('button', { name: '전체 메뉴' });
+    expect(headerMenuButton).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '현재 가계부 우리집 가계부 · 전환 및 설정' }));
 
@@ -534,7 +534,7 @@ describe('AppShell', () => {
       </AppShell>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    fireEvent.click(screen.getByRole('button', { name: '전체 메뉴' }));
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getByRole('link', { name: '서비스 소개' })).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: '화면 새로고침' })).toBeNull();
