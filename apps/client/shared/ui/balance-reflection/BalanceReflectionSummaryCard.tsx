@@ -37,13 +37,13 @@ export const BalanceReflectionSummaryCard = ({
         : '동일 경로 합산 예상 조정 금액';
 
   return (
-    <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs tabular-nums">
+    <div className="shrink-0 rounded-xl border border-primary/20 bg-linear-to-b from-primary-tint/35 to-card p-3.5 text-xs tabular-nums">
       <p className="font-bold text-primary">{heading}</p>
-      <div className="mt-1.5 flex flex-col gap-1">
+      <div className="mt-2 divide-y divide-border/60">
         {balanceSummaries.map((summary) => (
-          <div key={summary.accountId} className="flex items-center justify-between gap-2">
+          <div key={summary.accountId} className="flex items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
             <span className="truncate text-foreground">
-              {summary.name} ({summary.count}건 · 잔액 {formatSignedWon(summary.netDelta)})
+              {summary.name} <span className="text-muted-foreground">({summary.count}건 · {formatSignedWon(summary.netDelta)})</span>
             </span>
             <span className="shrink-0 font-bold text-foreground">
               {formatWon(summary.before)} → {formatWon(summary.before + summary.netDelta)}
@@ -51,9 +51,10 @@ export const BalanceReflectionSummaryCard = ({
           </div>
         ))}
         {adjustmentSummaries.map((summary) => (
-          <div key={summary.key} className="flex items-center justify-between gap-2">
+          <div key={summary.key} className="flex items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
             <span className="truncate text-foreground">
-              {summary.sourceName ? `${summary.sourceName} → ${summary.accountName}` : summary.accountName} ({summary.count}건 · 조정 {formatSignedWon(summary.netDelta)})
+              {summary.sourceName ? `${summary.sourceName} → ${summary.accountName}` : summary.accountName}{' '}
+              <span className="text-muted-foreground">({summary.count}건 · {formatSignedWon(summary.netDelta)})</span>
             </span>
             <span className="shrink-0 font-bold text-foreground">
               {formatSignedWon(summary.before)} → {formatSignedWon(summary.before + summary.netDelta)}

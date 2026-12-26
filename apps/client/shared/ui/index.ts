@@ -1,4 +1,5 @@
 export { AiChatEntryBanner, type AiChatEntrySource } from './AiChatEntryBanner';
+export { AccountKindIcon } from './balance-reflection/BalanceReflectionPreviews';
 export {
   BalanceReflectionDialog,
   type BalanceReflectionAccountOption,

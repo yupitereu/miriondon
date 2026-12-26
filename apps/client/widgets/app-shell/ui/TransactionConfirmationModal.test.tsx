@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
@@ -56,29 +56,30 @@ describe('TransactionConfirmationModal', () => {
 
     render(<TransactionConfirmationModal selectAll={false} data={data} memberProfiles={memberProfiles} pending={false} onClose={vi.fn()} onSave={vi.fn()} />);
 
-    expect(screen.getByText('· 선택 확인 시 납부 완료로 변경')).toBeTruthy();
-    expect(screen.queryByText(/납부 준비 · 납부 대기 → 납부 완료/)).toBeNull();
+    expect(screen.getByText('선택 출금 (0건)')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: '출금 전체 선택' })).toBeTruthy();
     expect(screen.getByRole('img', { name: '납부 준비 1건' })).toBeTruthy();
     expect(screen.getByText('카드소유자')).toBeTruthy();
-    expect(screen.getByText('남편')).toBeTruthy();
-    expect(screen.queryByText('아내')).toBeNull();
+    expect(screen.getAllByText('남편').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('사용 12.05 · 12월 아파트')).toBeTruthy();
 
     const toggleButton = screen.getByRole('button', { name: '쿠팡 외 1건 · 상세 보기' });
-    expect(screen.queryByText('생활용품')).toBeNull();
+    expect(toggleButton.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('list', { name: '현대카드MM 결제대금 상세 내역' })).toBeNull();
 
     fireEvent.click(toggleButton);
 
-    expect(screen.getByText('쿠팡')).toBeTruthy();
-    expect(screen.getByText('아내')).toBeTruthy();
-    expect(screen.getByText('2회차')).toBeTruthy();
-    expect(screen.getByRole('img', { name: '납부 준비' })).toBeTruthy();
-    expect(screen.getByText('생활용품')).toBeTruthy();
-    expect(screen.getByText('100,000원')).toBeTruthy();
-    expect(screen.getByText('스타벅스')).toBeTruthy();
-    expect(screen.getByText('50,000원')).toBeTruthy();
+    const detailsList = screen.getByRole('list', { name: '현대카드MM 결제대금 상세 내역' });
+    expect(within(detailsList).getByText('쿠팡')).toBeTruthy();
+    expect(within(detailsList).getByText('아내')).toBeTruthy();
+    expect(within(detailsList).getByText('2회차')).toBeTruthy();
+    expect(within(detailsList).getByRole('img', { name: '납부 준비' })).toBeTruthy();
+    expect(within(detailsList).getByText('생활용품')).toBeTruthy();
+    expect(within(detailsList).getByText('100,000원')).toBeTruthy();
+    expect(within(detailsList).getByText('스타벅스')).toBeTruthy();
+    expect(within(detailsList).getByText('50,000원')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '상세 내역 접기 (2건)' }));
-    expect(screen.queryByText('생활용품')).toBeNull();
+    expect(screen.queryByRole('list', { name: '현대카드MM 결제대금 상세 내역' })).toBeNull();
   });
 });

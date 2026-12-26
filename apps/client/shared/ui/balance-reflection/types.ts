@@ -5,6 +5,7 @@ import { formatWon } from '../../lib';
 export type BalanceReflectionPreview = {
   accountId: string;
   accountName: string;
+  isCash?: boolean;
   badge?: string;
   before: number;
   delta: number;
@@ -26,6 +27,7 @@ export type BalanceReflectionAdjustmentOption = {
 export type BalanceReflectionAccountOption = {
   accountId: string;
   accountName: string;
+  isCash?: boolean;
   before: number;
 };
 
@@ -81,7 +83,7 @@ export const resolveItemPreviews = (item: BalanceReflectionItem, selectedAccount
   return raw.map((preview, index) => {
     let next = preview;
     if (option && ((!targetId && raw.length === 1 && index === 0) || (targetId && preview.accountId === targetId))) {
-      next = { ...next, accountId: option.accountId, accountName: option.accountName, before: option.before };
+      next = { ...next, accountId: option.accountId, accountName: option.accountName, isCash: option.isCash ?? next.isCash, before: option.before };
     }
     if (transferAdj) {
       const nextDelta = next.accountId === transferAdj.paymentAssetId ? transferAdj.transferAmount : -transferAdj.transferAmount;
