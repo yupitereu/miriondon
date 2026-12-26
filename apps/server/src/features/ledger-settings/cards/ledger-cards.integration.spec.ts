@@ -13,9 +13,9 @@ import { assets, cardConditions, cardConditionTiers, cardPerformanceRules, cardP
 import type { RedisService } from '../../../infra/redis/redis.service';
 import type { AuthenticatedRequest } from '../../auth/session.guard';
 import { LedgerMonthsService } from '../../ledger-months/ledger-months.service';
-import { SettlementTotalsService } from '../../settlement/settlement-totals.service';
 import { OnboardingService } from '../../onboarding/onboarding.service';
 import { SettlementMonthlyService } from '../../settlement/settlement-monthly.service';
+import { SettlementTotalsService } from '../../settlement/settlement-totals.service';
 import { LedgerAccessService } from '../access/ledger-access.service';
 import { LedgerSettingsQueryService } from '../ledger-settings-query.service';
 

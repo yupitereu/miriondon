@@ -1,5 +1,5 @@
 import { Badge } from '@repo/ui-core';
-import { ArrowRight, ArrowUp, CheckCircle2, FileSpreadsheet, Paperclip, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUp, CheckCircle2, FileSpreadsheet, Image as ImageIcon, Paperclip, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 
 import { renderLandingNumbers } from './landing-numbers';
@@ -8,7 +8,7 @@ const AI_HIGHLIGHTS = [
   {
     icon: FileSpreadsheet,
     title: '명세서 일괄 정리 · 중복 제외',
-    description: '카드 CSV·급여명세서·영수증을 한 번에 정리하고 실적 제외 여부까지 대조해요.'
+    description: '카드 앱 이용내역·네이버 결제 캡처부터 CSV·급여명세서·영수증까지 한 번에 정리해요.'
   },
   {
     icon: SlidersHorizontal,
@@ -85,9 +85,29 @@ export const LandingAiSection = () => (
 
           <div className="mt-4 space-y-3 text-xs">
             <div className="ml-auto max-w-[92%] space-y-2 rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-primary-foreground">
-              <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium">
-                <FileSpreadsheet aria-hidden="true" className="size-3.5" />
-                {renderLandingNumbers('11월_카드이용내역.csv')}
+              <div aria-hidden="true" className="w-44 overflow-hidden rounded-xl border border-white/20 bg-card text-[10px] text-foreground shadow-sm">
+                <div className="flex items-center justify-between border-b border-border/70 bg-muted/60 px-2.5 py-1.5">
+                  <span className="font-bold text-foreground">카드 이용내역</span>
+                  <span className="text-[9px] text-muted-foreground tabular-nums">11월 승인</span>
+                </div>
+                <div className="divide-y divide-border/60 px-2.5 tabular-nums">
+                  <div className="flex items-center justify-between py-1.5">
+                    <span className="truncate font-medium">스타벅스</span>
+                    <span className="font-bold">6,500원</span>
+                  </div>
+                  <div className="flex items-center justify-between py-1.5">
+                    <span className="truncate font-medium">GS25 편의점</span>
+                    <span className="font-bold">4,200원</span>
+                  </div>
+                  <div className="flex items-center justify-between py-1.5">
+                    <span className="truncate font-medium">쿠팡</span>
+                    <span className="font-bold">32,900원</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 border-t border-border/60 bg-muted/35 px-2.5 py-1 text-[9px] text-muted-foreground">
+                  <ImageIcon className="size-2.5 shrink-0" />
+                  <span className="truncate">이용내역 캡처 · 14건</span>
+                </div>
               </div>
               <p className="leading-relaxed break-keep">중복 빼고 지출 정리해 주고, KB국민ONE 통장 납부 준비 건은 납부 대기로 바꿀 준비해 줘.</p>
             </div>
@@ -124,7 +144,7 @@ export const LandingAiSection = () => (
             </div>
 
             <div aria-hidden="true" className="flex items-center gap-2 rounded-xl border border-border/80 bg-background px-3 py-2">
-              <span className="truncate text-muted-foreground">대화하듯 요청하거나 명세서·영수증을 첨부하세요</span>
+              <span className="truncate text-muted-foreground">대화하듯 요청하거나 캡처·파일을 첨부하세요</span>
               <span className="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                 <Paperclip aria-hidden="true" className="size-3.5" />
               </span>

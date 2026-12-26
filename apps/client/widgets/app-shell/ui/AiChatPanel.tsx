@@ -1085,9 +1085,15 @@ export const AiChatPanel = ({
       <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
         {!ledgerId ? <p className="mb-2 text-xs text-muted-foreground">가계부를 선택한 뒤 꿀이와 대화할 수 있어요.</p> : null}
         {hasNoCredits ? (
-          <NoticeBox variant="error" className="mb-2 py-2">
+          <NoticeBox variant="error" className="mb-2 items-center py-2">
             <div className="flex items-center justify-between gap-2">
-              <span>AI 크레딧이 모두 소진되었어요.</span>
+              <span className="min-w-0 flex-1">
+                {planQuery.data?.plan === 'free'
+                  ? planQuery.data.trialEligible
+                    ? '무료 체험 이용권이 있어요.'
+                    : '무료 플랜은 플랜 업그레이드 후 AI를 이용할 수 있어요.'
+                  : 'AI 크레딧이 모두 소진되었어요.'}
+              </span>
               <Button
                 type="button"
                 variant="outline"
@@ -1098,7 +1104,7 @@ export const AiChatPanel = ({
                   onClose();
                 }}
               >
-                플랜·크레딧 관리
+                {planQuery.data?.plan === 'free' && planQuery.data.trialEligible ? '사용하러 가기' : '플랜·크레딧 관리'}
               </Button>
             </div>
           </NoticeBox>

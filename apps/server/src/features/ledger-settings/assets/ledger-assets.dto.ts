@@ -1,5 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { metalForSubtype, supportsAssetPrincipal, ASSET_KIND_VALUES, ASSET_SUBTYPE_CODES_BY_KIND, ASSET_SUBTYPE_VALUES, METAL_UNIT_VALUES } from '@repo/domain';
+import {
+  metalForSubtype,
+  supportsAssetPrincipal,
+  ASSET_KIND_VALUES,
+  ASSET_SUBTYPE_CODES_BY_KIND,
+  ASSET_SUBTYPE_VALUES,
+  CARD_PLATE_COLOR_VALUES,
+  CARD_PLATE_LABEL_MAX_LENGTH,
+  CARD_PLATE_ORIENTATION_VALUES,
+  METAL_UNIT_VALUES
+} from '@repo/domain';
 import { z } from 'zod';
 
 export const assetQuantitySchema = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/);
@@ -81,6 +91,10 @@ export const cardSettingsSchema = z
     lastFour: z.string().regex(/^\d{4}$/),
     paymentAssetId: z.uuid(),
     fundingAssetId: z.uuid(),
+    annualFeeMonth: z.number().int().min(1).max(12).nullable().optional(),
+    plateColor: z.enum(CARD_PLATE_COLOR_VALUES).nullable().optional(),
+    plateOrientation: z.enum(CARD_PLATE_ORIENTATION_VALUES).optional(),
+    plateLabel: z.string().trim().max(CARD_PLATE_LABEL_MAX_LENGTH).nullable().optional(),
     paymentDay: z.number().int().min(1).max(31).nullable(),
     inactive: z.boolean().optional(),
     version: z.string().regex(/^\d+$/)

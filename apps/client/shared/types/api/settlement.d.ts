@@ -155,6 +155,9 @@ export interface SettlementCardItemDto {
   name: string;
   issuer: string;
   lastFour: string;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
+  plateLabel?: string | null;
   cardType: 'credit' | 'debit';
   ownerMemberId: string;
   needsReview: boolean;

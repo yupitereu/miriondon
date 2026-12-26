@@ -23,6 +23,7 @@ import { DesktopSidebar } from './DesktopSidebar';
 import { FeedbackOverlay } from './FeedbackOverlay';
 import { CalculatorButton, FloatingCalculator } from './FloatingCalculator';
 import { MobileBottomNav, MobileHeader } from './MobileNavigation';
+import { PullToRefresh } from './PullToRefresh';
 import { TransactionConfirmationModal } from './TransactionConfirmationModal';
 
 import { useLedgerMemberProfiles } from '@/entities/ledger';
@@ -272,15 +273,11 @@ export const AppShell = ({
           </div>
         </header>
 
+        <PullToRefresh key={pathname} isSubPage={isSubPage} disabled={assistantOpen || feedbackOpen || profileOpen || Boolean(confirmations.data)} />
+
         <main className={cn('flex w-full max-w-[1684px] flex-1 flex-col gap-stack-mobile p-page-mobile md:p-page-tablet lg:gap-stack-desktop lg:p-page-desktop', mainClassName)}>
           {signupPassNotice.canShow && signupPassNotice.pass ? (
-            <SignupPassBanner
-              pass={signupPassNotice.pass}
-              isUrgent={signupPassNotice.isUrgent}
-              hasOwnedLedger
-              onOpenProfile={resolvedOnOpenProfile}
-              onDismiss={signupPassNotice.dismiss}
-            />
+            <SignupPassBanner pass={signupPassNotice.pass} isUrgent={signupPassNotice.isUrgent} hasOwnedLedger onOpenProfile={resolvedOnOpenProfile} onDismiss={signupPassNotice.dismiss} />
           ) : (
             <PwaInstallBanner />
           )}

@@ -588,11 +588,11 @@ export const validateExpenseDraftDetailed = (
     if ((rec.receivedAmount ?? 0) > 0 && !rec.depositAccountId) fieldErrors.recoveryDepositAccounts[rec.id] = true;
   }
   if (Object.keys(fieldErrors.recoveryPersons).length > 0) errors.push('회수 상대 이름을 입력해 주세요.');
-  if (Object.keys(fieldErrors.recoveryTargets).length > 0) errors.push('회수 대상 금액은 0원보다 커야 해요.');
-  if (Object.keys(fieldErrors.recoveryReceived).length > 0) errors.push('회수한 금액이 회수 대상 금액보다 클 수 없어요.');
-  if (Object.keys(fieldErrors.recoveryDepositAccounts).length > 0) errors.push('회수한 금액을 반영할 입금 계좌를 선택해 주세요.');
+  if (Object.keys(fieldErrors.recoveryTargets).length > 0) errors.push('총 받을 금액은 0원보다 커야 해요.');
+  if (Object.keys(fieldErrors.recoveryReceived).length > 0) errors.push('받은 금액이 총 받을 금액보다 클 수 없어요.');
+  if (Object.keys(fieldErrors.recoveryDepositAccounts).length > 0) errors.push('받은 금액을 반영할 입금 계좌를 선택해 주세요.');
   if (metrics.recoveryTarget > (isInstallment ? metrics.installmentRoundTotal : metrics.actualPaid)) {
-    errors.push(isInstallment ? '회수 대상 금액이 이번 회차 납부액을 초과할 수 없어요.' : '회수 대상 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
+    errors.push(isInstallment ? '총 받을 금액이 이번 회차 납부액을 초과할 수 없어요.' : '총 받을 금액 합계가 전체 실결제 금액을 초과할 수 없어요.');
     for (const rec of draft.recoveries) {
       if ((rec.targetAmount ?? 0) > 0) fieldErrors.recoveryTargets[rec.id] = true;
     }

@@ -158,7 +158,7 @@ export const prepareExpenseSaveReflectionPlan = async ({
       id: `recovery:${delta.accountId}`,
       kind: 'recovery',
       title: account?.name ?? '계좌',
-      detail: isEdit ? '회수한 금액 변경' : '1/N 정산 회수 금액',
+      detail: isEdit ? '받은 금액 변경' : '1/N 정산 받은 금액',
       defaultChecked: canReflect,
       amount: delta.amount,
       signedAmount: true,

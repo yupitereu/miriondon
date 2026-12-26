@@ -1,5 +1,6 @@
 'use client';
 
+import { CARD_PLATE_COLOR_VALUES, type CardPlateColor, type CardPlateOrientation } from '@repo/domain';
 import { dialog, toast } from '@repo/ui-composition';
 import { Badge, Button } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { type AssetDeactivationBlockInfo, type CardDetailsFormValue } from '../m
 
 import { AssetDeactivationBlockDialog } from './AssetDeactivationBlockDialog';
 import { CardDetailsFields } from './CardDetailsFields';
+import { CardPlateStylePicker } from './CardPlateStylePicker';
 import { getCardPaymentDayOptions } from './cardPaymentDayOptions';
 
 import { useLedgerMemberProfiles } from '@/entities/ledger';
@@ -37,13 +39,20 @@ export const CardEditDialog = ({
   const queryClient = useQueryClient();
   const isDebit = card.cardType === 'debit';
   const isInactive = card.status === 'inactive';
+  const initialPlateColor: CardPlateColor | null = card.plateColor && (CARD_PLATE_COLOR_VALUES as readonly string[]).includes(card.plateColor) ? (card.plateColor as CardPlateColor) : null;
+  const initialPlateOrientation: CardPlateOrientation = card.plateOrientation === 'horizontal' ? 'horizontal' : 'vertical';
+  const initialPlateLabel = card.plateLabel ?? '';
+  const [plateColor, setPlateColor] = useState<CardPlateColor | null>(initialPlateColor);
+  const [plateOrientation, setPlateOrientation] = useState<CardPlateOrientation>(initialPlateOrientation);
+  const [plateLabel, setPlateLabel] = useState(initialPlateLabel);
   const [form, setForm] = useState({
     name: proposal?.field === 'name' ? proposal.value : card.name,
     ownerMemberId: card.ownerMemberId,
     lastFour: proposal?.field === 'lastFour' && /^\d{4}$/.test(proposal.value) ? proposal.value : card.lastFour,
     paymentAssetId: proposal?.field === 'paymentAssetId' ? proposal.value : card.paymentAssetId,
     fundingAssetId: proposal?.field === 'fundingAssetId' ? proposal.value : card.fundingAssetId,
-    paymentDay: proposal?.field === 'day' && !isDebit ? proposal.value : card.paymentDay === null ? '' : String(card.paymentDay)
+    paymentDay: proposal?.field === 'day' && !isDebit ? proposal.value : card.paymentDay === null ? '' : String(card.paymentDay),
+    annualFeeMonth: card.annualFeeMonth?.toString() ?? ''
   });
   const [invalid, setInvalid] = useState<string[]>([]);
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
@@ -70,7 +79,11 @@ export const CardEditDialog = ({
     form.lastFour !== card.lastFour ||
     form.paymentAssetId !== card.paymentAssetId ||
     nextFundingAssetId !== card.fundingAssetId ||
-    nextPaymentDay !== card.paymentDay;
+    nextPaymentDay !== card.paymentDay ||
+    form.annualFeeMonth !== (card.annualFeeMonth?.toString() ?? '') ||
+    plateColor !== initialPlateColor ||
+    plateOrientation !== initialPlateOrientation ||
+    plateLabel.trim() !== initialPlateLabel;
   useUnsavedChanges(hasChanges);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
@@ -95,6 +108,10 @@ export const CardEditDialog = ({
         paymentAssetId: form.paymentAssetId,
         fundingAssetId: nextFundingAssetId,
         paymentDay: nextPaymentDay,
+        ...(form.annualFeeMonth !== (card.annualFeeMonth?.toString() ?? '') ? { annualFeeMonth: form.annualFeeMonth ? Number(form.annualFeeMonth) : null } : {}),
+        ...(plateColor !== initialPlateColor ? { plateColor } : {}),
+        ...(plateOrientation !== initialPlateOrientation ? { plateOrientation } : {}),
+        ...(plateLabel.trim() !== initialPlateLabel ? { plateLabel: plateLabel.trim() || null } : {}),
         version: card.version
       }),
     onSuccess: async () => {
@@ -194,75 +211,87 @@ export const CardEditDialog = ({
   return (
     <>
       <SettingsEditDialog
-      title={`${form.name.trim() || card.name} 카드 정보`}
-      description={isInactive ? '카드 정보 수정과 재사용·삭제를 관리해요.' : '수정할 카드 정보를 입력해요.'}
-      size="lg"
-      saving={busy}
-      saveDisabled={!hasChanges}
-      secondaryAction={
-        isInactive ? (
-          <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
-            삭제
-          </Button>
-        ) : (
-          <div className="flex items-center gap-1">
-            <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => void handleToggleInactive()}>
-              사용 중지
-            </Button>
+        title={`${form.name.trim() || card.name} 카드 정보`}
+        description={isInactive ? '카드 정보 수정과 재사용·삭제를 관리해요.' : '수정할 카드 정보를 입력해요.'}
+        size="lg"
+        saving={busy}
+        saveDisabled={!hasChanges}
+        secondaryAction={
+          isInactive ? (
             <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
               삭제
             </Button>
-          </div>
-        )
-      }
-      onClose={onClose}
-      onSave={() => {
-        if (!hasChanges) return;
-        const day = Number(form.paymentDay);
-        const fields = [
-          ...(!form.name.trim() ? ['name'] : []),
-          ...(!/^\d{4}$/.test(form.lastFour) ? ['lastFour'] : []),
-          ...(!paymentAccountOptions.some((account) => account.value === form.paymentAssetId) ? ['paymentAssetId'] : []),
-          ...(!isDebit && form.paymentDay !== '' && (!Number.isInteger(day) || day < 1 || day > 31) ? ['paymentDay'] : [])
-        ];
-        if (fields.length) {
-          setInvalid(fields);
-          const messages: Record<string, string> = {
-            name: '카드 표시명을 입력해 주세요.',
-            lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
-            paymentAssetId: '카드 소유자가 가진 계좌를 선택해 주세요.',
-            paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
-          };
-          void showValidationAlert(fields.map((field) => messages[field]).filter((message): message is string => Boolean(message)));
-          return;
-        }
-        save.mutate();
-      }}
-    >
-      <div className="flex flex-col gap-3">
-        {isInactive ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
-            <div className="min-w-0">
-              <Badge variant="neutral">사용 중지</Badge>
-              <p className="mt-1 text-xs text-muted-foreground break-keep">새 지출 선택에서 제외돼요.</p>
+          ) : (
+            <div className="flex items-center gap-1">
+              <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => void handleToggleInactive()}>
+                사용 중지
+              </Button>
+              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-tint hover:text-destructive" disabled={busy} onClick={() => void handleDelete()}>
+                삭제
+              </Button>
             </div>
-            <Button type="button" size="sm" variant={requestedStatus ? 'primary' : 'outline'} className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
-              다시 사용
-            </Button>
-          </div>
-        ) : null}
-        <CardDetailsFields
-          ledgerId={ledgerId}
-          value={form}
-          cardType={card.cardType}
-          ownerOptions={ownerOptions}
-          ownerDisabled
-          accountOptions={accountOptions}
-          paymentDayOptions={getCardPaymentDayOptions(card.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer, card.paymentDay)}
-          invalid={invalid}
-          onChange={change}
-        />
-      </div>
+          )
+        }
+        onClose={onClose}
+        onSave={() => {
+          if (!hasChanges) return;
+          const day = Number(form.paymentDay);
+          const fields = [
+            ...(!form.name.trim() ? ['name'] : []),
+            ...(!/^\d{4}$/.test(form.lastFour) ? ['lastFour'] : []),
+            ...(!paymentAccountOptions.some((account) => account.value === form.paymentAssetId) ? ['paymentAssetId'] : []),
+            ...(!isDebit && form.paymentDay !== '' && (!Number.isInteger(day) || day < 1 || day > 31) ? ['paymentDay'] : [])
+          ];
+          if (fields.length) {
+            setInvalid(fields);
+            const messages: Record<string, string> = {
+              name: '카드 표시명을 입력해 주세요.',
+              lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+              paymentAssetId: '카드 소유자가 가진 계좌를 선택해 주세요.',
+              paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
+            };
+            void showValidationAlert(fields.map((field) => messages[field]).filter((message): message is string => Boolean(message)));
+            return;
+          }
+          save.mutate();
+        }}
+      >
+        <div className="flex flex-col gap-3">
+          {isInactive ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
+              <div className="min-w-0">
+                <Badge variant="neutral">사용 중지</Badge>
+                <p className="mt-1 text-xs text-muted-foreground break-keep">새 지출 선택에서 제외돼요.</p>
+              </div>
+              <Button type="button" size="sm" variant={requestedStatus ? 'primary' : 'outline'} className="shrink-0" disabled={busy} onClick={() => void handleToggleInactive()}>
+                다시 사용
+              </Button>
+            </div>
+          ) : null}
+          <CardDetailsFields
+            ledgerId={ledgerId}
+            value={form}
+            cardType={card.cardType}
+            ownerOptions={ownerOptions}
+            ownerDisabled
+            accountOptions={accountOptions}
+            paymentDayOptions={getCardPaymentDayOptions(card.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer, card.paymentDay)}
+            showAnnualFeeMonth={Boolean(card.performanceRules.some((rule) => rule.anchorType === 'annual_fee_month'))}
+            invalid={invalid}
+            onChange={change}
+          />
+          <CardPlateStylePicker
+            issuer={card.issuer}
+            last4={form.lastFour}
+            cardType={isDebit ? 'debit' : 'credit'}
+            color={plateColor}
+            orientation={plateOrientation}
+            label={plateLabel}
+            onColorChange={setPlateColor}
+            onOrientationChange={setPlateOrientation}
+            onLabelChange={setPlateLabel}
+          />
+        </div>
       </SettingsEditDialog>
       <AssetDeactivationBlockDialog info={deactivationBlock} onClose={() => setDeactivationBlock(null)} />
     </>

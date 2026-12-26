@@ -14,7 +14,7 @@ export type AdminCardPerformanceRule = {
   periodType: 'fixed' | 'rolling' | 'none';
   periodUnit: 'month' | 'quarter' | 'year' | 'none';
   periodLength: number;
-  anchorType: 'calendar_month' | 'calendar_quarter' | 'calendar_year' | 'card_issued_month' | 'anchor_month' | 'none';
+  anchorType: 'calendar_month' | 'calendar_quarter' | 'calendar_year' | 'annual_fee_month' | 'card_issued_month' | 'anchor_month' | 'none';
   anchorMonth: number | null;
   periodOffset: number;
   aggregationType: 'sum' | 'average' | 'none';
@@ -55,7 +55,7 @@ const ruleInputSchema = z.object({
   periodType: z.enum(['fixed', 'rolling', 'none']).default('fixed'),
   periodUnit: z.enum(['month', 'quarter', 'year', 'none']).default('month'),
   periodLength: z.number().int().min(0).max(24).default(1),
-  anchorType: z.enum(['calendar_month', 'calendar_quarter', 'calendar_year', 'card_issued_month', 'anchor_month', 'none']).default('calendar_month'),
+  anchorType: z.enum(['calendar_month', 'calendar_quarter', 'calendar_year', 'annual_fee_month', 'card_issued_month', 'anchor_month', 'none']).default('calendar_month'),
   anchorMonth: z.number().int().min(1).max(12).nullable().default(null),
   periodOffset: z.number().int().min(-12).max(0).default(-1),
   aggregationType: z.enum(['sum', 'average', 'none']).default('sum'),

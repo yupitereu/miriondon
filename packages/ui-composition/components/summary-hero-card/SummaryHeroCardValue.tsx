@@ -1,5 +1,6 @@
 'use client';
 
+import { Popover, PopoverContent, PopoverTrigger, cn, formatKoreanWon } from '@repo/ui-core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 type ParsedAmount = {
@@ -84,5 +85,33 @@ export const SummaryHeroCardValue = ({ value, className }: { value: ReactNode; c
     };
   }, [value]);
 
-  return <strong className={className}>{display}</strong>;
+  const koreanHint = (() => {
+    if (typeof value !== 'string') return null;
+    const parsed = parseAmountString(value);
+    if (!parsed || parsed.suffix.trim() !== '원') return null;
+    return formatKoreanWon(parsed.value);
+  })();
+
+  if (!koreanHint) {
+    return <strong className={className}>{display}</strong>;
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <strong
+          role="button"
+          tabIndex={0}
+          title={koreanHint}
+          aria-label={`${typeof value === 'string' ? value : ''} (${koreanHint})`}
+          className={cn('cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-current/60', className)}
+        >
+          {display}
+        </strong>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-auto px-2.5 py-1.5 text-xs font-semibold tabular-nums text-foreground">
+        {koreanHint}
+      </PopoverContent>
+    </Popover>
+  );
 };

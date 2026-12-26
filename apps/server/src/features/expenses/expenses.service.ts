@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { getKstDateParts, getKstYearMonth, type CardDiscountPerformanceRule, type ExpensePaymentStatusCode, type ExpenseSourceKind, type InstallmentKindCode } from '@repo/domain';
-import { and, asc, desc, eq, exists, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
@@ -165,7 +165,7 @@ export class ExpensesService {
             status: assets.status
           })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
+          .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))))
           .orderBy(asc(assets.sortOrder), asc(assets.createdAt)),
         this.db.orm
           .select({ occurrence: expenseOccurrences, expense: expenses })
@@ -488,7 +488,7 @@ export class ExpensesService {
         }
       }
 
-      await this.assertValidExpenseInput(ledgerId, input, method);
+      await this.assertValidExpenseInput(ledgerId, input, method, undefined, undefined, access.memberId);
 
       const data = this.prepareExpense(ledgerId, access.memberId, key, nameVersion, input, method);
       const { primaryOccurrenceId, expenseId, now, affectedMonthDates } = data;
@@ -740,7 +740,7 @@ export class ExpensesService {
             method = await resolvePaymentMethod(tx, ledgerId, input.cardId ?? null, input.assetId ?? null);
             methods.set(methodKey, method);
           }
-          await this.assertValidExpenseInput(ledgerId, input, method, undefined, { tx, references });
+          await this.assertValidExpenseInput(ledgerId, input, method, undefined, { tx, references }, row.memberId);
           data.push({ ...this.prepareExpense(ledgerId, row.memberId, key, nameVersion, input, method), operationId: ops.find((o) => o.idempotencyKey === id)?.id });
         }
         await this.insertExpenses(tx, data);
@@ -774,7 +774,7 @@ export class ExpensesService {
       if (!existingExpense) throw new NotFoundException('지출 원거래를 찾을 수 없습니다.');
 
       const method = await resolvePaymentMethod(this.db.orm, ledgerId, input.cardId ?? null, input.assetId ?? null, existingExpense.cardId, existingExpense.assetId);
-      await this.assertValidExpenseInput(ledgerId, input, method, existingOcc.id);
+      await this.assertValidExpenseInput(ledgerId, input, method, existingOcc.id, undefined, access.memberId);
 
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
@@ -1273,7 +1273,8 @@ export class ExpensesService {
     input: CreateExpenseInput,
     method: ResolvedPaymentMethod,
     existingOccurrenceId?: string,
-    batch?: { tx: DbTransaction; references: Set<string> }
+    batch?: { tx: DbTransaction; references: Set<string> },
+    actorMemberId?: string
   ) {
     if (input.status === 'paid') {
       const todayIso = getKstDateParts().iso;
@@ -1343,11 +1344,18 @@ export class ExpensesService {
     if (foundCategories.length !== categoryIds.length) throw new BadRequestException('선택한 지출 분류를 확인할 수 없습니다.');
     if (foundMembers.length !== memberIdsToCheck.length) throw new BadRequestException('선택한 구성원을 확인할 수 없습니다.');
 
-    if (input.fundingAssetId) {
+    if (input.fundingAssetId && (input.balanceReflections?.length ?? 0) > 0) {
       const [fundingAsset] = await db
         .select({ id: assets.id })
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, input.fundingAssetId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
+        .where(
+          and(
+            eq(assets.ledgerId, ledgerId),
+            eq(assets.id, input.fundingAssetId),
+            ne(assets.status, 'deleted'),
+            actorMemberId ? or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, actorMemberId)) : eq(assets.isPrivate, false)
+          )
+        )
         .limit(1);
       if (!fundingAsset) throw new BadRequestException('송금 계좌를 확인할 수 없습니다.');
     }
@@ -1586,7 +1594,7 @@ export class ExpensesService {
       const [asset] = await tx
         .select()
         .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
+        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, actorMemberId))))
         .limit(1);
 
       if (!asset || !PAYMENT_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {

@@ -717,54 +717,53 @@ export class AssetsService {
           version: nextVersion.toString(),
           updatedAt: now.toISOString()
         };
-      } else {
-        if (input.balance === undefined && input.principal === undefined) {
-          throw new BadRequestException('잔액 또는 투자 원금을 입력해 주세요.');
-        }
-        const beforeBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`) : '0';
-
-        await this.db.orm.transaction(async (tx) => {
-          const [updated] = await tx
-            .update(assets)
-            .set({
-              ...(input.balance !== undefined ? { balanceCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`, nameVersion) } : {}),
-              ...(input.principal !== undefined ? { principalCipher: nextPrincipalCipher } : {}),
-              version: nextVersion,
-              updatedAt: now
-            })
-            .where(versionFilter)
-            .returning({ id: assets.id });
-          if (!updated) throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
-
-          if (input.balance !== undefined) {
-            const delta = BigInt(input.balance) - BigInt(beforeBalance);
-            const eventId = randomUUID();
-            await tx.insert(assetEvents).values({
-              id: eventId,
-              ledgerId,
-              assetId,
-              kind: 'manual_adjustment',
-              valueKind: 'balance',
-              effectRole: 'single',
-              beforeCipher: this.crypto.encrypt(key, beforeBalance, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
-              afterCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
-              deltaCipher: this.crypto.encrypt(key, delta.toString(), `ledger:${ledgerId}:asset_events:${eventId}:delta:${nameVersion}`, nameVersion),
-              actorMemberId: access.memberId,
-              occurredAt: now
-            });
-          }
-        });
-        return {
-          ok: true,
-          id: assetId,
-          balance: input.balance ?? beforeBalance,
-          principal: nextPrincipal,
-          quantity: null,
-          quantityUnit: asset.quantityUnit,
-          version: nextVersion.toString(),
-          updatedAt: now.toISOString()
-        };
       }
+      if (input.balance === undefined && input.principal === undefined) {
+        throw new BadRequestException('잔액 또는 투자 원금을 입력해 주세요.');
+      }
+      const beforeBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`) : '0';
+
+      await this.db.orm.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(assets)
+          .set({
+            ...(input.balance !== undefined ? { balanceCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:assets:${assetId}:balance:${nameVersion}`, nameVersion) } : {}),
+            ...(input.principal !== undefined ? { principalCipher: nextPrincipalCipher } : {}),
+            version: nextVersion,
+            updatedAt: now
+          })
+          .where(versionFilter)
+          .returning({ id: assets.id });
+        if (!updated) throw new ConflictException('자산 정보가 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
+
+        if (input.balance !== undefined) {
+          const delta = BigInt(input.balance) - BigInt(beforeBalance);
+          const eventId = randomUUID();
+          await tx.insert(assetEvents).values({
+            id: eventId,
+            ledgerId,
+            assetId,
+            kind: 'manual_adjustment',
+            valueKind: 'balance',
+            effectRole: 'single',
+            beforeCipher: this.crypto.encrypt(key, beforeBalance, `ledger:${ledgerId}:asset_events:${eventId}:before:${nameVersion}`, nameVersion),
+            afterCipher: this.crypto.encrypt(key, input.balance, `ledger:${ledgerId}:asset_events:${eventId}:after:${nameVersion}`, nameVersion),
+            deltaCipher: this.crypto.encrypt(key, delta.toString(), `ledger:${ledgerId}:asset_events:${eventId}:delta:${nameVersion}`, nameVersion),
+            actorMemberId: access.memberId,
+            occurredAt: now
+          });
+        }
+      });
+      return {
+        ok: true,
+        id: assetId,
+        balance: input.balance ?? beforeBalance,
+        principal: nextPrincipal,
+        quantity: null,
+        quantityUnit: asset.quantityUnit,
+        version: nextVersion.toString(),
+        updatedAt: now.toISOString()
+      };
     } finally {
       key.fill(0);
     }

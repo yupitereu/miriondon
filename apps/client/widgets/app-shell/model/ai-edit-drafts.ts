@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import type { AiDraftReviewItem } from '../ui/AiDraftReviewModal';
 import type { ReviewItem } from '../ui/AiActionReview';
+import type { AiDraftReviewItem } from '../ui/AiDraftReviewModal';
 
 import { ledgerMemberProfilesQueryOptions } from '@/entities/ledger';
 import {
@@ -13,14 +13,7 @@ import {
   toExpenseFormDraft,
   toExpenseMutationPayload
 } from '@/features/ledger-expense';
-import {
-  INCOME_CODE_BY_KIND,
-  applyIncomeAssistantPatch,
-  monthlyIncomesQueryOptions,
-  netIncomeRecord,
-  toIncomeEditorDraft,
-  toIncomeItemInputs
-} from '@/features/ledger-income';
+import { INCOME_CODE_BY_KIND, applyIncomeAssistantPatch, monthlyIncomesQueryOptions, netIncomeRecord, toIncomeEditorDraft, toIncomeItemInputs } from '@/features/ledger-income';
 import type { CreateIncomeRequest, ExpensesMonthlyResponseDto, IncomesMonthlyResponseDto, UpdateExpenseRequest } from '@/shared/types';
 
 export type EditActionEntry = {
@@ -33,12 +26,7 @@ const parseYearMonth = (monthKey: string) => {
   return { year: y!, month: m! };
 };
 
-const loadMonthlyEditContext = async <T,>(
-  queryClient: QueryClient,
-  ledgerId: string,
-  entries: readonly EditActionEntry[],
-  fetchMonth: (year: number, month: number) => Promise<T>
-) => {
+const loadMonthlyEditContext = async <T>(queryClient: QueryClient, ledgerId: string, entries: readonly EditActionEntry[], fetchMonth: (year: number, month: number) => Promise<T>) => {
   const uniqueMonths = Array.from(new Set(entries.map(({ item }) => item.month).filter((m): m is string => Boolean(m))));
   const monthResponses = new Map<string, T>();
   const [profilesData] = await Promise.all([
@@ -55,11 +43,7 @@ const loadMonthlyEditContext = async <T,>(
 };
 
 /** 다건 지출 수정 액션을 원본 거래에 병합해 AiDraftReviewModal용 수정 초안 목록으로 변환한다. */
-export const buildExpenseEditDrafts = async (
-  queryClient: QueryClient,
-  ledgerId: string,
-  entries: readonly EditActionEntry[]
-): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
+export const buildExpenseEditDrafts = async (queryClient: QueryClient, ledgerId: string, entries: readonly EditActionEntry[]): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
   const { monthResponses, memberNamesById } = await loadMonthlyEditContext<ExpensesMonthlyResponseDto>(queryClient, ledgerId, entries, (year, month) =>
     queryClient.fetchQuery(monthlyExpensesQueryOptions(ledgerId, year, month))
   );
@@ -116,11 +100,7 @@ export const buildExpenseEditDrafts = async (
 };
 
 /** 다건 수입 수정 액션을 원본 수입에 병합해 AiDraftReviewModal용 수정 초안 목록으로 변환한다. */
-export const buildIncomeEditDrafts = async (
-  queryClient: QueryClient,
-  ledgerId: string,
-  entries: readonly EditActionEntry[]
-): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
+export const buildIncomeEditDrafts = async (queryClient: QueryClient, ledgerId: string, entries: readonly EditActionEntry[]): Promise<{ drafts: AiDraftReviewItem[]; missingIndices: number[] }> => {
   const { monthResponses, memberNamesById } = await loadMonthlyEditContext<IncomesMonthlyResponseDto>(queryClient, ledgerId, entries, (year, month) =>
     queryClient.fetchQuery(monthlyIncomesQueryOptions(ledgerId, year, month))
   );

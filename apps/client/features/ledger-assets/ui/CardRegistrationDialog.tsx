@@ -1,6 +1,7 @@
 'use client';
 
 import { CARD_NO_PERFORMANCE_PERIOD, CARD_RULE_PERIODS, getCardTypeLabel } from '@repo/domain';
+import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -22,6 +23,7 @@ import { type CardDetailsFormValue, type ManualDraftState } from '../model/types
 
 import { CardDetailsFields } from './CardDetailsFields';
 import { validateDraftPerformanceRules } from './CardPerformanceRulesEditor';
+import { CardPlateStylePicker } from './CardPlateStylePicker';
 import { INITIAL_MANUAL_DRAFT, ManualCardRegistrationStep, applyAnalysisToDraft } from './ManualCardRegistrationStep';
 import { getCardPaymentDayOptions, getDefaultCardPaymentDay } from './cardPaymentDayOptions';
 
@@ -87,6 +89,10 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
   const [paymentAssetId, setPaymentAssetId] = useState('');
   const [fundingAssetId, setFundingAssetId] = useState('');
   const [paymentDay, setPaymentDay] = useState('');
+  const [annualFeeMonth, setAnnualFeeMonth] = useState('');
+  const [plateColor, setPlateColor] = useState<CardPlateColor | null>(null);
+  const [plateOrientation, setPlateOrientation] = useState<CardPlateOrientation>('vertical');
+  const [plateLabel, setPlateLabel] = useState('');
   const [invalid, setInvalid] = useState<string[]>([]);
   useUnsavedChanges(Boolean(selected || manual || name.trim() || lastFour || paymentAssetId || fundingAssetId || paymentDay || ownerMemberId !== initialOwnerMemberId));
   const accounts = settings.assets.filter((asset) => !asset.inactive && asset.subtype === 'bank_account');
@@ -105,6 +111,10 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
         paymentAssetId,
         fundingAssetId: selected.cardType === 'debit' ? paymentAssetId : fundingAssetId,
         paymentDay: selected.cardType === 'debit' ? null : Number(paymentDay),
+        ...(selected.requiresAnnualFeeMonth ? { annualFeeMonth: annualFeeMonth ? Number(annualFeeMonth) : null } : {}),
+        plateColor,
+        plateOrientation,
+        plateLabel: plateLabel.trim() || null,
         requestId: id
       });
     },
@@ -296,6 +306,7 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
     setPaymentAssetId('');
     setFundingAssetId('');
     setPaymentDay(product.cardType === 'credit' ? getDefaultCardPaymentDay(product.issuer, settings.cardDefaultPaymentDayByIssuer) : '');
+    setAnnualFeeMonth('');
     setInvalid([]);
     setRequestId(null);
   };
@@ -331,7 +342,8 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
       lastFour: setLastFour,
       paymentAssetId: setPaymentAssetId,
       fundingAssetId: setFundingAssetId,
-      paymentDay: setPaymentDay
+      paymentDay: setPaymentDay,
+      annualFeeMonth: setAnnualFeeMonth
     };
     setters[field](nextValue);
     setRequestId(null);
@@ -507,18 +519,32 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
               ) : null}
             </>
           ) : (
-            <CardDetailsFields
-              ledgerId={ledgerId}
-              value={{ name, ownerMemberId, lastFour, paymentAssetId, fundingAssetId, paymentDay }}
-              cardType={selected.cardType}
-              ownerOptions={ownerOptions}
-              ownerDisabled={role === 'member' || ownerOptions.length <= 1}
-              accountOptions={accounts.map(({ id, name: accountName, ownerMemberId: accountOwnerId }) => ({ value: id, label: accountName, ownerMemberId: accountOwnerId }))}
-              paymentDayOptions={getCardPaymentDayOptions(selected.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer)}
-              invalid={invalid}
-              showSelectPlaceholders
-              onChange={changeField}
-            />
+            <div className="flex flex-col gap-3">
+              <CardDetailsFields
+                ledgerId={ledgerId}
+                value={{ name, ownerMemberId, lastFour, paymentAssetId, fundingAssetId, paymentDay, annualFeeMonth }}
+                cardType={selected.cardType}
+                ownerOptions={ownerOptions}
+                ownerDisabled={role === 'member' || ownerOptions.length <= 1}
+                accountOptions={accounts.map(({ id, name: accountName, ownerMemberId: accountOwnerId }) => ({ value: id, label: accountName, ownerMemberId: accountOwnerId }))}
+                paymentDayOptions={getCardPaymentDayOptions(selected.issuer, settings.cardPaymentDaysByIssuer, settings.cardBillingPeriodsByIssuer)}
+                showAnnualFeeMonth={selected.requiresAnnualFeeMonth}
+                invalid={invalid}
+                showSelectPlaceholders
+                onChange={changeField}
+              />
+              <CardPlateStylePicker
+                issuer={selected.issuer}
+                last4={lastFour}
+                cardType={selected.cardType === 'debit' ? 'debit' : 'credit'}
+                color={plateColor}
+                orientation={plateOrientation}
+                label={plateLabel}
+                onColorChange={setPlateColor}
+                onOrientationChange={setPlateOrientation}
+                onLabelChange={setPlateLabel}
+              />
+            </div>
           )}
         </ResponsiveOverlayBody>
         <ResponsiveOverlayFooter>

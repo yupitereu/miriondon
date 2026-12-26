@@ -10,9 +10,9 @@ export const ROUTE_GUIDE = [
   '- /funds: 납부 관리 (결제 계좌 송금 준비·납부 완료)',
   '- /installments: 할부 현황·선결제',
   '- /receivables: 1/N 정산·받을 돈 회수',
-  '- /assets: 자산 현황·실제 잔액 대조',
+  '- /assets: 자산 현황·등록·수정·실제 잔액 대조',
   '- /settings/ledger: 가계부 기본 설정·플랜·구성원 관리',
-  '- /settings/assets: 자산·카드 설정',
+  '- /settings/cards: 카드 설정',
   '- /settings/budget: 분류·예산 설정',
   '- /settings/fixed: 고정 수입·고정 지출 규칙 설정'
 ].join('\n');

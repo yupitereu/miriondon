@@ -491,6 +491,41 @@
       "when": 1798086000000,
       "tag": "0069_demo_users",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798102343477,
+      "tag": "0070_annual_fee_month",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798102400000,
+      "tag": "0071_card_plate_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798269000000,
+      "tag": "0072_card_plate_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798270000000,
+      "tag": "0073_other_asset_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798270100000,
+      "tag": "0074_other_asset_membership_gift_card",
+      "breakpoints": true
     }
   ]
 }

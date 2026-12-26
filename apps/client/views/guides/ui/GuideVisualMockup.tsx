@@ -179,40 +179,53 @@ const SharedLedgerVisual = () => (
         <div className="flex -space-x-1.5">
           <ProfileAvatar name="민지" color="wine" className="size-7 ring-2 ring-card" />
           <ProfileAvatar name="준호" color="indigo" className="size-7 ring-2 ring-card" />
+          <ProfileAvatar name="하은" variant="non-member" className="size-7 ring-2 ring-card" />
         </div>
         <div className="text-xs">
           <p className="font-bold text-foreground">우리집 가계부</p>
-          <p className="text-[11px] text-muted-foreground">구성원 2명 참여 중</p>
+          <p className="text-[11px] text-muted-foreground">참여 2명 · 미참여 1명</p>
         </div>
       </div>
       <Badge size="sm" variant="positive">
-        공동 관리
+        가족 · 공동 관리
       </Badge>
     </div>
 
-    <dl className="space-y-3 px-2 text-sm tabular-nums">
+    <dl className="space-y-2.5 px-2 text-sm tabular-nums">
       <div className="flex justify-between">
-        <dt>민지 · 장보기</dt>
+        <dt>민지(소유자) · 장보기</dt>
         <dd>80,000원</dd>
       </div>
       <div className="flex justify-between">
-        <dt>준호 · 외식</dt>
+        <dt>준호(공동 관리) · 외식</dt>
         <dd>40,000원</dd>
       </div>
-      <div className="flex justify-between border-t border-border pt-3 font-bold text-primary">
+      <div className="flex justify-between">
+        <dt>하은(미참여) · 교통·학원</dt>
+        <dd>30,000원</dd>
+      </div>
+      <div className="flex justify-between border-t border-border pt-2.5 font-bold text-primary">
         <dt>이번 달 지출</dt>
-        <dd>120,000원</dd>
+        <dd>150,000원</dd>
       </div>
     </dl>
 
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-      <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-        <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        민지 개인 투자 계좌
-      </span>
-      <Badge size="sm" variant="neutral">
-        비공개 · 본인만 열람
-      </Badge>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+        <span className="font-semibold text-foreground">하은 주택청약 · 체크카드</span>
+        <Badge size="sm" variant="positive">
+          초대 없이 관리
+        </Badge>
+      </div>
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          민지 개인 투자 계좌
+        </span>
+        <Badge size="sm" variant="neutral">
+          비공개 · 본인만 열람
+        </Badge>
+      </div>
     </div>
   </div>
 );
@@ -283,7 +296,7 @@ const AiAssistantVisual = () => (
       <p className="font-semibold text-foreground">지출 14건(중복 1건 제외)과 고정 지출 후보 2건을 준비했어요. 검토 화면에서 확인 후 한 번에 반영하세요.</p>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <Badge size="sm" variant="neutral">
-          CSV · 급여명세서 · 영수증
+          결제 캡처 · CSV · 영수증 · 급여명세서
         </Badge>
         <Badge size="sm" variant="neutral">
           납부·선결제·1/N 회수
@@ -322,9 +335,9 @@ const NoBankLinkBudgetVisual = () => (
       </div>
       <div className="space-y-1.5 rounded-xl border border-primary/25 bg-primary-tint/35 p-3">
         <p className="font-bold text-primary">저장 데이터 보호</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 필드 단위 암호문 저장</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· Google Cloud KMS 분리</p>
-        <p className="text-[11px] leading-relaxed text-foreground break-keep">· AAD 위·변조 검증</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 금액·잔액·예산·거래명 암호화</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· 자산·카드·개인정보 개별 보호</p>
+        <p className="text-[11px] leading-relaxed text-foreground break-keep">· KMS 분리 · AAD 위·변조 검증</p>
       </div>
     </div>
   </div>

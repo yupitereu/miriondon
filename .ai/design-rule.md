@@ -23,7 +23,7 @@
 
 - `[필수]` 모션은 사용자 조작(클릭·탭 전환·펼침·열기/닫기)에 대한 피드백으로만 사용하며, 대기 상태에서 혼자 반복 움직이는 장식 애니메이션은 추가하지 않습니다.
 - `[필수]` OS의 동작 줄이기 설정(`prefers-reduced-motion: reduce`)이 켜진 환경에서는 전환·애니메이션을 비활성화합니다(`@repo/ui-core/globals.css` 전역 가드 및 `motion-reduce:`).
-- `[필수]` 모바일 오버스크롤 바운스·당겨서 새로고침 방지를 위해 `html, body { overscroll-behavior: none; }`을 유지합니다.
+- `[필수]` 브라우저 기본 오버스크롤 바운스·중복 새로고침 방지를 위해 `html, body { overscroll-behavior: none; }`을 유지하고, 모바일 당겨서 새로고침은 `AppShell`의 커스텀 Pull to Refresh로 제공합니다.
 - `[권장]` 공용 컴포넌트 표준 미세 모션을 우선 사용하며, 금융 앱 특성상 과장된 장식 효과(자석 버튼·커서 스포트라이트 등)는 사용하지 않습니다.
   - 버튼 눌림: `Button` 기본 `active:scale-[0.97]` (`150ms ease-out`)
   - 탭 전환: `Tabs`의 `underline` 밑줄·`segment` 활성 pill 슬라이딩 (`200ms ease-out`, 서브픽셀 측정 `getBoundingClientRect` + `translate3d`, `ResizeObserver`에서는 즉시 위치 보정, 클릭 포커스 회색 링 제거)

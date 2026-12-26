@@ -43,19 +43,16 @@ const IncomeDetails = ({ records }: { records: SettlementIncomeEntry[] }) => (
 );
 
 export const MonthlyIncomeSection = ({
-  ledgerId,
   filteredMonthIncomes,
   filteredIncomeTotal,
   incomeMonthDiff,
   previousMonthNumber
 }: {
-  ledgerId: string;
   filteredMonthIncomes: SettlementIncomeEntry[];
   filteredIncomeTotal: number;
   incomeMonthDiff: number | null;
   previousMonthNumber: number;
 }) => {
-  const incomeOwners = [...new Set(filteredMonthIncomes.map((income) => income.ownerMemberId))];
   const totalPayments = filteredMonthIncomes.flatMap((income) => income.payments);
   const totalDeductions = filteredMonthIncomes.flatMap((income) => income.deductions);
   const totalPaymentAmount = totalPayments.reduce((sum, item) => sum + item.amount, 0);
@@ -106,16 +103,22 @@ export const MonthlyIncomeSection = ({
               ) : null}
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
                 <span className="text-sm font-bold text-foreground">수입 합계</span>
-                <span data-calculator-value={filteredIncomeTotal} className="text-lg font-extrabold text-income">{tableWon(filteredIncomeTotal)}</span>
+                <span data-calculator-value={filteredIncomeTotal} className="text-lg font-extrabold text-income">
+                  {tableWon(filteredIncomeTotal)}
+                </span>
               </div>
               <dl className="mt-3 space-y-1.5 text-sm tabular-nums">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">지급액</dt>
-                  <dd data-calculator-value={totalPayments.length ? totalPaymentAmount : undefined} className="font-semibold">{totalPayments.length ? tableWon(totalPaymentAmount) : '—'}</dd>
+                  <dd data-calculator-value={totalPayments.length ? totalPaymentAmount : undefined} className="font-semibold">
+                    {totalPayments.length ? tableWon(totalPaymentAmount) : '—'}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">공제액</dt>
-                  <dd data-calculator-value={totalDeductions.length ? totalDeductionAmount : undefined} className="font-semibold">{totalDeductions.length ? tableWon(totalDeductionAmount) : '—'}</dd>
+                  <dd data-calculator-value={totalDeductions.length ? totalDeductionAmount : undefined} className="font-semibold">
+                    {totalDeductions.length ? tableWon(totalDeductionAmount) : '—'}
+                  </dd>
                 </div>
               </dl>
               <Accordion type="single" collapsible className="mt-3 border-t border-border">
@@ -135,7 +138,9 @@ export const MonthlyIncomeSection = ({
                                 <IncomeKindIcon kind={kind as IncomeKind} size="xs" withChip decorative />
                                 <span>{kind}</span>
                               </span>
-                              <span data-calculator-value={total} className="text-income">{tableWon(total)}</span>
+                              <span data-calculator-value={total} className="text-income">
+                                {tableWon(total)}
+                              </span>
                             </div>
                             <IncomeDetails records={records} />
                           </div>

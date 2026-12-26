@@ -1,7 +1,7 @@
 'use client';
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
-import { Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
+import { Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
 
 import { formatWon } from '@/shared/lib';
 import type { SettlementExpenseStructureDto } from '@/shared/types';
@@ -37,11 +37,7 @@ export const ExpenseRatioModeToggle = ({ value, onChange }: { value: ExpenseRati
           { key: 'nature', label: '소비·저축' }
         ] as const
       ).map((option) => (
-        <TabsTrigger
-          key={option.key}
-          value={option.key}
-          className="min-h-0 rounded-full px-3 py-0.5 text-[11px] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground"
-        >
+        <TabsTrigger key={option.key} value={option.key} className="min-h-0 rounded-full px-3 py-0.5 text-[11px] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground">
           {option.label}
         </TabsTrigger>
       ))}

@@ -792,7 +792,7 @@ export const ReceivablesView = ({
 
         {visibleRecords.length > 0 && activeTab === 'completed' ? (
           <div className="border-t border-border bg-muted/25 px-list-x py-list-y text-xs text-muted-foreground md:px-4">
-            거래를 클릭하면 지출 상세에서 상대별 회수한 금액과 입금 계좌 기록을 확인·정정할 수 있어요.
+            거래를 클릭하면 지출 상세에서 상대별 받은 금액과 입금 계좌 기록을 확인·정정할 수 있어요.
           </div>
         ) : null}
       </Card>

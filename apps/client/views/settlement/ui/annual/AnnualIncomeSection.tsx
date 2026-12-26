@@ -8,7 +8,6 @@ import { Fragment, useState } from 'react';
 import type { AnnualSettlementIncomeItem } from '../../model/annual-settlement-data';
 
 import { IncomeKindIcon } from '@/features/ledger-income';
-
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -266,143 +265,130 @@ export const AnnualIncomeSection = ({
                 </AccordionTrigger>
                 <AccordionContent className="[&>div]:pb-0">
                   <div className="pt-2">
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
-              {currKinds.map((row) => {
-                const prevVal = prevKindMap.get(row.kind) ?? 0;
-                const currCompVal = comparableCurrKinds.get(row.kind) ?? 0;
-                const yoyDiff = hasPrevYearData ? currCompVal - prevVal : null;
-                const isOpen = expandedKinds.includes(row.kind);
-                return (
-                  <div key={row.kind} className="flex flex-col gap-2 py-4">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleKind(row.kind)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
-                    >
-                      <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-                        <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
-                        <span>{row.kind}</span>
-                        <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
-                      </span>
-                      <span className="text-sm font-bold text-income tabular-nums">{formatWon(row.net)}</span>
-                    </button>
-                    <dl className="space-y-1 text-xs tabular-nums">
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">지급액</dt>
-                        <dd>{formatWon(row.payments)}</dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-muted-foreground">공제액</dt>
-                        <dd>
-                          {formatWon(row.deductions)}
-                          {row.deductionRate ? <span className="ml-1 text-muted-foreground">({row.deductionRate})</span> : null}
-                        </dd>
-                      </div>
-                      {yoyDiff !== null ? (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted-foreground">전년 대비</dt>
-                          <dd className={cn('font-semibold', yoyDiff > 0 ? 'text-income' : yoyDiff < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                            {yoyDiff === 0 ? '동일' : formatSignedWon(yoyDiff)}
-                          </dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    {isOpen ? (
-                      <div className="mt-1 rounded-lg bg-muted/40 p-3">
-                        <AnnualKindLineBreakdown
-                          paymentItems={row.paymentItems}
-                          deductionItems={row.deductionItems}
-                          paymentsTotal={row.payments}
-                          deductionsTotal={row.deductions}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="hidden md:block">
-              <table className="w-full border-collapse text-sm tabular-nums">
-                <thead>
-                  <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th className="py-2 pr-3 text-left font-medium">소득 종류</th>
-                    <th className="px-3 py-2 text-right font-medium">지급액</th>
-                    <th className="px-3 py-2 text-right font-medium">공제액</th>
-                    <th className="px-3 py-2 text-right font-medium">실수령액</th>
-                    {hasPrevYearData ? <th className="py-2 pl-3 text-right font-medium">전년 대비</th> : null}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {currKinds.map((row) => {
-                    const prevVal = prevKindMap.get(row.kind) ?? 0;
-                    const currCompVal = comparableCurrKinds.get(row.kind) ?? 0;
-                    const yoyDiff = hasPrevYearData ? currCompVal - prevVal : null;
-                    const isOpen = expandedKinds.includes(row.kind);
-                    return (
-                      <Fragment key={row.kind}>
-                        <tr className="transition-colors hover:bg-muted/30">
-                          <td className="py-3 pr-3 font-semibold text-foreground">
-                            <button
-                              type="button"
-                              aria-expanded={isOpen}
-                              onClick={() => toggleKind(row.kind)}
-                              className="inline-flex cursor-pointer items-center gap-2 text-left"
-                            >
-                              <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
-                              <span>{row.kind}</span>
-                              <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
+                    <div className="flex flex-col divide-y divide-border rounded-lg border border-border bg-background px-list-x md:hidden">
+                      {currKinds.map((row) => {
+                        const prevVal = prevKindMap.get(row.kind) ?? 0;
+                        const currCompVal = comparableCurrKinds.get(row.kind) ?? 0;
+                        const yoyDiff = hasPrevYearData ? currCompVal - prevVal : null;
+                        const isOpen = expandedKinds.includes(row.kind);
+                        return (
+                          <div key={row.kind} className="flex flex-col gap-2 py-4">
+                            <button type="button" aria-expanded={isOpen} onClick={() => toggleKind(row.kind)} className="flex w-full cursor-pointer items-center justify-between gap-2 text-left">
+                              <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
+                                <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
+                                <span>{row.kind}</span>
+                                <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
+                              </span>
+                              <span className="text-sm font-bold text-income tabular-nums">{formatWon(row.net)}</span>
                             </button>
-                          </td>
-                          <td className="px-3 py-3 text-right text-foreground">{tableAmount(row.payments)}</td>
-                          <td className="px-3 py-3 text-right text-muted-foreground">
-                            {tableAmount(row.deductions)}
-                            {row.deductionRate ? <span className="ml-1 text-xs">({row.deductionRate})</span> : null}
-                          </td>
-                          <td className="px-3 py-3 text-right font-semibold text-income">{tableAmount(row.net)}</td>
-                          {hasPrevYearData ? (
-                            <td className={cn('py-3 pl-3 text-right font-semibold', yoyDiff && yoyDiff > 0 ? 'text-income' : yoyDiff && yoyDiff < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                              {yoyDiff === null ? '—' : yoyDiff === 0 ? '동일' : formatSignedWon(yoyDiff).replace(/원$/, '')}
-                            </td>
-                          ) : null}
-                        </tr>
-                        {isOpen ? (
-                          <tr className="bg-muted/30">
-                            <td colSpan={hasPrevYearData ? 5 : 4} className="px-4 py-3">
-                              <AnnualKindLineBreakdown
-                                paymentItems={row.paymentItems}
-                                deductionItems={row.deductionItems}
-                                paymentsTotal={row.payments}
-                                deductionsTotal={row.deductions}
-                              />
-                            </td>
+                            <dl className="space-y-1 text-xs tabular-nums">
+                              <div className="flex justify-between gap-3">
+                                <dt className="text-muted-foreground">지급액</dt>
+                                <dd>{formatWon(row.payments)}</dd>
+                              </div>
+                              <div className="flex justify-between gap-3">
+                                <dt className="text-muted-foreground">공제액</dt>
+                                <dd>
+                                  {formatWon(row.deductions)}
+                                  {row.deductionRate ? <span className="ml-1 text-muted-foreground">({row.deductionRate})</span> : null}
+                                </dd>
+                              </div>
+                              {yoyDiff !== null ? (
+                                <div className="flex justify-between gap-3">
+                                  <dt className="text-muted-foreground">전년 대비</dt>
+                                  <dd className={cn('font-semibold', yoyDiff > 0 ? 'text-income' : yoyDiff < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                    {yoyDiff === 0 ? '동일' : formatSignedWon(yoyDiff)}
+                                  </dd>
+                                </div>
+                              ) : null}
+                            </dl>
+                            {isOpen ? (
+                              <div className="mt-1 rounded-lg bg-muted/40 p-3">
+                                <AnnualKindLineBreakdown paymentItems={row.paymentItems} deductionItems={row.deductionItems} paymentsTotal={row.payments} deductionsTotal={row.deductions} />
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden md:block">
+                      <table className="w-full border-collapse text-sm tabular-nums">
+                        <thead>
+                          <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                            <th className="py-2 pr-3 text-left font-medium">소득 종류</th>
+                            <th className="px-3 py-2 text-right font-medium">지급액</th>
+                            <th className="px-3 py-2 text-right font-medium">공제액</th>
+                            <th className="px-3 py-2 text-right font-medium">실수령액</th>
+                            {hasPrevYearData ? <th className="py-2 pl-3 text-right font-medium">전년 대비</th> : null}
                           </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-border font-bold">
-                    <th scope="row" className="py-3 pr-3 text-left text-foreground">
-                      합계
-                    </th>
-                    <td className="px-3 py-3 text-right text-foreground">{tableAmount(paymentTotal)}</td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">
-                      {tableAmount(deductionTotal)}
-                      {totalDeductionRate ? <span className="ml-1 text-xs font-semibold">({totalDeductionRate})</span> : null}
-                    </td>
-                    <td className="px-3 py-3 text-right text-income">{tableAmount(incomeTotal)}</td>
-                    {hasPrevYearData ? (
-                      <td className={cn('py-3 pl-3 text-right', yoyIncomeDiff && yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff && yoyIncomeDiff < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                        {yoyIncomeDiff === null ? '—' : yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff).replace(/원$/, '')}
-                      </td>
-                    ) : null}
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {currKinds.map((row) => {
+                            const prevVal = prevKindMap.get(row.kind) ?? 0;
+                            const currCompVal = comparableCurrKinds.get(row.kind) ?? 0;
+                            const yoyDiff = hasPrevYearData ? currCompVal - prevVal : null;
+                            const isOpen = expandedKinds.includes(row.kind);
+                            return (
+                              <Fragment key={row.kind}>
+                                <tr className="transition-colors hover:bg-muted/30">
+                                  <td className="py-3 pr-3 font-semibold text-foreground">
+                                    <button type="button" aria-expanded={isOpen} onClick={() => toggleKind(row.kind)} className="inline-flex cursor-pointer items-center gap-2 text-left">
+                                      <IncomeKindIcon kind={row.kind as IncomeKind} size="xs" withChip decorative />
+                                      <span>{row.kind}</span>
+                                      <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
+                                    </button>
+                                  </td>
+                                  <td className="px-3 py-3 text-right text-foreground">{tableAmount(row.payments)}</td>
+                                  <td className="px-3 py-3 text-right text-muted-foreground">
+                                    {tableAmount(row.deductions)}
+                                    {row.deductionRate ? <span className="ml-1 text-xs">({row.deductionRate})</span> : null}
+                                  </td>
+                                  <td className="px-3 py-3 text-right font-semibold text-income">{tableAmount(row.net)}</td>
+                                  {hasPrevYearData ? (
+                                    <td
+                                      className={cn('py-3 pl-3 text-right font-semibold', yoyDiff && yoyDiff > 0 ? 'text-income' : yoyDiff && yoyDiff < 0 ? 'text-expense' : 'text-muted-foreground')}
+                                    >
+                                      {yoyDiff === null ? '—' : yoyDiff === 0 ? '동일' : formatSignedWon(yoyDiff).replace(/원$/, '')}
+                                    </td>
+                                  ) : null}
+                                </tr>
+                                {isOpen ? (
+                                  <tr className="bg-muted/30">
+                                    <td colSpan={hasPrevYearData ? 5 : 4} className="px-4 py-3">
+                                      <AnnualKindLineBreakdown paymentItems={row.paymentItems} deductionItems={row.deductionItems} paymentsTotal={row.payments} deductionsTotal={row.deductions} />
+                                    </td>
+                                  </tr>
+                                ) : null}
+                              </Fragment>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="border-t border-border font-bold">
+                            <th scope="row" className="py-3 pr-3 text-left text-foreground">
+                              합계
+                            </th>
+                            <td className="px-3 py-3 text-right text-foreground">{tableAmount(paymentTotal)}</td>
+                            <td className="px-3 py-3 text-right text-muted-foreground">
+                              {tableAmount(deductionTotal)}
+                              {totalDeductionRate ? <span className="ml-1 text-xs font-semibold">({totalDeductionRate})</span> : null}
+                            </td>
+                            <td className="px-3 py-3 text-right text-income">{tableAmount(incomeTotal)}</td>
+                            {hasPrevYearData ? (
+                              <td
+                                className={cn(
+                                  'py-3 pl-3 text-right',
+                                  yoyIncomeDiff && yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff && yoyIncomeDiff < 0 ? 'text-expense' : 'text-muted-foreground'
+                                )}
+                              >
+                                {yoyIncomeDiff === null ? '—' : yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff).replace(/원$/, '')}
+                              </td>
+                            ) : null}
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
                   </div>
                 </AccordionContent>
               </AccordionItem>

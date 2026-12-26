@@ -28,14 +28,14 @@ export const useSettingsData = () => {
   return context;
 };
 const SETTING_SUB_MENU = [
-  { value: 'assets', label: '자산 · 카드', icon: CreditCard, iconClass: 'bg-income-tint text-income' },
+  { value: 'cards', label: '카드', icon: CreditCard, iconClass: 'bg-income-tint text-income' },
   { value: 'fixed', label: '고정 수입 · 지출', icon: Repeat, iconClass: 'bg-warning-tint text-warning' },
   { value: 'budget', label: '분류 · 예산', icon: Tags, iconClass: 'bg-positive-tint text-positive' }
 ] as const;
 
-const SETTING_TAB_TITLES: Record<'ledger' | 'assets' | 'fixed' | 'budget', string> = {
+const SETTING_TAB_TITLES: Record<'ledger' | 'cards' | 'fixed' | 'budget', string> = {
   ledger: '가계부 설정',
-  assets: '자산 · 카드',
+  cards: '카드',
   fixed: '고정 수입 · 지출',
   budget: '분류 · 예산'
 };
@@ -50,7 +50,7 @@ const toLedgerSummary = (ledger: ProfileSettingsDto['ledgers'][number], active?:
 
 export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
-  const activeTab = (['ledger', 'assets', 'fixed', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger';
+  const activeTab = (['ledger', 'cards', 'fixed', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger';
   const isSubPage = activeTab !== 'ledger';
   const profile = useRequiredLedgerProfile();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
@@ -128,7 +128,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const ownerIds = Array.from(owners.keys());
   const activeSelectedOwners = new Set(ownerIds.filter((id) => selectedOwners.has(id)));
   const ownerFilter = (mobile: boolean) =>
-    activeTab === 'assets' && ownerIds.length > 1 ? (
+    activeTab === 'cards' && ownerIds.length > 1 ? (
       <FilterMultiSelect
         label="구성원"
         options={ownerIds}
@@ -144,17 +144,12 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
       />
     ) : null;
 
-  const activeAssetCount = settings.data.assets.length + settings.data.cards.length;
+  const cardCount = settings.data.cards.length;
   const fixedRuleCount = settings.data.recurringRules.length;
   const categoryCount = settings.data.categories.length;
   const navCards = SETTING_SUB_MENU.map((item) => {
-    const mobileValue = item.value === 'assets' ? `${activeAssetCount}개` : item.value === 'fixed' ? `${fixedRuleCount}건` : `${categoryCount}개`;
-    const desktopValue =
-      item.value === 'assets'
-        ? `자산 ${settings.data.assets.length} · 카드 ${settings.data.cards.length}`
-        : item.value === 'fixed'
-          ? `등록 ${fixedRuleCount}건`
-          : `분류 ${categoryCount}개`;
+    const mobileValue = item.value === 'cards' ? `${cardCount}장` : item.value === 'fixed' ? `${fixedRuleCount}건` : `${categoryCount}개`;
+    const desktopValue = item.value === 'cards' ? `등록 ${cardCount}장` : item.value === 'fixed' ? `등록 ${fixedRuleCount}건` : `분류 ${categoryCount}개`;
     return { ...item, href: `/settings/${item.value}`, mobileValue, desktopValue };
   });
 

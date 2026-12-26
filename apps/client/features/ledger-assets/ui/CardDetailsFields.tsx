@@ -19,12 +19,7 @@ const FieldHelpPopover = ({ label, text }: { label: string; text: string }) => (
         <CircleHelp aria-hidden="true" className="size-3.5" />
       </button>
     </PopoverTrigger>
-    <PopoverContent
-      align="start"
-      aria-label={`${label} 안내`}
-      tabIndex={0}
-      className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-muted-foreground break-keep"
-    >
+    <PopoverContent align="start" aria-label={`${label} 안내`} tabIndex={0} className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-muted-foreground break-keep">
       {text}
     </PopoverContent>
   </Popover>
@@ -48,6 +43,7 @@ export const CardDetailsFields = ({
   ownerDisabled = false,
   accountOptions,
   paymentDayOptions,
+  showAnnualFeeMonth = false,
   invalid,
   showSelectPlaceholders = false,
   onChange
@@ -59,6 +55,7 @@ export const CardDetailsFields = ({
   ownerDisabled?: boolean;
   accountOptions: ReadonlyArray<AccountOption>;
   paymentDayOptions: ReadonlyArray<CardOption>;
+  showAnnualFeeMonth?: boolean;
   invalid: ReadonlyArray<string>;
   showSelectPlaceholders?: boolean;
   onChange: (field: keyof CardDetailsFormValue, nextValue: string) => void;
@@ -107,15 +104,18 @@ export const CardDetailsFields = ({
             onChange={(nextValue) => onChange('paymentDay', nextValue)}
           />
         ) : null}
+        {showAnnualFeeMonth ? (
+          <SettingsSelectField
+            label="연회비 결제월"
+            value={value.annualFeeMonth || 'unknown'}
+            options={[{ value: 'unknown', label: '모름' }, ...Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: `${index + 1}월` }))]}
+            onChange={(nextValue) => onChange('annualFeeMonth', nextValue === 'unknown' ? '' : nextValue)}
+          />
+        ) : null}
         {!isDebit ? (
           <SettingsSelectField
             label="송금 계좌"
-            help={
-              <FieldHelpPopover
-                label="송금 계좌"
-                text="결제 계좌로 카드 대금을 보내는 생활비 계좌예요. 결제 계좌와 같으면 송금 단계 없이 관리돼요."
-              />
-            }
+            help={<FieldHelpPopover label="송금 계좌" text="결제 계좌로 카드 대금을 보내는 생활비 계좌예요. 결제 계좌와 같으면 송금 단계 없이 관리돼요." />}
             value={value.fundingAssetId}
             options={accountOptions}
             placeholder={accountPlaceholder}

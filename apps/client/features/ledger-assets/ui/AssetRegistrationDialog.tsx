@@ -93,7 +93,7 @@ export const AssetRegistrationDialog = ({
     queryFn: async () => (await apiClient.get<MarketPriceDto>(`/ledgers/${ledgerId}/assets/${isMetal ? metal + '-price' : `exchange-rates/${form.unit}`}`, { errorNotice: 'handled' })).data
   });
   const hasUnits = isForeignAccount || isForeignCash || isMetal;
-  const showInstitution = !needsCounterparty && !isCash && !isForeignCash && !['physical_gold', 'physical_silver', 'real_estate'].includes(form.subtype);
+  const showInstitution = !needsCounterparty && !isCash && !isForeignCash && !['physical_gold', 'physical_silver', 'real_estate', 'luxury_goods', 'vehicle', 'collectible', 'membership', 'gift_card', 'other_asset'].includes(form.subtype);
   const balanceLabel = isDebt
     ? '초기 남은 원금'
     : form.kind === 'cash_account' || form.subtype === 'bank_account'
@@ -114,6 +114,8 @@ export const AssetRegistrationDialog = ({
             ? '예: S&P500 ETF, 퇴직연금 IRP'
             : form.kind === 'real_estate'
               ? '예: 반포자이 101동'
+              : form.kind === 'other_asset'
+                ? '예: 롤렉스 서브마리너, 그랜저'
           : isCash
             ? '예: 지갑 현금'
             : '예: 우리 생활비 통장';

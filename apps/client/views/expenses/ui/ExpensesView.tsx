@@ -374,7 +374,7 @@ export const ExpensesView = ({
         }
         mobileSummary={[
           { label: '실결제 합계', value: filteredExpenses.length ? formatWon(paidExpenseTotal) : '—' },
-          { label: '회수 대상 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—' }
+          { label: '총 받을 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—' }
         ]}
         groups={[
           {
@@ -398,7 +398,7 @@ export const ExpensesView = ({
             key: 'discount-recovery',
             items: [
               { label: '할인 금액', value: filteredExpenses.length ? formatWon(expenseDetails.discount) : '—' },
-              { label: '회수 대상 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—', hideOnMobileDetails: true }
+              { label: '총 받을 금액', value: filteredExpenses.length ? formatWon(expenseDetails.recovery) : '—', hideOnMobileDetails: true }
             ]
           },
           {

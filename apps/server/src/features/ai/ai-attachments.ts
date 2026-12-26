@@ -44,6 +44,7 @@ export type ParsedAiAttachment =
 
 const sanitizeFileName = (raw: string): string => {
   const base = basename(raw || 'attachment')
+    // eslint-disable-next-line no-control-regex -- 파일명에서 제어 문자를 제거해 헤더·경로 안전성을 확보한다.
     .replace(/[\r\n\t\u0000-\u001f\u007f<>"]+/g, ' ')
     .trim();
   return (base || 'attachment').slice(0, 80);
@@ -102,7 +103,7 @@ const extractHtmlTableOrText = (html: string, name: string) => {
       const cardName = read('카드명') || read('이용카드명') || read('카드상품명');
       const issuer = read('카드사') || (/^hyundaicard/i.test(name) ? '현대카드' : undefined);
       if (header.includes('승인일')) {
-        const date = /^(\d{4})[년.\/-]\s*(\d{1,2})[월.\/-]\s*(\d{1,2})일?$/.exec(read('승인일'));
+        const date = /^(\d{4})[년./-]\s*(\d{1,2})[월./-]\s*(\d{1,2})일?$/.exec(read('승인일'));
         if (!date) {
           if (/^(합계|소계|총계)$/.test(read('가맹점명'))) return;
           if (read('가맹점명') || read('승인일')) throw new BadRequestException('승인일 형식을 확인해 주세요.');
@@ -132,7 +133,7 @@ const extractHtmlTableOrText = (html: string, name: string) => {
         });
         return;
       }
-      const date = /^(\d{4})[년.\/-]\s*(\d{1,2})[월.\/-]\s*(\d{1,2})일?$/.exec(read('이용일'));
+      const date = /^(\d{4})[년./-]\s*(\d{1,2})[월./-]\s*(\d{1,2})일?$/.exec(read('이용일'));
       if (date) billingRows++;
       const amount = statementNumber(read('이용금액'));
       const principal = statementNumber(read('결제원금'));
@@ -322,6 +323,7 @@ export const parseAiAttachments = async (files: UploadedAiFile[] | undefined, st
 
     if (ext === '.csv' || ext === '.txt' || ext === '.html' || ext === '.htm' || ext === '.xls') {
       const decoded = decodeKoreanFriendlyText(file.buffer)
+        // eslint-disable-next-line no-control-regex -- 텍스트 파일 디코딩 결과의 NULL 바이트를 제거한다.
         .replace(/\u0000/g, '')
         .trim();
       if (!decoded) {

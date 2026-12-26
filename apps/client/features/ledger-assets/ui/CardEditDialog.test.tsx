@@ -328,7 +328,7 @@ describe('ledger-assets settings', () => {
 
   it('groups credit and debit cards and filters both assets and cards by selectedOwners', () => {
     const settings = createSettings();
-    renderWithQuery(<AssetCardSettings settings={settings} selectedOwners={new Set(['member-1'])} onAddAsset={vi.fn()} onEditAsset={vi.fn()} onEditCard={vi.fn()} />);
+    renderWithQuery(<AssetCardSettings settings={settings} selectedOwners={new Set(['member-1'])} onEditCard={vi.fn()} />);
 
     expect(screen.getByText('신용카드')).toBeTruthy();
     expect(screen.queryByText('체크카드')).toBeNull();

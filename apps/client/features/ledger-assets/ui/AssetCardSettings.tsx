@@ -24,11 +24,11 @@ import {
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, Building2, ChevronRight, CreditCard, Handshake, Landmark, PiggyBank, Plus, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, Building2, ChevronRight, CreditCard, Gem, Handshake, Landmark, PiggyBank, Plus, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { CardPlate, OwnerName } from './AssetCardListParts';
-import { AssetListSection } from './AssetListSection';
 import { CardRegistrationDialog } from './CardRegistrationDialog';
 import { SameGroupReorderList, type ReorderGroup } from './SameGroupReorderList';
 import { getCardBillingPeriod } from './cardPaymentDayOptions';
@@ -39,7 +39,6 @@ import { apiClient } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
-type Asset = LedgerSettingsResponseDto['assets'][number];
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 type Owner = { id: string; name: string; pending: boolean };
 
@@ -48,6 +47,7 @@ const ASSET_GROUP_STYLES: Record<AssetKind, { icon: LucideIcon; tint: string; ic
   savings_deposit: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
   investment: { icon: TrendingUp, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
   real_estate: { icon: Building2, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
+  other_asset: { icon: Gem, tint: 'bg-brand-secondary/8', iconColor: 'bg-brand-secondary/15 text-brand-secondary' },
   receivable_deposit: { icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
   liability: { icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
 };
@@ -70,20 +70,21 @@ const CARD_GROUPS = CARD_TYPE_OPTIONS.map((option) => ({
 
 export const ASSET_SUBTYPES: Record<string, readonly { value: string; label: string }[]> = ASSET_SUBTYPES_BY_KIND;
 
-const subtypeName = (asset: Asset) => ASSET_SUBTYPES[asset.kind]?.find(({ value }) => value === asset.subtype)?.label ?? '유형 확인 필요';
 const formatRulePeriod = (rule: LedgerCard['performanceRules'][number]) =>
   rule.periodType === 'none'
     ? CARD_NO_PERFORMANCE_PERIOD
     : rule.periodType === 'fixed' && rule.periodLength === 1 && rule.aggregationType === 'sum'
-      ? rule.anchorType === 'calendar_month' && rule.periodOffset === -1
-        ? CARD_RULE_PERIODS.PREV_MONTH
-        : rule.anchorType === 'calendar_month' && rule.periodOffset === 0
-          ? CARD_RULE_PERIODS.CURRENT_MONTH
-          : rule.anchorType === 'calendar_quarter' && rule.periodOffset === -1
-            ? '직전 분기'
-            : rule.anchorType === 'calendar_quarter' && rule.periodOffset === 0
-              ? '이번 분기'
-              : '산정 기간 확인 필요'
+      ? rule.anchorType === 'annual_fee_month'
+        ? '연회비 결제월 전전월부터 12개월 · 같은 소유자의 동일 카드사 합산'
+        : rule.anchorType === 'calendar_month' && rule.periodOffset === -1
+          ? CARD_RULE_PERIODS.PREV_MONTH
+          : rule.anchorType === 'calendar_month' && rule.periodOffset === 0
+            ? CARD_RULE_PERIODS.CURRENT_MONTH
+            : rule.anchorType === 'calendar_quarter' && rule.periodOffset === -1
+              ? '직전 분기'
+              : rule.anchorType === 'calendar_quarter' && rule.periodOffset === 0
+                ? '이번 분기'
+                : '산정 기간 확인 필요'
       : '산정 기간 확인 필요';
 
 const groupRulesByThreshold = (rules: LedgerCard['performanceRules']) => {
@@ -142,19 +143,15 @@ const extractPerformanceBasis = (text: string | null | undefined): string | null
 };
 
 /**
- * 가계부의 자산 및 카드 목록을 소유자 필터에 따라 표시하고 등록·수정·상세 모달을 연결하는 설정 컴포넌트.
+ * 가계부의 카드 목록을 소유자 필터에 따라 표시하고 등록·수정·상세 모달을 연결하는 설정 컴포넌트.
  */
 export const AssetCardSettings = ({
   settings,
   selectedOwners,
-  onAddAsset,
-  onEditAsset,
   onEditCard
 }: {
   settings: LedgerSettingsResponseDto;
   selectedOwners: Set<string>;
-  onAddAsset: () => void;
-  onEditAsset: (asset: Asset) => void;
   onEditCard: (card: LedgerCard) => void;
 }) => {
   const queryClient = useQueryClient();
@@ -171,7 +168,6 @@ export const AssetCardSettings = ({
   ]);
   const ownerIds = Array.from(owners.keys());
   const selected = new Set(ownerIds.filter((id) => selectedOwners.has(id)));
-  const visibleAssets = settings.assets.filter((asset) => !selected.size || selected.has(asset.ownerMemberId));
   const hasLivingAccount = settings.assets.some((asset) => asset.kind === 'cash_account' && asset.subtype === 'bank_account' && !asset.inactive);
   const canEdit = (ownerId: string) => settings.ledger.role !== 'member' || ownerId === settings.ledger.memberId;
   const card = settings.cards.find((item) => item.id === cardId);
@@ -250,17 +246,6 @@ export const AssetCardSettings = ({
 
   return (
     <div className="flex flex-col gap-4">
-      <AssetListSection
-        settings={settings}
-        visibleAssets={visibleAssets}
-        groups={ASSET_GROUPS}
-        selectedCount={selected.size}
-        owners={owners}
-        canEdit={canEdit}
-        getSubtypeName={subtypeName}
-        onAddAsset={onAddAsset}
-        onEditAsset={onEditAsset}
-      />
       <section aria-label="카드 목록 관리" className="md:rounded-xl md:border md:border-border md:bg-card md:p-5">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
           <div className="flex items-center gap-1.5">
@@ -300,7 +285,12 @@ export const AssetCardSettings = ({
           )}
         </header>
         {!hasLivingAccount ? (
-          <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">생활비로 사용하는 계좌를 1개 이상 등록하면 카드를 등록할 수 있어요.</p>
+          <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">
+            <Link href="/assets" className="font-semibold text-primary underline underline-offset-2">
+              자산 현황
+            </Link>
+            에서 생활비로 사용하는 계좌를 1개 이상 등록하면 카드를 등록할 수 있어요.
+          </p>
         ) : null}
         {isReorderingCards ? (
           <SameGroupReorderList groups={cardReorderGroups} orderDraftByGroup={cardOrderDraftByGroup} onMove={moveCardItem} />
@@ -475,11 +465,16 @@ export const AssetCardSettings = ({
         >
           <ResponsiveOverlayContent size="lg">
             <ResponsiveOverlayHeader>
-              <ResponsiveOverlayTitle>{card.name} 카드 정보</ResponsiveOverlayTitle>
-              <ResponsiveOverlayDescription>
-                {card.issuer} · {cardKind(card)}
-                {owners.has(card.ownerMemberId) ? ` · ${owners.get(card.ownerMemberId)?.name}` : ''}
-              </ResponsiveOverlayDescription>
+              <div className="flex items-center gap-3 pr-6">
+                <CardPlate card={card} />
+                <div className="min-w-0">
+                  <ResponsiveOverlayTitle className="truncate">{card.name} 카드 정보</ResponsiveOverlayTitle>
+                  <ResponsiveOverlayDescription className="mt-0.5 truncate">
+                    {card.issuer} · {cardKind(card)}
+                    {owners.has(card.ownerMemberId) ? ` · ${owners.get(card.ownerMemberId)?.name}` : ''}
+                  </ResponsiveOverlayDescription>
+                </div>
+              </div>
             </ResponsiveOverlayHeader>
             <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
               <section className="flex flex-col gap-2">
@@ -490,6 +485,7 @@ export const AssetCardSettings = ({
                       ['카드 상품명', card.productName ?? card.name],
                       ['소유자', owners.get(card.ownerMemberId)?.name ?? '소유자 확인 필요'],
                       ['마지막 4자리', card.lastFour],
+                      ...(card.performanceRules.some((rule) => rule.anchorType === 'annual_fee_month') ? [['연회비 결제월', card.annualFeeMonth ? `${card.annualFeeMonth}월` : '모름']] : []),
                       ...(card.cardType === 'credit' ? [['할부 이용 실적', CARD_INSTALLMENT_RULE_OPTIONS.find((rule) => rule.value === card.installmentRule)?.label ?? '승인월 전액 반영']] : []),
                       ...(card.cardType !== 'debit'
                         ? [

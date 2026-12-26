@@ -55,10 +55,10 @@ describe('꿀이 작업 검토', () => {
     post.mockResolvedValue({ data: item });
     renderReview([item]);
     for (const text of ['자산 추가', '골드투자통장', '국민은행 · 금 통장', '0.43 g']) expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '자산·카드 설정에서 검토하기' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '자산 현황에서 검토하기' })).toBeTruthy();
     expect(push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('자산·카드 설정에서 검토하기'));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/settings/assets'));
+    fireEvent.click(screen.getByText('자산 현황에서 검토하기'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/assets'));
     expect(post).toHaveBeenCalledWith('/ledgers/ledger/ai/actions/review', expect.objectContaining({ assetDraft: item.assetDraft, unit: 'g' }), expect.anything());
     expect(patch).not.toHaveBeenCalled();
   });

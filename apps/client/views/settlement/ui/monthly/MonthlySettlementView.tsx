@@ -144,13 +144,7 @@ export const MonthlySettlementView = ({
     { label: '지출', value: formatWon(totals.spent) }
   ];
   const incomeSection = (
-    <MonthlyIncomeSection
-      ledgerId={ledgerId}
-      filteredMonthIncomes={filteredMonthIncomes}
-      filteredIncomeTotal={filteredIncomeTotal}
-      incomeMonthDiff={incomeMonthDiff}
-      previousMonthNumber={previousMonth.month}
-    />
+    <MonthlyIncomeSection filteredMonthIncomes={filteredMonthIncomes} filteredIncomeTotal={filteredIncomeTotal} incomeMonthDiff={incomeMonthDiff} previousMonthNumber={previousMonth.month} />
   );
 
   const emptyCardStatus = (
@@ -162,7 +156,7 @@ export const MonthlySettlementView = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">등록된 카드가 없어요.</p>
           <Button asChild type="button" variant="outline" size="sm">
-            <Link href="/settings/assets">카드 등록</Link>
+            <Link href="/settings/cards">카드 등록</Link>
           </Button>
         </div>
       </CardContent>

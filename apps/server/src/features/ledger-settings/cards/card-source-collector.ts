@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import * as cheerio from 'cheerio';
-import { CanvasFactory } from 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
+import { CanvasFactory } from 'pdf-parse/worker';
 import robotsParser from 'robots-parser';
 import { z } from 'zod';
 

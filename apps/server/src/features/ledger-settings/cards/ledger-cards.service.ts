@@ -172,10 +172,34 @@ export class LedgerCardsService {
         )
       )
       .orderBy(desc(cardConditions.version));
+    const feeRules = await this.db.orm
+      .select({ conditionId: cardPerformanceRules.conditionId })
+      .from(cardPerformanceRules)
+      .where(
+        and(
+          inArray(
+            cardPerformanceRules.conditionId,
+            conditions.map((condition) => condition.id)
+          ),
+          eq(cardPerformanceRules.anchorType, 'annual_fee_month')
+        )
+      );
+    const feeConditions = new Set(feeRules.map((rule) => rule.conditionId));
     return productRows.flatMap((p) => {
       const condition = conditions.find((item) => item.productId === p.id);
       return condition
-        ? [{ id: p.id, name: p.productName, issuer: p.issuer, partner: p.partner, edition: p.edition, cardType: p.cardType === 'debit' ? 'debit' : 'credit', sourceUrl: condition.sourceUrl }]
+        ? [
+            {
+              id: p.id,
+              name: p.productName,
+              issuer: p.issuer,
+              partner: p.partner,
+              edition: p.edition,
+              cardType: p.cardType === 'debit' ? 'debit' : 'credit',
+              requiresAnnualFeeMonth: feeConditions.has(condition.id),
+              sourceUrl: condition.sourceUrl
+            }
+          ]
         : [];
     });
   }
@@ -521,7 +545,15 @@ export class LedgerCardsService {
         const accounts = await tx
           .select({ id: assets.id })
           .from(assets)
-          .where(and(eq(assets.ledgerId, ledgerId), eq(assets.status, 'active'), eq(assets.subtype, 'bank_account'), eq(assets.isPrivate, false), inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])));
+          .where(
+            and(
+              eq(assets.ledgerId, ledgerId),
+              eq(assets.status, 'active'),
+              eq(assets.subtype, 'bank_account'),
+              eq(assets.isPrivate, false),
+              inArray(assets.id, [input.paymentAssetId, input.fundingAssetId])
+            )
+          );
         if (!accounts.some((a) => a.id === input.paymentAssetId) || !accounts.some((a) => a.id === input.fundingAssetId)) throw new BadRequestException('연결할 계좌를 확인해 주세요.');
         const [source] = await tx.select().from(cardConditions).where(eq(cardConditions.productId, product.id)).orderBy(desc(cardConditions.version)).limit(1);
         if (!source) throw new NotFoundException('카드 상품의 조건을 찾을 수 없습니다.');
@@ -545,6 +577,10 @@ export class LedgerCardsService {
           lastFourCipher: enc('cards', cardId, 'last_four', input.lastFour),
           paymentAssetId: input.paymentAssetId,
           fundingAssetId: input.fundingAssetId,
+          annualFeeMonth: input.annualFeeMonth,
+          plateColor: input.plateColor ?? null,
+          plateOrientation: input.plateOrientation ?? 'vertical',
+          plateLabelCipher: input.plateLabel?.trim() ? enc('cards', cardId, 'plate_label', input.plateLabel.trim()) : null,
           paymentDay: input.paymentDay,
           cardType: product.cardType,
           status: 'active',

@@ -106,6 +106,10 @@ export class LedgerCardsController {
         lastFour: { type: 'string', pattern: '^\\d{4}$' },
         paymentAssetId: { type: 'string', format: 'uuid' },
         fundingAssetId: { type: 'string', format: 'uuid' },
+        annualFeeMonth: { type: 'integer', minimum: 1, maximum: 12, nullable: true },
+        plateColor: { type: 'string', nullable: true },
+        plateOrientation: { type: 'string', enum: ['vertical', 'horizontal'] },
+        plateLabel: { type: 'string', nullable: true, maxLength: 15 },
         paymentDay: { type: 'integer', nullable: true },
         requestId: { type: 'string', format: 'uuid' }
       }

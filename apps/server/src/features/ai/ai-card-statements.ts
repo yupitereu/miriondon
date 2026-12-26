@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+
 import { MAX_IMPORT_ROWS, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-transaction-table';
 
 export function parseKbStatement(cells: string[][]) {

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+
 import { ConfigService } from '@nestjs/config';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';

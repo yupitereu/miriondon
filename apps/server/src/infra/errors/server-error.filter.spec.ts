@@ -1,5 +1,5 @@
-import { BadRequestException, type ArgumentsHost } from '@nestjs/common';
 import { jest } from '@jest/globals';
+import { BadRequestException, type ArgumentsHost } from '@nestjs/common';
 
 import { ServerErrorFilter } from './server-error.filter';
 

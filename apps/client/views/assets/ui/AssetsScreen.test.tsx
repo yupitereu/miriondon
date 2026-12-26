@@ -12,7 +12,7 @@ const { get, patch, done } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), d
 
 vi.mock('@/shared/api', () => ({ apiClient: { get, patch } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/widgets/app-shell', () => ({ AppShell: () => null, AppShellSpinner: () => null }));
+vi.mock('@/widgets/app-shell', () => ({ AppShell: () => null, AppShellSpinner: () => null, useOpenAssistant: () => null }));
 vi.mock('./AssetsView', () => ({
   AssetsView: ({ data, onSaveBalance }: { data: { assets: AssetOverviewItemDto[] }; onSaveBalance: (payload: AssetBalanceEditSubmitPayload, onDone: () => void) => void }) => {
     const account = data.assets[0]!;
@@ -37,6 +37,7 @@ it('잔액 저장 후 다른 구독 화면과 자산 현황을 한 번에 갱신
   get.mockImplementation(async (path: string) => {
     if (path === '/profile') return { data: { ledgers: [{ id: 'ledger-1', name: '테스트 가계부', icon: 'home' }] } };
     if (path === '/ledgers/ledger-1/assets/state') return { data: [account] };
+    if (path === '/ledgers/ledger-1/settings') return { data: { ledger: { id: 'ledger-1', role: 'owner', memberId: 'member-1' }, members: [], outsiders: [], assets: [], cards: [] } };
     return { data: { assets: [{ id: account.id, currentValuation: 1000, version: '0', marketQuote: null }] } };
   });
   patch.mockResolvedValue({ data: { ...account, ok: true, balance: '25000', version: '2' } });
@@ -55,7 +56,7 @@ it('잔액 저장 후 다른 구독 화면과 자산 현황을 한 번에 갱신
   expect(screen.getByRole('button', { name: '잔액 저장 25000원' })).toBeTruthy();
   expect(patch).toHaveBeenCalledWith('/ledgers/ledger-1/assets/account-1/balance', { balance: '25000', version: '1' });
   expect(queryClient.getQueryData(assetStatesQueryKey('ledger-2'))).toEqual({ [account.id]: account });
-  expect(get.mock.calls.map(([path]) => path).sort()).toEqual(['/ledgers/ledger-1/assets', '/ledgers/ledger-1/assets/state', '/ledgers/ledger-1/member-profiles', '/profile']);
+  expect(get.mock.calls.map(([path]) => path).sort()).toEqual(['/ledgers/ledger-1/assets', '/ledgers/ledger-1/assets/state', '/ledgers/ledger-1/member-profiles', '/ledgers/ledger-1/settings', '/profile']);
 });
 
 it('이미 반영된 최신 버전을 늦게 도착한 저장 결과가 덮어쓰지 않는다', async () => {

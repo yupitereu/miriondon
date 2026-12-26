@@ -15,7 +15,6 @@ import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import { bulkReceiveRequest, receivablesQueryOptions, toReceivableOccurrenceRecord, type ReceivableTabKey } from '@/features/ledger-receivables';
-import { apiClient } from '@/shared/api';
 import type { BulkReceiveReceivablesRequest, ReceivableRecordDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 

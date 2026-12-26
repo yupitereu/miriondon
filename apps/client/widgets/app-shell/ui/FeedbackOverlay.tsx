@@ -241,7 +241,6 @@ export const FeedbackOverlay = ({ open, pathname, onOpenChange }: { open: boolea
             <div className="flex flex-wrap items-center gap-2">
               {images.map((item) => (
                 <div key={item.id} className="relative size-20 overflow-hidden rounded-lg border border-border bg-muted">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.previewUrl} alt="첨부 스크린샷 미리보기" className="size-full object-cover" />
                   <button
                     type="button"
