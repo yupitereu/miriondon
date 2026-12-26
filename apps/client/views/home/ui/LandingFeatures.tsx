@@ -47,10 +47,12 @@ export const LandingFeatures = () => (
   <>
     <section id="features" className="scroll-mt-16 py-20 sm:py-24">
       <div className="mx-auto w-full max-w-5xl space-y-10 px-4 sm:px-6">
-        <div className="mx-auto max-w-xl space-y-2 text-center">
+        <div className="mx-auto max-w-3xl space-y-2 text-center">
           <p className="text-xs font-bold tracking-wide text-primary">자금 준비</p>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">결제일 전에 나갈 돈부터 미리 챙기세요</h2>
-          <p className="text-sm text-muted-foreground break-keep sm:text-[15px]">카드값·할부·자동이체 때문에 통장이 비는 일을 미리 막아요.</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">
+            <span className="inline-block">결제일 전에 나갈 돈부터</span> <span className="inline-block">미리 챙기세요</span>
+          </h2>
+          <p className="mx-auto max-w-xl text-sm text-muted-foreground break-keep sm:text-[15px]">카드값·할부·자동이체 때문에 통장이 비는 일을 미리 막아요.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
@@ -170,10 +172,12 @@ export const LandingFeatures = () => (
 
     <section id="cards" className="scroll-mt-16 bg-muted/35 py-20 sm:py-24">
       <div className="mx-auto w-full max-w-5xl space-y-10 px-4 sm:px-6">
-        <div className="mx-auto max-w-xl space-y-2 text-center">
+        <div className="mx-auto max-w-3xl space-y-2 text-center">
           <p className="text-xs font-bold tracking-wide text-primary">카드 실적 · 혜택</p>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">카드 등록부터 실적·혜택 확인까지 한 흐름으로</h2>
-          <p className="text-sm text-muted-foreground break-keep sm:text-[15px]">까다로운 실적 조건은 AI가 찾아 채우고, 남은 실적과 받은 혜택만 바로 확인하세요.</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">
+            <span className="inline-block">카드 등록부터</span> <span className="inline-block">실적·혜택 확인까지 한 흐름으로</span>
+          </h2>
+          <p className="mx-auto max-w-xl text-sm text-muted-foreground break-keep sm:text-[15px]">까다로운 실적 조건은 AI가 찾아 채우고, 남은 실적과 받은 혜택만 바로 확인하세요.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
@@ -299,10 +303,12 @@ export const LandingFeatures = () => (
 
     <section id="settlement" className="scroll-mt-16 py-20 sm:py-24">
       <div className="mx-auto w-full max-w-5xl space-y-10 px-4 sm:px-6">
-        <div className="mx-auto max-w-xl space-y-2 text-center">
+        <div className="mx-auto max-w-3xl space-y-2 text-center">
           <p className="text-xs font-bold tracking-wide text-primary">정산 · 공유 · 계산</p>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">대납·가족 생활비·합산 계산까지 깔끔하게</h2>
-          <p className="text-sm text-muted-foreground break-keep sm:text-[15px]">남의 몫과 내 소비를 분리하고, 필요한 합산은 화면에서 바로 끝내세요.</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-[32px] sm:leading-tight">
+            <span className="inline-block">헷갈리는 돈 계산,</span> <span className="inline-block">내 몫과 가족 몫까지 한 번에</span>
+          </h2>
+          <p className="mx-auto max-w-xl text-sm text-muted-foreground break-keep sm:text-[15px]">남의 몫과 내 소비를 분리하고, 필요한 합산은 화면에서 바로 끝내세요.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
@@ -339,31 +345,43 @@ export const LandingFeatures = () => (
 
           <FeatureCard
             icon={Users}
-            title="공동 가계부와 개인 비공개 자산 분리"
-            description="가족과 생활비를 함께 관리하면서도, 공유하고 싶지 않은 개인 통장·투자 자산은 본인만 볼 수 있게 숨길 수 있어요."
+            title="가족별 자산 구분부터 비공개 공동 가계부까지"
+            description="초대 없이 ‘미참여 구성원’만 등록해 혼자서도 배우자·자녀·부모님 자산과 카드를 무료로 나눠 관리해요. 함께 접속해 쓸 땐 개인 자산을 비공개로 숨길 수 있어요."
             guideHref="/guides/shared-ledger"
             tone="text-brand-secondary ring-brand-secondary/15"
             className="bg-linear-to-br from-brand-secondary/10 via-card to-card ring-brand-secondary/15 md:col-span-6"
           >
             <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/70 px-3 py-1 font-semibold text-primary">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/70 px-2.5 py-1 font-semibold text-primary">
                   <span className="size-2 rounded-full bg-primary" />
                   영수 · 소유자
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 font-semibold text-foreground">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border-strong bg-background px-2.5 py-1 font-semibold text-foreground">
+                  <span className="size-2 rounded-full bg-muted-foreground/60" />
+                  자녀 · 미참여
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-semibold text-foreground">
                   <span className="size-2 rounded-full bg-brand-secondary" />
-                  영숙 · 관리자
+                  영숙 · 공동 관리
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                  <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                  개인 투자 계좌
-                </span>
-                <Badge size="sm" variant="neutral">
-                  비공개 · 본인만 열람
-                </Badge>
+              <div className="space-y-2 border-t border-border/70 pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">미참여 가족 명의 통장·카드</span>
+                  <Badge size="sm" variant="positive">
+                    초대 없이 무료 관리
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    개인 투자 계좌
+                  </span>
+                  <Badge size="sm" variant="neutral">
+                    비공개 · 본인만 열람
+                  </Badge>
+                </div>
               </div>
             </div>
           </FeatureCard>

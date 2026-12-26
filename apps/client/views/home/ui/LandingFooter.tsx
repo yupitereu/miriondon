@@ -4,12 +4,12 @@ import { Button } from '@repo/ui-core';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
+import { renderLandingNumbers } from './landing-numbers';
+
 import { useLedgerProfile, useSession } from '@/features/auth-session';
 import { StartDemoButton } from '@/features/demo-session';
 import { trackEvent } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
-
-import { renderLandingNumbers } from './landing-numbers';
 
 export const LandingFooter = ({ hasSessionHint = true }: { hasSessionHint?: boolean }) => {
   const session = useSession({ enabled: hasSessionHint });

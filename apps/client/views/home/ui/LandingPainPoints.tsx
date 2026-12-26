@@ -23,12 +23,10 @@ const PAIN_POINTS = [
 export const LandingPainPoints = () => (
   <section className="bg-muted/35 py-16 sm:py-24">
     <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
-      <div className="mx-auto max-w-xl space-y-2 text-center">
+      <div className="mx-auto max-w-3xl space-y-2 text-center">
         <p className="text-xs font-bold tracking-wide text-primary">자동 연동 가계부로도 왜 돈이 안 맞을까요?</p>
         <h2 className="text-2xl font-extrabold tracking-tight text-foreground break-keep sm:text-3xl">
-          기록만으로는 풀리지 않는
-          <br className="sm:hidden" />
-          {renderLandingNumbers(' 3가지 정산 문제')}
+          <span className="inline-block">기록만으로는 풀리지 않는</span> <span className="inline-block">{renderLandingNumbers('3가지 정산 문제')}</span>
         </h2>
       </div>
 
