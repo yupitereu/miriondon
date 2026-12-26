@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +68,7 @@ describe('AppShell navigation helpers', () => {
     expect(resolveActiveNav('/assets')).toBe('assets');
     expect(resolveActiveNav('/settings')).toBe('settings');
     expect(resolveActiveNav('/settings/ledger')).toBe('settings');
-    expect(resolveActiveNav('/settings/assets')).toBe('settings');
+    expect(resolveActiveNav('/settings/cards')).toBe('settings');
     expect(resolveActiveNav('/settings/fixed')).toBe('settings');
     expect(resolveActiveNav('/settings/budget')).toBe('settings');
     expect(resolveActiveNav(null)).toBe('settlement');
@@ -76,7 +76,7 @@ describe('AppShell navigation helpers', () => {
 
   it('matches exact routes and nested segments only', () => {
     expect(isRouteActive('/settings', '/settings')).toBe(true);
-    expect(isRouteActive('/settings/assets', '/settings')).toBe(true);
+    expect(isRouteActive('/settings/cards', '/settings')).toBe(true);
     expect(isRouteActive('/settings-other', '/settings')).toBe(false);
   });
 });
@@ -124,7 +124,7 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('link', { name: '납부 관리' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: '지출 내역' }).getAttribute('aria-current')).toBeNull();
-    expect(screen.getByRole('link', { name: '자산 · 카드' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: '카드' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('알림 배너');
     expect(screen.getAllByText('2026년 12월').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: '일괄 납부' }).length).toBeGreaterThan(0);
@@ -358,7 +358,9 @@ describe('AppShell', () => {
       configurable: true,
       value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
     });
-    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+    );
 
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(AUTH_ME_QUERY_KEY, {
@@ -516,5 +518,23 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /제주 여행/ }));
     expect(onLedgerChange).toHaveBeenCalledWith('ledger-trip');
+  });
+
+  it('standalone PWA 환경에서도 전체 메뉴 시트에 화면 새로고침 버튼을 노출하지 않는다', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+
+    renderWithQuery(
+      <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" profile={SAMPLE_PROFILE}>
+        <div>본문</div>
+      </AppShell>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByRole('link', { name: '서비스 소개' })).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: '화면 새로고침' })).toBeNull();
   });
 });
