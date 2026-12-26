@@ -54,7 +54,7 @@ export type ExpenseFormOverlayProps = {
 
 /** 고정 지출 설정에 해당하는 필드만 비교하기 위해 이번 달 납부·회수 실행 필드를 제외한다. */
 const serializeRecurringRelevantDraft = (draft: ExpenseFormDraft) => {
-  const { paymentStatus: _status, recoveries: _recoveries, ...rest } = draft;
+  const { paymentStatus: _status, paymentStatusManuallySet: _statusManual, fundingAssetId: _fundingAssetId, recoveries: _recoveries, ...rest } = draft;
   return JSON.stringify(rest);
 };
 
