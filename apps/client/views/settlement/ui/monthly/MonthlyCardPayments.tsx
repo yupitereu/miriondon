@@ -13,7 +13,7 @@ export const MonthlyCardPayments = ({ cardName, period, bills }: { cardName: str
   const highlightedIndex = isBillDueDatePassed(period, currentBill) ? 1 : 0;
 
   return (
-    <dl className="grid grid-cols-2 divide-x divide-border">
+    <dl className="grid grid-cols-2 divide-x divide-border/75 rounded-xl border border-border/75 bg-background/70 py-2.5">
       {periods.map((item, index) => {
         const monthKey = formatYearMonth(item);
         const title = `${item.month}월 결제금액`;
@@ -21,8 +21,8 @@ export const MonthlyCardPayments = ({ cardName, period, bills }: { cardName: str
         const isHighlighted = index === highlightedIndex;
 
         return (
-          <div key={monthKey} className="min-w-0 first:pr-2 last:pl-2 sm:first:pr-3 sm:last:pl-3">
-            <dt className={cn('text-xs break-keep', isHighlighted ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+          <div key={monthKey} className="min-w-0 px-3">
+            <dt className={cn('text-[11px] break-keep', isHighlighted ? 'font-bold text-foreground' : 'font-medium text-muted-foreground')}>
               {bill ? (
                 <Popover>
                   <PopoverTrigger asChild>
@@ -32,7 +32,7 @@ export const MonthlyCardPayments = ({ cardName, period, bills }: { cardName: str
                       className="group relative inline-flex cursor-pointer items-center gap-1 rounded-sm text-left transition-colors before:absolute before:-inset-y-3 before:inset-x-0 before:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
                     >
                       <span className="whitespace-nowrap">{title}</span>
-                      <HelpCircle aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground', !isHighlighted && 'opacity-75')} />
+                      <HelpCircle aria-hidden="true" className={cn('size-3 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground', !isHighlighted && 'opacity-75')} />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent aria-label={`${title} 상세`} collisionPadding={8} className="px-3 py-2 text-xs">
@@ -52,7 +52,12 @@ export const MonthlyCardPayments = ({ cardName, period, bills }: { cardName: str
                 <span className="whitespace-nowrap">{title}</span>
               )}
             </dt>
-            <dd className={cn('mt-1 flex min-h-7 items-center tabular-nums', isHighlighted ? 'text-lg font-extrabold tracking-tight text-foreground' : 'text-sm font-medium text-muted-foreground')}>
+            <dd
+              className={cn(
+                'mt-1 flex min-h-6 items-center tabular-nums',
+                isHighlighted ? 'text-base font-extrabold tracking-tight text-foreground sm:text-lg' : 'text-sm font-semibold text-muted-foreground'
+              )}
+            >
               <span className="whitespace-nowrap">{formatWon(bill ? bill.amount : 0)}</span>
             </dd>
           </div>

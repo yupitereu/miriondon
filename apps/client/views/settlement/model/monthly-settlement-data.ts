@@ -19,6 +19,9 @@ export type SettlementIncomeEntry = {
   id: string;
   ownerMemberId: string;
   kind: string;
+  title: string;
+  payer: string | null;
+  paymentDate: string | null;
   status: IncomeRecordDto['status'];
   isFixed: boolean;
   payments: Array<{ name: string; amount: number }>;
@@ -48,6 +51,9 @@ export const toSettlementIncomeEntry = (income: IncomeRecordDto): SettlementInco
   id: income.id,
   ownerMemberId: income.ownerMemberId,
   kind: getIncomeKindLabel(income.incomeType),
+  title: income.title,
+  payer: income.payer,
+  paymentDate: income.paymentDate,
   status: income.status,
   isFixed: Boolean(income.sourceRuleId),
   payments: mapIncomeItems(income.payments),

@@ -283,6 +283,7 @@ export class AnnualSettlementIncomeItemDto {
   @ApiProperty() month!: number;
   @ApiProperty({ format: 'uuid' }) ownerMemberId!: string;
   @ApiProperty() kind!: string;
+  @ApiProperty({ type: String, nullable: true, required: false }) payer?: string | null;
   @ApiProperty({ enum: ['received', 'pending'] }) status!: 'received' | 'pending';
   @ApiProperty() isFixed!: boolean;
   @ApiProperty({ type: [SettlementIncomeLineDto] }) payments!: SettlementIncomeLineDto[];

@@ -2,7 +2,23 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { SummaryHeroCard } from '@repo/ui-composition';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  cn
+} from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
@@ -10,11 +26,11 @@ import { type AnnualSettlementData, type AnnualSettlementExpenseItem } from '../
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '../monthly/MonthlySpendingChart';
 import { ExpenseNatureBreakdown, ExpenseRatioModeToggle, resolveExpenseStructure, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
 
-import { AnnualBudgetExpenseCard } from './AnnualBudgetExpenseCard';
+import { AnnualBudgetExpenseCard, type AnnualFixedExpenseRule } from './AnnualBudgetExpenseCard';
 import { AnnualChart, type AnnualChartPoint } from './AnnualChart';
 import { AnnualIncomeSection } from './AnnualIncomeSection';
 
-import { getCategoryColorValue } from '@/features/ledger-budget';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -54,7 +70,15 @@ const annualIncomeExpenseChange = (
 /**
  * 연간 결산 본문 UI: 연간 요약 히어로, 핵심 통계, 12개월 추이 차트, 카테고리별 예산·지출, 연간 수입 표를 구성한다.
  */
-export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: AnnualSettlementData; selectedOwnerMemberIds: Set<string> | null }) => {
+export const AnnualSettlementView = ({
+  data,
+  selectedOwnerMemberIds,
+  fixedExpenseRules = []
+}: {
+  data: AnnualSettlementData;
+  selectedOwnerMemberIds: Set<string> | null;
+  fixedExpenseRules?: AnnualFixedExpenseRule[];
+}) => {
   const [ratioMode, setRatioMode] = useState<ExpenseRatioMode>('category');
   const isAll = selectedOwnerMemberIds === null;
   const year = data.year;
@@ -165,8 +189,9 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
     .map((category, index) => ({
       id: category.id,
       name: category.name,
+      iconKey: category.iconKey,
       spent: annualExpenseByCategory.get(category.id) ?? 0,
-      color: MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))'
+      color: category.color !== undefined ? getCategoryColorValue(category.color, index) : (MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))')
     }))
     .filter((item) => item.spent > 0)
     .sort((a, b) => b.spent - a.spent);
@@ -178,6 +203,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           {
             id: '__rest__',
             name: `외 ${annualCategoryTotals.length - 3}개`,
+            iconKey: undefined,
             spent: annualCategoryTotals.slice(3).reduce((acc, item) => acc + item.spent, 0),
             color: 'hsl(var(--muted-foreground) / 0.45)'
           }
@@ -275,22 +301,36 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
       </section>
 
       <section aria-label="연간 핵심 통계" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Card className="flex flex-col gap-3">
+        <Card className="flex flex-col gap-3.5">
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">연간 수입 대비 지출</h3>
           </div>
 
-          <div className="flex flex-col gap-section-gap text-xs tabular-nums">
-            <div className="flex flex-col gap-1">
+          {incomeTotal !== null || expenseTotal !== null ? (
+            <div
+              className={cn(
+                'flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums',
+                totalIncomeVal - totalExpenseVal >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45'
+              )}
+            >
+              <span className="text-[11px] font-medium text-muted-foreground">연간 수입·지출 차액</span>
+              <strong className={cn('text-base font-extrabold tracking-tight', totalIncomeVal - totalExpenseVal >= 0 ? 'text-income' : 'text-expense')}>
+                {formatSignedWon(totalIncomeVal - totalExpenseVal)}
+              </strong>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-3 text-xs tabular-nums">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">수입</span>
+                <span className="font-semibold text-foreground/80">수입</span>
                 <span className="font-bold text-income">{amountText(incomeTotal)}</span>
               </div>
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {safeFixedIncome > 0 && safeVariableIncome > 0 ? (
                   <>
-                    <div className="h-full bg-income transition-all" style={{ width: `${fixedIncomeBarPct}%` }} />
-                    <div className="h-full bg-positive transition-all" style={{ width: `${variableIncomeBarPct}%` }} />
+                    <div className="h-full rounded-l-full bg-income transition-all" style={{ width: `${fixedIncomeBarPct}%` }} />
+                    <div className="h-full rounded-r-full bg-positive transition-all" style={{ width: `${variableIncomeBarPct}%` }} />
                   </>
                 ) : (
                   <div className={cn('h-full rounded-full transition-all', safeVariableIncome > 0 && safeFixedIncome === 0 ? 'bg-positive' : 'bg-income')} style={{ width: `${incomeBarPct}%` }} />
@@ -310,16 +350,16 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">지출</span>
+                <span className="font-semibold text-foreground/80">지출</span>
                 <span className="font-bold text-expense">{amountText(expenseTotal)}</span>
               </div>
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {expenseStructureTotal > 0 ? (
                   <>
-                    {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all" style={{ width: `${fixedSpentBarPct}%` }} /> : null}
-                    {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all" style={{ width: `${variableSpentBarPct}%` }} /> : null}
+                    {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${fixedSpentBarPct}%` }} /> : null}
+                    {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${variableSpentBarPct}%` }} /> : null}
                   </>
                 ) : (
                   <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expenseBarPct}%` }} />
@@ -380,7 +420,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           ) : null}
         </Card>
 
-        <Card className="flex flex-col gap-3">
+        <Card className="flex flex-col gap-3.5">
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-foreground">연간 지출 비율</h3>
@@ -424,8 +464,8 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           {ratioMode === 'nature' ? (
             <ExpenseNatureBreakdown consumptionSpent={consumptionSpentTotal} savingSpent={savingSpentTotal} emptyText="기록된 연간 지출 내역이 없어요." />
           ) : totalAnnualCatSpent > 0 ? (
-            <div className="flex flex-1 flex-col gap-3 pt-5">
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="flex flex-1 flex-col gap-3.5">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {annualCategoryTotals.map((item) => (
                   <div
                     key={item.id}
@@ -435,20 +475,28 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                   />
                 ))}
               </div>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs tabular-nums">
+              <ul className="flex flex-col gap-2 text-xs tabular-nums">
                 {topAnnualCategories.map((item) => {
                   const pct = Math.round((item.spent / totalAnnualCatSpent) * 100);
+                  const isRest = item.id === '__rest__';
                   return (
-                    <div key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
-                      <dt className="flex min-w-0 items-center gap-1.5">
-                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                        <span className="truncate text-muted-foreground">{item.name}</span>
-                      </dt>
-                      <dd className="shrink-0 font-bold text-foreground">{pct}%</dd>
-                    </div>
+                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {isRest ? (
+                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-muted-foreground">…</span>
+                        ) : (
+                          <CategoryIconChip name={item.name} iconKey={item.iconKey} color={item.color} size="xs" />
+                        )}
+                        <span className="truncate font-medium text-foreground">{item.name}</span>
+                      </div>
+                      <div className="flex shrink-0 items-baseline gap-2">
+                        <span className="text-[11px] font-medium text-muted-foreground">{formatWon(item.spent)}</span>
+                        <span className="w-8 text-right font-bold text-foreground">{pct}%</span>
+                      </div>
+                    </li>
                   );
                 })}
-              </dl>
+              </ul>
               <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
                 <span className="text-muted-foreground">연간 총 지출</span>
                 <span className="font-bold text-foreground">{formatWon(totalAnnualCatSpent)}</span>
@@ -472,33 +520,33 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                 <AccordionTrigger className="min-h-control-lg py-2 text-sm font-semibold text-primary hover:no-underline">월별 금액 자세히 보기</AccordionTrigger>
                 <AccordionContent className="[&>div]:pb-0">
                   <div className="mt-2 divide-y divide-border">
-                <div
-                  className={cn(
-                    'grid gap-1 bg-background py-2 text-right text-xs text-muted-foreground',
-                    isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]'
-                  )}
-                >
-                  <span className="text-left">월 (원)</span>
-                  <span>수입</span>
-                  {isAll ? <span>예산</span> : null}
-                  <span>지출</span>
-                  <span>차액</span>
-                </div>
-                {monthlyPoints
-                  .filter((point) => data.createdMonths.includes(point.month))
-                  .map((point) => (
                     <div
-                      key={point.month}
-                      className={cn('grid gap-1 py-3 text-right text-xs tabular-nums', isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]')}
+                      className={cn(
+                        'grid gap-1 bg-background py-2 text-right text-xs text-muted-foreground',
+                        isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]'
+                      )}
                     >
-                      <span className="text-left font-semibold text-foreground">{point.month}월</span>
-                      <span className="whitespace-nowrap text-income">{tableAmount(point.first)}</span>
-                      {isAll ? <span className="whitespace-nowrap text-primary">{tableAmount(point.third ?? null)}</span> : null}
-                      <span className="whitespace-nowrap text-expense">{tableAmount(point.second ?? null)}</span>
-                      <span className="font-semibold whitespace-nowrap">{tableAmount(point.first === null && point.second == null ? null : (point.first ?? 0) - (point.second ?? 0))}</span>
-                      {point.status ? <span className={cn('text-left text-muted-foreground', isAll ? 'col-span-5' : 'col-span-4')}>{point.status}</span> : null}
+                      <span className="text-left">월 (원)</span>
+                      <span>수입</span>
+                      {isAll ? <span>예산</span> : null}
+                      <span>지출</span>
+                      <span>차액</span>
                     </div>
-                  ))}
+                    {monthlyPoints
+                      .filter((point) => data.createdMonths.includes(point.month))
+                      .map((point) => (
+                        <div
+                          key={point.month}
+                          className={cn('grid gap-1 py-3 text-right text-xs tabular-nums', isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]')}
+                        >
+                          <span className="text-left font-semibold text-foreground">{point.month}월</span>
+                          <span className="whitespace-nowrap text-income">{tableAmount(point.first)}</span>
+                          {isAll ? <span className="whitespace-nowrap text-primary">{tableAmount(point.third ?? null)}</span> : null}
+                          <span className="whitespace-nowrap text-expense">{tableAmount(point.second ?? null)}</span>
+                          <span className="font-semibold whitespace-nowrap">{tableAmount(point.first === null && point.second == null ? null : (point.first ?? 0) - (point.second ?? 0))}</span>
+                          {point.status ? <span className={cn('text-left text-muted-foreground', isAll ? 'col-span-5' : 'col-span-4')}>{point.status}</span> : null}
+                        </div>
+                      ))}
                   </div>
                 </AccordionContent>
               </AccordionItem>
@@ -507,38 +555,39 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
         </CardContent>
       </Card>
 
-      <AnnualBudgetExpenseCard
-        year={year}
-        isAll={isAll}
-        hasPrevYearData={hasPrevYearData}
-        hasPrevExpenseRecords={hasPrevExpenseRecords}
-        yoyScopeLabel={yoyScopeLabel}
-        yoyExpenseDiff={yoyExpenseDiff}
-        comparisonThroughMonth={comparisonThroughMonth}
-        createdMonths={data.createdMonths}
-        activeMonthCount={activeMonthCount}
-        totalBudget={totalBudget}
-        expenseTotal={expenseTotal}
-        comparableExpenses={comparableExpenses}
-        prevAllMonthExpenses={prevAllMonthExpenses}
-        categoryRows={categoryRows}
-      />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <AnnualBudgetExpenseCard
+          year={year}
+          fixedExpenseRules={fixedExpenseRules}
+          isAll={isAll}
+          hasPrevYearData={hasPrevYearData}
+          hasPrevExpenseRecords={hasPrevExpenseRecords}
+          yoyScopeLabel={yoyScopeLabel}
+          yoyExpenseDiff={yoyExpenseDiff}
+          comparisonThroughMonth={comparisonThroughMonth}
+          createdMonths={data.createdMonths}
+          activeMonthCount={activeMonthCount}
+          totalBudget={totalBudget}
+          expenseTotal={expenseTotal}
+          comparableExpenses={comparableExpenses}
+          prevAllMonthExpenses={prevAllMonthExpenses}
+          categoryRows={categoryRows}
+        />
 
-      <AnnualIncomeSection
-        year={year}
-        incomes={incomes}
-        comparableIncomes={comparableIncomes}
-        prevIncomes={prevIncomes}
-        hasPrevYearData={hasPrevYearData}
-        comparisonThroughMonth={comparisonThroughMonth}
-        yoyScopeLabel={yoyScopeLabel}
-        yoyIncomeDiff={yoyIncomeDiff}
-        incomeTotal={incomeTotal}
-        paymentTotal={paymentTotal}
-        deductionTotal={deductionTotal}
-        prevIncomeTotal={prevIncomeTotal}
-        currComparableIncome={currComparableIncome}
-      />
+        <AnnualIncomeSection
+          year={year}
+          incomes={incomes}
+          comparableIncomes={comparableIncomes}
+          prevIncomes={prevIncomes}
+          hasPrevYearData={hasPrevYearData}
+          comparisonThroughMonth={comparisonThroughMonth}
+          yoyScopeLabel={yoyScopeLabel}
+          yoyIncomeDiff={yoyIncomeDiff}
+          incomeTotal={incomeTotal}
+          paymentTotal={paymentTotal}
+          deductionTotal={deductionTotal}
+        />
+      </div>
     </div>
   );
 };

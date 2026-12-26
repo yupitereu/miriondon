@@ -10,6 +10,7 @@ import { ExpenseNatureBreakdown, ExpenseRatioModeToggle, type ExpenseRatioMode }
 
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from './MonthlySpendingChart';
 
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 export const MonthlyOverviewCharts = ({
@@ -59,8 +60,9 @@ export const MonthlyOverviewCharts = ({
       id: item.id,
       name: item.name,
       nature: item.nature,
+      iconKey: item.iconKey,
       spent: item.filteredSpent,
-      color: MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))'
+      color: item.color !== undefined ? getCategoryColorValue(item.color) : (MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))')
     }))
     .filter((item) => item.spent > 0)
     .sort((a, b) => b.spent - a.spent);
@@ -74,6 +76,7 @@ export const MonthlyOverviewCharts = ({
             id: '__rest__',
             name: `외 ${rankedCategories.length - 3}개`,
             nature: 'consumption' as const,
+            iconKey: undefined,
             spent: rankedCategories.slice(3).reduce((sum, item) => sum + item.spent, 0),
             color: 'hsl(var(--muted-foreground) / 0.45)'
           }
@@ -82,7 +85,7 @@ export const MonthlyOverviewCharts = ({
 
   return (
     <section aria-label="월간 지출 요약 그래프" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <Card className="flex flex-col gap-3">
+      <Card className="flex flex-col gap-3.5">
         <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">수입 대비 지출</h3>
           {spendToIncomePct !== null ? (
@@ -90,7 +93,7 @@ export const MonthlyOverviewCharts = ({
               <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
                 지출 {spendToIncomePct}%
               </Badge>
-              {savingToIncomePct !== null && savingSpent > 0 ? (
+              {savingToIncomePct !== null && savingToIncomePct > 0 ? (
                 <Badge variant="income" className="font-bold tabular-nums">
                   저축률 {savingToIncomePct}%
                 </Badge>
@@ -99,17 +102,29 @@ export const MonthlyOverviewCharts = ({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-section-gap text-xs tabular-nums">
-          <div className="flex flex-col gap-1">
+        {hasMonthIncome ? (
+          <div
+            className={cn(
+              'flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums',
+              netBalance >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45'
+            )}
+          >
+            <span className="text-[11px] font-medium text-muted-foreground">월 수입·지출 차액</span>
+            <strong className={cn('text-base font-extrabold tracking-tight', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</strong>
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3 text-xs tabular-nums">
+          <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-muted-foreground">수입</span>
+              <span className="font-semibold text-foreground/80">수입</span>
               <span className="font-bold text-income">{formatWon(incomeAmount)}</span>
             </div>
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
               {safeFixedIncome > 0 && safeVariableIncome > 0 ? (
                 <>
-                  <div className="h-full bg-income transition-all" style={{ width: `${fixedIncomePct}%` }} />
-                  <div className="h-full bg-positive transition-all" style={{ width: `${variableIncomePct}%` }} />
+                  <div className="h-full rounded-l-full bg-income transition-all" style={{ width: `${fixedIncomePct}%` }} />
+                  <div className="h-full rounded-r-full bg-positive transition-all" style={{ width: `${variableIncomePct}%` }} />
                 </>
               ) : (
                 <div className={cn('h-full rounded-full transition-all', safeVariableIncome > 0 && safeFixedIncome === 0 ? 'bg-positive' : 'bg-income')} style={{ width: `${incomePct}%` }} />
@@ -129,16 +144,16 @@ export const MonthlyOverviewCharts = ({
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-muted-foreground">지출</span>
+              <span className="font-semibold text-foreground/80">지출</span>
               <span className="font-bold text-expense">{formatWon(expenseAmount)}</span>
             </div>
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
               {structureTotal > 0 ? (
                 <>
-                  {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all" style={{ width: `${fixedSpentPct}%` }} /> : null}
-                  {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all" style={{ width: `${variableSpentPct}%` }} /> : null}
+                  {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${fixedSpentPct}%` }} /> : null}
+                  {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${variableSpentPct}%` }} /> : null}
                 </>
               ) : (
                 <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expensePct}%` }} />
@@ -162,16 +177,9 @@ export const MonthlyOverviewCharts = ({
             ) : null}
           </div>
         </div>
-
-        {hasMonthIncome ? (
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-            <span className="text-muted-foreground">월 수입·지출 차액</span>
-            <span className={cn('font-bold', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</span>
-          </div>
-        ) : null}
       </Card>
 
-      <Card className="flex flex-col gap-3">
+      <Card className="flex flex-col gap-3.5">
         <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-foreground">지출 비율</h3>
@@ -215,8 +223,8 @@ export const MonthlyOverviewCharts = ({
         {ratioMode === 'nature' ? (
           <ExpenseNatureBreakdown consumptionSpent={totalConsumptionSpent} savingSpent={savingSpent} emptyText="이번 달 지출 내역이 없어요." />
         ) : totalCategorySpent > 0 ? (
-          <div className="flex flex-1 flex-col gap-3 pt-5">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+          <div className="flex flex-1 flex-col gap-3.5">
+            <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
               {rankedCategories.map((item) => (
                 <div
                   key={item.id}
@@ -226,25 +234,33 @@ export const MonthlyOverviewCharts = ({
                 />
               ))}
             </div>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs tabular-nums">
+            <ul className="flex flex-col gap-2 text-xs tabular-nums">
               {topLegendCategories.map((item) => {
                 const pct = Math.round((item.spent / totalCategorySpent) * 100);
+                const isRest = item.id === '__rest__';
                 return (
-                  <div key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
-                    <dt className="flex min-w-0 items-center gap-1.5">
-                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="truncate text-muted-foreground">{item.name}</span>
+                  <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {isRest ? (
+                        <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-muted-foreground">…</span>
+                      ) : (
+                        <CategoryIconChip name={item.name} iconKey={item.iconKey} color={item.color} size="xs" />
+                      )}
+                      <span className="truncate font-medium text-foreground">{item.name}</span>
                       {item.nature === 'saving' ? (
                         <Badge size="sm" variant="income" className="shrink-0">
                           {CATEGORY_NATURE_LABELS.saving_investment}
                         </Badge>
                       ) : null}
-                    </dt>
-                    <dd className="shrink-0 font-bold text-foreground">{pct}%</dd>
-                  </div>
+                    </div>
+                    <div className="flex shrink-0 items-baseline gap-2">
+                      <span className="text-[11px] font-medium text-muted-foreground">{formatWon(item.spent)}</span>
+                      <span className="w-8 text-right font-bold text-foreground">{pct}%</span>
+                    </div>
+                  </li>
                 );
               })}
-            </dl>
+            </ul>
             <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
               <span className="text-muted-foreground">총 지출</span>
               <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>

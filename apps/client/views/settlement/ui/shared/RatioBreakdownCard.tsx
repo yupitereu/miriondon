@@ -58,8 +58,8 @@ export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyTex
   const savingPct = 100 - consumptionPct;
 
   return (
-    <div className="flex flex-1 flex-col gap-3 pt-5">
-      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+    <div className="flex flex-1 flex-col gap-3.5">
+      <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
         {safeConsumption > 0 ? (
           <div
             title={`${CATEGORY_NATURE_LABELS.consumption} ${consumptionPct}%`}
@@ -76,21 +76,27 @@ export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyTex
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-1 items-start gap-x-3 gap-y-1.5 text-xs tabular-nums sm:grid-cols-2">
-        <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <dt className="flex min-w-0 items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
-            <span className="truncate text-muted-foreground">{CATEGORY_NATURE_LABELS.consumption}</span>
+      <dl className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
+          <dt className="flex items-center justify-between gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
+              <span className="truncate font-medium text-muted-foreground">{CATEGORY_NATURE_LABELS.consumption}</span>
+            </span>
+            <span className="shrink-0 font-extrabold text-expense">{consumptionPct}%</span>
           </dt>
-          <dd className="shrink-0 font-bold text-foreground">{consumptionPct}%</dd>
+          <dd className="truncate text-sm font-bold text-foreground">{formatWon(safeConsumption)}</dd>
         </div>
 
-        <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <dt className="flex min-w-0 items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
-            <span className="truncate text-muted-foreground">{CATEGORY_NATURE_LABELS.saving_investment}</span>
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
+          <dt className="flex items-center justify-between gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-income" />
+              <span className="truncate font-medium text-muted-foreground">{CATEGORY_NATURE_LABELS.saving_investment}</span>
+            </span>
+            <span className="shrink-0 font-extrabold text-income">{savingPct}%</span>
           </dt>
-          <dd className="shrink-0 font-bold text-foreground">{savingPct}%</dd>
+          <dd className="truncate text-sm font-bold text-foreground">{formatWon(safeSaving)}</dd>
         </div>
       </dl>
 

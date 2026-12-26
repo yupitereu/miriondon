@@ -242,6 +242,7 @@ export interface AnnualSettlementIncomeItemDto {
   month: number;
   ownerMemberId: string;
   kind: string;
+  payer?: string | null;
   status: 'received' | 'pending';
   isFixed: boolean;
   payments: SettlementIncomeLineDto[];

@@ -6,18 +6,21 @@ import type { ComponentProps } from 'react';
 
 import { cn } from '../../lib/utils';
 
-const progressIndicatorVariants = cva('h-full w-full flex-1 rounded-full transition-transform duration-300 ease-out', {
-  variants: {
-    variant: {
-      default: 'bg-primary',
-      expense: 'bg-expense',
-      over: 'bg-destructive'
+const progressIndicatorVariants = cva(
+  'relative h-full w-full flex-1 overflow-hidden rounded-full transition-transform duration-300 ease-out after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:h-1/2 after:bg-linear-to-b after:from-white/30 after:to-transparent',
+  {
+    variants: {
+      variant: {
+        default: 'bg-linear-to-r from-primary/85 to-primary',
+        expense: 'bg-linear-to-r from-expense/80 to-expense',
+        over: 'bg-linear-to-r from-destructive/85 to-destructive'
+      }
+    },
+    defaultVariants: {
+      variant: 'default'
     }
-  },
-  defaultVariants: {
-    variant: 'default'
   }
-});
+);
 
 export interface ProgressBarProps extends Omit<ComponentProps<typeof ProgressPrimitive.Root>, 'value'>, VariantProps<typeof progressIndicatorVariants> {
   value: number;

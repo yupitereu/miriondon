@@ -243,6 +243,7 @@ export class SettlementAnnualService {
           month: incMonth,
           ownerMemberId: row.ownerMemberId,
           kind: INCOME_TYPE_LABEL_BY_CODE[row.incomeType] ?? row.incomeType,
+          payer: decrypt(row.payerCipher, 'incomes', row.id, 'payer')?.trim() || null,
           status: row.status === 'received' ? 'received' : 'pending',
           isFixed: row.sourceRuleId !== null,
           payments: lines.payments,

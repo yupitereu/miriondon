@@ -13,7 +13,7 @@ import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShel
 import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 import { AnnualSettlementView } from './AnnualSettlementView';
 
-import { useLedgerMemberProfiles, useLedgerSelection } from '@/entities/ledger';
+import { ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection } from '@/entities/ledger';
 import { AppShell } from '@/widgets/app-shell';
 
 /** 연간 결산 페이지 엔트리 스크린: 가계부·연도·구성원 필터 상태와 API 조회를 조합한다. */
@@ -54,19 +54,16 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
     }
   });
 
+  const currentYear = getSeoulCurrentPeriod().year;
+  const settingsQuery = useQuery({
+    ...ledgerSettingsQueryOptions(activeLedgerId),
+    enabled: Boolean(activeLedgerId) && periodYear >= currentYear
+  });
+
   const fallbackYearControl = <PeriodPicker mode="year" value={periodYear} onChange={handlePeriodYearChange} disabled valueWeight="semibold" />;
 
   if (profile.isPending || (Boolean(activeLedgerId) && (annualQuery.isPending || memberProfiles.isPending))) {
-    return (
-      <SettlementLoadingShell
-        title="연간 결산"
-        mode="annual"
-        ledgers={shellLedgers}
-        ledgerId={activeLedgerId}
-        onLedgerChange={setSelectedLedgerId}
-        periodControl={fallbackYearControl}
-      />
-    );
+    return <SettlementLoadingShell title="연간 결산" mode="annual" ledgers={shellLedgers} ledgerId={activeLedgerId} onLedgerChange={setSelectedLedgerId} periodControl={fallbackYearControl} />;
   }
 
   if (profile.isError || (Boolean(activeLedgerId) && (annualQuery.isError || memberProfiles.isError))) {
@@ -92,9 +89,25 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
     return <SettlementEmptyLedgerShell title="연간 결산" mode="annual" />;
   }
 
-  const currentYear = getSeoulCurrentPeriod().year;
   const annualData = annualQuery.data;
   const availableYears = annualData.availableYears;
+  const fixedExpenseRules =
+    annualData.year >= currentYear
+      ? (settingsQuery.data?.recurringRules ?? [])
+          .filter((rule) => rule.kind === 'expense' && rule.status === 'active')
+          .map((rule) => {
+            const monthlyAmount = Math.max(0, (Number(rule.amount) || 0) - (Number(rule.discountAmount) || 0));
+            return {
+              id: rule.id,
+              title: rule.title,
+              day: rule.day,
+              monthlyAmount,
+              annualAmount: monthlyAmount * 12
+            };
+          })
+          .filter((rule) => rule.monthlyAmount > 0)
+          .sort((a, b) => a.day - b.day || b.monthlyAmount - a.monthlyAmount)
+      : [];
   const minAvailableYear = availableYears[0] ?? currentYear;
   const maxAvailableYear = availableYears[availableYears.length - 1] ?? currentYear;
   const members = memberProfiles.data.profiles;
@@ -141,7 +154,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
       desktopActions={settlementActions}
     >
       <SettlementOnboardingChecklist ledgerId={activeLedgerId} hasCards={annualData.hasCards} onboarding={annualData.onboarding} />
-      <AnnualSettlementView data={annualData} selectedOwnerMemberIds={annualOwnerFilterIds} />
+      <AnnualSettlementView data={annualData} selectedOwnerMemberIds={annualOwnerFilterIds} fixedExpenseRules={fixedExpenseRules} />
     </AppShell>
   );
 };

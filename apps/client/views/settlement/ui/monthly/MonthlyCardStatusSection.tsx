@@ -1,8 +1,8 @@
 'use client';
 
 import { FilterMultiSelect, type PeriodMonthValue } from '@repo/ui-composition';
-import { Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
-import { ChevronDown } from 'lucide-react';
+import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { ChevronDown, CreditCard } from 'lucide-react';
 import { useState } from 'react';
 
 import type { SettlementCardItem } from '../../model/monthly-settlement-data';
@@ -94,15 +94,18 @@ const CollapsibleBenefitSection = ({ month, visibleBenefits, totals }: { month: 
           className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
         >
           <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-            <span>합계 ({visibleBenefits.length}곳)</span>
+            <span>합계</span>
+            <Badge size="sm" variant="neutral" className="tabular-nums">
+              {visibleBenefits.length}곳
+            </Badge>
             <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
           </span>
           {renderBenefitValues(totals.discount, totals.points)}
         </button>
         {open ? (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="divide-y divide-border/70 border-t border-border">
             {visibleBenefits.map((item) => (
-              <li key={item.merchant} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+              <li key={item.merchant} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25">
                 <span className="min-w-0 flex-1 font-medium text-foreground break-keep">{item.merchant}</span>
                 <span className="shrink-0">{renderBenefitValues(item.discount, item.points)}</span>
               </li>
@@ -132,18 +135,21 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
           className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
         >
           <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-            <span>합계 ({items.length}건)</span>
+            <span>합계</span>
+            <Badge size="sm" variant="neutral" className="tabular-nums">
+              {items.length}건
+            </Badge>
             <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
           </span>
           <span className="font-bold text-foreground tabular-nums">{formatWon(totalAmount)}</span>
         </button>
         {open ? (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="divide-y divide-border/70 border-t border-border">
             {items.map((item) => (
-              <li key={item.occurrenceId} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
+              <li key={item.occurrenceId} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
+                    <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
                     <span className="font-medium text-foreground break-keep">{item.merchant}</span>
                   </div>
                   {item.payableAmount !== item.performanceAmount ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p> : null}
@@ -254,16 +260,30 @@ export const MonthlyCardStatusSection = ({
           <>
             {activeCards.length ? renderCardGrid(activeCards) : <p className="py-2 text-center text-sm text-muted-foreground">이번 달 사용 내역이 있는 카드가 없어요.</p>}
             {unusedCards.length ? (
-              <div className="border-t border-border">
+              <div className="pt-1">
                 <button
                   type="button"
                   aria-expanded={unusedOpen}
                   aria-controls="monthly-unused-cards"
                   onClick={() => setUnusedOpen((open) => !open)}
-                  className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-semibold text-primary"
+                  className={cn(
+                    'flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                    unusedOpen ? 'border-primary/35 bg-primary-tint/50' : 'border-border-strong/80 bg-background/80 hover:border-primary/35 hover:bg-primary-tint/35'
+                  )}
                 >
-                  <span>미사용 카드 ({unusedCards.length}장)</span>
-                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-200', unusedOpen && 'rotate-180')} />
+                  <span className="inline-flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
+                      <CreditCard aria-hidden="true" className="size-3.5" />
+                    </span>
+                    <span className="truncate text-sm font-bold text-foreground">미사용 카드</span>
+                    <Badge size="sm" variant="wine" className="shrink-0 tabular-nums">
+                      {unusedCards.length}장
+                    </Badge>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                    <span>{unusedOpen ? '접기' : '펼치기'}</span>
+                    <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform duration-200', unusedOpen && 'rotate-180')} />
+                  </span>
                 </button>
                 <div
                   id="monthly-unused-cards"
@@ -274,7 +294,7 @@ export const MonthlyCardStatusSection = ({
                   )}
                 >
                   <div className="min-h-0 overflow-hidden" inert={!unusedOpen || undefined}>
-                    <div className="pt-1">{renderCardGrid(unusedCards)}</div>
+                    <div className="pt-3">{renderCardGrid(unusedCards)}</div>
                   </div>
                 </div>
               </div>

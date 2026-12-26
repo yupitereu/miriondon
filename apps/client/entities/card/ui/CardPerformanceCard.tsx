@@ -1,15 +1,22 @@
 'use client';
 
-import { ResponsiveOverlay, ResponsiveOverlayBody, ResponsiveOverlayContent, ResponsiveOverlayHeader, ResponsiveOverlayTitle } from '@repo/ui-composition';
-import { Badge, cn } from '@repo/ui-core';
+import {
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import { Badge, Button, NoticeBox, cn } from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { CardPerformanceItem, CardPerformanceRuleProgress, CardTierItem } from '../model/types';
 
 import { CardBenefitGuide } from './CardBenefitGuide';
-import { CardConditionText } from './CardConditionText';
-import { getIssuerPlateStyle, MiniCardPlate } from './MiniCardPlate';
+import { MiniCardPlate, resolvePlateStyle } from './MiniCardPlate';
 
 import { formatWon } from '@/shared/lib';
 
@@ -83,7 +90,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
   const currentMonthAppliedBenefits = appliedRules.map((rule) => {
     const appliedAmount = rule.applied?.amount ?? null;
     const tier = getAppliedTier(rule, Boolean(card.needsReview));
-    const description = tier?.benefits.map(({ name, limit }) => `- ${name}${limit ? ` · ${limit}` : ''}`).join('\n');
+    const benefits = !card.needsReview && tier?.benefits.length ? tier.benefits : [];
     const fallback = card.needsReview
       ? '카드 조건을 확인한 뒤 적용 혜택을 안내할 수 있어요.'
       : appliedAmount === null
@@ -92,43 +99,110 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
           ? '해당 실적 단계의 혜택 설명이 등록되지 않았어요.'
           : '인정 실적이 첫 단계 기준에 미달해요.';
 
-    return { rule, appliedAmount, tier, description, fallback };
+    return { rule, appliedAmount, tier, benefits, fallback };
   });
   const performanceSectionTitle = period ? `${period.month}월 실적 현황` : '실적 현황';
-  const issuerPlate = card.issuer || card.last4 ? getIssuerPlateStyle(card.issuer ?? card.name) : null;
+  const issuerPlate = card.issuer || card.last4 ? resolvePlateStyle(card.issuer ?? card.name, card.plateColor) : null;
+  const progressFillClass = issuerPlate && !issuerPlate.isLight ? cn('bg-linear-to-r', issuerPlate.gradientClass) : 'bg-primary';
 
   return (
-    <div className={cn('relative flex flex-col gap-3 overflow-hidden rounded-xl border border-border-strong bg-background p-4 transition-colors', hasSheetTrigger && 'hover:border-primary/45')}>
-      {issuerPlate ? <span aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-0 h-1 bg-linear-to-r', issuerPlate.gradientClass)} /> : null}
+    <div
+      className={cn(
+        'group relative flex flex-col gap-3.5 overflow-hidden rounded-xl border border-border/90 bg-card p-4 shadow-2xs transition-all',
+        hasSheetTrigger && 'hover:border-primary/40 hover:shadow-sm'
+      )}
+    >
+      {issuerPlate ? (
+        <>
+          <span aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-linear-to-r', issuerPlate.gradientClass)} />
+          <span
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0.5 h-24 bg-linear-to-br opacity-[0.08] [mask-image:linear-gradient(to_bottom,black_0%,transparent_100%)]',
+              issuerPlate.gradientClass
+            )}
+          />
+        </>
+      ) : null}
       {hasSheetTrigger ? (
         <>
           <button
             type="button"
             aria-label={`${card.name} 카드 혜택 보기`}
             onClick={() => setBenefitOpen(true)}
-            className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           />
           <ResponsiveOverlay open={benefitOpen} onOpenChange={setBenefitOpen}>
-            <ResponsiveOverlayContent size="xl" aria-describedby={undefined}>
+            <ResponsiveOverlayContent size="xl" {...(!card.meta ? { 'aria-describedby': undefined } : {})}>
               <ResponsiveOverlayHeader>
-                <ResponsiveOverlayTitle>{card.name}</ResponsiveOverlayTitle>
+                <div className="flex items-center gap-3">
+                  {card.issuer || card.last4 ? (
+                    <MiniCardPlate
+                      issuer={card.issuer ?? card.name}
+                      last4={card.last4}
+                      kind={card.kind}
+                      color={card.plateColor}
+                      orientation={card.plateOrientation ?? 'vertical'}
+                      label={card.plateLabel}
+                      size="sm"
+                    />
+                  ) : null}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <ResponsiveOverlayTitle className="truncate">{card.name}</ResponsiveOverlayTitle>
+                    {card.meta ? <ResponsiveOverlayDescription className="truncate">{card.meta}</ResponsiveOverlayDescription> : null}
+                  </div>
+                </div>
               </ResponsiveOverlayHeader>
-              <ResponsiveOverlayBody sheetClassName="max-h-[65dvh] gap-4 pb-1" dialogClassName="gap-4">
-                {card.needsReview ? <p className="text-xs font-medium text-warning">카드 조건을 확인해 주세요.</p> : null}
+              <ResponsiveOverlayBody sheetClassName="max-h-[70dvh] gap-5 pb-1" dialogClassName="gap-5">
+                {card.needsReview ? <NoticeBox variant="warning">카드 실적·혜택 조건을 확인해 주세요.</NoticeBox> : null}
                 {currentMonthAppliedBenefits.length ? (
                   <section className="flex flex-col gap-2">
                     <h3 className="text-sm font-bold text-foreground">{period ? `${period.month}월 적용 혜택` : '이번 달 적용 혜택'}</h3>
-                    <div className="flex flex-col gap-2">
-                      {currentMonthAppliedBenefits.map(({ rule, appliedAmount, tier, description, fallback }) => (
-                        <div key={rule.id} className="rounded-xl border border-border p-3.5 sm:p-4">
-                          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                            <p className="text-sm font-semibold text-foreground">{formatRuleKindLabel(rule.title)}</p>
-                            <p className="text-xs text-muted-foreground tabular-nums">
-                              {rule.applied?.basisLabel ?? '인정 실적'} · {appliedAmount === null ? '확인 필요' : formatWon(appliedAmount)}
-                              {tier ? ` · ${tier.step}단계` : ''}
+                    <div className="flex flex-col gap-2.5">
+                      {currentMonthAppliedBenefits.map(({ rule, appliedAmount, tier, benefits, fallback }) => (
+                        <div key={rule.id} className="overflow-hidden rounded-xl border border-border bg-card">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/40 px-3.5 py-2.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <p className="truncate text-xs font-bold text-foreground sm:text-[13px]">{formatRuleKindLabel(rule.title)}</p>
+                              {card.needsReview ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  조건 확인 필요
+                                </Badge>
+                              ) : appliedAmount === null ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  실적 확인 필요
+                                </Badge>
+                              ) : tier ? (
+                                <Badge size="sm" variant="positive" className="shrink-0">
+                                  {tier.step}단계 적용 중
+                                </Badge>
+                              ) : (
+                                <Badge size="sm" variant="neutral" className="shrink-0">
+                                  실적 미달
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs font-medium text-muted-foreground tabular-nums">
+                              {rule.applied?.basisLabel ?? '인정 실적'}{' '}
+                              <span className="font-bold text-foreground">{appliedAmount === null ? '확인 필요' : formatWon(appliedAmount)}</span>
                             </p>
                           </div>
-                          <CardConditionText text={description} fallback={fallback} />
+                          {benefits.length > 0 ? (
+                            <ul className="divide-y divide-border/60 px-3.5 py-1">
+                              {benefits.map((benefit, idx) => (
+                                <li key={`${benefit.name}-${idx}`} className="flex items-start justify-between gap-3 py-2.5">
+                                  <span className="min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground break-keep">{benefit.name}</span>
+                                  {benefit.limit ? (
+                                    <Badge size="sm" variant="wine" className="mt-0.5 shrink-0 tabular-nums">
+                                      {benefit.limit}
+                                    </Badge>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="px-3.5 py-3 text-xs leading-relaxed text-muted-foreground break-keep">{fallback}</p>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -138,6 +212,11 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                 {performanceDetails}
                 <CardBenefitGuide guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
               </ResponsiveOverlayBody>
+              <ResponsiveOverlayFooter>
+                <Button type="button" variant="primary" size="md" className="w-full sm:w-auto" onClick={() => setBenefitOpen(false)}>
+                  닫기
+                </Button>
+              </ResponsiveOverlayFooter>
             </ResponsiveOverlayContent>
           </ResponsiveOverlay>
         </>
@@ -164,16 +243,18 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
           </div>
         </div>
         {hasSheetTrigger ? (
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-background/80 text-muted-foreground ring-1 ring-inset ring-border/80 transition-colors group-hover:bg-primary group-hover:text-primary-foreground group-hover:ring-primary">
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </span>
         ) : totalAmount !== null ? (
           <span className="shrink-0 text-xl font-extrabold tracking-tight text-foreground tabular-nums">{formatWon(totalAmount)}</span>
         ) : null}
       </div>
 
-      {paymentSummary ? <div className="relative z-20 border-t border-border pt-3">{paymentSummary}</div> : null}
+      {paymentSummary ? <div className="relative z-20">{paymentSummary}</div> : null}
 
       {hasSheetTrigger && (appliedRules.length > 0 || isAllNoCondition || Boolean(benefitSummary)) ? (
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
+        <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
           {appliedRules.length > 0 || isAllNoCondition ? (
             <>
               <p className="text-xs font-bold text-foreground">{appliedRules[0]?.applied?.title ?? (period ? `${period.month}월 적용 혜택` : '적용 혜택')}</p>
@@ -218,9 +299,9 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
       ) : null}
 
       {!isAllNoCondition ? (
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
+        <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
           <p className="text-xs font-bold text-foreground">{performanceSectionTitle}</p>
-          <div className="divide-y divide-border">
+          <div className="divide-y divide-border/60">
             {resolvedRules.map((rule) => {
               const status = rule.isNoCondition || rule.currentAmount === null ? null : getCardStatusSummary(rule.currentAmount, rule.tiers, rule.rollingAverageMonths);
 
@@ -265,13 +346,16 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                           return (
                             <div key={tier.step} className="relative flex-1">
                               <div className={cn('h-progress-track w-full overflow-hidden bg-muted', isFirst && 'rounded-l-full', isLast && 'rounded-r-full')}>
-                                <div className="h-full bg-primary transition-all" style={{ width: `${progressPct}%` }} />
+                                <div className={cn('relative h-full overflow-hidden transition-all', progressFillClass)} style={{ width: `${progressPct}%` }}>
+                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/35 to-transparent" />
+                                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-white/15 to-white/30" />
+                                </div>
                               </div>
                               <span
                                 aria-hidden
                                 className={cn(
-                                  'absolute right-0 top-1/2 z-10 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full',
-                                  achieved ? 'bg-primary' : 'border border-border-strong bg-background'
+                                  'absolute right-0 top-1/2 z-10 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full ring-2 ring-card',
+                                  achieved ? progressFillClass : 'border border-border-strong bg-card'
                                 )}
                               />
                             </div>

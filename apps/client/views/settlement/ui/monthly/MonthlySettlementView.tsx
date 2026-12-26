@@ -16,6 +16,7 @@ import { MonthlyCardAccountPayments } from './MonthlyCardAccountPayments';
 import { MonthlyCardStatusSection } from './MonthlyCardStatusSection';
 import { MonthlyIncomeSection } from './MonthlyIncomeSection';
 import { MonthlyOverviewCharts } from './MonthlyOverviewCharts';
+import { MonthlySpendingReviewModal } from './MonthlySpendingReviewModal';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { SettlementExpenseStructureDto, SettlementInitialCarryoverDto } from '@/shared/types';
@@ -144,7 +145,13 @@ export const MonthlySettlementView = ({
     { label: '지출', value: formatWon(totals.spent) }
   ];
   const incomeSection = (
-    <MonthlyIncomeSection filteredMonthIncomes={filteredMonthIncomes} filteredIncomeTotal={filteredIncomeTotal} incomeMonthDiff={incomeMonthDiff} previousMonthNumber={previousMonth.month} />
+    <MonthlyIncomeSection
+      periodMonth={periodMonth}
+      filteredMonthIncomes={filteredMonthIncomes}
+      filteredIncomeTotal={filteredIncomeTotal}
+      incomeMonthDiff={incomeMonthDiff}
+      previousMonthNumber={previousMonth.month}
+    />
   );
 
   const emptyCardStatus = (
@@ -228,6 +235,10 @@ export const MonthlySettlementView = ({
             />
           </section>
 
+          {isAllOwners && referenceDay > 0 && confirmedSpent > 0 && totalConsumptionSpent > 0 ? (
+            <MonthlySpendingReviewModal ledgerId={ledgerId} periodMonth={periodMonth} referenceDay={referenceDay} />
+          ) : null}
+
           <MonthlyOverviewCharts
             hasMonthIncome={hasMonthIncome}
             budgetIncome={budgetIncome}
@@ -243,23 +254,28 @@ export const MonthlySettlementView = ({
 
           <MonthlyCardAccountPayments ledgerId={ledgerId} accountPayments={accountPayments} period={periodMonth} selectedOwnerMemberIds={isAllOwners ? null : selectedOwnerMemberIds} />
 
-          <MonthlyBudgetSection
-            periodMonth={periodMonth}
-            previousMonth={previousMonth}
-            budgetNatureFilter={budgetNatureFilter}
-            onChangeBudgetNatureFilter={onChangeBudgetNatureFilter}
-            sectionCategoryBudgets={sectionCategoryBudgets}
-            isAllOwners={isAllOwners}
-            hasSelectedOwners={hasSelectedOwners}
-            selectedOwnerSummary={selectedOwnerSummary}
-            filteredPrevExpenseTotal={filteredPrevExpenseTotal}
-            dailyCumulativeCurrent={dailyCumulativeCurrent}
-            dailyCumulativePrevious={dailyCumulativePrevious}
-            referenceDay={referenceDay}
-            initialCarryoverAction={
-              initialCarryover?.categories.length ? <InitialCarryoverEditor key={initialCarryover.monthId} ledgerId={ledgerId} period={periodMonth} initialCarryover={initialCarryover} /> : null
-            }
-          />
+          <div className={hasAnyCards ? 'grid grid-cols-1 gap-3 lg:grid-cols-2' : undefined}>
+            <MonthlyBudgetSection
+              ledgerId={ledgerId}
+              plannedSpent={plannedSpent}
+              periodMonth={periodMonth}
+              previousMonth={previousMonth}
+              budgetNatureFilter={budgetNatureFilter}
+              onChangeBudgetNatureFilter={onChangeBudgetNatureFilter}
+              sectionCategoryBudgets={sectionCategoryBudgets}
+              isAllOwners={isAllOwners}
+              hasSelectedOwners={hasSelectedOwners}
+              selectedOwnerSummary={selectedOwnerSummary}
+              filteredPrevExpenseTotal={filteredPrevExpenseTotal}
+              dailyCumulativeCurrent={dailyCumulativeCurrent}
+              dailyCumulativePrevious={dailyCumulativePrevious}
+              referenceDay={referenceDay}
+              initialCarryoverAction={
+                initialCarryover?.categories.length ? <InitialCarryoverEditor key={initialCarryover.monthId} ledgerId={ledgerId} period={periodMonth} initialCarryover={initialCarryover} /> : null
+              }
+            />
+            {hasAnyCards ? incomeSection : null}
+          </div>
         </>
       ) : activeCategoryCount === 0 ? (
         <Card className="flex flex-col items-center gap-3 py-8 text-center">
@@ -291,7 +307,7 @@ export const MonthlySettlementView = ({
         </div>
       ) : (
         <>
-          {incomeSection}
+          {!hasMonthBudgets ? incomeSection : null}
           <MonthlyCardStatusSection
             ledgerId={ledgerId}
             visibleCards={visibleCards}
