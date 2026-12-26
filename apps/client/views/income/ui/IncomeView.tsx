@@ -182,20 +182,18 @@ export const IncomeView = ({
 
       <Link
         href={`/income/budget?month=${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`}
-        className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] lg:p-4"
+        className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-3 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
       >
         <div className="flex min-w-0 items-center gap-2.5 lg:gap-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-income-tint text-income lg:size-10">
-            <PieChart aria-hidden="true" className="size-4 lg:size-5" />
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
+            <PieChart aria-hidden="true" className="size-4" />
           </span>
           <div className="min-w-0 flex flex-col gap-0.5">
             <span className="truncate text-xs font-bold text-foreground md:text-sm">월 예산 관리</span>
-            <span className="truncate text-[11px] font-semibold text-muted-foreground md:text-xs">{periodMonth.month}월 수입에 맞춰 분류별 예산을 조정해요</span>
+            <span className="truncate text-[11px] font-medium text-muted-foreground md:text-xs">{periodMonth.month}월 수입에 맞춰 분류별 예산을 조정해요</span>
           </div>
         </div>
-        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary lg:size-7">
-          <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
       </Link>
 
       <SearchFilterToolbar
@@ -208,7 +206,7 @@ export const IncomeView = ({
             onClick={() => setFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -295,7 +293,7 @@ export const IncomeView = ({
             </div>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap lg:w-16">
                       입금일
@@ -333,8 +331,8 @@ export const IncomeView = ({
                       <tr key={record.id} onClick={() => onEditIncome(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
                         <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
                         <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">
-                          <span className="inline-flex justify-center xl:hidden" title={kindLabel}>
-                            <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />
+                          <span className="inline-flex justify-center xl:hidden">
+                            <IncomeKindIcon kind={record.incomeType} size="xs" withChip />
                           </span>
                           <div className="hidden items-center justify-center gap-1.5 xl:inline-flex">
                             <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />
@@ -357,7 +355,7 @@ export const IncomeView = ({
                           <td className="px-2 py-4 text-center whitespace-nowrap">
                             {owner ? (
                               <>
-                                <span className="inline-flex justify-center xl:hidden" title={owner.name}>
+                                <span className="inline-flex justify-center xl:hidden">
                                   <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
                                 </span>
                                 <span className="hidden justify-center xl:inline-flex">

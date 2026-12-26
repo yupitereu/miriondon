@@ -180,7 +180,7 @@ export const ProfileAvatar = ({
     if (showNameOnHover) {
       return (
         <Tooltip delayDuration={120}>
-          <TooltipTrigger asChild>
+          <TooltipTrigger asChild onClick={(event) => event.stopPropagation()}>
             <span role="img" aria-label={name} className="inline-flex shrink-0 align-middle">
               {renderCircle(className)}
             </span>

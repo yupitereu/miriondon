@@ -28,9 +28,30 @@ export const useSettingsData = () => {
   return context;
 };
 const SETTING_SUB_MENU = [
-  { value: 'cards', label: '카드', icon: CreditCard, iconClass: 'bg-income-tint text-income' },
-  { value: 'fixed', label: '고정 수입 · 지출', icon: Repeat, iconClass: 'bg-warning-tint text-warning' },
-  { value: 'budget', label: '분류 · 예산', icon: Tags, iconClass: 'bg-positive-tint text-positive' }
+  {
+    value: 'cards',
+    label: '카드',
+    icon: CreditCard,
+    cardClass: 'border-income/20 bg-linear-to-b from-income-tint/35 to-card hover:border-income/45 hover:from-income-tint/55',
+    iconClass: 'bg-income-tint text-income ring-1 ring-inset ring-income/15',
+    chevronClass: 'group-hover:text-income'
+  },
+  {
+    value: 'fixed',
+    label: '고정 수입 · 지출',
+    icon: Repeat,
+    cardClass: 'border-warning/25 bg-linear-to-b from-warning-tint/35 to-card hover:border-warning/50 hover:from-warning-tint/55',
+    iconClass: 'bg-warning-tint text-warning ring-1 ring-inset ring-warning/20',
+    chevronClass: 'group-hover:text-warning'
+  },
+  {
+    value: 'budget',
+    label: '분류 · 예산',
+    icon: Tags,
+    cardClass: 'border-positive/20 bg-linear-to-b from-positive-tint/35 to-card hover:border-positive/45 hover:from-positive-tint/55',
+    iconClass: 'bg-positive-tint text-positive ring-1 ring-inset ring-positive/15',
+    chevronClass: 'group-hover:text-positive'
+  }
 ] as const;
 
 const SETTING_TAB_TITLES: Record<'ledger' | 'cards' | 'fixed' | 'budget', string> = {
@@ -173,18 +194,21 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-strong bg-card p-2.5 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] md:flex-row md:items-center md:gap-2 md:p-3 lg:gap-3 lg:p-4"
+                  className={cn(
+                    'group flex min-w-0 flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5',
+                    item.cardClass
+                  )}
                 >
                   <div className="flex w-full items-center justify-between gap-1 md:hidden">
                     <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
                       <NavIcon aria-hidden="true" className="size-3.5" />
                     </span>
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                    <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5', item.chevronClass)} />
                   </div>
 
-                  <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
-                    <span className={cn('hidden size-8 shrink-0 items-center justify-center rounded-xl md:inline-flex lg:size-10', item.iconClass)}>
-                      <NavIcon aria-hidden="true" className="size-4 lg:size-5" />
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+                    <span className={cn('hidden size-9 shrink-0 items-center justify-center rounded-lg md:inline-flex', item.iconClass)}>
+                      <NavIcon aria-hidden="true" className="size-4" />
                     </span>
                     <div className="min-w-0 flex flex-col gap-0.5">
                       <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
@@ -193,9 +217,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
                     </div>
                   </div>
 
-                  <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary md:inline-flex lg:size-7">
-                    <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-                  </span>
+                  <ChevronRight aria-hidden="true" className={cn('hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block', item.chevronClass)} />
                 </Link>
               );
             })}

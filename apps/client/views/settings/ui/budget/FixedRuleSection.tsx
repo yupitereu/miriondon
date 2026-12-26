@@ -324,7 +324,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                 onClick={() => setMobileFilterOpen(true)}
                 className={cn(
                   'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-                  selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+                  selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
                 )}
               >
                 <SlidersHorizontal className="size-4 shrink-0" />

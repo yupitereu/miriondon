@@ -45,7 +45,9 @@ export const MemberAvatar = ({
   const avatarVariant = profile.isNonMember ? 'non-member' : 'member';
   const avatarColor = profile.avatarColor as ProfileAvatarColor | undefined;
 
-  const avatar = <ProfileAvatar name={name} src={apiAssetUrl(profile.avatarSrc)} color={avatarColor} variant={avatarVariant} className={cn(sizeClass, className, 'cursor-default')} />;
+  const avatar = (
+    <ProfileAvatar name={name} src={apiAssetUrl(profile.avatarSrc)} color={avatarColor} variant={avatarVariant} showNameOnHover={variant === 'avatar'} className={cn(sizeClass, className, 'cursor-default')} />
+  );
 
   if (variant === 'avatar') return avatar;
 

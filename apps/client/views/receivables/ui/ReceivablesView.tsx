@@ -538,7 +538,7 @@ export const ReceivablesView = ({
 
                   {/* Tablet / PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
@@ -582,7 +582,7 @@ export const ReceivablesView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -711,7 +711,7 @@ export const ReceivablesView = ({
             {/* Tablet / PC Table (>= 768px) */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     {activeTab === 'waiting' ? (
                       <th className="w-12 py-0 pl-1 pr-0 text-left">

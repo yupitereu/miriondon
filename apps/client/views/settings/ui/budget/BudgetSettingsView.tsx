@@ -595,7 +595,7 @@ export const BudgetSettingsView = () => {
                         <button
                           type="button"
                           onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                          className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                          className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/75"
                         >
                           {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
                         </button>
@@ -720,7 +720,7 @@ export const BudgetSettingsView = () => {
                               <button
                                 type="button"
                                 onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                                className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                                className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/75"
                               >
                                 {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
                               </button>

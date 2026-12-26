@@ -373,8 +373,10 @@ export const ExpensesView = ({
       mobileValue: `준비 필요 ${prepareCount}건`,
       desktopValue: `준비 필요 ${prepareCount}건`,
       icon: WalletCards,
-      iconClass: 'bg-primary-tint text-primary',
-      valueClass: 'text-primary'
+      cardClass: 'border-primary/20 bg-linear-to-b from-primary-tint/35 to-card hover:border-primary/45 hover:from-primary-tint/55',
+      iconClass: 'bg-primary-tint text-primary ring-1 ring-inset ring-primary/15',
+      valueClass: 'text-primary',
+      chevronClass: 'group-hover:text-primary'
     },
     {
       href: '/installments',
@@ -382,8 +384,10 @@ export const ExpensesView = ({
       mobileValue: `진행중 ${data.activeInstallmentCount}건`,
       desktopValue: `진행중 ${data.activeInstallmentCount}건`,
       icon: CalendarRange,
-      iconClass: 'bg-muted text-foreground',
-      valueClass: 'text-muted-foreground'
+      cardClass: 'border-border/80 bg-linear-to-b from-muted/35 to-card hover:border-border-strong hover:from-muted/55',
+      iconClass: 'bg-muted text-foreground ring-1 ring-inset ring-border/70',
+      valueClass: 'text-muted-foreground',
+      chevronClass: 'group-hover:text-foreground'
     },
     {
       href: '/receivables',
@@ -391,8 +395,10 @@ export const ExpensesView = ({
       mobileValue: formatWon(totalUncollected),
       desktopValue: `미회수 ${formatWon(totalUncollected)}`,
       icon: HandCoins,
-      iconClass: 'bg-positive-tint text-positive',
-      valueClass: 'text-positive'
+      cardClass: 'border-positive/20 bg-linear-to-b from-positive-tint/35 to-card hover:border-positive/45 hover:from-positive-tint/55',
+      iconClass: 'bg-positive-tint text-positive ring-1 ring-inset ring-positive/15',
+      valueClass: 'text-positive',
+      chevronClass: 'group-hover:text-positive'
     }
   ] as const;
 
@@ -468,18 +474,21 @@ export const ExpensesView = ({
             <Link
               key={item.href}
               href={item.href}
-              className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-strong bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] md:flex-row md:items-center md:gap-2 md:p-3 lg:gap-3 lg:p-4"
+              className={cn(
+                'group flex min-w-0 flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5',
+                item.cardClass
+              )}
             >
               <div className="flex w-full items-center justify-between gap-1 md:hidden">
                 <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
                   <NavIcon className="size-3.5" />
                 </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5', item.chevronClass)} />
               </div>
 
-              <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
-                <span className={cn('hidden size-8 shrink-0 items-center justify-center rounded-xl md:inline-flex lg:size-10', item.iconClass)}>
-                  <NavIcon className="size-4 lg:size-5" />
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+                <span className={cn('hidden size-9 shrink-0 items-center justify-center rounded-lg md:inline-flex', item.iconClass)}>
+                  <NavIcon className="size-4" />
                 </span>
                 <div className="min-w-0 flex flex-col gap-0.5">
                   <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
@@ -488,9 +497,7 @@ export const ExpensesView = ({
                 </div>
               </div>
 
-              <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary md:inline-flex lg:size-7">
-                <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-              </span>
+              <ChevronRight className={cn('hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block', item.chevronClass)} />
             </Link>
           );
         })}
@@ -506,7 +513,7 @@ export const ExpensesView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -685,7 +692,7 @@ export const ExpensesView = ({
             {/* Tablet / PC Table (>= 768px) — 예정 지출과 결제 내역을 같은 thead 아래에 정렬 */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     <th scope="col" className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap lg:w-16">
                       날짜
@@ -778,7 +785,7 @@ export const ExpensesView = ({
                           </td>
                           {showMemberColumn ? (
                             <td className="px-2 py-3.5 text-center whitespace-nowrap opacity-85">
-                              <span className="inline-flex justify-center xl:hidden" title={item.userName}>
+                              <span className="inline-flex justify-center xl:hidden">
                                 <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
                               </span>
                               <span className="hidden justify-center xl:inline-flex">
@@ -829,7 +836,7 @@ export const ExpensesView = ({
                       </td>
                       {showMemberColumn ? (
                         <td className="px-2 py-4 text-center whitespace-nowrap">
-                          <span className="inline-flex justify-center xl:hidden" title={item.userName}>
+                          <span className="inline-flex justify-center xl:hidden">
                             <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
                           </span>
                           <span className="hidden justify-center xl:inline-flex">

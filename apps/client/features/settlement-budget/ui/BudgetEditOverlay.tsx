@@ -133,22 +133,20 @@ export const BudgetEditOverlay = ({
     ) : null;
 
   const summaryBar = (
-    <div className="shrink-0 rounded-xl border border-border bg-muted/25 px-3 py-2.5 sm:px-4">
-      <dl className="grid grid-cols-3 gap-1.5 tabular-nums sm:gap-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">수입 합계</dt>
-          <dd className={cn('text-xs font-bold whitespace-nowrap sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>{hasMonthIncome ? formatWon(budgetIncome) : '미등록'}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-2 sm:pl-2.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">예산 합계</dt>
-          <dd className="text-xs font-bold whitespace-nowrap text-foreground sm:text-sm">{draftTotal === null ? '—' : formatWon(draftTotal)}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-2 sm:pl-2.5">
-          <dt className="text-[11px] font-medium text-muted-foreground">수입 − 예산</dt>
-          <dd className={cn('text-xs font-extrabold whitespace-nowrap sm:text-sm', diffColorClass)}>{diffValueText}</dd>
-        </div>
-      </dl>
-    </div>
+    <dl className="grid shrink-0 grid-cols-3 divide-x divide-border/70 rounded-xl bg-muted/40 py-2.5 text-center tabular-nums">
+      <div className="min-w-0 px-2">
+        <dt className="text-[11px] font-medium text-muted-foreground">수입 합계</dt>
+        <dd className={cn('mt-0.5 truncate text-xs font-bold sm:text-sm', hasMonthIncome ? 'text-income' : 'text-muted-foreground')}>{hasMonthIncome ? formatWon(budgetIncome) : '미등록'}</dd>
+      </div>
+      <div className="min-w-0 px-2">
+        <dt className="text-[11px] font-medium text-muted-foreground">예산 합계</dt>
+        <dd className="mt-0.5 truncate text-xs font-bold text-foreground sm:text-sm">{draftTotal === null ? '—' : formatWon(draftTotal)}</dd>
+      </div>
+      <div className="min-w-0 px-2">
+        <dt className="text-[11px] font-medium text-muted-foreground">수입 − 예산</dt>
+        <dd className={cn('mt-0.5 truncate text-xs font-extrabold sm:text-sm', diffColorClass)}>{diffValueText}</dd>
+      </div>
+    </dl>
   );
 
   const formContent = (
@@ -211,7 +209,7 @@ export const BudgetEditOverlay = ({
                     onDraftChange((current) => ({ ...current, [item.id]: adjustedValue }));
                     onClearError();
                   }}
-                  className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary-tint/50"
+                  className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary-tint/75"
                 >
                   {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
                 </button>
@@ -221,17 +219,17 @@ export const BudgetEditOverlay = ({
         );
       })}
 
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-background/70 px-3 py-2.5 text-xs">
-        <span className="text-muted-foreground">분류를 추가하거나 수정하고 싶나요?</span>
-        <button
-          type="button"
-          onClick={() => void handleManageCategories()}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-bold whitespace-nowrap text-foreground transition-colors hover:text-primary"
-        >
+      <button
+        type="button"
+        onClick={() => void handleManageCategories()}
+        className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-primary/20 bg-linear-to-b from-primary-tint/30 to-card px-3.5 py-2.5 text-left text-xs transition-colors hover:border-primary/45 hover:from-primary-tint/50"
+      >
+        <span className="font-medium text-muted-foreground">분류 추가 · 수정</span>
+        <span className="inline-flex shrink-0 items-center gap-0.5 font-bold whitespace-nowrap text-primary">
           분류 관리
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-        </button>
-      </div>
+          <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </button>
 
       {error ? (
         <p role="alert" className="text-xs font-medium text-destructive">
