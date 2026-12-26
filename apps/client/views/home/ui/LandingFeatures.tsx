@@ -1,9 +1,19 @@
 import { Badge } from '@repo/ui-core';
-import { ArrowRight, BarChart3, Calculator, CalendarClock, Gift, HandCoins, Landmark, Lock, MousePointerClick, Search, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BarChart3, Calculator, CalendarClock, Gift, HandCoins, Landmark, MousePointerClick, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { LandingCalculatorButton } from './LandingCalculatorButton';
+import { LandingFundingSimulator } from './LandingFundingSimulator';
+import {
+  LandingAccountBalanceSimulator,
+  LandingCardBenefitSimulator,
+  LandingCardPerformanceSimulator,
+  LandingCardSearchSimulator,
+  LandingFamilyLedgerSimulator,
+  LandingInstallmentSimulator
+} from './LandingSimulators';
+import { LandingSplitBillSimulator } from './LandingSplitBillSimulator';
 import { renderLandingNumbers } from './landing-numbers';
 
 type FeatureCardProps = {
@@ -37,12 +47,6 @@ const FeatureCard = ({ icon: Icon, title, description, guideHref, tone, classNam
   </article>
 );
 
-const PERFORMANCE_STEPS = [
-  { amount: '50만', fill: '100%', achieved: true },
-  { amount: '100만', fill: '48%', achieved: false },
-  { amount: '150만', fill: '0%', achieved: false }
-];
-
 export const LandingFeatures = () => (
   <>
     <section id="features" className="scroll-mt-16 py-20 sm:py-24">
@@ -64,49 +68,7 @@ export const LandingFeatures = () => (
             tone="text-primary ring-primary/15"
             className="bg-linear-to-br from-primary-tint/65 via-primary-tint/25 to-card ring-primary/15 md:col-span-7"
           >
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-foreground">KB국민ONE 통장 · 카드 결제 계좌</p>
-                  <p className="mt-1 text-muted-foreground tabular-nums">{renderLandingNumbers('다음 출금일 · 12.14 (공휴일 반영)')}</p>
-                </div>
-                <span className="text-[11px] text-muted-foreground">납부 대기 = 확보 완료</span>
-              </div>
-              <div className="space-y-2 border-t border-border/70 pt-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.20 통신요금')}</span>
-                  <Badge size="sm" variant="positive">
-                    납부 대기
-                  </Badge>
-                  <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">55,000원</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.21 병원 진료')}</span>
-                  <Badge size="sm" variant="positive">
-                    납부 대기
-                  </Badge>
-                  <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">64,000원</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.24 마트 장보기')}</span>
-                  <Badge size="sm" variant="wine">
-                    납부 준비
-                  </Badge>
-                  <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">32,000원</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-keep font-medium text-foreground">{renderLandingNumbers('11.25 주유')}</span>
-                  <Badge size="sm" variant="wine">
-                    납부 준비
-                  </Badge>
-                  <span className="ml-auto shrink-0 font-semibold text-foreground tabular-nums">18,000원</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-                <p className="font-semibold text-foreground">납부 준비 합계 · 계좌로 옮길 금액</p>
-                <span className="text-sm font-extrabold text-primary tabular-nums">50,000원</span>
-              </div>
-            </div>
+            <LandingFundingSimulator />
           </FeatureCard>
 
           <FeatureCard
@@ -117,40 +79,7 @@ export const LandingFeatures = () => (
             tone="text-brand-secondary ring-brand-secondary/15"
             className="bg-linear-to-br from-brand-secondary/10 via-muted/35 to-card ring-brand-secondary/15 md:col-span-5"
           >
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-bold text-foreground">노트북 구매</span>
-                  <Badge size="sm" variant="neutral">
-                    {renderLandingNumbers('4/6회차')}
-                  </Badge>
-                </div>
-                <Badge size="sm" variant="wine">
-                  균등 분할
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/55 px-3 py-2 tabular-nums">
-                <span className="text-[11px] font-medium text-muted-foreground">원금 선결제 반영</span>
-                <span className="font-extrabold text-primary">−150,000원</span>
-              </div>
-              <div className="space-y-1.5 border-t border-border/70 pt-2.5 tabular-nums">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">{renderLandingNumbers('12월 청구 (4/6)')}</span>
-                  <span className="font-semibold text-foreground">
-                    <span className="mr-1.5 text-[11px] font-normal text-muted-foreground line-through">200,000원</span>
-                    150,000원
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">{renderLandingNumbers('01월 청구 (5/6)')}</span>
-                  <span className="font-semibold text-foreground">150,000원</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">{renderLandingNumbers('02월 청구 (6/6)')}</span>
-                  <span className="font-semibold text-foreground">150,000원</span>
-                </div>
-              </div>
-            </div>
+            <LandingInstallmentSimulator />
           </FeatureCard>
 
           <FeatureCard
@@ -161,10 +90,7 @@ export const LandingFeatures = () => (
             tone="text-expense ring-expense/15"
             className="bg-linear-to-br from-expense-tint/75 via-expense-tint/30 to-card ring-expense/15 md:col-span-12"
           >
-            <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
-              <AccountBalanceCard name="KB 국민ONE 통장" balance="1,100,000원" status="226,500원 부족" remaining="1,326,500원" isShort />
-              <AccountBalanceCard name="신한 주거래 통장" balance="620,000원" status="충분" remaining="567,300원" />
-            </div>
+            <LandingAccountBalanceSimulator />
           </FeatureCard>
         </div>
       </div>
@@ -189,25 +115,7 @@ export const LandingFeatures = () => (
             tone="text-income ring-income/15"
             className="bg-linear-to-br from-income-tint/60 via-income-tint/20 to-card ring-income/15 md:col-span-5"
           >
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-background px-3 py-2">
-                <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate font-semibold text-foreground">신한 Mr.Life</span>
-                <Badge size="sm" variant="income" className="ml-auto shrink-0">
-                  AI 탐색 완료
-                </Badge>
-              </div>
-              <div className="space-y-1.5 rounded-xl bg-muted/45 p-3 tabular-nums">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">전월 실적 구간</span>
-                  <span className="font-bold text-foreground">{renderLandingNumbers('30만 · 50만 · 100만원')}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">할인 거래 실적</span>
-                  <span className="font-semibold text-foreground">할인 후 결제액 반영</span>
-                </div>
-              </div>
-            </div>
+            <LandingCardSearchSimulator />
           </FeatureCard>
 
           <FeatureCard
@@ -218,48 +126,7 @@ export const LandingFeatures = () => (
             tone="text-warning ring-warning/20"
             className="bg-linear-to-br from-warning-tint/45 via-warning-tint/15 to-card ring-warning/20 md:col-span-7"
           >
-            <div className="space-y-3 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-foreground">{renderLandingNumbers('11월 실적')}</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="font-semibold text-foreground tabular-nums">740,000원</span>
-                    <Badge size="sm" variant="positive">
-                      {renderLandingNumbers('1단계 달성')}
-                    </Badge>
-                  </span>
-                </div>
-                <div className="relative flex h-1.5 w-full items-center">
-                  {PERFORMANCE_STEPS.map((step, index) => (
-                    <div key={step.amount} className="relative flex-1">
-                      <div className={`h-1.5 w-full overflow-hidden bg-muted ${index === 0 ? 'rounded-l-full' : ''} ${index === PERFORMANCE_STEPS.length - 1 ? 'rounded-r-full' : ''}`}>
-                        <div className="h-full bg-primary" style={{ width: step.fill }} />
-                      </div>
-                      <span
-                        aria-hidden="true"
-                        className={`absolute top-1/2 right-0 z-10 size-2 -translate-y-1/2 translate-x-1/2 rounded-full ${step.achieved ? 'bg-primary' : 'border border-border-strong bg-card'}`}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex w-full text-[10px] tabular-nums">
-                  {PERFORMANCE_STEPS.map((step) => (
-                    <span key={step.amount} className={`flex-1 text-right ${step.achieved ? 'font-semibold text-positive' : 'text-muted-foreground'}`}>
-                      {renderLandingNumbers(step.amount)}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1.5 border-t border-border/70 pt-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-foreground">연간 실적</span>
-                  <span className="font-semibold text-foreground tabular-nums">{renderLandingNumbers('4,250,000 / 6,000,000원')}</span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full w-[71%] rounded-full bg-primary" />
-                </div>
-              </div>
-            </div>
+            <LandingCardPerformanceSimulator />
           </FeatureCard>
 
           <FeatureCard
@@ -270,32 +137,7 @@ export const LandingFeatures = () => (
             tone="text-primary ring-primary/15"
             className="bg-linear-to-br from-primary-tint/55 via-primary-tint/20 to-card ring-primary/15 md:col-span-12"
           >
-            <div className="grid grid-cols-1 gap-3 text-xs tabular-nums md:grid-cols-3">
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-card/95 p-4 shadow-xs ring-1 ring-inset ring-border/70">
-                <span className="font-bold text-foreground">신한 Mr.Life</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="font-bold text-positive">12,000원</span>
-                  <span aria-hidden="true" className="text-border-strong">
-                    ·
-                  </span>
-                  <span className="font-bold text-primary">3,200P</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-card/95 p-4 shadow-xs ring-1 ring-inset ring-border/70">
-                <span className="font-bold text-foreground">현대카드 M</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="font-bold text-positive">8,500원</span>
-                  <span aria-hidden="true" className="text-border-strong">
-                    ·
-                  </span>
-                  <span className="font-bold text-primary">4,100P</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-primary-tint/60 p-4 ring-1 ring-inset ring-primary/20">
-                <span className="font-semibold text-foreground">이번 달 총 혜택</span>
-                <span className="text-sm font-extrabold text-primary">{renderLandingNumbers('27,800원 상당')}</span>
-              </div>
-            </div>
+            <LandingCardBenefitSimulator />
           </FeatureCard>
         </div>
       </div>
@@ -320,27 +162,7 @@ export const LandingFeatures = () => (
             tone="text-positive ring-positive/15"
             className="bg-linear-to-br from-positive-tint/55 via-positive-tint/20 to-card ring-positive/15 md:col-span-6"
           >
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-foreground">{renderLandingNumbers('11.22 모임 저녁 결제')}</span>
-                <span className="font-bold text-foreground tabular-nums">120,000원</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
-                <div className="rounded-xl bg-muted/45 px-3 py-2 ring-1 ring-inset ring-border/60">
-                  <span className="block text-[11px] text-muted-foreground">내 순생활비</span>
-                  <span className="mt-0.5 block text-sm font-extrabold text-expense tabular-nums">40,000원</span>
-                </div>
-                <div className="rounded-xl bg-muted/45 px-3 py-2 ring-1 ring-inset ring-border/60">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-muted-foreground">받을 돈</span>
-                    <Badge size="sm" variant="warning">
-                      미회수
-                    </Badge>
-                  </div>
-                  <span className="mt-0.5 block text-sm font-extrabold text-primary tabular-nums">80,000원</span>
-                </div>
-              </div>
-            </div>
+            <LandingSplitBillSimulator />
           </FeatureCard>
 
           <FeatureCard
@@ -351,39 +173,7 @@ export const LandingFeatures = () => (
             tone="text-brand-secondary ring-brand-secondary/15"
             className="bg-linear-to-br from-brand-secondary/10 via-card to-card ring-brand-secondary/15 md:col-span-6"
           >
-            <div className="space-y-2.5 rounded-2xl bg-card/95 p-4 text-xs shadow-xs ring-1 ring-inset ring-border/70">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint/70 px-2.5 py-1 font-semibold text-primary">
-                  <span className="size-2 rounded-full bg-primary" />
-                  영수 · 소유자
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border-strong bg-background px-2.5 py-1 font-semibold text-foreground">
-                  <span className="size-2 rounded-full bg-muted-foreground/60" />
-                  자녀 · 미참여
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-semibold text-foreground">
-                  <span className="size-2 rounded-full bg-brand-secondary" />
-                  영숙 · 공동 관리
-                </span>
-              </div>
-              <div className="space-y-2 border-t border-border/70 pt-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-foreground">미참여 가족 명의 통장·카드</span>
-                  <Badge size="sm" variant="positive">
-                    초대 없이 무료 관리
-                  </Badge>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                    <Lock aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    개인 투자 계좌
-                  </span>
-                  <Badge size="sm" variant="neutral">
-                    비공개 · 본인만 열람
-                  </Badge>
-                </div>
-              </div>
-            </div>
+            <LandingFamilyLedgerSimulator />
           </FeatureCard>
 
           <article className="flex flex-col gap-6 rounded-3xl bg-linear-to-br from-income-tint/45 via-card to-card p-6 ring-1 ring-inset ring-income/20 sm:p-7 md:col-span-12">
@@ -432,25 +222,4 @@ export const LandingFeatures = () => (
       </div>
     </section>
   </>
-);
-
-const AccountBalanceCard = ({ name, balance, status, remaining, isShort = false }: { name: string; balance: string; status: string; remaining: string; isShort?: boolean }) => (
-  <div className={`space-y-2 rounded-2xl border bg-card p-3.5 shadow-xs tabular-nums ${isShort ? 'border-destructive/35' : 'border-border'}`}>
-    <p className="font-bold text-foreground">{renderLandingNumbers(name)}</p>
-    <div className="space-y-1 border-t border-border/70 pt-2">
-      <div className="flex items-center justify-between gap-1.5">
-        <span className="inline-flex items-center gap-1 text-muted-foreground">
-          <span>현재 잔액</span>
-          <Badge size="sm" variant={isShort ? 'destructive' : 'positive'} className="font-bold">
-            {renderLandingNumbers(status)}
-          </Badge>
-        </span>
-        <span className="font-semibold text-foreground">{renderLandingNumbers(balance)}</span>
-      </div>
-      <div className="flex items-baseline justify-between gap-1.5">
-        <span className="text-muted-foreground">{renderLandingNumbers('11월 남은 납부액')}</span>
-        <span className={`font-extrabold ${isShort ? 'text-destructive' : 'text-primary'}`}>{renderLandingNumbers(remaining)}</span>
-      </div>
-    </div>
-  </div>
 );
