@@ -3,12 +3,17 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
-import { ComponentProps } from 'react';
+import { ComponentProps, useRef } from 'react';
 
+import { OverlayBackButton, OverlayCloseProvider } from '../../lib/overlay-back-button';
 import { cn } from '../../lib/utils';
 import { Icon } from '../icon/Icon';
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = ({ onOpenChange, ...props }: ComponentProps<typeof DialogPrimitive.Root>) => (
+  <OverlayCloseProvider onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root onOpenChange={onOpenChange} {...props} />
+  </OverlayCloseProvider>
+);
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
@@ -38,11 +43,18 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   preventOutsideDismiss?: boolean;
 }
 
-const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ref, ...props }: DialogContentProps) => {
+  const internalRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={(node) => {
+          internalRef.current = node;
+          if (typeof ref === 'function') ref(node);
+          else if (ref) ref.current = node;
+        }}
         data-dialog=""
         data-size={size ?? 'md'}
         className={cn(dialogContentVariants({ size }), className)}
@@ -64,6 +76,7 @@ const DialogContent = ({ className, size = 'md', children, showCloseButton = tru
         }}
         {...props}
       >
+        <OverlayBackButton contentRef={internalRef} />
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close

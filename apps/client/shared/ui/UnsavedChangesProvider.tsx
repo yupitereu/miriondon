@@ -1,6 +1,7 @@
 'use client';
 
 import { dialog } from '@repo/ui-composition';
+import { isOverlayHistoryCleanup } from '@repo/ui-core';
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
@@ -161,6 +162,10 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
     };
 
     const handlePopState = (event: PopStateEvent) => {
+      if (isOverlayHistoryCleanup()) {
+        currentIndex = readHistoryIndex(event.state) ?? currentIndex;
+        return;
+      }
       const targetIndex = readHistoryIndex(event.state);
       if (targetIndex === null) return;
 

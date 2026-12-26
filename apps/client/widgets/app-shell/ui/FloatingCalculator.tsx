@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, cn } from '@repo/ui-core';
+import { Button, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
 import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Scaling, Trash2, X } from 'lucide-react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -194,6 +194,21 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
 
   const height = picking ? Math.min(52, Math.max(44, available)) : mini ? 44 : Math.max(44, Math.min(heightFor(size), available));
   const visible = mode !== 'closed' && !surface?.suppressed && available >= height;
+  useOverlayBackButtonCallback(visible, () => {
+    if (sizeMenu) {
+      setSizeMenu(null);
+      return;
+    }
+    if (picking) {
+      changeMode('full');
+      return;
+    }
+    if (past) {
+      setPast(false);
+      return;
+    }
+    changeMode('closed');
+  });
   useLayoutEffect(() => {
     const field = formula.current;
     if (!field) return;

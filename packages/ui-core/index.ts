@@ -1,3 +1,4 @@
+export { isOverlayHistoryCleanup, useOverlayBackButtonCallback } from './lib/overlay-back-button';
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './components/accordion/Accordion';
 export { Badge, badgeVariants, type BadgeProps } from './components/badge/Badge';
 export { Button, buttonVariants, type ButtonProps } from './components/button/Button';

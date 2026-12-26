@@ -1,7 +1,7 @@
 'use client';
 
 import { toast } from '@repo/ui-composition';
-import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
+import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ArrowUp, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
@@ -465,6 +465,7 @@ export const AiChatPanel = ({
   const panelRef = useRef<HTMLElement>(null);
   const { isDesktop, interacting, hasCustomFrame, panelStyle, dragHandlers, createResizeHandlers, resetFrame } = useFloatingPanelFrame(panelRef, FRAME_STORAGE_KEY);
   const [mounted, setMounted] = useState(open);
+  useOverlayBackButtonCallback(open, onClose);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
