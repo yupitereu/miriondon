@@ -6,7 +6,12 @@ import { trackEvent } from './analytics';
 
 import type { AiActionReviewDto } from '@/shared/types';
 
-type ReviewAction = AiActionReviewDto & { carryovers?: AiActionReviewDto[]; onCarryoversSaved?: (amounts: Map<string, number>) => void };
+type SavedRecordLookup = { date: string; title: string; amount?: number | null };
+type ReviewAction = AiActionReviewDto & {
+  carryovers?: AiActionReviewDto[];
+  onCarryoversSaved?: (amounts: Map<string, number>) => void;
+  lookup?: SavedRecordLookup;
+};
 type Request = { ledgerId: string; action: ReviewAction; expires: number };
 let pending: Request | null = null;
 const listeners = new Set<() => void>();

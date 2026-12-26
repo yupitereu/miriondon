@@ -4,7 +4,7 @@ import { toast } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUp, ArrowUpRight, CheckCircle2, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -25,7 +25,7 @@ import { ledgerMemberProfilesQueryOptions } from '@/entities/ledger';
 import { monthlyExpensesQueryOptions } from '@/features/ledger-expense';
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
 import { apiClient } from '@/shared/api';
-import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, restoreChatFile, trackEvent } from '@/shared/lib';
+import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, requestAssistantReview, restoreChatFile, trackEvent } from '@/shared/lib';
 import type { AiChatResponseDto, AiNavigationActionDto, ChatWithAiAssistantRequest } from '@/shared/types';
 import type { AiChatEntrySource } from '@/shared/ui';
 
@@ -217,8 +217,21 @@ const reviewSteps = (drafts: AiDraftReviewItem[]) => {
   return { steps, index, current: steps[index] };
 };
 
-/** 검토 중에는 남은 초안을, 완료 후에는 저장 내역과 유형별 처리 결과를 보여 준다. */
-const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onReview: () => void }) => {
+const DRAFT_SAVED_PREVIEW_LIMIT = 3;
+
+/** 검토 중에는 남은 초안을, 완료 후에는 저장 내역과 바로 열기 액션을 깔끔한 결과 카드로 보여 준다. */
+const DraftSummary = ({
+  drafts,
+  onReview,
+  onOpenSavedItem,
+  onNavigate
+}: {
+  drafts: AiDraftReviewItem[];
+  onReview: () => void;
+  onOpenSavedItem?: (item: AiDraftReviewItem) => void;
+  onNavigate?: (path: string) => void;
+}) => {
+  const [expanded, setExpanded] = useState(false);
   const saved = drafts.filter((item) => item.saved);
   const pending = drafts.filter((item) => !item.saved && !item.skippedAtSave && item.selected);
   const { steps, index, current } = reviewSteps(drafts);
@@ -229,6 +242,127 @@ const DraftSummary = ({ drafts, onReview }: { drafts: AiDraftReviewItem[]; onRev
   const duplicates = pending.filter((item) => item.duplicateCandidates?.length && item.duplicateDecision !== 'include').length;
   const edits = pending.filter((item) => editTarget(item)).length;
   const excludedDuplicates = drafts.filter((item) => !item.saved && !item.skippedAtSave && !item.selected && (item.autoExcluded || item.duplicateDecision === 'exclude')).length;
+
+  if (complete && saved.length > 0) {
+    const visibleSaved = expanded ? saved : saved.slice(0, DRAFT_SAVED_PREVIEW_LIMIT);
+    const savedTotal = saved.reduce((sum, item) => sum + (item.amount ? item.amount - (item.cardDiscount ?? 0) : 0), 0);
+    const skippedCount = drafts.length - saved.length;
+    const destinations = Array.from(
+      new Map(
+        saved.map((item) => {
+          if (item.recurring) {
+            return item.kind === 'income' ? (['/settings/fixed#fixed-income', '고정 수입 보기'] as const) : (['/settings/fixed#fixed-expense', '고정 지출 보기'] as const);
+          }
+          const month = item.date.slice(0, 7);
+          return item.kind === 'income' ? ([`/income?month=${month}`, '수입 내역 보기'] as const) : ([`/expenses?month=${month}`, '지출 내역 보기'] as const);
+        })
+      ).entries()
+    );
+
+    return (
+      <div className="w-full overflow-hidden rounded-xl border border-positive/30 bg-card text-xs shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-positive-tint/45 px-3 py-2">
+          <span role="status" className="inline-flex items-center gap-1.5 font-bold text-positive">
+            <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
+            저장 완료 {saved.length}건
+          </span>
+          <div className="flex items-center gap-2 tabular-nums">
+            {skippedCount > 0 ? (
+              <span className="text-[11px] text-muted-foreground">
+                {mixed ? '건너뜀' : '적용 안 함'} {skippedCount}건
+              </span>
+            ) : null}
+            {savedTotal > 0 ? <span className="font-extrabold text-foreground">{savedTotal.toLocaleString('ko-KR')}원</span> : null}
+          </div>
+        </div>
+
+        {mixed ? (
+          <ol className="space-y-1.5 border-b border-border/70 bg-muted/20 px-3 py-2" aria-label="등록 단계">
+            {steps.map((step, i) => (
+              <li key={step.key} className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  {i + 1}. {step.label} {step.items.length}건
+                </span>
+                <Badge size="sm" variant="neutral">
+                  {step.result}
+                </Badge>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+
+        <ul className="divide-y divide-border/60">
+          {visibleSaved.map((item) => {
+            const netAmount = item.amount ? item.amount - (item.cardDiscount ?? 0) : null;
+            const dateText = item.recurring ? dayLabel(item.recurring.day) : item.date.slice(5).replace('-', '.');
+            const badgeVariant = item.kind === 'income' ? 'income' : 'expense';
+            const content = (
+              <>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{dateText}</span>
+                    <Badge size="sm" variant={badgeVariant}>
+                      {draftLabel(item)}
+                      {editTarget(item) ? ' 수정' : ''}
+                    </Badge>
+                  </div>
+                  <span className="truncate text-xs font-semibold text-foreground">{item.title}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="text-right tabular-nums">
+                    <span className={cn('block font-bold', item.kind === 'income' ? 'text-income' : 'text-expense')}>
+                      {netAmount !== null ? `${netAmount.toLocaleString('ko-KR')}원` : '금액 미확인'}
+                    </span>
+                    {item.cardDiscount && item.amount ? <span className="block text-[10px] text-muted-foreground">할인 전 {item.amount.toLocaleString('ko-KR')}원</span> : null}
+                    {item.cardPoints ? <span className="block text-[10px] text-primary">예상 적립 {item.cardPoints.toLocaleString('ko-KR')}P</span> : null}
+                  </div>
+                  {onOpenSavedItem ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/60" /> : null}
+                </div>
+              </>
+            );
+            return (
+              <li key={item.id}>
+                {onOpenSavedItem ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSavedItem(item)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2.5 px-3 py-2 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-between gap-2.5 px-3 py-2">{content}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {saved.length > DRAFT_SAVED_PREVIEW_LIMIT || (onNavigate && destinations.length > 0) ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/25 px-3 py-2">
+            {saved.length > DRAFT_SAVED_PREVIEW_LIMIT ? (
+              <button type="button" onClick={() => setExpanded((prev) => !prev)} className="cursor-pointer text-[11px] font-semibold text-primary hover:underline">
+                {expanded ? '접기' : `외 ${saved.length - DRAFT_SAVED_PREVIEW_LIMIT}건 더 보기`}
+              </button>
+            ) : (
+              <span className="text-[11px] text-muted-foreground">항목을 눌러 바로 확인할 수 있어요</span>
+            )}
+            {onNavigate && destinations.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {destinations.map(([path, label]) => (
+                  <button key={path} type="button" onClick={() => onNavigate(path)} className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-bold text-primary hover:underline">
+                    <span>{label}</span>
+                    <ArrowUpRight aria-hidden="true" className="size-3" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   const rows = mixed && !complete ? pending.slice(0, 3) : saved.length ? saved : pending.slice(0, 3);
 
   return (
@@ -1044,6 +1178,38 @@ export const AiChatPanel = ({
                         onReview={() => {
                           trackEvent('ai_draft_review_open', { draft_count: message.drafts?.length ?? 0 });
                           setActiveDraftMessageId(message.id);
+                        }}
+                        onOpenSavedItem={
+                          ledgerId
+                            ? (item) => {
+                                if (item.recurring) {
+                                  router.push(item.kind === 'income' ? '/settings/fixed#fixed-income' : '/settings/fixed#fixed-expense');
+                                  onClose();
+                                  return;
+                                }
+                                const month = item.date.slice(0, 7);
+                                const targetPath = item.kind === 'income' ? '/income' : '/expenses';
+                                requestAssistantReview(ledgerId, {
+                                  kind: item.kind === 'income' ? 'incomeEdit' : 'expenseEdit',
+                                  label: item.title,
+                                  targetId: editTarget(item) ?? null,
+                                  field: null,
+                                  month,
+                                  unit: null,
+                                  mode: null,
+                                  value: null,
+                                  lookup: { date: item.date, title: item.title, amount: item.amount ?? null }
+                                });
+                                if (pathname !== targetPath) {
+                                  router.push(`${targetPath}?month=${month}`);
+                                }
+                                onClose();
+                              }
+                            : undefined
+                        }
+                        onNavigate={(path) => {
+                          router.push(path);
+                          onClose();
                         }}
                       />
                     ) : null}

@@ -309,13 +309,37 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
         ) : null}
         {[
           ...(groupedExpenseEdits
-            ? [{ key: 'grouped-expense-edit', badge: '지출 수정', meta: `${expenseEditEntries.length}건`, buttonLabel: `지출 수정 한 번에 검토하기 (${expenseEditEntries.length}건)`, onClick: () => void openGroupedEdits('expense', expenseEditEntries) }]
+            ? [
+                {
+                  key: 'grouped-expense-edit',
+                  badge: '지출 수정',
+                  meta: `${expenseEditEntries.length}건`,
+                  buttonLabel: `지출 수정 한 번에 검토하기 (${expenseEditEntries.length}건)`,
+                  onClick: () => void openGroupedEdits('expense', expenseEditEntries)
+                }
+              ]
             : []),
           ...(groupedIncomeEdits
-            ? [{ key: 'grouped-income-edit', badge: '수입 수정', meta: `${incomeEditEntries.length}건`, buttonLabel: `수입 수정 한 번에 검토하기 (${incomeEditEntries.length}건)`, onClick: () => void openGroupedEdits('income', incomeEditEntries) }]
+            ? [
+                {
+                  key: 'grouped-income-edit',
+                  badge: '수입 수정',
+                  meta: `${incomeEditEntries.length}건`,
+                  buttonLabel: `수입 수정 한 번에 검토하기 (${incomeEditEntries.length}건)`,
+                  onClick: () => void openGroupedEdits('income', incomeEditEntries)
+                }
+              ]
             : []),
           ...(groupedCarryovers && carryovers[0]
-            ? [{ key: 'grouped-carryover', badge: '시작 이월금 변경', meta: carryovers[0].month ?? `${carryovers.length}건`, buttonLabel: `시작 이월금 한 번에 검토하기 (${carryovers.length}건)`, onClick: () => void open(items.indexOf(carryovers[0]!), carryovers[0]!) }]
+            ? [
+                {
+                  key: 'grouped-carryover',
+                  badge: '시작 이월금 변경',
+                  meta: carryovers[0].month ?? `${carryovers.length}건`,
+                  buttonLabel: `시작 이월금 한 번에 검토하기 (${carryovers.length}건)`,
+                  onClick: () => void open(items.indexOf(carryovers[0]!), carryovers[0]!)
+                }
+              ]
             : [])
         ].map((card) => (
           <li key={card.key} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
@@ -329,12 +353,12 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
           </li>
         ))}
         {groupedCompleted ? (
-          <li className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <li className="overflow-hidden rounded-xl border border-positive/30 bg-card text-xs shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-positive-tint/45 px-3 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {completedSavedCount > 0 ? (
-                  <span role="status" className="inline-flex items-center gap-1 font-semibold text-primary">
-                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                  <span role="status" className="inline-flex items-center gap-1.5 font-bold text-positive">
+                    <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
                     저장 완료 {completedSavedCount}건
                   </span>
                 ) : (
@@ -348,38 +372,56 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
                   </Badge>
                 ) : null}
               </div>
-              {completedSavedCount > 0 && completedSkippedCount > 0 ? <span className="text-muted-foreground">건너뜀 {completedSkippedCount}건</span> : null}
+              {completedSavedCount > 0 && completedSkippedCount > 0 ? <span className="text-[11px] text-muted-foreground">건너뜀 {completedSkippedCount}건</span> : null}
             </div>
-            <ul className="space-y-1 text-muted-foreground">
+            <ul className="divide-y divide-border/60">
               {visibleCompletedEntries.map(({ index, item }) => {
                 const { operation, title, amount, changes } = actionSummary(item);
                 const resultValue = amount ?? changes?.[0]?.to ?? null;
-                return (
-                  <li key={index} className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 break-words text-foreground">
+                const targetPath = item.outcome === 'saved' ? routes[item.kind] : undefined;
+                const rowContent = (
+                  <>
+                    <span className="min-w-0 flex-1 break-words text-foreground">
                       {!singleCompletedOperation ? <span className="font-medium text-muted-foreground">[{operation}] </span> : null}
                       <span className="font-semibold">{title || operation}</span>
                       {item.month ? <span className="text-muted-foreground"> · {item.month}</span> : null}
                       {item.outcome === 'skipped' ? <span className="text-muted-foreground"> · 건너뜀</span> : null}
                     </span>
-                    {resultValue ? <span className="shrink-0 text-right font-semibold tabular-nums text-foreground">{resultValue}</span> : null}
+                    {resultValue ? <span className="shrink-0 text-right font-bold tabular-nums text-foreground">{resultValue}</span> : null}
+                  </>
+                );
+                return (
+                  <li key={index}>
+                    {targetPath ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          router.push(item.month ? `${targetPath}?month=${item.month}` : targetPath);
+                          onClose();
+                        }}
+                        className="flex w-full cursor-pointer items-baseline justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-primary"
+                      >
+                        {rowContent}
+                      </button>
+                    ) : (
+                      <div className="flex items-baseline justify-between gap-2 px-3 py-2">{rowContent}</div>
+                    )}
                   </li>
                 );
               })}
             </ul>
             {completedEntries.length > COMPLETED_PREVIEW_LIMIT ? (
-              <button
-                type="button"
-                onClick={() => setCompletedExpanded((prev) => !prev)}
-                className="text-xs font-medium text-primary hover:underline"
-              >
-                {completedExpanded ? '접기' : `외 ${completedEntries.length - COMPLETED_PREVIEW_LIMIT}건 더 보기`}
-              </button>
+              <div className="border-t border-border/70 bg-muted/25 px-3 py-2">
+                <button type="button" onClick={() => setCompletedExpanded((prev) => !prev)} className="cursor-pointer text-[11px] font-semibold text-primary hover:underline">
+                  {completedExpanded ? '접기' : `외 ${completedEntries.length - COMPLETED_PREVIEW_LIMIT}건 더 보기`}
+                </button>
+              </div>
             ) : null}
           </li>
         ) : null}
         {items.map((item, index) => {
-          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || hiddenByCompleted?.has(index) || (groupedCarryovers && carryovers.includes(item))) return null;
+          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || hiddenByCompleted?.has(index) || (groupedCarryovers && carryovers.includes(item)))
+            return null;
           const { operation, title, detail, amount, changes } = actionSummary(item);
           const removal = item.kind.endsWith('Delete');
           const path = routes[item.kind];
