@@ -29,6 +29,7 @@ import {
 
 import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
+import { useDeferredOverlayClose } from '@/shared/ui';
 import { useUnsavedChanges } from '@/shared/ui';
 
 /** 소비 / 저축·투자 분류 유형 선택기. */
@@ -298,6 +299,7 @@ export const CategoryEditOverlay = ({
 
   const hasChanges = Boolean(category && (name.trim() !== category.name || nature !== category.type || color !== category.color || iconKey !== category.iconKey));
   useUnsavedChanges(hasChanges);
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
 
   if (!category) return null;
 
@@ -319,7 +321,7 @@ export const CategoryEditOverlay = ({
   };
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>분류 수정</ResponsiveOverlayTitle>
@@ -387,6 +389,7 @@ export const CategoryDisableOverlay = ({
   onConfirm: (categoryId: string, transferToCategoryId: string) => void;
 }) => {
   const [targetId, setTargetId] = useState(settlementTargets[0]?.id ?? '');
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   if (!category) return null;
 
   const effectiveTargetId = settlementTargets.some((item) => item.id === targetId) ? targetId : (settlementTargets[0]?.id ?? '');
@@ -395,7 +398,7 @@ export const CategoryDisableOverlay = ({
   const categoryCurrentBudget = toSafeInt(category.currentMonthBudget);
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{category.name} 비활성화</ResponsiveOverlayTitle>
@@ -484,11 +487,12 @@ export const CategoryDisableOverlay = ({
 
 /** 고정 지출·할부·미래 예정 거래 연결로 비활성화 불가 안내 모달. */
 export const CategoryBlockingOverlay = ({ category, recurringRules, onClose }: { category: LedgerCategoryItem | null; recurringRules: readonly LedgerRecurringRuleItem[]; onClose: () => void }) => {
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   if (!category) return null;
   const sections = buildCategoryUsageSections(category, recurringRules);
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>비활성화할 수 없어요</ResponsiveOverlayTitle>

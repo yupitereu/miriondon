@@ -21,7 +21,7 @@ import { createContext, useContext, useId, useState, type FormEvent, type ReactN
 import { apiClient } from '@/shared/api';
 import { useAssistantReview, formatWon } from '@/shared/lib';
 import type { SettlementInitialCarryoverDto, UpdateInitialCarryoversRequestDto } from '@/shared/types';
-import { useUnsavedChanges } from '@/shared/ui';
+import { useUnsavedChanges, useDeferredOverlayClose } from '@/shared/ui';
 
 type DraftCategory = SettlementInitialCarryoverDto['categories'][number] & { previousAmount: number | null };
 
@@ -71,6 +71,7 @@ export const InitialCarryoverEditor = (props: EditorProps) => {
 const CarryoverDialog = ({ ledgerId, period, initialCarryover, rows, reportSaved, close }: Session & { close: () => void }) => {
   const formId = useId();
   const queryClient = useQueryClient();
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(close);
   const [draft, setDraft] = useState(rows);
   const [error, setError] = useState('');
   const changes = draft.filter(({ amount, previousAmount }) => amount !== previousAmount);
@@ -115,7 +116,7 @@ const CarryoverDialog = ({ ledgerId, period, initialCarryover, rows, reportSaved
   };
 
   return (
-    <ResponsiveOverlay open onOpenChange={(next) => !next && !save.isPending && close()}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(next) => !next && !save.isPending && requestClose()}>
       <ResponsiveOverlayContent size="md" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>시작 이월금</ResponsiveOverlayTitle>

@@ -347,45 +347,37 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
         </div>
       ) : null}
 
-      {hasSheetTrigger && card.needsReview && appliedRules.length === 0 && !isAllNoCondition ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs">
-          <span className="font-medium text-warning break-keep">실적 조건 미설정 · 카드 설정에서 입력 필요</span>
-          <Badge variant="warning" className="shrink-0 whitespace-nowrap">
-            설정 필요
-          </Badge>
-        </div>
-      ) : null}
-
       {!isAllNoCondition ? (
         <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
           <p className="text-xs font-bold text-foreground">{performanceSectionTitle}</p>
           <div className="divide-y divide-border/60">
-            {resolvedRules.map((rule) => {
-              const status = rule.isNoCondition || rule.currentAmount === null ? null : getCardStatusSummary(rule.currentAmount, rule.tiers, rule.rollingAverageMonths);
+            {resolvedRules
+              .filter((rule) => !rule.isNoCondition)
+              .map((rule) => {
+                const status = rule.currentAmount === null ? null : getCardStatusSummary(rule.currentAmount, rule.tiers, rule.rollingAverageMonths);
 
-              if (rule.isNoCondition) {
                 return (
-                  <div key={rule.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-                    <span className="text-xs font-medium text-muted-foreground">{formatRuleKindLabel(rule.title)}</span>
-                    <span className="text-base font-bold text-foreground tabular-nums">{rule.currentAmount === null ? '미확인' : formatWon(rule.currentAmount)}</span>
-                  </div>
-                );
-              }
-
-              return (
                 <div key={rule.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <span className="text-xs font-semibold text-muted-foreground">{formatRuleKindLabel(rule.title)}</span>
                     {rule.periodCaption ? <span className="text-[11px] text-muted-foreground tabular-nums">{rule.periodCaption}</span> : null}
                   </div>
 
-                  {hasSheetTrigger ? (
+                  {rule.currentAmount === null ? (
+                    <p className={cn('text-xs font-medium break-keep', card.needsReview ? 'text-warning' : 'text-muted-foreground')}>
+                      {card.needsReview ? '카드 설정에서 실적 조건을 입력해 주세요.' : '실적이 아직 집계되지 않았어요.'}
+                    </p>
+                  ) : hasSheetTrigger ? (
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <span className="text-lg font-extrabold tracking-tight text-foreground tabular-nums">{rule.currentAmount === null ? '미확인' : formatWon(rule.currentAmount)}</span>
-                      {status ? (
+                      <span className="text-lg font-extrabold tracking-tight text-foreground tabular-nums">{formatWon(rule.currentAmount)}</span>
+                      {card.needsReview && rule.tiers.length === 0 ? (
+                        <span className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</span>
+                      ) : status ? (
                         <span className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</span>
                       ) : null}
                     </div>
+                  ) : card.needsReview && rule.tiers.length === 0 ? (
+                    <p className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</p>
                   ) : status ? (
                     <p className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</p>
                   ) : null}

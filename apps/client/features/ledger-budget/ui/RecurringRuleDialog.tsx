@@ -41,7 +41,7 @@ import { useLedgerMemberProfiles, useLedgerMonthKeys, type MemberTaxProfile } fr
 import { apiClient } from '@/shared/api';
 import { formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
+import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useDeferredOverlayClose, useUnsavedChanges } from '@/shared/ui';
 
 const EMPTY_MONTH_KEYS: readonly string[] = [];
 
@@ -418,11 +418,12 @@ export const RecurringRuleDialog = ({
   };
 
   useAssistantConfirmation(confirmDeleteOnOpen && rule && !review ? () => void handleDelete(true) : undefined);
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   const title = rule ? (kind === 'income' ? '고정 수입 수정' : '고정 지출 수정') : kind === 'income' ? '고정 수입 추가' : '고정 지출 추가';
   const description = kind === 'income' ? '신규 생성 월 장부에 입금 예정 수입으로 자동 추가할 기본 구성을 설정해요.' : '신규 생성 월 장부에 예정 지출로 자동 추가할 기본 구성을 설정해요.';
 
   return (
-    <ResponsiveOverlay open onOpenChange={(open) => !open && onClose()}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(open) => !open && requestClose()}>
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>

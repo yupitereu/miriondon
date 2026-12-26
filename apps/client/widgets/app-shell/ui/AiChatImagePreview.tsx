@@ -15,6 +15,7 @@ import {
 } from '../model/chat-file-preview';
 
 import { restoreChatFile } from '@/shared/lib';
+import { useDeferredOverlayClose } from '@/shared/ui';
 
 export type ChatFilePreviewState = {
   file: File;
@@ -176,9 +177,10 @@ export const ChatImagePreviewOverlay = ({
   }, [preview.file]);
 
   const data = loaded?.file === preview.file ? loaded.data : null;
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent size="lg">
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle className="truncate pr-6">{preview.file.name}</ResponsiveOverlayTitle>
