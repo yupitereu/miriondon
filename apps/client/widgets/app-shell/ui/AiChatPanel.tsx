@@ -251,7 +251,7 @@ const DraftSummary = ({
       new Map(
         saved.map((item) => {
           if (item.recurring) {
-            return item.kind === 'income' ? (['/settings/fixed#fixed-income', '고정 수입 보기'] as const) : (['/settings/fixed#fixed-expense', '고정 지출 보기'] as const);
+            return item.kind === 'income' ? (['/income/fixed', '고정 수입 보기'] as const) : (['/expenses/fixed', '고정 지출 보기'] as const);
           }
           const month = item.date.slice(0, 7);
           return item.kind === 'income' ? ([`/income?month=${month}`, '수입 내역 보기'] as const) : ([`/expenses?month=${month}`, '지출 내역 보기'] as const);
@@ -1184,7 +1184,7 @@ export const AiChatPanel = ({
                           ledgerId
                             ? (item) => {
                                 if (item.recurring) {
-                                  router.push(item.kind === 'income' ? '/settings/fixed#fixed-income' : '/settings/fixed#fixed-expense');
+                                  router.push(item.kind === 'income' ? '/income/fixed' : '/expenses/fixed');
                                   onClose();
                                   return;
                                 }

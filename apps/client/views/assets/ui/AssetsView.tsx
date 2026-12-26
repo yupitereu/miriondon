@@ -20,7 +20,8 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ArrowUpDown, Calculator, ChevronDown, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { ArrowUpDown, Calculator, ChevronDown, ChevronRight, CreditCard, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -446,6 +447,22 @@ export const AssetsView = ({
           }
         />
       </section>
+
+      <Link
+        href="/settings/cards"
+        className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card px-3 py-2.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15 md:size-9">
+            <CreditCard aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0 flex flex-col gap-0.5">
+            <span className="truncate text-xs font-bold text-foreground md:text-sm">카드 관리</span>
+            <span className="truncate text-[11px] font-medium text-muted-foreground md:text-xs">신용·체크카드 및 결제 계좌·실적 조건을 관리해요</span>
+          </div>
+        </div>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+      </Link>
 
       <SearchFilterToolbar
         ariaLabel="자산 검색 및 필터"

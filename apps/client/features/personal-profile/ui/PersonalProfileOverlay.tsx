@@ -283,7 +283,7 @@ const ProfileContent = ({
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-bold">보유 이용권</h3>
                     <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-0.5 px-2.5 text-xs">
-                      <Link href="/settings/ledger" onClick={() => onOpenChange(false)}>
+                      <Link href="/settings/plan" onClick={() => onOpenChange(false)}>
                         <span>사용하러 가기</span>
                         <ChevronRight aria-hidden="true" className="size-3.5" />
                       </Link>

@@ -231,7 +231,7 @@ describe('ExpensesView', () => {
     expect(screen.getByRole('link', { name: /납부 관리/ }).getAttribute('href')).toBe('/funds');
     expect(screen.getByRole('link', { name: /할부 현황/ }).getAttribute('href')).toBe('/installments');
     expect(screen.getByRole('link', { name: /1\/N 정산/ }).getAttribute('href')).toBe('/receivables');
-    expect(screen.getByRole('link', { name: '고정 지출 설정' }).getAttribute('href')).toBe('/settings/fixed#fixed-expense');
+    expect(screen.getByRole('link', { name: /고정 지출/ }).getAttribute('href')).toBe('/expenses/fixed');
     expect(screen.getAllByText('준비 필요 1건').length).toBeGreaterThan(0);
     expect(screen.getAllByText('진행중 2건').length).toBeGreaterThan(0);
     expect(screen.getAllByText('48,000원').length).toBeGreaterThanOrEqual(2);

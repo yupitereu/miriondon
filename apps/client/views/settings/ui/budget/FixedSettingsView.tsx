@@ -15,7 +15,7 @@ import { useOpenAssistant } from '@/widgets/app-shell';
 type Rule = LedgerSettingsResponseDto['recurringRules'][number];
 
 /** 가계부 고정 수입·고정 지출 목록과 추가/수정 모달을 조합하는 설정 화면. */
-export const FixedSettingsView = () => {
+export const FixedSettingsView = ({ section }: { section?: 'income' | 'expense' }) => {
   const { settings } = useSettingsData();
   const memberProfiles = useLedgerMemberProfiles(settings.ledger.id);
   const openAssistant = useOpenAssistant();
@@ -82,31 +82,35 @@ export const FixedSettingsView = () => {
   return (
     <>
       <div className="flex flex-col gap-5">
-        <FixedRuleSection
-          ledgerId={settings.ledger.id}
-          kind="income"
-          rules={settings.recurringRules.filter((rule) => rule.kind === 'income')}
-          resolveMember={resolveMember}
-          resolveBadgeLabel={resolveIncomeBadge}
-          resolveMethodLabel={resolveIncomeMethod}
-          resolveMethodVisual={resolveMethodVisual}
-          methodOrder={incomeMethodOrder}
-          onAdd={() => setEditor({ kind: 'income' })}
-          onEdit={(rule) => setEditor({ kind: 'income', rule })}
-        />
-        <FixedRuleSection
-          ledgerId={settings.ledger.id}
-          kind="expense"
-          rules={settings.recurringRules.filter((rule) => rule.kind === 'expense')}
-          resolveMember={resolveMember}
-          resolveBadgeLabel={resolveExpenseBadge}
-          resolveCategoryMeta={resolveExpenseCategoryMeta}
-          resolveMethodLabel={resolveExpenseMethod}
-          resolveMethodVisual={resolveMethodVisual}
-          methodOrder={expenseMethodOrder}
-          onAdd={() => setEditor({ kind: 'expense' })}
-          onEdit={(rule) => setEditor({ kind: 'expense', rule })}
-        />
+        {section !== 'expense' ? (
+          <FixedRuleSection
+            ledgerId={settings.ledger.id}
+            kind="income"
+            rules={settings.recurringRules.filter((rule) => rule.kind === 'income')}
+            resolveMember={resolveMember}
+            resolveBadgeLabel={resolveIncomeBadge}
+            resolveMethodLabel={resolveIncomeMethod}
+            resolveMethodVisual={resolveMethodVisual}
+            methodOrder={incomeMethodOrder}
+            onAdd={() => setEditor({ kind: 'income' })}
+            onEdit={(rule) => setEditor({ kind: 'income', rule })}
+          />
+        ) : null}
+        {section !== 'income' ? (
+          <FixedRuleSection
+            ledgerId={settings.ledger.id}
+            kind="expense"
+            rules={settings.recurringRules.filter((rule) => rule.kind === 'expense')}
+            resolveMember={resolveMember}
+            resolveBadgeLabel={resolveExpenseBadge}
+            resolveCategoryMeta={resolveExpenseCategoryMeta}
+            resolveMethodLabel={resolveExpenseMethod}
+            resolveMethodVisual={resolveMethodVisual}
+            methodOrder={expenseMethodOrder}
+            onAdd={() => setEditor({ kind: 'expense' })}
+            onEdit={(rule) => setEditor({ kind: 'expense', rule })}
+          />
+        ) : null}
       </div>
       {editor ? (
         <RecurringRuleDialog

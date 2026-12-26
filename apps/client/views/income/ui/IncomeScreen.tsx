@@ -647,7 +647,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
       onLedgerChange={setSelectedLedgerId}
       onAddIncome={handleAddIncome}
       onEditIncome={handleEditIncome}
-      onOpenFixedSettings={() => router.push('/settings/fixed#fixed-income')}
+      onOpenFixedSettings={() => router.push('/income/fixed')}
       overlays={overlays}
     />
   );

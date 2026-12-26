@@ -247,6 +247,8 @@ export const MobileBottomNav = ({
   const mobileLeftItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(0, 2).includes(item.key));
   const mobileRightItem = APP_NAV_ITEMS.find((item) => item.key === MOBILE_PRIMARY_NAV_KEYS[2]);
 
+  const [expandedMenuKey, setExpandedMenuKey] = useState<AppNavKey | null>(activeNav);
+
   const closeSheet = () => {
     setMobileMoreOpen(false);
     setSheetLedgerMenuOpen(false);
@@ -409,7 +411,9 @@ export const MobileBottomNav = ({
         open={mobileMoreOpen}
         onOpenChange={(open) => {
           setMobileMoreOpen(open);
-          if (!open) {
+          if (open) {
+            setExpandedMenuKey(activeNav);
+          } else {
             setSheetLedgerMenuOpen(false);
           }
         }}
@@ -420,171 +424,202 @@ export const MobileBottomNav = ({
               <BrandWordmark size="md" />
             </SheetTitle>
           </SheetHeader>
-          <SheetBody className="max-h-[70dvh] gap-3 overflow-y-auto pb-1">
-            {profile ? (
-              <button
-                type="button"
-                aria-label="내 정보"
-                onClick={() => {
-                  closeSheet();
-                  onOpenProfile?.();
-                }}
-                className="flex min-h-control-lg cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-8 shrink-0 text-xs" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-semibold">{profile.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{profile.email}</span>
-                </span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            ) : null}
+          <SheetBody className="max-h-[72dvh] gap-4 overflow-y-auto pb-1">
+            {profile || currentLedger ? (
+              <div className="flex flex-col gap-2 rounded-xl bg-muted/45 p-2.5">
+                {profile ? (
+                  <button
+                    type="button"
+                    aria-label="내 정보"
+                    onClick={() => {
+                      closeSheet();
+                      onOpenProfile?.();
+                    }}
+                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg bg-card/85 px-2.5 py-2 text-left transition-colors hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <ProfileAvatar name={profile.name} src={profile.avatarSrc} color={profile.avatarColor} fetchPriority={profile.avatarPriority ? 'high' : 'auto'} className="size-8 shrink-0 text-xs" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm font-bold text-foreground">{profile.name}</span>
+                      <span className="truncate text-[11px] text-muted-foreground">{profile.email}</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                ) : null}
 
-            {currentLedger ? (
-              <div className="flex flex-col gap-1.5 border-b border-border pb-3">
-                <span className="px-0.5 text-[11px] font-bold text-muted-foreground">가계부 선택</span>
-                <button
-                  type="button"
-                  aria-expanded={sheetLedgerMenuOpen}
-                  aria-label={`가계부 변경 (${currentLedger.name})`}
-                  onClick={() => setSheetLedgerMenuOpen((prev) => !prev)}
-                  className="inline-flex min-h-control-md w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-strong bg-card px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <LedgerIcon iconKey={currentLedger.iconKey} className="size-4 shrink-0 text-primary" />
-                    <span className="truncate">{currentLedger.name}</span>
-                  </span>
-                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', sheetLedgerMenuOpen && 'rotate-180')} />
-                </button>
-                {sheetLedgerMenuOpen ? (
-                  <div className="max-h-52 overflow-y-auto rounded-lg border border-border-strong bg-card p-1.5 shadow-sm">
-                    <LedgerOptionList
-                      ledgers={ledgers}
-                      currentLedgerId={currentLedger.id}
-                      onSelectLedger={onSelectLedger}
-                      onAfterAction={() => setSheetLedgerMenuOpen(false)}
-                      createLedgerHref={createLedgerHref}
-                      canCreateLedger={canCreateLedger}
-                    />
+                {currentLedger ? (
+                  <div className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-expanded={sheetLedgerMenuOpen}
+                      aria-label={`가계부 변경 (${currentLedger.name})`}
+                      onClick={() => setSheetLedgerMenuOpen((prev) => !prev)}
+                      className="inline-flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-strong/80 bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <LedgerIcon iconKey={currentLedger.iconKey} className="size-4 shrink-0 text-primary" />
+                        <span className="truncate">{currentLedger.name}</span>
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                        <span>변경</span>
+                        <ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform', sheetLedgerMenuOpen && 'rotate-180')} />
+                      </span>
+                    </button>
+                    {sheetLedgerMenuOpen ? (
+                      <div className="max-h-52 overflow-y-auto rounded-lg border border-border-strong bg-card p-1.5 shadow-sm">
+                        <LedgerOptionList
+                          ledgers={ledgers}
+                          currentLedgerId={currentLedger.id}
+                          onSelectLedger={onSelectLedger}
+                          onAfterAction={() => setSheetLedgerMenuOpen(false)}
+                          createLedgerHref={createLedgerHref}
+                          canCreateLedger={canCreateLedger}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               <span className="px-0.5 text-[11px] font-bold text-muted-foreground">메뉴</span>
-              {APP_NAV_ITEMS.map((item) => {
-                const NavIcon = item.icon;
-                const active = activeNav === item.key;
-                const hasChildren = Boolean(item.children?.length);
-                const parentActive = active && (!hasChildren || !item.children?.some((child) => isRouteActive(pathname, child.href)));
-                if (!hasChildren) {
+              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                {APP_NAV_ITEMS.map((item) => {
+                  const NavIcon = item.icon;
+                  const active = activeNav === item.key;
+                  const subItems =
+                    item.key === 'assets'
+                      ? [{ label: '자산 목록', href: item.href }, ...(item.children ?? [])]
+                      : item.key === 'income'
+                        ? [{ label: '수입 목록', href: item.href }, ...(item.children ?? [])]
+                        : item.key === 'expenses'
+                          ? [{ label: '지출 목록', href: item.href }, ...(item.children ?? [])]
+                          : item.key === 'settings'
+                            ? [{ label: '기본 설정', href: '/settings/ledger' }, ...(item.children ?? [])]
+                            : (item.children ?? []);
+                  const hasChildren = subItems.length > 0;
+                  const isExpanded = hasChildren && expandedMenuKey === item.key;
                   return (
-                    <Link
-                      key={item.key}
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={closeSheet}
-                      className={cn(
-                        'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                        active ? 'border-primary bg-primary-tint/50' : 'border-border bg-card hover:border-border-strong hover:bg-accent/40'
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}>
-                          <NavIcon aria-hidden="true" className="size-4" />
-                        </span>
-                        <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
-                      </div>
-                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    </Link>
-                  );
-                }
-                return (
-                  <div key={item.key} className={cn('overflow-hidden rounded-xl border bg-card', active ? 'border-primary/60' : 'border-border')}>
-                    <Link
-                      href={item.href}
-                      aria-current={parentActive ? 'page' : undefined}
-                      onClick={closeSheet}
-                      className={cn(
-                        'flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                        parentActive ? 'bg-primary-tint/50' : 'hover:bg-accent/40'
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', parentActive ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary')}
+                    <div key={item.key}>
+                      {hasChildren ? (
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpandedMenuKey((prev) => (prev === item.key ? null : item.key))}
+                          className={cn(
+                            'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                            active && 'bg-primary-tint/35'
+                          )}
                         >
-                          <NavIcon aria-hidden="true" className="size-4" />
-                        </span>
-                        <span className="truncate text-sm font-bold text-foreground">{item.pcLabel}</span>
-                      </div>
-                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    </Link>
-                    <div
-                      className={cn(
-                        'grid gap-1.5 border-t border-border/70 bg-muted/25 px-2.5 py-2',
-                        item.children?.length === 1 ? 'grid-cols-1' : item.children?.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={cn(
+                                'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                                active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary'
+                              )}
+                            >
+                              <NavIcon aria-hidden="true" className="size-3.5" />
+                            </span>
+                            <span className={cn('truncate text-sm font-bold', active ? 'text-primary' : 'text-foreground')}>{item.pcLabel}</span>
+                          </span>
+                          <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-180')} />
+                        </button>
+                      ) : (
+                        <Link
+                          href={item.href}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={closeSheet}
+                          className={cn(
+                            'flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                            active ? 'bg-primary-tint/45' : 'hover:bg-accent/40'
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={cn(
+                                'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                                active ? 'bg-primary text-primary-foreground' : 'bg-primary-tint text-primary'
+                              )}
+                            >
+                              <NavIcon aria-hidden="true" className="size-3.5" />
+                            </span>
+                            <span className={cn('truncate text-sm font-bold', active ? 'text-primary' : 'text-foreground')}>{item.pcLabel}</span>
+                          </span>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                        </Link>
                       )}
-                    >
-                      {item.children?.map((child) => {
-                        const childActive = isRouteActive(pathname, child.href);
-                        return (
-                          <Link
-                            key={child.href}
-                            href={child.href}
-                            aria-current={childActive ? 'page' : undefined}
-                            onClick={closeSheet}
-                            className={cn(
-                              'flex min-h-9 items-center justify-center rounded-lg border px-1.5 text-center text-[11px] leading-tight transition-colors break-keep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                              childActive ? 'border-primary/50 bg-primary-tint font-bold text-primary' : 'border-border bg-card font-medium text-foreground hover:bg-accent/40'
-                            )}
-                          >
-                            {child.label}
-                          </Link>
-                        );
-                      })}
+                      {hasChildren ? (
+                        <div
+                          aria-hidden={!isExpanded}
+                          className={cn(
+                            'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                            isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          )}
+                        >
+                          <div className="min-h-0 overflow-hidden" inert={!isExpanded || undefined}>
+                            <div className="flex flex-col gap-0.5 border-t border-border/60 bg-muted/25 py-1.5 pr-3 pl-11">
+                              {subItems.map((child) => {
+                                const childActive = child.href === item.href ? pathname === child.href : isRouteActive(pathname, child.href);
+                                return (
+                                  <Link
+                                    key={child.href}
+                                    href={child.href}
+                                    aria-current={childActive ? 'page' : undefined}
+                                    onClick={closeSheet}
+                                    className={cn(
+                                      'flex min-h-9 items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                                      childActive ? 'bg-primary-tint font-bold text-primary' : 'font-medium text-foreground/85 hover:bg-accent/60 hover:text-foreground'
+                                    )}
+                                  >
+                                    <span>{child.label}</span>
+                                    <ChevronRight aria-hidden="true" className={cn('size-3.5', childActive ? 'text-primary' : 'text-muted-foreground/70')} />
+                                  </Link>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-border pt-3">
-              <Link
-                href="/"
-                onClick={closeSheet}
-                className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                    <Home aria-hidden="true" className="size-4" />
-                  </span>
-                  <span className="truncate text-sm font-bold text-foreground">서비스 소개</span>
-                </div>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
-              {onOpenFeedback ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeSheet();
-                    onOpenFeedback();
-                  }}
-                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <div className="flex flex-col gap-1.5">
+              <span className="px-0.5 text-[11px] font-bold text-muted-foreground">기타</span>
+              <div className="divide-y divide-border/60 overflow-hidden rounded-xl bg-muted/35">
+                <Link
+                  href="/"
+                  onClick={closeSheet}
+                  className="flex min-h-10 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      <MessageSquarePlus aria-hidden="true" className="size-4" />
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Home aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">서비스 소개</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+                </Link>
+                {onOpenFeedback ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeSheet();
+                      onOpenFeedback();
+                    }}
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <MessageSquarePlus aria-hidden="true" className="size-4 shrink-0" />
+                      <span className="truncate">의견 · 버그 제보</span>
                     </span>
-                    <span className="truncate text-sm font-bold text-foreground">의견 · 버그 제보</span>
-                  </div>
-                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              ) : null}
-
-              <PwaInstallMenuButton variant="sheet" onBeforeOpen={closeSheet} />
+                    <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+                  </button>
+                ) : null}
+              </div>
             </div>
+
+            <PwaInstallMenuButton variant="sheet" onBeforeOpen={closeSheet} />
           </SheetBody>
         </SheetContent>
       </Sheet>

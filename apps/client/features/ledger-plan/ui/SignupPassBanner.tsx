@@ -51,7 +51,7 @@ export const SignupPassBanner = ({
       <div className="flex shrink-0 items-center gap-1">
         {hasOwnedLedger ? (
           <Button asChild size="sm" className="h-8 px-2.5 text-xs">
-            <Link href="/settings/ledger">사용하러 가기</Link>
+            <Link href="/settings/plan">사용하러 가기</Link>
           </Button>
         ) : onOpenProfile ? (
           <Button type="button" size="sm" onClick={onOpenProfile} className="h-8 px-2.5 text-xs">

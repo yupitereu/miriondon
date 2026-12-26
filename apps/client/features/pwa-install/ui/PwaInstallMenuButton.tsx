@@ -64,18 +64,21 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
         <button
           type="button"
           onClick={() => void handleOpen()}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="group flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-primary/25 bg-linear-to-r from-primary-tint/75 via-primary-tint/35 to-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/45 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
               <Smartphone aria-hidden="true" className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold text-foreground">홈 화면에 앱 추가</span>
+              <span className="block truncate text-xs font-bold text-primary">홈 화면에 앱 추가</span>
               <span className="block truncate text-[11px] text-muted-foreground">{isInApp ? '외부 브라우저로 열어 설치할 수 있어요' : '앱처럼 바로 열 수 있어요'}</span>
             </span>
           </div>
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-card px-2 py-0.5 text-[11px] font-bold text-primary ring-1 ring-inset ring-primary/20 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+            <span>{isNative ? '설치' : '안내'}</span>
+            <ChevronRight aria-hidden="true" className="size-3" />
+          </span>
         </button>
       ) : (
         <Card>

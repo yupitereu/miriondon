@@ -255,6 +255,14 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
   }
 
   const diffValueText = !hasMonthIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
+  const diffDescriptionText =
+    !hasMonthIncome || difference === null
+      ? `${periodMonth.month}월 수입을 등록하면 예산 합계와 바로 비교해 드려요.`
+      : difference === 0
+        ? `${periodMonth.month}월 수입을 예산에 모두 배분했어요.`
+        : difference > 0
+          ? `${periodMonth.month}월 수입 중 아직 예산으로 배분하지 않은 여유 금액이에요.`
+          : `예산 합계가 ${periodMonth.month}월 수입보다 많아요.`;
   const mismatchMonths = allMismatchMonthsQuery.data ?? [];
   const formatMismatchSummary = (items: typeof mismatchMonths) => {
     const label = (item: (typeof mismatchMonths)[number]) => `${item.year}.${String(item.month).padStart(2, '0')}`;
@@ -319,6 +327,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
             ) : null
           }
           value={diffValueText}
+          subContent={<p className="text-xs text-hero-foreground/85 break-keep">{diffDescriptionText}</p>}
           mobileSummary={[
             { label: '수입 합계', value: hasMonthIncome ? formatWon(budgetIncome) : '미등록' },
             { label: '예산 합계', value: draftTotal === null ? '—' : formatWon(draftTotal) }

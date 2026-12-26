@@ -456,7 +456,7 @@ export const AnnualBudgetExpenseCard = ({
           </ResponsiveOverlayBody>
           <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2">
             <Button asChild type="button" variant="outline" size="md">
-              <Link href="/settings/fixed#fixed-expense" onClick={() => setFixedSimModalOpen(false)}>
+              <Link href="/expenses/fixed" onClick={() => setFixedSimModalOpen(false)}>
                 고정 지출 설정
               </Link>
             </Button>

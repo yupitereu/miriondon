@@ -1,7 +1,7 @@
 'use client';
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
-import { TransactionListHeader, dialog } from '@repo/ui-composition';
+import { SummaryHeroCard, TransactionListHeader, dialog } from '@repo/ui-composition';
 import { Badge, Button, Card, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -154,7 +154,6 @@ export const BudgetSettingsView = () => {
   const difference = hasFixedIncome ? fixedIncomeTotal - activeDefaultBudgetTotal : null;
 
   const diffValueText = !hasFixedIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
-  const diffColorClass = !hasFixedIncome || difference === null ? 'text-muted-foreground' : difference === 0 ? 'text-foreground' : difference > 0 ? 'text-income' : 'text-expense';
   const diffDescriptionText =
     !hasFixedIncome || difference === null
       ? '고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.'
@@ -401,40 +400,32 @@ export const BudgetSettingsView = () => {
     <div className="flex flex-col gap-5">
       {!canConfigure ? <NoticeBox variant="warning">분류·예산 설정을 볼 수는 있지만, 현재 권한(구성원)으로는 수정할 수 없어요.</NoticeBox> : null}
 
-      {/* 상단 고정 수입 대비 기본 예산 비교 요약 박스 */}
-      <section className={cn(sectionClass, 'flex flex-col gap-section-gap')} aria-label="기본 예산 요약">
-        <div className="flex flex-col gap-1.5 tabular-nums">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col items-start gap-0.5">
-              <span className="text-sm font-semibold text-foreground">고정 수입 대비 차액</span>
-              <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
-            </div>
-            {!hasFixedIncome ? (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
-                <Link href="/settings/fixed">
-                  고정 수입 설정 <ArrowRight className="size-3.5" />
-                </Link>
-              </Button>
-            ) : difference !== null ? (
-              <Badge size="sm" variant={difference === 0 ? 'neutral' : difference > 0 ? 'income' : 'expense'}>
-                {difference === 0 ? '일치' : difference > 0 ? '추가 배정 필요' : '초과 배정'}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
-        </div>
-
-        <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3 tabular-nums">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
-            <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
-            <dt className="text-[11px] font-medium text-muted-foreground">기본 예산 총액</dt>
-            <dd className="text-sm font-bold whitespace-nowrap text-foreground">{formatWon(activeDefaultBudgetTotal)}</dd>
-          </div>
-        </dl>
-      </section>
+      {/* 상단 고정 수입 대비 기본 예산 비교 요약 히어로 카드 */}
+      <SummaryHeroCard
+        variant="hero-income"
+        aria-label="기본 예산 요약"
+        title="고정 수입 대비 차액"
+        action={
+          !hasFixedIncome ? (
+            <Link
+              href="/income/fixed"
+              className="inline-flex items-center gap-1 rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-1 text-xs font-semibold text-hero-foreground transition-colors hover:bg-hero-foreground/25 focus-visible:outline-2 focus-visible:outline-hero-foreground"
+            >
+              고정 수입 설정 <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          ) : difference !== null ? (
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">
+              {difference === 0 ? '일치' : difference > 0 ? '추가 배정 필요' : '초과 배정'}
+            </span>
+          ) : null
+        }
+        value={diffValueText}
+        subContent={<p className="text-xs text-hero-foreground/85 break-keep">{diffDescriptionText}</p>}
+        items={[
+          { label: '고정 수입 합계', value: hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록' },
+          { label: '기본 예산 총액', value: formatWon(activeDefaultBudgetTotal) }
+        ]}
+      />
 
       {/* 활성 분류 · 기본 예산 */}
       <Card padding="none" className="gap-0 overflow-hidden" aria-label="분류 및 기본 예산 관리">

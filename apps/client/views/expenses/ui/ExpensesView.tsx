@@ -16,7 +16,7 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Plus, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
+import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Plus, Repeat, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -366,7 +366,7 @@ export const ExpensesView = ({
     { approved: 0, beforeDiscount: 0, discount: 0, recovery: 0 }
   );
 
-  const navCards = [
+  const subNavCards = [
     {
       href: '/funds',
       label: '납부 관리',
@@ -390,15 +390,15 @@ export const ExpensesView = ({
       chevronClass: 'group-hover:text-foreground'
     },
     {
-      href: '/receivables',
-      label: '1/N 정산',
-      mobileValue: formatWon(totalUncollected),
-      desktopValue: `미회수 ${formatWon(totalUncollected)}`,
-      icon: HandCoins,
-      cardClass: 'border-positive/20 bg-linear-to-b from-positive-tint/35 to-card hover:border-positive/45 hover:from-positive-tint/55',
-      iconClass: 'bg-positive-tint text-positive ring-1 ring-inset ring-positive/15',
-      valueClass: 'text-positive',
-      chevronClass: 'group-hover:text-positive'
+      href: '/expenses/fixed',
+      label: '고정 지출',
+      mobileValue: '반복 설정',
+      desktopValue: '반복 지출 설정',
+      icon: Repeat,
+      cardClass: 'border-warning/25 bg-linear-to-b from-warning-tint/35 to-card hover:border-warning/50 hover:from-warning-tint/55',
+      iconClass: 'bg-warning-tint text-warning ring-1 ring-inset ring-warning/20',
+      valueClass: 'text-warning',
+      chevronClass: 'group-hover:text-warning'
     }
   ] as const;
 
@@ -466,41 +466,59 @@ export const ExpensesView = ({
         ]}
       />
 
-      {/* 상단 3종 지출 관리 이동 카드 */}
-      <section aria-label="지출 세부 관리 이동" className="grid grid-cols-3 gap-2 md:gap-3">
-        {navCards.map((item) => {
-          const NavIcon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'group flex min-w-0 flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5',
-                item.cardClass
-              )}
-            >
-              <div className="flex w-full items-center justify-between gap-1 md:hidden">
-                <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
-                  <NavIcon className="size-3.5" />
-                </span>
-                <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5', item.chevronClass)} />
-              </div>
-
-              <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
-                <span className={cn('hidden size-9 shrink-0 items-center justify-center rounded-lg md:inline-flex', item.iconClass)}>
-                  <NavIcon className="size-4" />
-                </span>
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
-                  <span className={cn('text-[11px] font-semibold leading-snug break-keep tabular-nums md:hidden', item.valueClass)}>{item.mobileValue}</span>
-                  <span className={cn('hidden truncate text-xs font-semibold tabular-nums md:inline', item.valueClass)}>{item.desktopValue}</span>
+      {/* 상단 지출 관리 이동 카드: 모바일 핵심 3종 + 1/N 얇은 1줄, PC 4열 1줄 */}
+      <section aria-label="지출 세부 관리 이동" className="flex flex-col gap-2 md:gap-3 lg:grid lg:grid-cols-4">
+        <div className="grid grid-cols-3 gap-2 md:gap-3 lg:contents">
+          {subNavCards.map((item) => {
+            const NavIcon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  'group flex min-w-0 flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5',
+                  item.cardClass
+                )}
+              >
+                <div className="flex w-full items-center justify-between gap-1 md:hidden">
+                  <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
+                    <NavIcon className="size-3.5" />
+                  </span>
+                  <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5', item.chevronClass)} />
                 </div>
-              </div>
 
-              <ChevronRight className={cn('hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block', item.chevronClass)} />
-            </Link>
-          );
-        })}
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+                  <span className={cn('hidden size-9 shrink-0 items-center justify-center rounded-lg md:inline-flex', item.iconClass)}>
+                    <NavIcon className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
+                    <span className={cn('text-[11px] font-semibold leading-snug break-keep tabular-nums md:hidden', item.valueClass)}>{item.mobileValue}</span>
+                    <span className={cn('hidden truncate text-xs font-semibold tabular-nums md:inline', item.valueClass)}>{item.desktopValue}</span>
+                  </div>
+                </div>
+
+                <ChevronRight className={cn('hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block', item.chevronClass)} />
+              </Link>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/receivables"
+          className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-positive/20 bg-linear-to-b from-positive-tint/35 to-card px-3 py-2 text-left transition-colors hover:border-positive/45 hover:from-positive-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary lg:p-3.5"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15 lg:size-9">
+              <HandCoins className="size-3.5 lg:size-4" />
+            </span>
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-2 lg:flex-col lg:items-start lg:gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">1/N 정산</span>
+              <span className="shrink-0 text-[11px] font-semibold text-positive tabular-nums md:text-xs">미회수 {formatWon(totalUncollected)}</span>
+            </div>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive" />
+        </Link>
       </section>
 
       <SearchFilterToolbar
@@ -547,18 +565,9 @@ export const ExpensesView = ({
           title="지출 목록"
           count={filteredExpenses.length}
           trailing={
-            <>
-              <Button asChild variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0">
-                <Link href="/settings/fixed#fixed-expense">
-                  <Settings />
-                  <span className="md:hidden">고정</span>
-                  <span className="hidden md:inline">고정 지출</span>
-                </Link>
-              </Button>
-              <Button variant="expense" size="sm" onClick={onAddExpense}>
-                <Plus className="size-4" /> 추가
-              </Button>
-            </>
+            <Button variant="expense" size="sm" onClick={onAddExpense}>
+              <Plus className="size-4" /> 추가
+            </Button>
           }
         />
 

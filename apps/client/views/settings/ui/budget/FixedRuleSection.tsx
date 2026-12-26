@@ -1,7 +1,7 @@
 'use client';
 
 import type { IncomeKind } from '@repo/domain';
-import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar } from '@repo/ui-composition';
+import { EmptyState, FilterChipGroup, FilterMultiSelect, FilterResetButton, SearchFilterToolbar, SummaryHeroCard } from '@repo/ui-composition';
 import {
   Badge,
   Button,
@@ -277,8 +277,55 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
     }
   ] as const;
 
+  const heroStats = useMemo(() => {
+    let activeCount = 0;
+    let inactiveCount = 0;
+    let monthlyTotal = 0;
+    let monthlyDiscount = 0;
+    for (const rule of rules) {
+      if (rule.status === 'active') {
+        activeCount += 1;
+        const { net, discount } = getRuleDisplayAmount(kind, rule);
+        monthlyTotal += net ?? 0;
+        monthlyDiscount += discount;
+      } else {
+        inactiveCount += 1;
+      }
+    }
+    return { activeCount, inactiveCount, monthlyTotal, annualTotal: monthlyTotal * 12, monthlyDiscount };
+  }, [kind, rules]);
+
   return (
-    <section id={config.id} className="scroll-mt-20 rounded-xl border border-border bg-card p-4 sm:p-5" aria-label={config.ariaLabel}>
+    <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
+      <SummaryHeroCard
+        variant={kind === 'income' ? 'hero-income' : 'hero-expense'}
+        title={kind === 'income' ? '월 고정 수입 합계' : '월 고정 지출 합계'}
+        value={heroStats.activeCount > 0 ? formatWon(heroStats.monthlyTotal) : '0원'}
+        aria-label={kind === 'income' ? '월 고정 수입 요약' : '월 고정 지출 요약'}
+        helpLabel={kind === 'income' ? '월 고정 수입 합계 안내' : '월 고정 지출 합계 안내'}
+        helpText={kind === 'income' ? '활성 상태인 고정 수입의 월 합계예요.' : '활성 상태인 고정 지출의 할인 반영 월 합계예요.'}
+        mobileSummary={[
+          { label: '연 환산', value: formatWon(heroStats.annualTotal) },
+          { label: '활성 건수', value: `${heroStats.activeCount}건` }
+        ]}
+        groups={[
+          {
+            key: 'totals',
+            items: [
+              { label: '연 환산 (×12)', value: formatWon(heroStats.annualTotal) },
+              ...(kind === 'expense' && heroStats.monthlyDiscount > 0 ? [{ label: '할인 금액', value: formatWon(heroStats.monthlyDiscount) }] : [])
+            ]
+          },
+          {
+            key: 'counts',
+            items: [
+              { label: '활성 건수', value: `${heroStats.activeCount}건` },
+              ...(heroStats.inactiveCount > 0 ? [{ label: '비활성 건수', value: `${heroStats.inactiveCount}건` }] : [])
+            ]
+          }
+        ]}
+      />
+      <section id={config.id} className="scroll-mt-20 rounded-xl border border-border bg-card p-4 sm:p-5" aria-label={config.ariaLabel}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Icon aria-hidden="true" className={cn('size-4', config.amountTextClass)} />
@@ -536,6 +583,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
           </SheetFooter>
         </SheetContent>
       </Sheet>
-    </section>
+      </section>
+    </div>
   );
 };

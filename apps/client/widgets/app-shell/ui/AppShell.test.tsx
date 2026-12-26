@@ -68,9 +68,11 @@ describe('AppShell navigation helpers', () => {
     expect(resolveActiveNav('/assets')).toBe('assets');
     expect(resolveActiveNav('/settings')).toBe('settings');
     expect(resolveActiveNav('/settings/ledger')).toBe('settings');
-    expect(resolveActiveNav('/settings/cards')).toBe('settings');
+    expect(resolveActiveNav('/settings/cards')).toBe('assets');
     expect(resolveActiveNav('/settings/fixed')).toBe('settings');
-    expect(resolveActiveNav('/settings/budget')).toBe('settings');
+    expect(resolveActiveNav('/income/fixed')).toBe('income');
+    expect(resolveActiveNav('/expenses/fixed')).toBe('expenses');
+    expect(resolveActiveNav('/settings/budget')).toBe('income');
     expect(resolveActiveNav(null)).toBe('settlement');
   });
 

@@ -14,7 +14,7 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ChevronRight, PieChart, Plus, Settings, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, PieChart, Plus, Repeat, SlidersHorizontal, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -180,21 +180,77 @@ export const IncomeView = ({
         }))}
       />
 
-      <Link
-        href={`/income/budget?month=${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`}
-        className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-3 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
-      >
-        <div className="flex min-w-0 items-center gap-2.5 lg:gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
-            <PieChart aria-hidden="true" className="size-4" />
-          </span>
-          <div className="min-w-0 flex flex-col gap-0.5">
-            <span className="truncate text-xs font-bold text-foreground md:text-sm">월 예산 관리</span>
-            <span className="truncate text-[11px] font-medium text-muted-foreground md:text-xs">{periodMonth.month}월 수입에 맞춰 분류별 예산을 조정해요</span>
+      <section aria-label="수입 세부 관리 이동" className="grid grid-cols-3 gap-2 md:gap-3">
+        <Link
+          href={`/income/budget?month=${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`}
+          className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-2.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
+              <PieChart aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
           </div>
-        </div>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
-      </Link>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15 md:inline-flex">
+              <PieChart aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">월 예산 관리</span>
+              <span className="text-[11px] font-semibold leading-snug text-income break-keep md:hidden">{periodMonth.month}월 배분</span>
+              <span className="hidden truncate text-xs font-semibold text-income md:inline">{periodMonth.month}월 예산 조정</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income md:block" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={onOpenFixedSettings}
+          className="group flex min-w-0 cursor-pointer flex-col justify-between gap-2 rounded-xl border border-warning/25 bg-linear-to-b from-warning-tint/35 to-card p-2.5 text-left transition-colors hover:border-warning/50 hover:from-warning-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-warning-tint text-warning ring-1 ring-inset ring-warning/20">
+              <Repeat aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-warning" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-warning-tint text-warning ring-1 ring-inset ring-warning/20 md:inline-flex">
+              <Repeat aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">고정 수입</span>
+              <span className="text-[11px] font-semibold leading-snug text-warning break-keep md:hidden">반복 설정</span>
+              <span className="hidden truncate text-xs font-semibold text-warning md:inline">반복 수입 설정</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-warning md:block" />
+        </button>
+
+        <Link
+          href="/settings/budget"
+          className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-positive/20 bg-linear-to-b from-positive-tint/35 to-card p-2.5 text-left transition-colors hover:border-positive/45 hover:from-positive-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15">
+              <Tags aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15 md:inline-flex">
+              <Tags aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">분류 관리</span>
+              <span className="text-[11px] font-semibold leading-snug text-positive break-keep md:hidden">기본 예산</span>
+              <span className="hidden truncate text-xs font-semibold text-positive md:inline">분류·기본 예산</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive md:block" />
+        </Link>
+      </section>
 
       <SearchFilterToolbar
         ariaLabel="수입 검색 및 필터"
@@ -232,16 +288,9 @@ export const IncomeView = ({
           title="수입 목록"
           count={visibleIncomes.length}
           trailing={
-            <>
-              <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={onOpenFixedSettings}>
-                <Settings />
-                <span className="md:hidden">고정</span>
-                <span className="hidden md:inline">고정 수입</span>
-              </Button>
-              <Button variant="income" size="sm" onClick={onAddIncome}>
-                <Plus className="size-4" /> 추가
-              </Button>
-            </>
+            <Button variant="income" size="sm" onClick={onAddIncome}>
+              <Plus className="size-4" /> 추가
+            </Button>
           }
         />
         {visibleIncomes.length ? (
