@@ -2,6 +2,7 @@
 # Vercel은 0이면 빌드를 건너뛰고, 1이면 빌드한다.
 case "${VERCEL_GIT_COMMIT_REF:-}" in
   deploy/dev|deploy/prd) ;;
+  deploy/loc) [ "$1" = "server" ] || exit 0 ;;
   *) exit 0 ;;
 esac
 
