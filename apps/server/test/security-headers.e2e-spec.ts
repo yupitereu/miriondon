@@ -38,7 +38,7 @@ describe('security response headers', () => {
     expect(api.headers['content-security-policy']).not.toContain("'unsafe-inline'");
     expect(api.headers['x-frame-options']).toBe('DENY');
     expect(api.headers['x-content-type-options']).toBe('nosniff');
-    expect(api.headers['permissions-policy']).toContain('camera=()');
+    expect(api.headers['permissions-policy']).toBe('camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     expect(api.headers['strict-transport-security']).toBeUndefined();
     const docs = await request(app.getHttpServer()).get('/docs/').expect(200);
     expect(docs.headers['content-security-policy']).toContain("script-src 'self' 'unsafe-inline'");

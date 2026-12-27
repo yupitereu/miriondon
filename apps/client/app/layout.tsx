@@ -1,5 +1,6 @@
 import { CommonDialogHost, CommonToastHost } from '@repo/ui-composition';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
@@ -66,10 +67,11 @@ export default async function RootLayout({
   children: ReactNode;
 }>) {
   await connection();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans bg-background text-foreground antialiased">
         <Providers>{children}</Providers>

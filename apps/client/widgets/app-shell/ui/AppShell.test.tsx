@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CREATE_LEDGER_HREF, isRouteActive, resolveActiveNav } from '../model/navigation';
 import { resetTransactionConfirmationsSessionForTest } from '../model/useTransactionConfirmations';
@@ -86,6 +86,10 @@ describe('AppShell navigation helpers', () => {
 });
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  });
+
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
@@ -128,7 +132,7 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('link', { name: '납부 관리' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: '지출 내역' }).getAttribute('aria-current')).toBeNull();
-    expect(screen.getByRole('link', { name: '카드' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: '카드 관리' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('알림 배너');
     expect(screen.getAllByText('2026년 12월').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: '일괄 납부' }).length).toBeGreaterThan(0);
@@ -251,7 +255,7 @@ describe('AppShell', () => {
 
   it('모바일 입출금 알림에서 순증감을 검토하고 잔액 반영 없이 일괄 완료한다', async () => {
     vi.stubGlobal('innerWidth', 375);
-    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const client = createTestQueryClient();
     client.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
     client.setQueryData(PROFILE_QUERY_KEY, { ledgers: [] });
@@ -275,14 +279,18 @@ describe('AppShell', () => {
     expect(await screen.findByRole('dialog', { name: '확인할 거래' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '오늘 하루 보지 않기' })).toBeTruthy();
     expect(screen.getByText(/입출금 예정일이 지난 거래 중 완료 처리할 내역/)).toBeTruthy();
-    expect(screen.getByText('· 선택 확인 시 입금 완료로 변경')).toBeTruthy();
-    expect(screen.getByText('· 선택 확인 시 납부 완료로 변경')).toBeTruthy();
-    const selectAll = screen.getByRole('checkbox', { name: '전체 선택' });
-    expect(screen.getByText('2건 선택')).toBeTruthy();
-    fireEvent.click(selectAll);
-    expect(screen.getByText('0건 선택')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '입금 예정' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '납부 준비' })).toBeTruthy();
+    const selectIncome = screen.getByRole('checkbox', { name: '입금 전체 선택' });
+    const selectExpense = screen.getByRole('checkbox', { name: '출금 전체 선택' });
+    fireEvent.click(selectIncome);
+    expect(screen.getByText('선택 입금 (0건)')).toBeTruthy();
+    expect(screen.getByText('선택 출금 (1건)')).toBeTruthy();
+    fireEvent.click(selectExpense);
+    expect(screen.getByText('선택 출금 (0건)')).toBeTruthy();
     expect(screen.getByRole('button', { name: '확인' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(selectAll);
+    fireEvent.click(selectIncome);
+    fireEvent.click(selectExpense);
     fireEvent.click(await screen.findByRole('button', { name: '확인' }));
     expect(await screen.findByText('자산 현황에 어떻게 반영할까요?')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: '자산 현황에 어떻게 반영할까요?' }).classList.contains('bottom-0')).toBe(true);
@@ -291,7 +299,7 @@ describe('AppShell', () => {
     expect(screen.getByText('+2,000원')).toBeTruthy();
     expect(screen.queryByText('상태 변경')).toBeNull();
     expect(screen.getByText('입금 1건')).toBeTruthy();
-    expect(screen.getByText('지출 1건')).toBeTruthy();
+    expect(screen.getByText('출금 1건')).toBeTruthy();
     expect(screen.getByText('7,000원')).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: '계좌 잔액에 바로 반영' }));
     fireEvent.click(screen.getByRole('button', { name: '완료 처리' }));
@@ -328,10 +336,6 @@ describe('AppShell', () => {
   });
 
   it('fetches session when uncached, opens PersonalProfileOverlay on click, and redirects to /auth on logout', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    });
     get.mockImplementation((path: string) => {
       if (path === '/profile') return Promise.resolve({ data: { avatarColor: 'wine', avatarSrc: null, defaultLedgerId: null, ledgers: [] } });
       if (path === '/profile/tax') return Promise.resolve({ data: { profile: null } });
@@ -358,10 +362,6 @@ describe('AppShell', () => {
   });
 
   it('prioritizes the signup pass banner over the PWA install banner and shows PWA banner after dismissal', () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    });
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
     );
@@ -440,10 +440,6 @@ describe('AppShell', () => {
   });
 
   it('suppresses confirmation auto-open on loading shell and does not reopen across AppShell remounts', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    });
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(AUTH_ME_QUERY_KEY, { id: 'user-1', displayName: '사용자', email: 'user@example.com' });
     queryClient.setQueryData(PROFILE_QUERY_KEY, {
@@ -525,10 +521,7 @@ describe('AppShell', () => {
   });
 
   it('standalone PWA 환경에서도 전체 메뉴 시트에 화면 새로고침 버튼을 노출하지 않는다', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 
     renderWithQuery(
       <AppShell title="월간 결산" ledgers={SAMPLE_LEDGERS} ledgerId="ledger-home" profile={SAMPLE_PROFILE}>
