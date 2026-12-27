@@ -12,10 +12,12 @@ import {
 } from '@repo/ui-composition';
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Coins, Flame, Leaf, Loader2, Repeat2, Sparkles, TrendingUp } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Coins, Flame, Leaf, Loader2, Repeat2, TrendingUp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { buildMonthlySpendingReviewCards, type ReviewInsightCard } from '../../model/monthly-spending-review';
+
+import { MonthlySettlementAction } from './MonthlySettlementAction';
 
 import { monthlyExpensesQueryOptions } from '@/features/ledger-expense';
 import { formatWon } from '@/shared/lib';
@@ -162,25 +164,7 @@ export const MonthlySpendingReviewModal = ({ ledgerId, periodMonth, referenceDay
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => handleOpenChange(true)}
-        className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-linear-to-r from-primary-tint/70 via-primary-tint/30 to-card px-4 py-3 text-left shadow-xs transition-all hover:border-primary/45 hover:shadow-sm active:scale-[0.995] focus-visible:outline-2 focus-visible:outline-primary"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-            <Sparkles aria-hidden="true" className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-foreground">{periodMonth.month}월 소비 돌아보기</p>
-            <p className="truncate text-xs text-muted-foreground">가장 많이 쓴 날 · 무지출 데이 · 자주 찾은 곳 요약</p>
-          </div>
-        </div>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-card px-2.5 py-1 text-xs font-bold text-primary ring-1 ring-inset ring-primary/20 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-          <span>보기</span>
-          <ArrowUpRight aria-hidden="true" className="size-3.5" />
-        </span>
-      </button>
+      <MonthlySettlementAction action="review" month={periodMonth.month} onClick={() => handleOpenChange(true)} />
 
       <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
         <ResponsiveOverlayContent size="lg">
@@ -221,119 +205,122 @@ export const MonthlySpendingReviewModal = ({ ledgerId, periodMonth, referenceDay
                       cards.length > 1 && 'px-[6%] sm:px-[7%]'
                     )}
                   >
-                  {cards.map((card, index) => {
-                    const theme = CARD_THEME[card.id];
-                    const Icon = theme.icon;
-                    return (
-                      <article
-                        key={card.id}
-                        ref={(el) => {
-                          cardRefs.current[index] = el;
-                        }}
-                        className={cn(
-                          'flex shrink-0 snap-center flex-col justify-between gap-5 rounded-2xl border bg-linear-to-br p-5 shadow-xs',
-                          cards.length > 1 ? 'w-[88%] sm:w-[86%]' : 'w-full',
-                          theme.surfaceClass
-                        )}
-                      >
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge size="md" variant={theme.badgeVariant}>
-                              {card.badge}
-                            </Badge>
-                            <span className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-xl shadow-xs', theme.iconClass)}>
-                              <Icon aria-hidden="true" className="size-4" />
-                            </span>
-                          </div>
-                          <div className="space-y-1">
-                            <p className={cn('text-3xl font-extrabold tracking-tight tabular-nums', theme.valueClass)}>{card.highlightValue}</p>
-                            <h3 className="text-base font-bold text-foreground break-keep">{card.headline}</h3>
-                            <p className="text-xs text-muted-foreground tabular-nums">{card.subtext}</p>
-                          </div>
-                        </div>
-
-                        {card.id === 'peak-day' || card.id === 'small-spends' ? (
-                          <ul className="divide-y divide-border/70 rounded-xl border border-border/80 bg-card/95 text-xs tabular-nums">
-                            {card.items.map((item, idx) => (
-                              <li key={`${item.label}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                                <span className="truncate font-semibold text-foreground">{item.label}</span>
-                                <span className="shrink-0 font-bold text-expense">{formatWon(item.amount)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : card.id === 'no-spend' ? (
-                          <div className="space-y-3 rounded-xl border border-border/80 bg-card/95 p-3.5 text-xs tabular-nums">
-                            <div className="grid grid-cols-7 gap-1 text-center">
-                              {['일', '월', '화', '수', '목', '금', '토'].map((dow) => (
-                                <span key={dow} className="pb-1 text-[10px] font-semibold text-muted-foreground">
-                                  {dow}
-                                </span>
-                              ))}
-                              {Array.from({ length: card.calendar.firstDayOfWeek }, (_, idx) => (
-                                <span key={`blank-${idx}`} aria-hidden="true" />
-                              ))}
-                              {Array.from({ length: card.calendar.daysInMonth }, (_, idx) => {
-                                const day = idx + 1;
-                                const isFuture = day > card.calendar.elapsedDays;
-                                const isNoSpend = !isFuture && card.calendar.noSpendDayNumbers.includes(day);
-                                return (
-                                  <span
-                                    key={day}
-                                    aria-label={`${day}일${isNoSpend ? ' 무지출' : ''}`}
-                                    className={cn(
-                                      'mx-auto flex size-6 items-center justify-center rounded-full text-[11px]',
-                                      isNoSpend ? 'bg-positive font-bold text-positive-foreground shadow-2xs' : isFuture ? 'text-muted-foreground/35' : 'font-medium text-foreground/70'
-                                    )}
-                                  >
-                                    {day}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                            <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-[11px]">
-                              <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                                <span aria-hidden="true" className="inline-block size-2.5 rounded-full bg-positive" />
-                                무지출일
+                    {cards.map((card, index) => {
+                      const theme = CARD_THEME[card.id];
+                      const Icon = theme.icon;
+                      return (
+                        <article
+                          key={card.id}
+                          ref={(el) => {
+                            cardRefs.current[index] = el;
+                          }}
+                          className={cn(
+                            'flex shrink-0 snap-center flex-col justify-between gap-5 rounded-2xl border bg-linear-to-br p-5 shadow-xs',
+                            cards.length > 1 ? 'w-[88%] sm:w-[86%]' : 'w-full',
+                            theme.surfaceClass
+                          )}
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <Badge size="md" variant={theme.badgeVariant}>
+                                {card.badge}
+                              </Badge>
+                              <span className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-xl shadow-xs', theme.iconClass)}>
+                                <Icon aria-hidden="true" className="size-4" />
                               </span>
-                              <div className="flex items-center gap-3 font-semibold text-foreground">
-                                {card.metrics.map((metric) => (
-                                  <span key={metric.label}>
-                                    <span className="font-normal text-muted-foreground">{metric.label}</span> {metric.value}
+                            </div>
+                            <div className="space-y-1">
+                              <p className={cn('text-3xl font-extrabold tracking-tight tabular-nums', theme.valueClass)}>{card.highlightValue}</p>
+                              <h3 className="text-base font-bold text-foreground break-keep">{card.headline}</h3>
+                              <p className="text-xs text-muted-foreground tabular-nums">{card.subtext}</p>
+                            </div>
+                          </div>
+
+                          {card.id === 'peak-day' || card.id === 'small-spends' ? (
+                            <ul className="divide-y divide-border/70 rounded-xl border border-border/80 bg-card/95 text-xs tabular-nums">
+                              {card.items.map((item, idx) => (
+                                <li key={`${item.label}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                                  <span className="truncate font-semibold text-foreground">{item.label}</span>
+                                  <span className="shrink-0 font-bold text-expense">{formatWon(item.amount)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : card.id === 'no-spend' ? (
+                            <div className="space-y-3 rounded-xl border border-border/80 bg-card/95 p-3.5 text-xs tabular-nums">
+                              <div className="grid grid-cols-7 gap-1 text-center">
+                                {['일', '월', '화', '수', '목', '금', '토'].map((dow) => (
+                                  <span key={dow} className="pb-1 text-[10px] font-semibold text-muted-foreground">
+                                    {dow}
                                   </span>
                                 ))}
+                                {Array.from({ length: card.calendar.firstDayOfWeek }, (_, idx) => (
+                                  <span key={`blank-${idx}`} aria-hidden="true" />
+                                ))}
+                                {Array.from({ length: card.calendar.daysInMonth }, (_, idx) => {
+                                  const day = idx + 1;
+                                  const isFuture = day > card.calendar.elapsedDays;
+                                  const isNoSpend = !isFuture && card.calendar.noSpendDayNumbers.includes(day);
+                                  return (
+                                    <span
+                                      key={day}
+                                      aria-label={`${day}일${isNoSpend ? ' 무지출' : ''}`}
+                                      className={cn(
+                                        'mx-auto flex size-6 items-center justify-center rounded-full text-[11px]',
+                                        isNoSpend ? 'bg-positive font-bold text-positive-foreground shadow-2xs' : isFuture ? 'text-muted-foreground/35' : 'font-medium text-foreground/70'
+                                      )}
+                                    >
+                                      {day}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-[11px]">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                                  <span aria-hidden="true" className="inline-block size-2.5 rounded-full bg-positive" />
+                                  무지출일
+                                </span>
+                                <div className="flex items-center gap-3 font-semibold text-foreground">
+                                  {card.metrics.map((metric) => (
+                                    <span key={metric.label}>
+                                      <span className="font-normal text-muted-foreground">{metric.label}</span> {metric.value}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ) : card.id === 'weekday-pattern' ? (
-                          <div className="space-y-3 rounded-xl border border-border/80 bg-card/95 p-3.5 text-xs tabular-nums">
-                            <div className="grid grid-cols-7 items-end gap-1.5 pt-2">
-                              {card.dayBars.map((bar) => (
-                                <div key={bar.dayLabel} className="flex flex-col items-center gap-1.5">
-                                  <div className="flex h-16 w-full items-end justify-center">
-                                    <div className={cn('w-full max-w-6 rounded-t-md transition-all', bar.isPeak ? 'bg-income' : 'bg-income/25')} style={{ height: `${Math.max(8, bar.pctOfMax)}%` }} />
+                          ) : card.id === 'weekday-pattern' ? (
+                            <div className="space-y-3 rounded-xl border border-border/80 bg-card/95 p-3.5 text-xs tabular-nums">
+                              <div className="grid grid-cols-7 items-end gap-1.5 pt-2">
+                                {card.dayBars.map((bar) => (
+                                  <div key={bar.dayLabel} className="flex flex-col items-center gap-1.5">
+                                    <div className="flex h-16 w-full items-end justify-center">
+                                      <div
+                                        className={cn('w-full max-w-6 rounded-t-md transition-all', bar.isPeak ? 'bg-income' : 'bg-income/25')}
+                                        style={{ height: `${Math.max(8, bar.pctOfMax)}%` }}
+                                      />
+                                    </div>
+                                    <span className={cn('text-[11px]', bar.isPeak ? 'font-extrabold text-income' : 'font-medium text-muted-foreground')}>{bar.dayLabel}</span>
                                   </div>
-                                  <span className={cn('text-[11px]', bar.isPeak ? 'font-extrabold text-income' : 'font-medium text-muted-foreground')}>{bar.dayLabel}</span>
+                                ))}
+                              </div>
+                              <div className="flex items-center justify-between border-t border-border/70 pt-2 text-[11px] font-semibold text-muted-foreground">
+                                <span>평일 {card.weekdayPct}%</span>
+                                <span>주말 {card.weekendPct}%</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <dl className="grid grid-cols-2 divide-x divide-border/70 rounded-xl border border-border/80 bg-card/95 py-3 text-center tabular-nums">
+                              {card.metrics.map((metric) => (
+                                <div key={metric.label} className="px-3">
+                                  <dt className="text-[11px] font-medium text-muted-foreground">{metric.label}</dt>
+                                  <dd className="mt-0.5 truncate text-sm font-extrabold text-foreground">{metric.value}</dd>
                                 </div>
                               ))}
-                            </div>
-                            <div className="flex items-center justify-between border-t border-border/70 pt-2 text-[11px] font-semibold text-muted-foreground">
-                              <span>평일 {card.weekdayPct}%</span>
-                              <span>주말 {card.weekendPct}%</span>
-                            </div>
-                          </div>
-                        ) : (
-                          <dl className="grid grid-cols-2 divide-x divide-border/70 rounded-xl border border-border/80 bg-card/95 py-3 text-center tabular-nums">
-                            {card.metrics.map((metric) => (
-                              <div key={metric.label} className="px-3">
-                                <dt className="text-[11px] font-medium text-muted-foreground">{metric.label}</dt>
-                                <dd className="mt-0.5 truncate text-sm font-extrabold text-foreground">{metric.value}</dd>
-                              </div>
-                            ))}
-                          </dl>
-                        )}
-                      </article>
-                    );
-                  })}
+                            </dl>
+                          )}
+                        </article>
+                      );
+                    })}
                   </div>
 
                   {cards.length > 1 ? (

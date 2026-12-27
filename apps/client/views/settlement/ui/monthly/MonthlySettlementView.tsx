@@ -11,6 +11,7 @@ import { resolveExpenseStructure } from '../shared/RatioBreakdownCard';
 
 import { InitialCarryoverEditor } from './InitialCarryoverEditor';
 import { MonthlyBudgetSection } from './MonthlyBudgetSection';
+import { MonthlyCalendarModal } from './MonthlyCalendarModal';
 import { MonthlyCardAccountPayments } from './MonthlyCardAccountPayments';
 import { MonthlyCardStatusSection } from './MonthlyCardStatusSection';
 import { MonthlyIncomeSection } from './MonthlyIncomeSection';
@@ -289,9 +290,12 @@ export const MonthlySettlementView = ({
             />
           </section>
 
-          {isAllOwners && referenceDay > 0 && confirmedSpent > 0 && totalConsumptionSpent > 0 ? (
-            <MonthlySpendingReviewModal ledgerId={ledgerId} periodMonth={periodMonth} referenceDay={referenceDay} />
-          ) : null}
+          <div className="grid auto-cols-fr grid-flow-col gap-2 md:gap-3">
+            {isAllOwners && referenceDay > 0 && confirmedSpent > 0 && totalConsumptionSpent > 0 ? (
+              <MonthlySpendingReviewModal ledgerId={ledgerId} periodMonth={periodMonth} referenceDay={referenceDay} />
+            ) : null}
+            <MonthlyCalendarModal ledgerId={ledgerId} periodMonth={periodMonth} selectedOwnerMemberIds={isAllOwners ? null : selectedOwnerMemberIds} />
+          </div>
 
           <MonthlyOverviewCharts
             hasMonthIncome={isAllOwners ? hasMonthIncome : filteredMonthIncomes.length > 0}
