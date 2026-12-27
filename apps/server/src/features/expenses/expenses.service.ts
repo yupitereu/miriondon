@@ -825,6 +825,9 @@ export class ExpensesService {
       const sameCard = !!method.cardId && method.cardId === existingExpense.cardId;
       const paymentAssetId = sameCard ? existingOcc.paymentAssetId : method.paymentAssetId;
       const fundingAssetId = input.fundingAssetId ?? (sameCard ? existingOcc.fundingAssetId : null) ?? method.defaultFundingAssetId;
+      if (actualPaid === 0 && existingOcc.status === 'needs_preparation' && (input.status === 'pending' || input.status === 'paid') && fundingAssetId !== paymentAssetId) {
+        throw new BadRequestException('출금계좌와 결제계좌가 다른 0원 지출은 납부 대기·납부 완료로 변경할 수 없어요.');
+      }
       const enc = (table: string, rowId: string, field: string, value: string | null) =>
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
@@ -1287,13 +1290,19 @@ export class ExpensesService {
     const isRecurringRuleApply = !existingOccurrenceId && input.sourceKind === 'recurring' && Boolean(input.sourceRuleId);
     const approved = parseIntAmount(input.approvedAmount);
     const discount = method.kind === 'card' ? parseIntAmount(input.cardDiscount) : 0;
-    if (isRecurringRuleApply ? approved < 0 : approved <= 0) throw new BadRequestException('결제 금액을 0원보다 크게 입력해 주세요.');
+    if (approved < 0) throw new BadRequestException('결제 금액은 0원 이상이어야 합니다.');
     if (discount < 0 || discount > approved) throw new BadRequestException('할인 금액이 결제 금액을 초과할 수 없습니다.');
     if (!isRecurringRuleApply && method.kind === 'card' && method.hasPerformanceCondition && discount > 0 && input.includeInCardPerformance && !input.discountPerformanceRule) {
       throw new BadRequestException('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
     }
 
     const actualPaid = approved - discount;
+    if (!existingOccurrenceId && actualPaid === 0 && (input.status === 'pending' || input.status === 'paid')) {
+      const effectiveFunding = input.fundingAssetId ?? method.defaultFundingAssetId;
+      if (effectiveFunding !== method.paymentAssetId) {
+        throw new BadRequestException('출금계좌와 결제계좌가 다른 0원 지출은 납부 준비 상태로 등록해 주세요.');
+      }
+    }
     const isInstallment = input.paymentPlan === 'installment';
     if (isInstallment) {
       if (method.kind !== 'card' || method.cardType !== 'credit') {

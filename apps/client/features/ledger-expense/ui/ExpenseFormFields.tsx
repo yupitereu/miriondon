@@ -93,6 +93,9 @@ export const ExpenseFormFields = ({
   const prepaidVisible = prepaidExpanded || Boolean(draft.prepaidAmount);
   const [pointsExpanded, setPointsExpanded] = useState(false);
   const installmentAllowed = isCreditCardMethod(methodMeta);
+  const effectiveFundingAssetId = draft.fundingAssetId || getDefaultFundingAssetForMethod(methodMeta, accounts);
+  const requiresTransfer = Boolean(effectiveFundingAssetId && methodMeta.paymentAssetId && effectiveFundingAssetId !== methodMeta.paymentAssetId);
+  const blocksDirectStatus = metrics.actualPaid === 0 && requiresTransfer && (draft.mode === 'create' || (draft.initialPaymentStatus ?? draft.paymentStatus) === '납부 준비');
   const discountAllowed = methodMeta.kind === 'card';
   const performanceControlsAllowed = discountAllowed && methodMeta.hasPerformanceCondition !== false;
   const hasDiscountValue = (draft.cardDiscount ?? 0) > 0 || draft.splits.some((row) => (row.discount ?? 0) > 0);
@@ -179,12 +182,16 @@ export const ExpenseFormFields = ({
       setDiscountExpanded(false);
       setPointsExpanded(false);
     }
+    const nextFundingAssetId = nextMethodKey === draft.paymentMethodKey ? draft.fundingAssetId || getDefaultFundingAssetForMethod(nextMeta, accounts) : getDefaultFundingAssetForMethod(nextMeta, accounts);
+    const nextRequiresTransfer = Boolean(nextFundingAssetId && nextMeta.paymentAssetId && nextFundingAssetId !== nextMeta.paymentAssetId);
     const nextStatus =
-      draft.transactionDate && isFutureTransactionDate(draft.transactionDate) && draft.paymentStatus === '납부 완료'
-        ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate)
-        : draft.mode === 'create' && !draft.paymentStatusManuallySet
+      metrics.actualPaid === 0 && nextRequiresTransfer && (draft.mode === 'create' || (draft.initialPaymentStatus ?? draft.paymentStatus) === '납부 준비')
+        ? '납부 준비'
+        : draft.transactionDate && isFutureTransactionDate(draft.transactionDate) && draft.paymentStatus === '납부 완료'
           ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate)
-          : draft.paymentStatus;
+          : draft.mode === 'create' && !draft.paymentStatusManuallySet
+            ? getDefaultPaymentStatusForMethod(nextMeta, draft.transactionDate)
+            : draft.paymentStatus;
     const nextSplits =
       shouldResetDiscount || shouldForceLumpSum
         ? draft.splits.map((row) => ({
@@ -213,7 +220,7 @@ export const ExpenseFormFields = ({
       cardPoints: shouldResetDiscount ? 0 : draft.cardPoints,
       splits: nextSplits,
       paymentStatus: nextStatus,
-      fundingAssetId: nextMethodKey === draft.paymentMethodKey ? draft.fundingAssetId || getDefaultFundingAssetForMethod(nextMeta, accounts) : getDefaultFundingAssetForMethod(nextMeta, accounts),
+      fundingAssetId: nextFundingAssetId,
       taxInfo: ownerChanged ? undefined : clearedCashReceiptTaxInfo
     };
     onChange(syncSingleSplitDraft(nextDraft, methods, memberNamesById));
@@ -511,13 +518,13 @@ export const ExpenseFormFields = ({
                       <span>납부 준비</span>
                     </span>
                   </SelectItem>
-                  <SelectItem value="납부 대기">
+                  <SelectItem value="납부 대기" disabled={blocksDirectStatus}>
                     <span className="inline-flex items-center gap-2">
                       <PaymentStatusChip tone="waiting" label="납부 대기" decorative />
                       <span>납부 대기</span>
                     </span>
                   </SelectItem>
-                  <SelectItem value="납부 완료" disabled={Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))}>
+                  <SelectItem value="납부 완료" disabled={blocksDirectStatus || Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))}>
                     <span className="inline-flex items-center gap-2">
                       <PaymentStatusChip tone="done" label="납부 완료" decorative />
                       <span>납부 완료</span>
@@ -525,6 +532,9 @@ export const ExpenseFormFields = ({
                   </SelectItem>
                 </SelectContent>
               </Select>
+              {blocksDirectStatus ? (
+                <p className="text-[11px] leading-snug text-muted-foreground break-keep">출금계좌와 결제계좌가 다른 0원 지출은 납부 대기·납부 완료로 변경할 수 없어요.</p>
+              ) : null}
             </div>
           </div>
           {draft.paymentStatus === '납부 준비' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (

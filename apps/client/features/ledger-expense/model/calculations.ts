@@ -461,11 +461,17 @@ export const validateExpenseDraftDetailed = (
       fieldErrors.transactionDate = true;
     }
   }
-  if ((draft.paymentAmount ?? 0) <= 0) {
-    errors.push('결제 금액을 0원보다 크게 입력해 주세요.');
+  const effectiveFundingAssetId = draft.fundingAssetId || (method.kind === 'card' ? method.defaultFundingAssetId : method.paymentAssetId);
+  const requiresTransfer = Boolean(effectiveFundingAssetId && method.paymentAssetId && effectiveFundingAssetId !== method.paymentAssetId);
+  const blocksDirectStatus = metrics.actualPaid === 0 && requiresTransfer && (draft.mode === 'create' || (draft.initialPaymentStatus ?? draft.paymentStatus) === '납부 준비');
+  if (blocksDirectStatus && (draft.paymentStatus === '납부 대기' || draft.paymentStatus === '납부 완료')) {
+    errors.push('출금계좌와 결제계좌가 다른 0원 지출은 납부 준비 상태로 저장해 주세요.');
+  }
+  if (draft.paymentAmount == null || draft.paymentAmount < 0) {
+    errors.push('결제 금액을 0원 이상으로 입력해 주세요.');
     fieldErrors.paymentAmount = true;
-  } else if (metrics.approved <= 0) {
-    errors.push('선불금·포인트 사용액은 결제 금액보다 작아야 해요.');
+  } else if (metrics.approved < 0) {
+    errors.push('선불금·포인트 사용액은 결제 금액 이내로 입력해 주세요.');
     fieldErrors.prepaidAmount = true;
   }
   if (metrics.approved > 0 && metrics.isCardMethod && metrics.discount > metrics.approved) {
@@ -534,14 +540,15 @@ export const validateExpenseDraftDetailed = (
 
   for (const row of draft.splits) {
     if (!row.categoryId) fieldErrors.splitCategories[row.id] = true;
-    if ((row.amount ?? 0) < 0 || ((row.amount ?? 0) === 0 && !(isInterestInstallment && (row.installmentFee ?? 0) > 0))) {
+    const allowZeroRow = (!isInstallment && expectedAmount === 0) || (isInterestInstallment && (row.installmentFee ?? 0) > 0);
+    if ((row.amount ?? 0) < 0 || ((row.amount ?? 0) === 0 && !allowZeroRow)) {
       fieldErrors.splitAmounts[row.id] = true;
     }
   }
   if (Object.keys(fieldErrors.splitCategories).length > 0) errors.push(draft.splits.length === 1 ? '지출 분류를 선택해 주세요.' : '모든 분할 항목의 분류를 선택해 주세요.');
   if (Object.keys(fieldErrors.splitAmounts).length > 0) errors.push('모든 분할 항목의 금액은 0원보다 커야 해요.');
 
-  if (expectedAmount > 0 && splitSum !== expectedAmount) {
+  if (expectedAmount >= 0 && splitSum !== expectedAmount) {
     const amountTargetLabel = isInstallment ? '이번 회차 납부원금' : draft.prepaidAmount ? '선불금 차감 후 금액' : '결제 금액';
     const splitAmountLabel = draft.splits.length === 1 ? '분류 금액' : '분류 금액 합계';
     errors.push(
