@@ -44,3 +44,36 @@ export const allocateOccurrenceCategoryExpenses = (splits: OccurrenceCategorySpl
 
   return baseAllocated.map(({ categoryId, amount }) => ({ categoryId, amount: amount * sign }));
 };
+
+/** 회수금 배분이 끝난 일별 금액으로 전체와 구성원별 누적선을 같은 기준으로 만든다. */
+export const createDailyExpenses = (days: number) => {
+  const empty = () => Array.from({ length: days }, (_, index) => ({ day: index + 1, consumptionAmount: 0, savingAmount: 0 }));
+  const all = empty();
+  const members = new Map<string, typeof all>();
+  const accumulate = (daily: typeof all) => {
+    let consumptionAmount = 0;
+    let savingAmount = 0;
+    return daily.map((point) => {
+      consumptionAmount += point.consumptionAmount;
+      savingAmount += point.savingAmount;
+      return { day: point.day, amount: consumptionAmount + savingAmount, consumptionAmount, savingAmount };
+    });
+  };
+  return {
+    add(memberId: string, day: number, value: number, consumption: boolean) {
+      if (!Number.isInteger(day) || day < 1 || day > days) return;
+      const daily = members.get(memberId) ?? empty();
+      members.set(memberId, daily);
+      for (const point of [all[day - 1]!, daily[day - 1]!]) {
+        if (consumption) point.consumptionAmount += value;
+        else point.savingAmount += value;
+      }
+    },
+    cumulative() {
+      return {
+        all: all.some((point) => point.consumptionAmount !== 0 || point.savingAmount !== 0) ? accumulate(all) : [],
+        byMemberId: Object.fromEntries(Array.from(members, ([id, daily]) => [id, accumulate(daily)]))
+      };
+    }
+  };
+};

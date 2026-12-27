@@ -28,7 +28,10 @@ integration('invitation lifecycle in PostgreSQL', () => {
   const totals = new SettlementTotalsService(db, crypto);
   const months = new LedgerMonthsService(db, crypto, new LedgerAccessService(db, crypto, {} as DataKeyCacheService), totals);
   const onboarding = new OnboardingService(db, crypto, {} as DataKeyCacheService, months);
-  const redis = { reserveInvitationDelivery: jest.fn().mockResolvedValue(true) } as unknown as RedisService;
+  const redis = {
+    consumeRateLimit: jest.fn().mockResolvedValue({ allowed: true }),
+    reserveInvitationDelivery: jest.fn().mockResolvedValue(true)
+  } as unknown as RedisService;
   const service = new InvitationsService(db, crypto, mail, config, redis);
   const ledgerId = randomUUID();
   const ownerId = randomUUID();
@@ -96,6 +99,24 @@ integration('invitation lifecycle in PostgreSQL', () => {
     expect(asset.ownerMemberId).toBe(outsiderId);
     expect(invitation.status).toBe('revoked');
     expect(invitation.emailCipher).toBeNull();
+  });
+
+  it('excludes a member with an unexpired invitation from expired invitations', async () => {
+    const pendingId = await prepareInvitation();
+    const [owner] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.userId, ownerId));
+    if (!owner) throw new Error('Missing invitation owner');
+    await db.orm.insert(ledgerInvitations).values({
+      id: randomUUID(),
+      ledgerId,
+      memberId: outsiderId,
+      invitedRole: 'member',
+      createdBy: owner.id,
+      status: 'expired'
+    });
+
+    await expect(service.listExpired(auth)).resolves.toEqual([]);
+    await db.orm.update(ledgerInvitations).set({ status: 'expired' }).where(eq(ledgerInvitations.id, pendingId));
+    await expect(service.listExpired(auth)).resolves.toEqual([{ ledgerId, memberId: outsiderId, ledgerName: '테스트' }]);
   });
 
   it('connects a different account to the same member and retains ownership', async () => {

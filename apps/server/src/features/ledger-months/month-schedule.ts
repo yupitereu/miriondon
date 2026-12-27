@@ -63,6 +63,12 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
     : [];
   const aad = (table: string, id: string, field: string) => `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`;
   const writer = (table: string, id: string) => (field: string, value: string) => crypto.encrypt(key, value, aad(table, id, field), nameVersion);
+  const incomeRows: (typeof incomes.$inferInsert)[] = [];
+  const incomeItemRows: (typeof incomeItems.$inferInsert)[] = [];
+  const incomeDetailRows: (typeof incomeDetails.$inferInsert)[] = [];
+  const expenseRows: (typeof expenses.$inferInsert)[] = [];
+  const occurrenceRows: (typeof expenseOccurrences.$inferInsert)[] = [];
+  const splitRows: (typeof expenseSplits.$inferInsert)[] = [];
   for (const rule of rules) {
     const read = (field: string, value: Buffer | null) => (value === null ? null : crypto.decrypt(key, value, aad('recurring_rules', rule.id, field)));
     const title = read('title', rule.titleCipher)!;
@@ -77,7 +83,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       const details = JSON.parse(read('income_details', rule.incomeDetailsCipher) ?? '{}') as Record<string, string>;
       const { attributionMonthRule, employment, relatedAssetId, ...facts } = details;
       const incomeType = INCOME_TYPE_CODES.find((code) => code === rule.incomeType || INCOME_TYPE_LABELS[code] === rule.incomeType) ?? 'other_receipt';
-      await tx.insert(incomes).values({
+      incomeRows.push({
         ...base,
         ...source,
         id: incomeId,
@@ -107,11 +113,11 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
             sortOrder: item.sortOrder
           };
         });
-      if (lines.length) await tx.insert(incomeItems).values(lines);
+      incomeItemRows.push(...lines);
       if (employment || relatedAssetId || Object.keys(facts).length) {
         const id = randomUUID();
         const detail = writer('income_details', id);
-        await tx.insert(incomeDetails).values({
+        incomeDetailRows.push({
           ledgerId,
           id,
           incomeId,
@@ -155,7 +161,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
             payableAmount: payable
           })
         : null;
-    await tx.insert(expenses).values({
+    expenseRows.push({
       ...base,
       id: expenseId,
       cardId: method.cardId,
@@ -174,7 +180,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
     });
     const fundingAssetId = method.kind === 'asset' ? (rule.fundingAssetId ?? method.defaultFundingAssetId) : method.defaultFundingAssetId;
     const transfer = fundingAssetId !== method.paymentAssetId;
-    await tx.insert(expenseOccurrences).values({
+    occurrenceRows.push({
       ...base,
       ...source,
       id: occurrenceId,
@@ -189,7 +195,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       performanceState: perf?.performanceState ?? null,
       performanceAmountCipher: perf?.performanceAmount == null ? null : occ('performance_amount', String(perf.performanceAmount))
     });
-    await tx.insert(expenseSplits).values({
+    splitRows.push({
       id: splitId,
       ledgerId,
       occurrenceId,
@@ -203,4 +209,11 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       receivableShareCipher: split('receivable_share', '0')
     });
   }
+
+  if (incomeRows.length) await tx.insert(incomes).values(incomeRows);
+  if (incomeItemRows.length) await tx.insert(incomeItems).values(incomeItemRows);
+  if (incomeDetailRows.length) await tx.insert(incomeDetails).values(incomeDetailRows);
+  if (expenseRows.length) await tx.insert(expenses).values(expenseRows);
+  if (occurrenceRows.length) await tx.insert(expenseOccurrences).values(occurrenceRows);
+  if (splitRows.length) await tx.insert(expenseSplits).values(splitRows);
 };

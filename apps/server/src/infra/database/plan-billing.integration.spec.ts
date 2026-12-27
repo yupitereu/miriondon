@@ -168,9 +168,9 @@ integration('plan billing PostgreSQL constraints', () => {
   });
 
   it('checks the plan, subscription status and billing dates as a single state', async () => {
-    const state = { ledgerId, plan: 'basic', status: 'trial', periodStart: startedAt, anchorDay: 1, nextBillingDate: '2026-05-01' };
+    const state = { ledgerId, plan: 'plus', status: 'trial', periodStart: startedAt, anchorDay: 1, nextBillingDate: '2026-05-01' };
     for (const invalid of [
-      { ...state, plan: 'plus' },
+      { ...state, plan: 'basic' },
       { ...state, status: 'paid', nextBillingDate: null },
       { ...state, nextBillingDate: '2026-04-01' }
     ]) {

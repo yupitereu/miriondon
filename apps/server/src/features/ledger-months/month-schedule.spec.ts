@@ -62,11 +62,11 @@ it('creates only previewed transactions with independent item and split rows', a
   expect(plan.preview).toMatchObject({ incomeCount: 1, expenseCount: 1, installmentCount: 1 });
   const crypto = { encrypt: (_: Buffer, value: string) => Buffer.from(value), decrypt: (_: Buffer, value: Buffer) => value.toString() };
   await insertMonthSchedule(tx, crypto as never, key, 1, 'ledger', month, instant, plan.rules);
-  expect(saved.get(incomes)).toMatchObject({ budgetMonth: month, paymentDate: '2026-12-31', sourceRuleId: 'salary', status: 'pending', createdAt: instant });
+  expect(saved.get(incomes)).toMatchObject([{ budgetMonth: month, paymentDate: '2026-12-31', sourceRuleId: 'salary', status: 'pending', createdAt: instant }]);
   expect(saved.get(incomeItems)).toMatchObject([{ amountCipher: Buffer.from('100') }]);
-  expect(saved.get(expenses)).toMatchObject({ sourceKind: 'recurring', transactionDate: '2027-01-31' });
-  expect(saved.get(expenseOccurrences)).toMatchObject({ sourceRuleId: 'rent', status: 'pending', budgetMonth: month, payableCipher: Buffer.from('5000') });
-  expect(saved.get(expenseSplits)).toMatchObject({ categoryId: 'category', grossCipher: Buffer.from('5000') });
+  expect(saved.get(expenses)).toMatchObject([{ sourceKind: 'recurring', transactionDate: '2027-01-31' }]);
+  expect(saved.get(expenseOccurrences)).toMatchObject([{ sourceRuleId: 'rent', status: 'pending', budgetMonth: month, payableCipher: Buffer.from('5000') }]);
+  expect(saved.get(expenseSplits)).toMatchObject([{ categoryId: 'category', grossCipher: Buffer.from('5000') }]);
   rows.set(recurringRules, [salary, { ...rent, version: 2n }]);
   expect((await planMonth(tx, 'ledger', month, false, key)).preview.previewToken).not.toBe(plan.preview.previewToken);
 });

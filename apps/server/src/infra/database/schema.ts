@@ -135,6 +135,9 @@ export const ledgers = app.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
+    index('ledgers_deleted_at_idx')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL`),
     index('ledgers_deleted_owner_user_id_idx').on(t.deletedOwnerUserId),
     check('ledgers_version_check', sql`${t.version} > 0`),
     check('ledgers_deleted_recovery_consistent', sql`${t.deletedAt} IS NOT NULL OR (${t.deletedOwnerUserId} IS NULL AND ${t.recoveryAllowed} = true)`)
@@ -760,7 +763,9 @@ export const monthlyCategoryTotals = app.table(
     /** 해당 월 분류의 예산 단월 합계 암호문 */
     budgetCipher: bytea('budget_cipher').notNull(),
     /** 구성원별 지출 단월 합계 JSON 암호문 */
-    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull()
+    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull(),
+    /** 분류·구성원별 고정·변동·할부 지출 합계 암호문. 기존 캐시는 다음 집계 시 채운다. */
+    expenseStructureCipher: bytea('expense_structure_cipher')
   },
   (t) => [
     unique('monthly_category_totals_ledger_id_id_unique').on(t.ledgerId, t.id),
@@ -845,8 +850,7 @@ export const annualCategoryTotals = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     check('annual_category_totals_year_check', sql`${t.year} BETWEEN 2000 AND 2100`),
-    check('annual_category_totals_source_version_check', sql`${t.sourceVersion} >= 0`),
-    index('annual_category_totals_ledger_year_idx').on(t.ledgerId, t.year)
+    check('annual_category_totals_source_version_check', sql`${t.sourceVersion} >= 0`)
   ]
 );
 
@@ -975,7 +979,6 @@ export const cardConditions = app.table(
     benefitDescription: text('benefit_description')
   },
   (t) => [
-    index('card_conditions_product_id_idx').on(t.productId),
     index('card_conditions_product_id_version_idx').on(t.productId, t.version),
     check('card_conditions_installment_rule_check', sql`installment_rule IN ('first_month_total', 'monthly_payment')`)
   ]
@@ -1462,6 +1465,9 @@ export const incomes = app.table(
     index('incomes_active_month_status_idx')
       .on(t.ledgerId, t.budgetMonth, t.status, t.id)
       .where(sql`${t.deletedAt} IS NULL`),
+    index('incomes_pending_payment_date_idx')
+      .on(t.ledgerId, t.paymentDate)
+      .where(sql`${t.deletedAt} IS NULL AND ${t.status} = 'pending'`),
     index('incomes_active_attribution_type_idx')
       .on(t.ledgerId, t.attributionMonth, t.incomeType)
       .where(sql`${t.deletedAt} IS NULL`),
@@ -2770,6 +2776,7 @@ export const payments = app.table(
     succeededAt: timestamp('succeeded_at', { withTimezone: true })
   },
   (t) => [
+    index('payments_payer_user_idx').on(t.payerUserId),
     index('payments_discount_pass')
       .on(t.discountPassId)
       .where(sql`${t.discountPassId} IS NOT NULL`),
@@ -2837,6 +2844,7 @@ export const paymentAttempts = app.table(
     resolvedAt: timestamp('resolved_at', { withTimezone: true })
   },
   (t) => [
+    index('payment_attempts_payer_user_idx').on(t.payerUserId),
     unique('payment_attempts_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'payment_attempts_ledger_paymentId_fk', columns: [t.ledgerId, t.paymentId], foreignColumns: [payments.ledgerId, payments.id] })
       .onDelete('restrict')
@@ -3082,6 +3090,7 @@ export const freeCreditEligibilityEvents = app.table(
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
+    index('free_credit_eligibility_ledger_idx').on(t.ledgerId),
     index('free_credit_eligibility_user_time_idx').on(t.userId, t.occurredAt),
     uniqueIndex('free_credit_eligibility_payment_unique')
       .on(t.paymentId)

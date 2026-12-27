@@ -7,6 +7,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or } from 'drizzle-or
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
+import { getCardBillingCycles } from '../../infra/database/card-billing-cycles';
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
@@ -406,7 +407,8 @@ export class FundsService {
   }
 
   /** 조회와 완료 시 같은 예정일·청구 기준으로 확인 대상을 계산한다. */
-  private async loadConfirmations(db: DbTransaction | DatabaseService['orm'], ledgerId: string, key: Buffer, nameVersion: number) {
+  private async loadConfirmations(ledgerId: string, key: Buffer, nameVersion: number, tx?: DbTransaction) {
+    const db = tx ?? this.db.orm;
     const today = getKstDateParts().iso;
     const decrypt = (cipher: Buffer, table: string, id: string, field: string) => this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${id}:${field}:${nameVersion}`);
     const [deposits, charges] = await Promise.all([
@@ -481,7 +483,7 @@ export class FundsService {
             .select({ id: cards.id, day: cards.paymentDay, name: cards.displayNameCipher, issuer: cards.issuerCipher, ownerMemberId: cards.ownerMemberId })
             .from(cards)
             .where(and(eq(cards.ledgerId, ledgerId), inArray(cards.id, cardIds), eq(cards.cardType, 'credit'))),
-          db.select().from(cardIssuerBillingCycles)
+          tx ? tx.select().from(cardIssuerBillingCycles) : getCardBillingCycles(this.db)
         ])
       : [[], []];
     const byCycle = new Map(cycles.map((c) => [cycleKey(c.issuer, c.paymentDay), c]));
@@ -525,7 +527,7 @@ export class FundsService {
   async getConfirmations(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string): Promise<FundConfirmationsDto> {
     const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
     try {
-      const items = (await this.loadConfirmations(this.db.orm, ledgerId, key, nameVersion)).map((group) => group.item);
+      const items = (await this.loadConfirmations(ledgerId, key, nameVersion)).map((group) => group.item);
       const ids = [...new Set(items.map((item) => item.accountId))];
       const rows = ids.length
         ? await this.db.orm
@@ -571,7 +573,7 @@ export class FundsService {
         value === null ? null : this.crypto.encrypt(key, value, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`, nameVersion);
 
       const result = await this.db.orm.transaction(async (tx) => {
-        const { input, deposits } = 'tokens' in request ? resolveConfirmation(await this.loadConfirmations(tx, ledgerId, key, nameVersion), request) : { input: request, deposits: [] };
+        const { input, deposits } = 'tokens' in request ? resolveConfirmation(await this.loadConfirmations(ledgerId, key, nameVersion, tx), request) : { input: request, deposits: [] };
         const requestedIds = input.items.map((item) => item.occurrenceId);
         const uniqueIds = Array.from(new Set(requestedIds));
         if (uniqueIds.length !== requestedIds.length) {

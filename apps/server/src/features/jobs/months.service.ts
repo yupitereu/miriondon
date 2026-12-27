@@ -1,6 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { getKstDateParts } from '@repo/domain';
-import { and, eq, exists, isNull, notExists, asc } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNull, notExists } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -38,41 +38,58 @@ export class MonthsService {
           .where(and(eq(ledgerMonths.ledgerId, ledgers.id), eq(ledgerMonths.month, day)))
       )
     );
-    const list = await orm.select({ id: ledgers.id }).from(ledgers).where(active).orderBy(asc(ledgers.id));
     let created = 0,
-      failed = 0,
-      cursor = 0;
-    const worker = async () => {
-      while (cursor < list.length) {
-        const ledgerId = list[cursor++]!.id;
+      failed = 0;
+    const batchSize = 100;
+    let cursor: string | undefined;
+    while (true) {
+      const candidates = await orm
+        .select({ id: ledgers.id, cipher: ledgers.nameCipher })
+        .from(ledgers)
+        .where(cursor ? and(active, gt(ledgers.id, cursor)) : active)
+        .orderBy(asc(ledgers.id))
+        .limit(batchSize);
+      if (candidates.length === 0) break;
+      cursor = candidates[candidates.length - 1]!.id;
+
+      const worker = async (candidate: (typeof candidates)[number]) => {
+        const ledgerId = candidate.id;
         try {
-          const done = await orm.transaction(async (tx) => {
-            const [ledger] = await tx
-              .select({ cipher: ledgers.nameCipher })
-              .from(ledgers)
-              .where(and(eq(ledgers.id, ledgerId), active))
-              .for('update', { skipLocked: true });
-            if (!ledger) return false;
-            const nameVersion = this.crypto.keyVersion(ledger.cipher);
-            const [record] = await tx
-              .select()
-              .from(ledgerKeys)
-              .where(and(eq(ledgerKeys.ledgerId, ledgerId), eq(ledgerKeys.keyVersion, nameVersion), eq(ledgerKeys.status, 'active')));
-            if (!record) throw new Error();
-            const key = await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, { kind: 'ledger', id: ledgerId });
-            try {
+          const nameVersion = this.crypto.keyVersion(candidate.cipher);
+          const [keyRecord] = await orm
+            .select({ keyVersion: ledgerKeys.keyVersion, kmsKeyRef: ledgerKeys.kmsKeyRef, wrappedKey: ledgerKeys.wrappedKey })
+            .from(ledgerKeys)
+            .where(and(eq(ledgerKeys.ledgerId, ledgerId), eq(ledgerKeys.keyVersion, nameVersion), eq(ledgerKeys.status, 'active')));
+          if (!keyRecord) throw new Error();
+          const key = await this.crypto.unwrap(keyRecord.kmsKeyRef, keyRecord.wrappedKey, { kind: 'ledger', id: ledgerId });
+          try {
+            const done = await orm.transaction(async (tx) => {
+              const [ledger] = await tx
+                .select({ cipher: ledgers.nameCipher })
+                .from(ledgers)
+                .where(and(eq(ledgers.id, ledgerId), active))
+                .for('update', { skipLocked: true });
+              if (!ledger) return false;
+              if (this.crypto.keyVersion(ledger.cipher) !== nameVersion) return false;
+              const [currentKeyRecord] = await tx
+                .select()
+                .from(ledgerKeys)
+                .where(and(eq(ledgerKeys.ledgerId, ledgerId), eq(ledgerKeys.keyVersion, nameVersion), eq(ledgerKeys.status, 'active')));
+              if (!currentKeyRecord || currentKeyRecord.kmsKeyRef !== keyRecord.kmsKeyRef || !currentKeyRecord.wrappedKey.equals(keyRecord.wrappedKey)) return false;
               return (await this.months.prepareMonth(tx, { ledgerId, key, nameVersion, now }, target)).created;
-            } finally {
-              key.fill(0);
-            }
-          });
-          if (done) created++;
+            });
+            if (done) created++;
+          } finally {
+            key.fill(0);
+          }
         } catch {
           failed++;
         }
+      };
+      for (let offset = 0; offset < candidates.length; offset += 3) {
+        await Promise.all(candidates.slice(offset, offset + 3).map(worker));
       }
-    };
-    await Promise.all([worker(), worker(), worker()]);
+    }
     const [left] = await orm.select({ id: ledgers.id }).from(ledgers).where(active).limit(1);
     if (failed || left) {
       Logger.warn({ day, created, failed }, MonthsService.name);

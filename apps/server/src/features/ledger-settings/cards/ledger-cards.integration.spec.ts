@@ -222,9 +222,9 @@ integration('card catalog and registration PostgreSQL', () => {
       edition: null,
       cardType: 'credit' as const,
       sourceUrl,
-      performanceDescription: null,
+      performanceDescription: '전월 30만원 이상',
       exclusionText: null,
-      benefitDescription: null
+      benefitDescription: '일부 적립'
     };
     find.mockResolvedValueOnce([candidate]).mockResolvedValueOnce([{ ...candidate, name: `테스트 프랜드 ${suffix}`, sourceUrl: `${sourceUrl}&eventCode=TEST` }]);
     const results = await Promise.all([service.discover(auth, ledgerId, `검색 ${suffix}`, 'secret'), service.discover(auth, ledgerId, `다른 검색 ${suffix}`, 'secret')]);
@@ -239,7 +239,7 @@ integration('card catalog and registration PostgreSQL', () => {
 
   it('finds matching credit and debit products without changing search terms', async () => {
     const suffix = randomUUID();
-    const common = { issuer: '테스트카드', partner: null, edition: null, performanceDescription: null, exclusionText: null, benefitDescription: null };
+    const common = { issuer: '테스트카드', partner: null, edition: null, performanceDescription: '전월 30만원 이상', exclusionText: null, benefitDescription: '일부 적립' };
     const candidateService = new LedgerCardsService(db, crypto, redis, new LedgerAccessService(db, crypto, cache), {
       find: jest.fn(async () => [
         { ...common, name: `테스트 와우 신용 ${suffix}`, cardType: 'credit', sourceUrl: `https://example.test/credit/${suffix}` },
@@ -264,7 +264,7 @@ integration('card catalog and registration PostgreSQL', () => {
       sourceUrl: `https://example.test/grouped/${suffix}`,
       performanceDescription: '전월 실적',
       exclusionText: null,
-      benefitDescription: null,
+      benefitDescription: '쇼핑 및 티타늄 서비스',
       quarterRules: [],
       monthlyRules: [
         { groupName: '쇼핑 서비스', threshold: 500000, evidence: '50만원 이상' },

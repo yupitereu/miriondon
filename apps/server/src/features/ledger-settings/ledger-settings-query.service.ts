@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { getKstDateParts, type CardDiscountPerformanceRule } from '@repo/domain';
-import { asc, and, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { asc, and, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
+import { getCardBillingCycles } from '../../infra/database/card-billing-cycles';
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assets,
   cardConditions,
   cardConditionTiers,
-  cardIssuerBillingCycles,
   cardPerformanceRules,
   cardProducts,
   cards,
@@ -67,19 +67,8 @@ export class LedgerSettingsQueryService {
           .select()
           .from(recurringRules)
           .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'))),
-        this.db.orm
-          .select({
-            issuer: cardIssuerBillingCycles.issuer,
-            paymentDay: cardIssuerBillingCycles.paymentDay,
-            startMonthOffset: cardIssuerBillingCycles.startMonthOffset,
-            startDay: cardIssuerBillingCycles.startDay,
-            endMonthOffset: cardIssuerBillingCycles.endMonthOffset,
-            endDay: cardIssuerBillingCycles.endDay,
-            isMonthEndAligned: cardIssuerBillingCycles.isMonthEndAligned
-          })
-          .from(cardIssuerBillingCycles)
-          .orderBy(asc(cardIssuerBillingCycles.issuer), asc(cardIssuerBillingCycles.paymentDay)),
-        this.db.orm.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month))
+        getCardBillingCycles(this.db),
+        this.db.orm.select({ month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(asc(ledgerMonths.month)).limit(1)
       ]);
       const invitationRows = await this.db.orm
         .select({
@@ -233,7 +222,7 @@ export class LedgerSettingsQueryService {
         .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, currentMonthIso)))
         .limit(1);
 
-      const [monthlyBudgetRows, activeInstallmentRows, splitRows, initialCarryoverCategories] = await Promise.all([
+      const [monthlyBudgetRows, splitRows, transactionFlagRows, initialCarryoverCategories] = await Promise.all([
         currentMonthRow
           ? this.db.orm
               .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher })
@@ -241,22 +230,30 @@ export class LedgerSettingsQueryService {
               .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, currentMonthRow.id)))
           : Promise.resolve([]),
         this.db.orm
-          .select({ expenseId: installments.expenseId })
-          .from(installments)
-          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.status, 'active'))),
-        this.db.orm
           .select({
             splitId: expenseSplits.id,
             categoryId: expenseSplits.categoryId,
             grossCipher: expenseSplits.grossCipher,
             discountCipher: expenseSplits.discountCipher,
             feeCipher: expenseSplits.feeCipher,
-            budgetMonth: expenseOccurrences.budgetMonth,
-            expenseId: expenseOccurrences.expenseId
+            budgetMonth: expenseOccurrences.budgetMonth
           })
           .from(expenseSplits)
           .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenseSplits.ledgerId), eq(expenseOccurrences.id, expenseSplits.occurrenceId)))
-          .where(and(eq(expenseSplits.ledgerId, ledgerId), isNull(expenseOccurrences.deletedAt))),
+          .where(
+            and(eq(expenseSplits.ledgerId, ledgerId), isNull(expenseOccurrences.deletedAt), gte(expenseOccurrences.budgetMonth, lastYearStartIso), lte(expenseOccurrences.budgetMonth, currentMonthIso))
+          ),
+        this.db.orm
+          .select({
+            categoryId: expenseSplits.categoryId,
+            hasFutureTransactions: sql<boolean>`bool_or(${expenseOccurrences.budgetMonth} > ${currentMonthIso})`,
+            hasActiveInstallments: sql<boolean>`bool_or(${installments.expenseId} is not null)`
+          })
+          .from(expenseSplits)
+          .innerJoin(expenseOccurrences, and(eq(expenseOccurrences.ledgerId, expenseSplits.ledgerId), eq(expenseOccurrences.id, expenseSplits.occurrenceId)))
+          .leftJoin(installments, and(eq(installments.ledgerId, expenseSplits.ledgerId), eq(installments.expenseId, expenseOccurrences.expenseId), eq(installments.status, 'active')))
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), isNull(expenseOccurrences.deletedAt)))
+          .groupBy(expenseSplits.categoryId),
         this.db.orm.selectDistinct({ categoryId: ledgerInitialCarryovers.categoryId }).from(ledgerInitialCarryovers).where(eq(ledgerInitialCarryovers.ledgerId, ledgerId))
       ]);
 
@@ -264,7 +261,6 @@ export class LedgerSettingsQueryService {
         const numeric = Number(value ?? '0');
         return Number.isFinite(numeric) ? Math.trunc(numeric) : 0;
       };
-      const activeInstallmentExpenseIds = new Set(activeInstallmentRows.map((item) => item.expenseId));
       const categoriesWithInitialCarryover = new Set(initialCarryoverCategories.map((item) => item.categoryId));
       const currentMonthBudgetByCategoryId = new Map<string, number>();
       for (const row of monthlyBudgetRows) {
@@ -272,35 +268,14 @@ export class LedgerSettingsQueryService {
         if (decrypted !== null) currentMonthBudgetByCategoryId.set(row.categoryId, toSafeInt(decrypted));
       }
 
-      const txStatsByCategoryId = new Map<
-        string,
-        {
-          hasTransactions: boolean;
-          hasFutureTransactions: boolean;
-          hasActiveInstallments: boolean;
-          currentMonthSpent: number;
-          lastYearSpendByMonth: Map<string, number>;
-          completedYearSpendByMonth: Map<string, number>;
-        }
-      >();
-
+      const flagsByCategory = new Map(transactionFlagRows.map((row) => [row.categoryId, row]));
+      const txStatsByCategoryId = new Map<string, { currentMonthSpent: number; lastYearSpendByMonth: Map<string, number>; completedYearSpendByMonth: Map<string, number> }>();
       for (const split of splitRows) {
         let stats = txStatsByCategoryId.get(split.categoryId);
         if (!stats) {
-          stats = {
-            hasTransactions: false,
-            hasFutureTransactions: false,
-            hasActiveInstallments: false,
-            currentMonthSpent: 0,
-            lastYearSpendByMonth: new Map(),
-            completedYearSpendByMonth: new Map()
-          };
+          stats = { currentMonthSpent: 0, lastYearSpendByMonth: new Map(), completedYearSpendByMonth: new Map() };
           txStatsByCategoryId.set(split.categoryId, stats);
         }
-        stats.hasTransactions = true;
-        if (split.budgetMonth > currentMonthIso) stats.hasFutureTransactions = true;
-        if (activeInstallmentExpenseIds.has(split.expenseId)) stats.hasActiveInstallments = true;
-
         const gross = toSafeInt(decrypt(split.grossCipher, 'expense_splits', split.splitId, 'gross'));
         const discount = toSafeInt(decrypt(split.discountCipher, 'expense_splits', split.splitId, 'discount'));
         const fee = toSafeInt(decrypt(split.feeCipher, 'expense_splits', split.splitId, 'fee'));
@@ -318,6 +293,7 @@ export class LedgerSettingsQueryService {
       const categoryValues = categoryRows.map((category) => {
         const defaultBudgetStr = decrypt(category.defaultBudgetCipher, 'categories', category.id, 'default_budget');
         const stats = txStatsByCategoryId.get(category.id);
+        const flags = flagsByCategory.get(category.id);
         const currentMonthBudget = currentMonthBudgetByCategoryId.get(category.id) ?? toSafeInt(defaultBudgetStr);
         const currentMonthSpent = stats?.currentMonthSpent ?? 0;
         const lastYearMonthsCount = stats?.lastYearSpendByMonth.size ?? 0;
@@ -333,10 +309,10 @@ export class LedgerSettingsQueryService {
           color: category.color,
           iconKey: category.iconKey,
           defaultBudget: defaultBudgetStr,
-          hasTransactions: stats?.hasTransactions ?? false,
+          hasTransactions: Boolean(flags || stats),
           hasInitialCarryover: categoriesWithInitialCarryover.has(category.id),
-          hasFutureTransactions: stats?.hasFutureTransactions ?? false,
-          hasActiveInstallments: stats?.hasActiveInstallments ?? false,
+          hasFutureTransactions: flags?.hasFutureTransactions ?? false,
+          hasActiveInstallments: flags?.hasActiveInstallments ?? false,
           lastYearMonthlyAverageSpend: lastYearMonthsCount > 0 ? Math.round(lastYearTotal / lastYearMonthsCount) : null,
           yearlyMonthlyAverageSpend: completedMonthsCount > 0 ? Math.round(completedYearTotal / completedMonthsCount) : null,
           currentMonthBudget,

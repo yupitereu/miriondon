@@ -547,6 +547,20 @@
       "when": 1798319500000,
       "tag": "0077_card_plate_more_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798329817853,
+      "tag": "0078_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798332046538,
+      "tag": "0079_monthly_expense_structure",
+      "breakpoints": true
     }
   ]
 }

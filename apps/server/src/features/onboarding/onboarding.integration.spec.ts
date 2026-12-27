@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
+import { getKstDateParts } from '@repo/domain';
 import { and, eq } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
@@ -8,7 +9,10 @@ import type { DataKeyCacheService } from '../../infra/crypto/data-key-cache.serv
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
+  expenses,
+  expenseSplits,
   expenseOccurrences,
+  installments,
   recurringRules,
   assets,
   cardConditions,
@@ -30,6 +34,7 @@ import type { StorageService } from '../../infra/storage/storage.service';
 import { AssetsService } from '../assets/assets.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
+import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
 import { insertMonthSchedule } from '../ledger-months/month-schedule';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { LedgerAssetSettingsService } from '../ledger-settings/assets/ledger-asset-settings.service';
@@ -350,6 +355,91 @@ integration('onboarding PostgreSQL transaction', () => {
     const query = new LedgerSettingsQueryService(db, crypto, new LedgerAccessService(db, crypto, cache));
     const result = await query.get(auth, id, 'secret');
     expect(result.cards.find((item) => item.id === cardId)?.exclusionText).toBe('세금 제외\n단, 예외는 인정');
+  });
+
+  it('limits split decryption to recent months while preserving whole-history category flags', async () => {
+    const [owner] = await db.orm
+      .select()
+      .from(ledgerMembers)
+      .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
+    const [asset] = await db.orm.select().from(assets).where(eq(assets.ledgerId, id));
+    const [category] = await db.orm.select().from(categories).where(eq(categories.ledgerId, id));
+    const cache = { getKey: jest.fn(async () => Buffer.from(key)) } as unknown as DataKeyCacheService;
+    const query = new LedgerSettingsQueryService(db, crypto, new LedgerAccessService(db, crypto, cache));
+    if (!asset || !owner || !category) throw new Error('Missing category fixture');
+    const before = (await query.get(auth, id, 'secret')).categories.find((item) => item.id === category.id)!;
+    const { year, monthDate } = getKstDateParts();
+    const previousYearMonth = `${year - 1}-01-01`;
+    const oldMonth = `${year - 3}-01-01`;
+    const next = shiftMonth(year, Number(monthDate.slice(5, 7)), 1);
+    const futureMonth = toMonthDate(next.year, next.month);
+    const expenseId = randomUUID();
+    const enc = (table: string, recordId: string, field: string, value: string) => crypto.encrypt(key, value, `ledger:${id}:${table}:${recordId}:${field}:1`, 1);
+    await db.orm.insert(expenses).values({
+      id: expenseId,
+      ledgerId: id,
+      assetId: asset.id,
+      ownerMemberId: owner.id,
+      userMemberId: owner.id,
+      transactionDate: oldMonth,
+      merchantCipher: enc('expenses', expenseId, 'merchant', '테스트 상점'),
+      approvedAmountCipher: enc('expenses', expenseId, 'approved_amount', '385'),
+      discountAmountCipher: enc('expenses', expenseId, 'discount_amount', '0'),
+      sourceKind: 'manual',
+      version: 1n,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await db.orm
+      .insert(installments)
+      .values({ id: randomUUID(), ledgerId: id, expenseId, totalCount: 3, initialNo: 1, kind: 'interest_free', status: 'active', createdAt: new Date(), updatedAt: new Date() });
+
+    const excluded: Buffer[] = [];
+    for (const [budgetMonth, amount] of [
+      [oldMonth, '385'],
+      [previousYearMonth, '120'],
+      [monthDate, '25'],
+      [futureMonth, '70']
+    ] as const) {
+      const occurrenceId = randomUUID();
+      await db.orm.insert(expenseOccurrences).values({
+        id: occurrenceId,
+        ledgerId: id,
+        expenseId,
+        budgetMonth,
+        status: 'paid',
+        paymentAssetId: asset.id,
+        principalCipher: enc('expense_occurrences', occurrenceId, 'principal', amount),
+        feeCipher: enc('expense_occurrences', occurrenceId, 'fee', '0'),
+        payableCipher: enc('expense_occurrences', occurrenceId, 'payable', amount),
+        version: 1n,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+      const splitId = randomUUID();
+      const grossCipher = enc('expense_splits', splitId, 'gross', amount);
+      if (budgetMonth === oldMonth || budgetMonth === futureMonth) excluded.push(grossCipher);
+      await db.orm.insert(expenseSplits).values({
+        id: splitId,
+        ledgerId: id,
+        occurrenceId,
+        categoryId: category.id,
+        grossCipher,
+        discountCipher: enc('expense_splits', splitId, 'discount', '0'),
+        feeCipher: enc('expense_splits', splitId, 'fee', '0'),
+        sortOrder: 0,
+        allocationOrder: 0,
+        receivableShareCipher: enc('expense_splits', splitId, 'receivable_share', '0')
+      });
+    }
+
+    const decrypt = jest.spyOn(crypto, 'decrypt');
+    const result = await query.get(auth, id, 'secret');
+    const savedCategory = result.categories.find((item) => item.id === category.id)!;
+    expect(savedCategory).toMatchObject({ hasTransactions: true, hasFutureTransactions: true, hasActiveInstallments: true, lastYearMonthlyAverageSpend: 120 });
+    expect(savedCategory.currentMonthSpent).toBe(before.currentMonthSpent + 25);
+    for (const cipher of excluded) expect(decrypt).not.toHaveBeenCalledWith(expect.anything(), cipher, expect.anything());
+    decrypt.mockRestore();
   });
 
   it('persists the account tax profile and businesses with the account key', async () => {
