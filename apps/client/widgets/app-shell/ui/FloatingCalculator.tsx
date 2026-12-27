@@ -451,11 +451,9 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
               <div className="h-full overflow-y-auto overscroll-contain">
                 <div className="flex h-full min-h-[294px] flex-col gap-1 px-3 pt-1 pb-3">
                   <div className="flex h-9 cursor-grab touch-none items-center select-none active:cursor-grabbing" {...headerDrag}>
-                    {past ? (
-                      <strong className={cn('flex-1 whitespace-nowrap', size < defaultWidth && 'text-xs')}>{size < defaultWidth ? '기록' : '계산 기록'}</strong>
-                    ) : (
-                      <span className="flex-1" />
-                    )}
+                    <strong className={cn('flex-1 whitespace-nowrap pl-1 text-sm font-semibold text-foreground', size < defaultWidth && 'text-xs')}>
+                      {past ? (size < defaultWidth ? '기록' : '계산 기록') : '계산기'}
+                    </strong>
                     <button
                       type="button"
                       ref={sizeButton}
