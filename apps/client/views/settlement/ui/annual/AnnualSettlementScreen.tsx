@@ -1,11 +1,11 @@
 'use client';
 
 import { PeriodPicker } from '@repo/ui-composition';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { annualSettlementQueryKey, fetchAnnualSettlement } from '../../model/annual-settlement-data';
+import { annualSettlementQueryKey, fetchAnnualFixedExpenses, fetchAnnualSettlement } from '../../model/annual-settlement-data';
 import { getSeoulCurrentPeriod } from '../../model/monthly-settlement-data';
 import { SettlementOnboardingChecklist } from '../shared/SettlementOnboardingChecklist';
 import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShell, SettlementModeTabs, getSettlementOwnerFilters, useSettlementLedgerShell } from '../shared/SettlementShell';
@@ -13,12 +13,14 @@ import { SettlementEmptyLedgerShell, SettlementErrorShell, SettlementLoadingShel
 import { AnnualSettlementNotice } from './AnnualSettlementNotice';
 import { AnnualSettlementView } from './AnnualSettlementView';
 
-import { ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection } from '@/entities/ledger';
+import { ledgerSettingsQueryKey, useLedgerMemberProfiles, useLedgerSelection } from '@/entities/ledger';
+import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
 /** 연간 결산 페이지 엔트리 스크린: 가계부·연도·구성원 필터 상태와 API 조회를 조합한다. */
 export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { profile, activeLedgerId, shellLedgers, setSelectedLedgerId } = useSettlementLedgerShell();
   const memberProfiles = useLedgerMemberProfiles(activeLedgerId);
   const [periodYear, setPeriodYear] = useState(() => initialYear ?? useLedgerSelection.getState().selectedPeriod?.year ?? getSeoulCurrentPeriod().year);
@@ -55,9 +57,39 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
   });
 
   const currentYear = getSeoulCurrentPeriod().year;
-  const settingsQuery = useQuery({
-    ...ledgerSettingsQueryOptions(activeLedgerId),
-    enabled: Boolean(activeLedgerId) && periodYear >= currentYear
+  const members = memberProfiles.data?.profiles ?? [];
+  const annualSelectedOwners = members.filter((member) => selectedOwners.has(member.id));
+  const isAllAnnualOwners = annualSelectedOwners.length === 0 || annualSelectedOwners.length === members.length;
+  const settingsKey = ledgerSettingsQueryKey(activeLedgerId);
+  const settingsState = queryClient.getQueryState<LedgerSettingsResponseDto>(settingsKey);
+  const cachedSettings = settingsState?.isInvalidated ? undefined : settingsState?.data;
+  const fixedExpenseQuery = useQuery({
+    queryKey: [...settingsKey, 'annual-fixed-expenses'],
+    enabled: Boolean(activeLedgerId) && (annualQuery.data?.year ?? periodYear) >= currentYear && isAllAnnualOwners,
+    staleTime: 30_000,
+    queryFn: () => fetchAnnualFixedExpenses(activeLedgerId),
+    initialData: () =>
+      cachedSettings
+        ? {
+            rules: cachedSettings.recurringRules
+              .filter((rule) => rule.kind === 'expense' && rule.status === 'active')
+              .map((rule) => {
+                const amount = Math.max(0, Number(rule.amount) || 0);
+                const discountAmount = Math.max(0, Number(rule.discountAmount) || 0);
+                return {
+                  id: rule.id,
+                  title: rule.title?.trim() || rule.payer?.trim() || '고정 지출',
+                  day: rule.day,
+                  amount,
+                  discountAmount,
+                  monthlyAmount: Math.max(0, amount - discountAmount)
+                };
+              })
+              .filter((rule) => rule.monthlyAmount > 0)
+              .sort((a, b) => a.day - b.day || b.monthlyAmount - a.monthlyAmount)
+          }
+        : undefined,
+    initialDataUpdatedAt: settingsState?.dataUpdatedAt
   });
 
   const fallbackYearControl = <PeriodPicker mode="year" value={periodYear} onChange={handlePeriodYearChange} disabled valueWeight="semibold" />;
@@ -91,30 +123,11 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
 
   const annualData = annualQuery.data;
   const availableYears = annualData.availableYears;
-  const fixedExpenseRules =
-    annualData.year >= currentYear
-      ? (settingsQuery.data?.recurringRules ?? [])
-          .filter((rule) => rule.kind === 'expense' && rule.status === 'active')
-          .map((rule) => {
-            const monthlyAmount = Math.max(0, (Number(rule.amount) || 0) - (Number(rule.discountAmount) || 0));
-            return {
-              id: rule.id,
-              title: rule.title?.trim() || rule.payer?.trim() || '고정 지출',
-              day: rule.day,
-              monthlyAmount,
-              annualAmount: monthlyAmount * 12
-            };
-          })
-          .filter((rule) => rule.monthlyAmount > 0)
-          .sort((a, b) => a.day - b.day || b.monthlyAmount - a.monthlyAmount)
-      : [];
   const minAvailableYear = availableYears[0] ?? currentYear;
   const maxAvailableYear = availableYears[availableYears.length - 1] ?? currentYear;
-  const members = memberProfiles.data.profiles;
   const annualOwnerOptions = members.map((member) => member.id);
-  const annualSelectedOwners = members.filter((member) => selectedOwners.has(member.id));
-  const isAllAnnualOwners = annualSelectedOwners.length === 0 || annualSelectedOwners.length === members.length;
   const annualOwnerFilterIds = isAllAnnualOwners ? null : new Set(annualSelectedOwners.map((member) => member.id));
+  const fixedExpenseRules = annualData.year >= currentYear && isAllAnnualOwners ? (fixedExpenseQuery.data?.rules ?? []).map((rule) => ({ ...rule, annualAmount: rule.monthlyAmount * 12 })) : [];
 
   const ownerFilters = getSettlementOwnerFilters(activeLedgerId, annualOwnerOptions, selectedOwners, setSelectedOwners);
 
@@ -136,7 +149,7 @@ export const AnnualSettlementScreen = ({ initialYear }: { initialYear?: number }
         setSelectedLedgerId(id);
         setSelectedOwners(new Set());
       }}
-      topNotice={<AnnualSettlementNotice data={annualData} />}
+      topNotice={annualOwnerFilterIds === null ? <AnnualSettlementNotice data={annualData} /> : null}
       periodControl={
         <PeriodPicker
           mode="year"

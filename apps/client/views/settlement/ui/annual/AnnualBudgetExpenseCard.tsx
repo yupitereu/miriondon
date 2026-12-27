@@ -147,7 +147,7 @@ export const AnnualBudgetExpenseCard = ({
       (acc, month) => {
         const monthSum = sum(comparableExpenses.filter((entry) => entry.month === month).map((entry) => entry.amount));
         const running = acc.running + monthSum;
-        if (createdMonths.includes(month) || monthSum > 0) {
+        if (createdMonths.includes(month) || comparableExpenses.some((entry) => entry.month === month)) {
           acc.items.push({ month, amount: running });
         }
         return { running, items: acc.items };
@@ -174,134 +174,134 @@ export const AnnualBudgetExpenseCard = ({
   return (
     <Card className="flex h-full flex-col">
       <CardHeader className="flex-row flex-wrap items-baseline justify-between gap-2 pb-3">
-        <CardTitle>연간 예산 · 지출</CardTitle>
+        <CardTitle>{isAll ? '연간 예산 · 지출' : '연간 지출'}</CardTitle>
         {hasPrevYearData ? <span className="text-xs text-muted-foreground">{yoyScopeLabel}</span> : null}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">
-        {totalBudget === null && totalSpentVal === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">기록된 연간 예산 · 지출 내역이 없어요.</p>
+        {totalBudget === null && expenseTotal === null && !hasPrevExpenseRecords ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">{isAll ? '기록된 연간 예산 · 지출 내역이 없어요.' : '선택한 구성원의 연간 지출 내역이 없어요.'}</p>
         ) : (
           <div className="flex flex-1 flex-col">
             {totalSpentVal > 0 ? (
               <div className="mb-4 flex flex-1 flex-col border-b border-border pb-4">
-                  {yoyExpenseDiff !== null ? (
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-xs tabular-nums">
-                      <span className="font-medium text-muted-foreground">{comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}</span>
-                      <span className={cn('font-extrabold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
-                        {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
-                      </span>
-                    </div>
-                  ) : null}
+                {yoyExpenseDiff !== null ? (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-xs tabular-nums">
+                    <span className="font-medium text-muted-foreground">{comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}</span>
+                    <span className={cn('font-extrabold', yoyExpenseDiff < 0 ? 'text-positive' : yoyExpenseDiff > 0 ? 'text-expense' : 'text-foreground')}>
+                      {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
+                    </span>
+                  </div>
+                ) : null}
 
-                  <div className="mt-2">
-                    <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                      {hasPrevExpenseRecords ? (
-                        <span className="inline-flex items-center gap-1">
-                          <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
-                          {year - 1}년 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
-                        </span>
-                      ) : null}
-                      <span className="inline-flex items-center gap-1 font-semibold text-expense">
-                        <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
-                        {year}년 누적{comparisonThroughMonth < 12 ? ` (~${comparisonThroughMonth}월)` : ''}
+                <div className="mt-2">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                    {hasPrevExpenseRecords ? (
+                      <span className="inline-flex items-center gap-1">
+                        <span aria-hidden="true" className="inline-block h-0.5 w-3 border-t border-dashed border-muted-foreground/70" />
+                        {year - 1}년 누적{lastPrev ? ` (${formatChartWon(lastPrev.amount)})` : ''}
                       </span>
-                    </div>
-                    <div className="relative h-24 w-full md:h-28" role="img" aria-label={hasPrevExpenseRecords ? '전년 대비 누적 지출 추이 그래프' : '올해 누적 지출 추이 그래프'}>
-                      <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-                        <defs>
-                          <linearGradient id="annual-expense-area-grad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="hsl(var(--expense))" stopOpacity="0.24" />
-                            <stop offset="100%" stopColor="hsl(var(--expense))" stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <line x1="0" y1={padTop + plotH / 2} x2="1200" y2={padTop + plotH / 2} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-                        <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                        {currCoords.length > 1 ? (
-                          <polygon
-                            fill="url(#annual-expense-area-grad)"
-                            points={`${currCoords[0]!.x.toFixed(1)},${(padTop + plotH).toFixed(1)} ${currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} ${currCoords[currCoords.length - 1]!.x.toFixed(1)},${(padTop + plotH).toFixed(1)}`}
-                          />
-                        ) : null}
-                        {hasPrevExpenseRecords ? (
-                          <polyline
-                            fill="none"
-                            stroke="hsl(var(--muted-foreground) / 0.5)"
-                            strokeWidth="2"
-                            strokeDasharray="5 4"
-                            vectorEffect="non-scaling-stroke"
-                            points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-                          />
-                        ) : null}
+                    ) : null}
+                    <span className="inline-flex items-center gap-1 font-semibold text-expense">
+                      <span aria-hidden="true" className="inline-block size-2 rounded-full bg-expense" />
+                      {year}년 누적{comparisonThroughMonth < 12 ? ` (~${comparisonThroughMonth}월)` : ''}
+                    </span>
+                  </div>
+                  <div className="relative h-24 w-full md:h-28" role="img" aria-label={hasPrevExpenseRecords ? '전년 대비 누적 지출 추이 그래프' : '올해 누적 지출 추이 그래프'}>
+                    <svg viewBox="0 0 1200 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+                      <defs>
+                        <linearGradient id="annual-expense-area-grad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="hsl(var(--expense))" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="hsl(var(--expense))" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <line x1="0" y1={padTop + plotH / 2} x2="1200" y2={padTop + plotH / 2} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                      <line x1="0" y1={padTop + plotH} x2="1200" y2={padTop + plotH} stroke="hsl(var(--border-strong))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                      {currCoords.length > 1 ? (
+                        <polygon
+                          fill="url(#annual-expense-area-grad)"
+                          points={`${currCoords[0]!.x.toFixed(1)},${(padTop + plotH).toFixed(1)} ${currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} ${currCoords[currCoords.length - 1]!.x.toFixed(1)},${(padTop + plotH).toFixed(1)}`}
+                        />
+                      ) : null}
+                      {hasPrevExpenseRecords ? (
                         <polyline
                           fill="none"
-                          stroke="hsl(var(--expense))"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                          stroke="hsl(var(--muted-foreground) / 0.5)"
+                          strokeWidth="2"
+                          strokeDasharray="5 4"
                           vectorEffect="non-scaling-stroke"
-                          points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                          points={prevCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
                         />
-                      </svg>
-                      {hasPrevExpenseRecords
-                        ? prevCoords.map((p) => {
-                            const isRef = Boolean(prevRefCoord && p.month === prevRefCoord.month);
-                            return (
-                              <span
-                                key={`prev-${p.month}`}
-                                aria-hidden="true"
-                                className={cn('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full', isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55')}
-                                style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
-                              />
-                            );
-                          })
-                        : null}
-                      {currCoords.map((p) => {
-                        const isLast = lastCurr && p.month === lastCurr.month;
-                        return (
-                          <span
-                            key={`curr-${p.month}`}
-                            aria-hidden="true"
-                            className={cn('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense', isLast ? 'size-2.5 bg-expense' : 'size-2 bg-card')}
-                            style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
-                          />
-                        );
-                      })}
-                      {lastCurr ? (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'pointer-events-none absolute -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums',
-                            pointAlignClass(lastCurr.xPct)
-                          )}
-                          style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
-                        >
-                          {formatChartWon(lastCurr.amount)}
-                        </span>
                       ) : null}
-                      {hasPrevExpenseRecords && prevCompareCoord ? (
+                      <polyline
+                        fill="none"
+                        stroke="hsl(var(--expense))"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                        points={currCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                      />
+                    </svg>
+                    {hasPrevExpenseRecords
+                      ? prevCoords.map((p) => {
+                          const isRef = Boolean(prevRefCoord && p.month === prevRefCoord.month);
+                          return (
+                            <span
+                              key={`prev-${p.month}`}
+                              aria-hidden="true"
+                              className={cn('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full', isRef ? 'size-2 bg-muted-foreground' : 'size-1.5 bg-muted-foreground/55')}
+                              style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                            />
+                          );
+                        })
+                      : null}
+                    {currCoords.map((p) => {
+                      const isLast = lastCurr && p.month === lastCurr.month;
+                      return (
                         <span
+                          key={`curr-${p.month}`}
                           aria-hidden="true"
-                          className={cn(
-                            'pointer-events-none absolute mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums',
-                            pointAlignClass(prevCompareCoord.xPct)
-                          )}
-                          style={{ left: `${prevCompareCoord.xPct}%`, top: `${prevCompareCoord.y}%` }}
-                        >
-                          {formatChartWon(prevCompareCoord.amount)}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div aria-hidden="true" className="mt-1.5 grid grid-cols-12 gap-1 text-center text-[10px] text-muted-foreground tabular-nums sm:text-xs">
-                      {months.map((m) => (
-                        <span key={m} className="whitespace-nowrap">
-                          {m}
-                          <span className="hidden sm:inline">월</span>
-                        </span>
-                      ))}
-                    </div>
+                          className={cn('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-expense', isLast ? 'size-2.5 bg-expense' : 'size-2 bg-card')}
+                          style={{ left: `${p.xPct}%`, top: `${p.y}%` }}
+                        />
+                      );
+                    })}
+                    {lastCurr ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'pointer-events-none absolute -translate-y-full -mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-bold whitespace-nowrap text-expense tabular-nums',
+                          pointAlignClass(lastCurr.xPct)
+                        )}
+                        style={{ left: `${lastCurr.xPct}%`, top: `${lastCurr.y}%` }}
+                      >
+                        {formatChartWon(lastCurr.amount)}
+                      </span>
+                    ) : null}
+                    {hasPrevYearData && prevCompareCoord ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'pointer-events-none absolute mt-1.5 rounded bg-card/85 px-1 text-[10px] leading-tight font-semibold whitespace-nowrap text-muted-foreground tabular-nums',
+                          pointAlignClass(prevCompareCoord.xPct)
+                        )}
+                        style={{ left: `${prevCompareCoord.xPct}%`, top: `${prevCompareCoord.y}%` }}
+                      >
+                        {formatChartWon(prevCompareCoord.amount)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div aria-hidden="true" className="mt-1.5 grid grid-cols-12 gap-1 text-center text-[10px] text-muted-foreground tabular-nums sm:text-xs">
+                    {months.map((m) => (
+                      <span key={m} className="whitespace-nowrap">
+                        {m}
+                        <span className="hidden sm:inline">월</span>
+                      </span>
+                    ))}
                   </div>
                 </div>
-              ) : null}
+              </div>
+            ) : null}
 
             <div className="mt-auto">
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
@@ -335,64 +335,62 @@ export const AnnualBudgetExpenseCard = ({
               ) : null}
 
               <div className={cn('mt-3.5 grid gap-2.5', showFixedAnnualTile ? 'grid-cols-2' : 'grid-cols-1')}>
-              {showFixedAnnualTile ? (
+                {showFixedAnnualTile ? (
+                  <button
+                    type="button"
+                    onClick={() => setFixedSimModalOpen(true)}
+                    className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-expense/20 bg-linear-to-b from-expense-tint/35 to-card p-3.5 text-left transition-colors hover:border-expense/45 hover:from-expense-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-expense-tint text-expense ring-1 ring-inset ring-expense/15">
+                        <CalendarClock aria-hidden="true" className="size-4" />
+                      </span>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-expense" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-xs font-semibold text-muted-foreground">고정 지출 연 환산</p>
+                      <p className="truncate text-base font-extrabold text-expense tabular-nums">{formatWon(fixedAnnualTotal)}</p>
+                      <p className="truncate text-[11px] font-medium text-muted-foreground tabular-nums">{fixedExpenseRules.length}건 시뮬레이션</p>
+                    </div>
+                  </button>
+                ) : null}
+
                 <button
                   type="button"
-                  onClick={() => setFixedSimModalOpen(true)}
-                  className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-expense/20 bg-linear-to-b from-expense-tint/35 to-card p-3.5 text-left transition-colors hover:border-expense/45 hover:from-expense-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
+                  onClick={() => setCategoriesModalOpen(true)}
+                  className={cn(
+                    'group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border bg-linear-to-b to-card p-3.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary',
+                    isAll && exceededCategories > 0
+                      ? 'border-destructive/20 from-destructive-tint/35 hover:border-destructive/45 hover:from-destructive-tint/55'
+                      : 'border-primary/20 from-primary-tint/35 hover:border-primary/45 hover:from-primary-tint/55'
+                  )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-expense-tint text-expense ring-1 ring-inset ring-expense/15">
-                      <CalendarClock aria-hidden="true" className="size-4" />
+                    <span
+                      className={cn(
+                        'inline-flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset',
+                        isAll && exceededCategories > 0 ? 'bg-destructive-tint text-destructive ring-destructive/15' : 'bg-primary-tint text-primary ring-primary/15'
+                      )}
+                    >
+                      <LayoutGrid aria-hidden="true" className="size-4" />
                     </span>
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-expense" />
+                    <ChevronRight
+                      aria-hidden="true"
+                      className={cn(
+                        'size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5',
+                        isAll && exceededCategories > 0 ? 'group-hover:text-destructive' : 'group-hover:text-primary'
+                      )}
+                    />
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <p className="truncate text-xs font-semibold text-muted-foreground">고정 지출 연 환산</p>
-                    <p className="truncate text-base font-extrabold text-expense tabular-nums">{formatWon(fixedAnnualTotal)}</p>
-                    <p className="truncate text-[11px] font-medium text-muted-foreground tabular-nums">{fixedExpenseRules.length}건 시뮬레이션</p>
+                    <p className="truncate text-xs font-semibold text-muted-foreground">분류별 내역</p>
+                    {isAll && exceededCategories > 0 ? (
+                      <p className="truncate text-base font-extrabold text-destructive tabular-nums">예산 초과 {exceededCategories}개</p>
+                    ) : (
+                      <p className="truncate text-base font-extrabold text-primary tabular-nums">{isAll ? '예산 내 사용 중' : `${categoryRows.length}개 분류`}</p>
+                    )}
+                    <p className="truncate text-[11px] font-medium text-muted-foreground tabular-nums">전체 {categoryRows.length}개 분류 목록 보기</p>
                   </div>
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setCategoriesModalOpen(true)}
-                className={cn(
-                  'group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border bg-linear-to-b to-card p-3.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary',
-                  isAll && exceededCategories > 0
-                    ? 'border-destructive/20 from-destructive-tint/35 hover:border-destructive/45 hover:from-destructive-tint/55'
-                    : 'border-primary/20 from-primary-tint/35 hover:border-primary/45 hover:from-primary-tint/55'
-                )}
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset',
-                      isAll && exceededCategories > 0
-                        ? 'bg-destructive-tint text-destructive ring-destructive/15'
-                        : 'bg-primary-tint text-primary ring-primary/15'
-                    )}
-                  >
-                    <LayoutGrid aria-hidden="true" className="size-4" />
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className={cn(
-                      'size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5',
-                      isAll && exceededCategories > 0 ? 'group-hover:text-destructive' : 'group-hover:text-primary'
-                    )}
-                  />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="truncate text-xs font-semibold text-muted-foreground">분류별 내역</p>
-                  {isAll && exceededCategories > 0 ? (
-                    <p className="truncate text-base font-extrabold text-destructive tabular-nums">예산 초과 {exceededCategories}개</p>
-                  ) : (
-                    <p className="truncate text-base font-extrabold text-primary tabular-nums">{isAll ? '예산 내 사용 중' : `${categoryRows.length}개 분류`}</p>
-                  )}
-                  <p className="truncate text-[11px] font-medium text-muted-foreground tabular-nums">전체 {categoryRows.length}개 분류 목록 보기</p>
-                </div>
                 </button>
               </div>
             </div>
@@ -422,11 +420,7 @@ export const AnnualBudgetExpenseCard = ({
                 <span className="font-bold text-positive">
                   {disabledRuleIds.size}건을 끄면 일 년에 {formatWon(simulatedAnnualSaved)} 줄어요
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setDisabledRuleIds(new Set())}
-                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground hover:text-foreground"
-                >
+                <button type="button" onClick={() => setDisabledRuleIds(new Set())} className="inline-flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground hover:text-foreground">
                   <RotateCcw aria-hidden="true" className="size-3" />
                   초기화
                 </button>
@@ -472,7 +466,7 @@ export const AnnualBudgetExpenseCard = ({
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>{year}년 분류별 내역</ResponsiveOverlayTitle>
             <ResponsiveOverlayDescription>
-              {isAll && exceededCategories > 0 ? `연간 예산을 초과한 분류가 ${exceededCategories}개 있어요.` : `총 ${categoryRows.length}개 분류의 연간 예산과 지출 현황이에요.`}
+              {isAll && exceededCategories > 0 ? `연간 예산을 초과한 분류가 ${exceededCategories}개 있어요.` : `총 ${categoryRows.length}개 분류의 연간 ${isAll ? '예산과 지출' : '지출'} 현황이에요.`}
             </ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody>
@@ -680,7 +674,12 @@ export const AnnualBudgetExpenseCard = ({
                             </td>
                           ) : null}
                           {isAll ? (
-                            <td className={cn('px-3 py-2 text-right whitespace-nowrap', sectionSummary.remaining === null ? 'text-muted-foreground' : sectionSummary.remaining < 0 ? 'text-destructive' : 'text-primary')}>
+                            <td
+                              className={cn(
+                                'px-3 py-2 text-right whitespace-nowrap',
+                                sectionSummary.remaining === null ? 'text-muted-foreground' : sectionSummary.remaining < 0 ? 'text-destructive' : 'text-primary'
+                              )}
+                            >
                               {sectionSummary.remaining === null ? '—' : formatWon(sectionSummary.remaining)}
                             </td>
                           ) : null}

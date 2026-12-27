@@ -606,7 +606,7 @@ export const FundsView = ({
         badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['납부 준비'].count}건</span>}
         action={
           hasActiveFilters ? (
-            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span>
           ) : null
         }
         value={formatWon(allPrepareNeededTotal)}

@@ -400,9 +400,7 @@ export const AssetsView = ({
           titleAs="span"
           action={
             hasActiveFilters ? (
-              <Badge size="sm" variant="neutral">
-                검색 결과
-              </Badge>
+              <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span>
             ) : null
           }
           helpLabel="순자산 계산 기준 안내"

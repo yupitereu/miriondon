@@ -1,7 +1,7 @@
 'use client';
 
 import type { PeriodMonthValue } from '@repo/ui-composition';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from '@repo/ui-core';
 import { BookText, ChevronDown } from 'lucide-react';
 
 import type { SettlementAccountPayment } from '../../model/monthly-settlement-data';
@@ -29,6 +29,7 @@ export const MonthlyCardAccountPayments = ({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle>{period.month}월 계좌별 납부 예정 금액</CardTitle>
+        {selectedOwnerMemberIds ? <CardDescription>선택한 구성원 소유의 계좌에서 출금될 금액이에요.</CardDescription> : null}
       </CardHeader>
       <CardContent>
         {assetStates.isError && !assetStates.data ? (
@@ -48,24 +49,16 @@ export const MonthlyCardAccountPayments = ({
                 key={accountId}
                 type="single"
                 collapsible
-                className={cn(
-                  'overflow-hidden rounded-xl border transition-colors',
-                  shortfall > 0 ? 'border-destructive/35 bg-destructive-tint/15' : 'border-border bg-card shadow-2xs'
-                )}
+                className={cn('overflow-hidden rounded-xl border transition-colors', shortfall > 0 ? 'border-destructive/35 bg-destructive-tint/15' : 'border-border bg-card shadow-2xs')}
               >
                 <AccordionItem value={accountId} className="border-b-0">
-                  <AccordionTrigger
-                    hideChevron
-                    className="group/account flex min-h-11 w-full flex-col items-stretch gap-3 p-4 hover:no-underline"
-                  >
+                  <AccordionTrigger hideChevron className="group/account flex min-h-11 w-full flex-col items-stretch gap-3 p-4 hover:no-underline">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className={cn(
                             'inline-flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset',
-                            shortfall > 0
-                              ? 'bg-destructive-tint text-destructive ring-destructive/20'
-                              : 'bg-primary-tint text-primary ring-primary/15'
+                            shortfall > 0 ? 'bg-destructive-tint text-destructive ring-destructive/20' : 'bg-primary-tint text-primary ring-primary/15'
                           )}
                         >
                           <BookText aria-hidden="true" className="size-3.5" />

@@ -75,3 +75,26 @@ it('전월 미납액은 따로 표시하고 이번 달 예정액과 합산한 �
   expect(screen.getByText('01.14 · 자동이체')).toBeTruthy();
   expect(screen.getByText('전월 미납 · 12.25 · 카드')).toBeTruthy();
 });
+
+it('선택한 구성원이 소유한 계좌만 표시하고 출금 기준을 안내한다', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(assetStatesQueryKey('ledger'), {});
+  const view = (ids: string[]) => (
+    <QueryClientProvider client={client}>
+      <MonthlyCardAccountPayments
+        ledgerId="ledger"
+        period={{ year: 2026, month: 12 }}
+        selectedOwnerMemberIds={new Set(ids)}
+        accountPayments={['A', 'B'].map((id) => ({ accountId: id, accountName: id + ' 통장', ownerMemberId: id, totalDue: 100, entries: [], previousMonthUnpaid: 0, previousMonthEntries: [] }))}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(['B']));
+  expect(screen.getByText('선택한 구성원 소유의 계좌에서 출금될 금액이에요.')).toBeTruthy();
+  expect(screen.queryByText('A 통장')).toBeNull();
+  expect(screen.getByText('B 통장')).toBeTruthy();
+  rerender(view(['A', 'B']));
+  expect(screen.getByText('A 통장')).toBeTruthy();
+  rerender(view(['C']));
+  expect(screen.queryByText('12월 계좌별 납부 예정 금액')).toBeNull();
+});

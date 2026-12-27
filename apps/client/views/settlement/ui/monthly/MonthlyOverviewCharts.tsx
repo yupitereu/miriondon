@@ -45,14 +45,13 @@ export const MonthlyOverviewCharts = ({
   const incomePct = Math.round((incomeAmount / maxFlow) * 100);
   const fixedIncomePct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, Math.round((safeFixedIncome / maxFlow) * 100)) : 0;
   const variableIncomePct = safeFixedIncome > 0 && safeVariableIncome > 0 ? Math.max(0, incomePct - fixedIncomePct) : 0;
-  const safeFixedSpent = Math.max(0, fixedSpent);
-  const safeVariableSpent = Math.max(0, variableSpent);
-  const structureTotal = safeFixedSpent + safeVariableSpent;
+  // 음수 지출은 원금 그대로 표시하고, 비율로 나눌 수 있을 때만 막대를 분할한다.
+  const structureTotal = fixedSpent >= 0 && variableSpent >= 0 ? fixedSpent + variableSpent : 0;
   const expensePct = Math.max(0, Math.round((expenseAmount / maxFlow) * 100));
-  const fixedSpentPct = structureTotal > 0 ? Math.max(0, Math.round((safeFixedSpent / structureTotal) * expensePct)) : 0;
+  const fixedSpentPct = structureTotal > 0 ? Math.max(0, Math.round((fixedSpent / structureTotal) * expensePct)) : 0;
   const variableSpentPct = structureTotal > 0 ? Math.max(0, expensePct - fixedSpentPct) : 0;
-  const spendToIncomePct = incomeAmount > 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
-  const savingToIncomePct = incomeAmount > 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
+  const spendToIncomePct = incomeAmount > 0 && expenseAmount >= 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
+  const savingToIncomePct = incomeAmount > 0 && savingSpent >= 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
   const netBalance = incomeAmount - expenseAmount;
 
   const rankedCategories = categoryBudgets
@@ -103,12 +102,7 @@ export const MonthlyOverviewCharts = ({
         </div>
 
         {hasMonthIncome ? (
-          <div
-            className={cn(
-              'flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums',
-              netBalance >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45'
-            )}
-          >
+          <div className={cn('flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums', netBalance >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45')}>
             <span className="text-[11px] font-medium text-muted-foreground">월 수입·지출 차액</span>
             <strong className={cn('text-base font-extrabold tracking-tight', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</strong>
           </div>
@@ -152,25 +146,25 @@ export const MonthlyOverviewCharts = ({
             <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
               {structureTotal > 0 ? (
                 <>
-                  {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${fixedSpentPct}%` }} /> : null}
-                  {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${variableSpentPct}%` }} /> : null}
+                  {fixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${fixedSpentPct}%` }} /> : null}
+                  {variableSpent > 0 ? <div className="h-full bg-expense transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${variableSpentPct}%` }} /> : null}
                 </>
               ) : (
                 <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expensePct}%` }} />
               )}
             </div>
-            {structureTotal > 0 ? (
+            {fixedSpent !== 0 || variableSpent !== 0 ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                {safeFixedSpent > 0 ? (
+                {fixedSpent !== 0 ? (
                   <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-secondary" />
-                    <span>고정 지출 {formatWon(safeFixedSpent)}</span>
+                    <span>고정 지출 {formatWon(fixedSpent)}</span>
                   </span>
                 ) : null}
-                {safeVariableSpent > 0 ? (
+                {variableSpent !== 0 ? (
                   <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-expense" />
-                    <span>변동 지출 {formatWon(safeVariableSpent)}</span>
+                    <span>변동 지출 {formatWon(variableSpent)}</span>
                   </span>
                 ) : null}
               </div>
@@ -262,12 +256,12 @@ export const MonthlyOverviewCharts = ({
               })}
             </ul>
             <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-              <span className="text-muted-foreground">총 지출</span>
+              <span className="text-muted-foreground">{totalCategorySpent === totalSpent ? '총 지출' : '양수인 분류 합계'}</span>
               <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>
             </div>
           </div>
         ) : (
-          <p className="py-4 text-center text-xs text-muted-foreground">이번 달 지출 내역이 없어요.</p>
+          <p className="py-4 text-center text-xs text-muted-foreground">{totalSpent < 0 ? '순지출이 음수여서 지출 비율을 표시할 수 없어요.' : '이번 달 지출 내역이 없어요.'}</p>
         )}
       </Card>
     </section>

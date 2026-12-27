@@ -36,6 +36,20 @@ export type CategoryBudgetItem = SettlementCategoryItem & {
   filteredSpent: number;
 };
 
+/** 선택한 구성원의 같은 날짜 누적액끼리 더한다. 거래가 없는 구성원은 합계에 영향을 주지 않는다. */
+export const sumMemberDailyPoints = (series: Record<string, SettlementDailyPoint[]>, memberIds: ReadonlySet<string>) => {
+  const points: SettlementDailyPoint[] = [];
+  for (const id of memberIds) {
+    for (const point of series[id] ?? []) {
+      const total = (points[point.day - 1] ??= { day: point.day, amount: 0, consumptionAmount: 0, savingAmount: 0 });
+      total.amount += point.amount;
+      total.consumptionAmount += point.consumptionAmount;
+      total.savingAmount += point.savingAmount;
+    }
+  }
+  return points;
+};
+
 export const monthlySettlementQueryKey = (ledgerId: string, year: number, month: number) => ['ledgers', ledgerId, 'settlement', 'monthly', year, month] as const;
 
 export const fetchMonthlySettlement = async (ledgerId: string, year: number, month: number) =>

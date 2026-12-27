@@ -19,6 +19,7 @@ import { getIncomeKindColor } from '../../model/income-kind-colors';
 
 import { IncomeKindIcon } from '@/features/ledger-income';
 import { formatSignedWon, formatWon } from '@/shared/lib';
+import type { AnnualSettlementPreviousIncomeTotalDto } from '@/shared/types';
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const amountText = (amount: number | null) => (amount === null ? '—' : formatWon(amount));
@@ -144,7 +145,7 @@ export const AnnualIncomeSection = ({
   year: number;
   incomes: AnnualSettlementIncomeItem[];
   comparableIncomes: AnnualSettlementIncomeItem[];
-  prevIncomes: AnnualSettlementIncomeItem[];
+  prevIncomes: AnnualSettlementPreviousIncomeTotalDto[];
   hasPrevYearData: boolean;
   comparisonThroughMonth: number;
   yoyScopeLabel: string;
@@ -175,8 +176,8 @@ export const AnnualIncomeSection = ({
   const payerRows = [...payerMap.values()].sort((a, b) => b.net - a.net);
   const showPayerTile = namedPayerCount >= 1 && payerRows.length >= 2;
   const comparableCurrKinds = new Map(groupByKind(comparableIncomes).map((item) => [item.kind, item.net]));
-  const prevKinds = groupByKind(prevIncomes);
-  const prevKindMap = new Map(prevKinds.map((item) => [item.kind, item.net]));
+  const prevKindMap = new Map<string, number>();
+  for (const income of prevIncomes) prevKindMap.set(income.kind, (prevKindMap.get(income.kind) ?? 0) + income.net);
   const totalDeductionRate = paymentTotal !== null && deductionTotal !== null ? formatDeductionRate(paymentTotal, deductionTotal) : null;
   const totalPaymentVal = paymentTotal ?? 0;
   const totalDeductionVal = deductionTotal ?? 0;
@@ -193,11 +194,7 @@ export const AnnualIncomeSection = ({
     return [...map.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
   })();
   const topDeductionSummary =
-    topDeductionNames.length === 0
-      ? null
-      : topDeductionNames.length <= 2
-        ? topDeductionNames.join(' · ')
-        : `${topDeductionNames.slice(0, 2).join(' · ')} 외 ${topDeductionNames.length - 2}건`;
+    topDeductionNames.length === 0 ? null : topDeductionNames.length <= 2 ? topDeductionNames.join(' · ') : `${topDeductionNames.slice(0, 2).join(' · ')} 외 ${topDeductionNames.length - 2}건`;
 
   const donutRadius = 49;
   const donutCircumference = 2 * Math.PI * donutRadius;
@@ -233,7 +230,9 @@ export const AnnualIncomeSection = ({
       };
     });
   })();
-  const receivedIncomeTotal = incomes.filter((record) => record.status !== 'pending').reduce((acc, record) => acc + sum(record.payments.map((p) => p.amount)) - sum(record.deductions.map((d) => d.amount)), 0);
+  const receivedIncomeTotal = incomes
+    .filter((record) => record.status !== 'pending')
+    .reduce((acc, record) => acc + sum(record.payments.map((p) => p.amount)) - sum(record.deductions.map((d) => d.amount)), 0);
   const showChartSection = yoyIncomeDiff !== null || (deductionRate !== null && netIncomeRate !== null);
 
   const toggleKind = (kind: string) => {
@@ -255,9 +254,7 @@ export const AnnualIncomeSection = ({
               <div className="mb-4 flex flex-1 flex-col border-b border-border pb-4">
                 {yoyIncomeDiff !== null ? (
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-xs tabular-nums">
-                    <span className="font-medium text-muted-foreground">
-                      {comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}
-                    </span>
+                    <span className="font-medium text-muted-foreground">{comparisonThroughMonth < 12 ? `전년 동기(${year - 1}.1~${comparisonThroughMonth}월) 대비` : `${year - 1}년 대비`}</span>
                     <span className={cn('font-extrabold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
                       {yoyIncomeDiff === 0 ? '전년과 동일' : formatSignedWon(yoyIncomeDiff)}
                     </span>
@@ -267,12 +264,7 @@ export const AnnualIncomeSection = ({
                 {deductionRate !== null && netIncomeRate !== null ? (
                   <div className="my-auto flex items-center gap-5 py-2">
                     <div className="relative flex size-32 shrink-0 items-center justify-center">
-                      <svg
-                        viewBox="0 0 128 128"
-                        className="size-full -rotate-90"
-                        role="img"
-                        aria-label={`연간 지급액 대비 실수령 ${netIncomeRate}%, 공제 ${deductionRate}%`}
-                      >
+                      <svg viewBox="0 0 128 128" className="size-full -rotate-90" role="img" aria-label={`연간 지급액 대비 실수령 ${netIncomeRate}%, 공제 ${deductionRate}%`}>
                         <circle cx="64" cy="64" r={donutRadius} fill="none" stroke="hsl(var(--muted))" strokeWidth="15" />
                         {rawNetRatio > 0 ? (
                           <circle
@@ -363,12 +355,7 @@ export const AnnualIncomeSection = ({
                 </div>
               ) : null}
               {kindBarItems.length >= 2 ? (
-                <dl
-                  className={cn(
-                    'mt-3.5 grid divide-x divide-border/70 rounded-xl bg-muted/40 py-2.5 text-center tabular-nums',
-                    kindBarItems.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-                  )}
-                >
+                <dl className={cn('mt-3.5 grid divide-x divide-border/70 rounded-xl bg-muted/40 py-2.5 text-center tabular-nums', kindBarItems.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
                   {kindBarItems.map((item) => (
                     <div key={item.key} className="min-w-0 px-2">
                       <dt className="flex items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground">
@@ -393,42 +380,42 @@ export const AnnualIncomeSection = ({
               )}
 
               <div className={cn('mt-3.5 grid gap-2.5', showPayerTile ? 'grid-cols-2' : 'grid-cols-1')}>
-              {showPayerTile ? (
+                {showPayerTile ? (
+                  <button
+                    type="button"
+                    onClick={() => setPayersModalOpen(true)}
+                    className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-3.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
+                        <Building2 aria-hidden="true" className="size-4" />
+                      </span>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-xs font-semibold text-muted-foreground">지급처별 합계</p>
+                      <p className="truncate text-base font-extrabold text-income tabular-nums">{payerRows.length}곳</p>
+                      <p className="truncate text-[11px] font-medium text-muted-foreground">목록 보기</p>
+                    </div>
+                  </button>
+                ) : null}
+
                 <button
                   type="button"
-                  onClick={() => setPayersModalOpen(true)}
-                  className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-3.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
+                  onClick={() => setItemsModalOpen(true)}
+                  className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-primary/20 bg-linear-to-b from-primary-tint/35 to-card p-3.5 text-left transition-colors hover:border-primary/45 hover:from-primary-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
-                      <Building2 aria-hidden="true" className="size-4" />
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary ring-1 ring-inset ring-primary/15">
+                      <ReceiptText aria-hidden="true" className="size-4" />
                     </span>
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <p className="truncate text-xs font-semibold text-muted-foreground">지급처별 합계</p>
-                    <p className="truncate text-base font-extrabold text-income tabular-nums">{payerRows.length}곳</p>
+                    <p className="truncate text-xs font-semibold text-muted-foreground">항목별 내역</p>
+                    <p className="truncate text-base font-extrabold text-primary tabular-nums">{currKinds.length}개 소득 유형</p>
                     <p className="truncate text-[11px] font-medium text-muted-foreground">목록 보기</p>
                   </div>
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setItemsModalOpen(true)}
-                className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-primary/20 bg-linear-to-b from-primary-tint/35 to-card p-3.5 text-left transition-colors hover:border-primary/45 hover:from-primary-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary ring-1 ring-inset ring-primary/15">
-                    <ReceiptText aria-hidden="true" className="size-4" />
-                  </span>
-                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="truncate text-xs font-semibold text-muted-foreground">항목별 내역</p>
-                  <p className="truncate text-base font-extrabold text-primary tabular-nums">{currKinds.length}개 소득 유형</p>
-                  <p className="truncate text-[11px] font-medium text-muted-foreground">목록 보기</p>
-                </div>
                 </button>
               </div>
             </div>

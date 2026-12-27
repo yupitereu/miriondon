@@ -167,7 +167,7 @@ export const MonthlyBudgetSection = ({
   const prevCompareAmount =
     activePrevSeries.length > 0 ? (activePrevSeries.find((pt) => pt.day === prevReferenceDay)?.amount ?? activePrevSeries[activePrevSeries.length - 1]?.amount ?? 0) : filteredPrevExpenseTotal;
   const currCompareAmount = !isMonthEndComparison && confirmedCurrSeries.length > 0 ? refAmount : sectionTotals.filteredSpent;
-  const expenseSameDayDiff = !isFutureMonth && isAllOwners && activePrevSeries.length > 0 && sectionTotals.filteredSpent !== 0 ? currCompareAmount - prevCompareAmount : null;
+  const expenseSameDayDiff = !isFutureMonth && activePrevSeries.length > 0 && sectionTotals.filteredSpent !== 0 ? currCompareAmount - prevCompareAmount : null;
 
   const lineAmounts = [...activePrevSeries, ...confirmedCurrSeries, ...plannedCurrSeries].map((point) => point.amount);
   const minLineVal = Math.min(0, ...lineAmounts);
@@ -452,9 +452,8 @@ export const MonthlyBudgetSection = ({
             ) : null}
 
             <div className="flex items-baseline justify-between gap-2">
-              <span className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-foreground">
-                <span className="shrink-0 whitespace-nowrap">{budgetNatureFilter === 'consumption' ? '소비성 지출 합계' : budgetNatureFilter === 'saving' ? '저축성 지출 합계' : '지출 합계'}</span>
-                {hasSelectedOwners ? <span className="truncate text-xs font-medium text-muted-foreground">({selectedOwnerSummary})</span> : null}
+              <span className="text-sm font-bold whitespace-nowrap text-foreground">
+                {budgetNatureFilter === 'consumption' ? '소비성 지출 합계' : budgetNatureFilter === 'saving' ? '저축성 지출 합계' : '지출 합계'}
               </span>
               <span data-calculator-value={sectionTotals.filteredSpent} className="text-lg font-extrabold whitespace-nowrap text-expense tabular-nums">
                 {tableWon(sectionTotals.filteredSpent)}
