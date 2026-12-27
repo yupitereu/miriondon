@@ -3,8 +3,6 @@ export const BATCH_APPLICABLE_ACTION_KINDS = [
   'categoryEdit',
   'categoryDelete',
   'categoryRestore',
-  'defaultBudget',
-  'monthlyBudget',
   'ruleEdit',
   'ruleDelete',
   'expenseDelete',

@@ -642,7 +642,7 @@ export class AiToolsService {
       case 'get_annual_summary': {
         const parsed = yearArgsSchema.safeParse(args);
         if (!parsed.success) return { error: '연도 인자가 올바르지 않습니다.' };
-        return this.getAnnualSummary(auth, ledgerId, secret, parsed.data.year);
+        return this.getAnnualSummary(auth, ledgerId, key, secret, parsed.data.year);
       }
       case 'get_cards_summary': {
         const parsed = monthArgsSchema.safeParse(args);
@@ -944,9 +944,12 @@ export class AiToolsService {
     };
   }
 
-  private async getAnnualSummary(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string, year?: number | null) {
+  private async getAnnualSummary(auth: AuthenticatedRequest['authenticated'], ledgerId: string, key: Buffer, secret: string, year?: number | null) {
     const targetYear = year ?? getKstYearMonth().year;
-    const annual = await this.settlementAnnual.getAnnual(auth, ledgerId, { year: targetYear }, secret);
+    const [annual, { memberNames }] = await Promise.all([
+      this.settlementAnnual.getAnnual(auth, ledgerId, { year: targetYear }, secret),
+      this.loadMemberNamesMap(ledgerId, key)
+    ]);
     const categoryNames = new Map(annual.categories.map((c) => [c.id, sanitize(c.name, 40)]));
 
     const incomeByMonth = new Map<number, number>();
@@ -973,6 +976,19 @@ export class AiToolsService {
       totalExpense: byCategory.reduce((sum, c) => sum + c.expense, 0),
       totalBudget: byCategory.reduce((sum, c) => sum + c.budget, 0),
       totalNetIncome: monthlySeries.reduce((sum, m) => sum + m.netIncome, 0),
+      expenseStructure: {
+        fixedSpent: annual.expenseStructure.fixedSpent,
+        variableSpent: annual.expenseStructure.variableSpent,
+        installmentSpent: annual.expenseStructure.installmentSpent,
+        byMember: Object.entries(annual.expenseStructure.byMemberId)
+          .filter(([, entry]) => entry.fixedSpent !== 0 || entry.variableSpent !== 0 || entry.installmentSpent !== 0)
+          .map(([memberId, entry]) => ({
+            memberName: memberNames.get(memberId) ?? '구성원',
+            fixedSpent: entry.fixedSpent,
+            variableSpent: entry.variableSpent,
+            installmentSpent: entry.installmentSpent
+          }))
+      },
       monthlySeries,
       byCategory
     };
@@ -1121,6 +1137,19 @@ export class AiToolsService {
       totalRemainingBudget: totalBudget + totalCarryOver - totalExpense,
       totalNetIncome,
       byNature,
+      expenseStructure: {
+        fixedSpent: monthly.expenseStructure.fixedSpent,
+        variableSpent: monthly.expenseStructure.variableSpent,
+        installmentSpent: monthly.expenseStructure.installmentSpent,
+        byMember: Object.entries(monthly.expenseStructure.byMemberId)
+          .filter(([, entry]) => entry.fixedSpent !== 0 || entry.variableSpent !== 0 || entry.installmentSpent !== 0)
+          .map(([memberId, entry]) => ({
+            memberName: memberNames.get(memberId) ?? '구성원',
+            fixedSpent: entry.fixedSpent,
+            variableSpent: entry.variableSpent,
+            installmentSpent: entry.installmentSpent
+          }))
+      },
       byCategory,
       expenseByMember,
       incomeByMember,

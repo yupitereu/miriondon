@@ -20,9 +20,13 @@ import { requestAssistantReview } from '@/shared/lib';
 import type { AiActionReviewDto } from '@/shared/types';
 
 const settings = '/settings/ledger';
+const members = '/settings/members';
+const plan = '/settings/plan';
 const assets = '/assets';
 const cards = '/settings/cards';
 const budget = '/settings/budget';
+const fixedIncome = '/income/fixed';
+const fixedExpense = '/expenses/fixed';
 // 경로는 앱에서만 지정한다. 새 작업이 생기면 컴파일 시 연결되지 않은 화면을 확인할 수 있다.
 const routes = {
   assetBalance: null,
@@ -38,8 +42,8 @@ const routes = {
   expenseDelete: '/expenses',
   incomeEdit: '/income',
   incomeDelete: '/income',
-  ruleEdit: '/settings/fixed',
-  ruleDelete: '/settings/fixed',
+  ruleEdit: fixedExpense,
+  ruleDelete: fixedExpense,
   installmentPrepay: '/installments',
   installmentDelete: '/installments',
   receive: '/receivables',
@@ -53,48 +57,76 @@ const routes = {
   categoryDisable: budget,
   categoryOrder: budget,
   defaultBudget: budget,
-  monthlyBudget: '/settlement/monthly',
+  monthlyBudget: '/income/budget',
   carryover: '/settlement/monthly',
   ledgerEdit: settings,
   ledgerDelete: settings,
   ledgerLeave: settings,
   ledgerDefault: null,
+  themeChange: null,
+  openProfile: null,
   taxToggle: settings,
-  invite: settings,
-  reinvite: settings,
-  memberRole: settings,
-  memberRemove: settings,
-  transferOwner: settings,
-  memberTax: settings,
-  outsiderCreate: settings,
-  outsiderEdit: settings,
-  outsiderDelete: settings,
-  outsiderTax: settings,
+  invite: members,
+  reinvite: members,
+  memberRole: members,
+  memberRemove: members,
+  transferOwner: members,
+  memberTax: members,
+  outsiderCreate: members,
+  outsiderEdit: members,
+  outsiderDelete: members,
+  outsiderTax: members,
   aiPersonal: settings,
   aiShared: settings,
-  trial: settings,
-  planChange: settings,
-  planSchedule: settings,
-  planCancel: settings,
-  charge: settings
+  trial: plan,
+  planChange: plan,
+  planSchedule: plan,
+  planCancel: plan,
+  charge: plan
 } as const satisfies Record<AiActionReviewDto['kind'], string | null>;
+
+type ActionRoute = NonNullable<(typeof routes)[keyof typeof routes]> | typeof fixedIncome;
+
+const resolveActionPath = (item: Pick<AiActionReviewDto, 'kind' | 'ruleKind'>): ActionRoute | null => {
+  if (item.kind === 'ruleEdit' || item.kind === 'ruleDelete') {
+    return item.ruleKind === 'income' ? fixedIncome : fixedExpense;
+  }
+  return routes[item.kind];
+};
 
 // 실제 이동 경로에서 안내 문구를 결정한다. 새 경로의 화면명이 빠지면 타입 검사에서 확인한다.
 const destinationNames = {
-  [settings]: '가계부 관리',
+  [settings]: '가계부 설정',
+  [members]: '구성원',
+  [plan]: '플랜',
   [assets]: '자산 현황',
-  [cards]: '카드 설정',
-  [budget]: '분류·예산 설정',
+  [cards]: '카드 관리',
+  [budget]: '분류 관리',
   '/expenses': '지출 내역',
   '/income': '수입 내역',
-  '/settings/fixed': '고정 수입·지출 설정',
+  '/income/budget': '월 예산 관리',
+  [fixedIncome]: '고정 수입',
+  [fixedExpense]: '고정 지출',
   '/installments': '할부 현황',
   '/receivables': '1/N 정산',
   '/funds': '납부 관리',
   '/settlement/monthly': '월별 결산'
-} satisfies Record<NonNullable<(typeof routes)[keyof typeof routes]>, string>;
+} satisfies Record<ActionRoute, string>;
 
 const COMPLETED_PREVIEW_LIMIT = 5;
+
+const openedReviewKeys = new Set<string>();
+const toReviewKey = (ledgerId: string, item: Pick<AiActionReviewDto, 'kind' | 'targetId' | 'month' | 'field' | 'value'>) =>
+  `${ledgerId}:${item.kind}:${item.targetId ?? ''}:${item.month ?? ''}:${item.field ?? ''}:${item.value ?? ''}`;
+
+const isAlreadyCompletedReason = (kind: AiActionReviewDto['kind'], reason: string): boolean => {
+  if (/^이미 (?:요청한|사용 중인|사용 중지된|일시 중지된|비공개|공개|기본|반영된|완료된|입금 완료|납부 완료|참여 중인)/.test(reason)) return true;
+  if (kind === 'categoryCreate' && reason === '같은 이름의 분류가 이미 있어요.') return true;
+  if ((kind.endsWith('Delete') || kind === 'memberRemove') && reason.includes('찾지 못했어요')) return true;
+  if (kind === 'planCancel' && reason.includes('취소할 플랜 전환 예약이 없어요')) return true;
+  if (kind === 'confirmTransactions' && reason.includes('확인할 입출금이 없어요')) return true;
+  return false;
+};
 
 export type ReviewItem = AiActionReviewDto & { outcome?: 'saved' | 'skipped' };
 
@@ -117,10 +149,63 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       active.current = null;
     };
   }, [ledgerId]);
+
+  // 전용 화면에서 작업을 마치고 채팅을 다시 열었을 때 완료된 항목을 자동으로 완료 상태로 갱신한다.
+  const itemsRef = useRef(items);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    itemsRef.current = items;
+    onChangeRef.current = onChange;
+  }, [items, onChange]);
+
+  useEffect(() => {
+    const candidates = itemsRef.current
+      .map((item, index) => ({ item, index, key: toReviewKey(ledgerId, item) }))
+      .filter(({ item, key }) => !item.outcome && !item.reason && openedReviewKeys.has(key));
+    if (candidates.length === 0) return;
+    for (const { key } of candidates) openedReviewKeys.delete(key);
+
+    let cancelled = false;
+    void (async () => {
+      const resolved = await Promise.all(
+        candidates.map(async ({ item, index }) => {
+          try {
+            const { kind, field, targetId, month, value, mode, unit, paymentDate, categoryType, defaultBudget, inviteEmail, assetDraft } = item;
+            const { data } = await apiClient.post<AiActionReviewDto>(
+              `/ledgers/${ledgerId}/ai/actions/review`,
+              { kind, field, targetId, month, value, mode, unit, paymentDate, categoryType, defaultBudget, inviteEmail, assetDraft },
+              { errorNotice: 'handled' }
+            );
+            if (data.reason && isAlreadyCompletedReason(kind, data.reason)) {
+              return { index, next: { ...data, reason: undefined, outcome: 'saved' as const } };
+            }
+          } catch {
+            // 재확인 실패 시 기존 검토하기 상태를 그대로 유지한다.
+          }
+          return null;
+        })
+      );
+      if (cancelled || active.current !== ledgerId) return;
+      const updates = new Map(resolved.filter((entry): entry is NonNullable<typeof entry> => entry !== null).map((entry) => [entry.index, entry.next]));
+      if (updates.size === 0) return;
+      onChangeRef.current(itemsRef.current.map((row, idx) => updates.get(idx) ?? row));
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ledgerId]);
   const update = (index: number, next: ReviewItem) => onChange(items.map((row, i) => (i === index ? next : row)));
   const carryovers = items.filter((item) => item.kind === 'carryover' && !item.reason && !item.outcome && item.targetId && item.after != null);
   const groupedCarryovers =
     carryovers.length > 1 && carryovers.every((item) => item.month === carryovers[0]?.month && item.mode === 'set') && new Set(carryovers.map((item) => item.targetId)).size === carryovers.length;
+  const defaultBudgets = items.filter((item) => item.kind === 'defaultBudget' && !item.reason && !item.outcome && item.targetId && item.after != null);
+  const groupedDefaultBudgets = defaultBudgets.length > 1 && new Set(defaultBudgets.map((item) => item.targetId)).size === defaultBudgets.length;
+  const monthlyBudgets = items.filter((item) => item.kind === 'monthlyBudget' && !item.reason && !item.outcome && item.targetId && item.after != null);
+  const groupedMonthlyBudgets =
+    monthlyBudgets.length > 1 &&
+    monthlyBudgets.every((item) => item.month === monthlyBudgets[0]?.month) &&
+    new Set(monthlyBudgets.map((item) => item.targetId)).size === monthlyBudgets.length;
   const open = async (index: number, item: ReviewItem) => {
     if (lock.current || item.reason || item.outcome) return;
     lock.current = true;
@@ -135,7 +220,23 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
       );
       if (active.current !== ledgerId) return;
       if (data.reason) {
-        update(index, data);
+        if (isAlreadyCompletedReason(kind, data.reason)) {
+          update(index, { ...data, reason: undefined, outcome: 'saved' });
+        } else if ((kind === 'defaultBudget' && groupedDefaultBudgets) || (kind === 'monthlyBudget' && groupedMonthlyBudgets)) {
+        const group = kind === 'defaultBudget' ? defaultBudgets : monthlyBudgets;
+        const keys = group.map((row) => toReviewKey(ledgerId, row));
+        for (const key of keys) openedReviewKeys.add(key);
+        requestAssistantReview(ledgerId, {
+          ...data,
+          budgetItems: group,
+          onCompleted: () => {
+            for (const key of keys) openedReviewKeys.delete(key);
+            onChangeRef.current(itemsRef.current.map((row) => (group.includes(row) ? { ...row, outcome: 'saved' } : row)));
+          }
+        });
+      } else {
+          update(index, data);
+        }
         return;
       }
       if (data.kind !== kind || data.targetId !== targetId) throw new Error();
@@ -196,8 +297,10 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
         setError('값이 변경되었어요. 다시 확인해 주세요.');
         return;
       }
-      const path = routes[kind];
-      if (path?.startsWith('/settings/')) await client.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      const path = resolveActionPath(data);
+      if (path?.startsWith('/settings/') || path === fixedIncome || path === fixedExpense) {
+        await client.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
+      }
       if (active.current !== ledgerId) return;
       if (kind === 'carryover') {
         const group = groupedCarryovers ? carryovers : [item];
@@ -215,9 +318,31 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
             );
           }
         });
-      } else requestAssistantReview(ledgerId, data);
+      } else if ((kind === 'defaultBudget' && groupedDefaultBudgets) || (kind === 'monthlyBudget' && groupedMonthlyBudgets)) {
+        const group = kind === 'defaultBudget' ? defaultBudgets : monthlyBudgets;
+        const keys = group.map((row) => toReviewKey(ledgerId, row));
+        for (const key of keys) openedReviewKeys.add(key);
+        requestAssistantReview(ledgerId, {
+          ...data,
+          budgetItems: group,
+          onCompleted: () => {
+            for (const key of keys) openedReviewKeys.delete(key);
+            onChangeRef.current(itemsRef.current.map((row) => (group.includes(row) ? { ...row, outcome: 'saved' } : row)));
+          }
+        });
+      } else {
+        const reviewKey = toReviewKey(ledgerId, item);
+        openedReviewKeys.add(reviewKey);
+        requestAssistantReview(ledgerId, {
+          ...data,
+          onCompleted: () => {
+            openedReviewKeys.delete(reviewKey);
+            update(index, { ...data, outcome: 'saved' });
+          }
+        });
+      }
       onClose();
-      if (path) router.push(path + (data.month && ['/expenses', '/income', '/funds', '/settlement/monthly'].includes(path) ? '?month=' + encodeURIComponent(data.month) : ''));
+      if (path) router.push(path + (data.month && ['/expenses', '/income', '/income/budget', '/funds', '/settlement/monthly'].includes(path) ? '?month=' + encodeURIComponent(data.month) : ''));
     } catch (e) {
       const message = axios.isAxiosError(e) ? e.response?.data?.message : null;
       setError(typeof message === 'string' ? message : '작업을 확인하지 못했어요. 다시 시도해 주세요.');
@@ -340,6 +465,28 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
                   onClick: () => void open(items.indexOf(carryovers[0]!), carryovers[0]!)
                 }
               ]
+            : []),
+          ...(groupedDefaultBudgets && defaultBudgets[0]
+            ? [
+                {
+                  key: 'grouped-default-budget',
+                  badge: '기본 예산 변경',
+                  meta: `${defaultBudgets.length}건`,
+                  buttonLabel: `분류 관리에서 한 번에 검토하기 (${defaultBudgets.length}건)`,
+                  onClick: () => void open(items.indexOf(defaultBudgets[0]!), defaultBudgets[0]!)
+                }
+              ]
+            : []),
+          ...(groupedMonthlyBudgets && monthlyBudgets[0]
+            ? [
+                {
+                  key: 'grouped-monthly-budget',
+                  badge: '월별 예산 변경',
+                  meta: monthlyBudgets[0].month ?? `${monthlyBudgets.length}건`,
+                  buttonLabel: `월 예산 관리에서 한 번에 검토하기 (${monthlyBudgets.length}건)`,
+                  onClick: () => void open(items.indexOf(monthlyBudgets[0]!), monthlyBudgets[0]!)
+                }
+              ]
             : [])
         ].map((card) => (
           <li key={card.key} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm">
@@ -420,11 +567,19 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
           </li>
         ) : null}
         {items.map((item, index) => {
-          if (hiddenByBatch?.has(index) || hiddenByExpenseEdit?.has(index) || hiddenByIncomeEdit?.has(index) || hiddenByCompleted?.has(index) || (groupedCarryovers && carryovers.includes(item)))
+          if (
+            hiddenByBatch?.has(index) ||
+            hiddenByExpenseEdit?.has(index) ||
+            hiddenByIncomeEdit?.has(index) ||
+            hiddenByCompleted?.has(index) ||
+            (groupedCarryovers && carryovers.includes(item)) ||
+            (groupedDefaultBudgets && defaultBudgets.includes(item)) ||
+            (groupedMonthlyBudgets && monthlyBudgets.includes(item))
+          )
             return null;
           const { operation, title, detail, amount, changes } = actionSummary(item);
           const removal = item.kind.endsWith('Delete');
-          const path = routes[item.kind];
+          const path = resolveActionPath(item);
           const destination = path && path !== pathname ? destinationNames[path] : null;
           return (
             <li key={index} className="space-y-2 rounded-xl border border-border bg-brand-secondary/5 p-3 text-sm [overflow-wrap:anywhere]">
@@ -478,7 +633,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button type="button" variant="soft" size="sm" className="h-auto min-h-8 flex-auto whitespace-normal break-keep" disabled={busy} onClick={() => void open(index, item)}>
                       {destination ? destination + '에서 ' : ''}
-                      {removal ? '삭제 검토하기' : '검토하기'}
+                      {item.kind === 'themeChange' ? '변경하기' : item.kind === 'openProfile' ? '내 정보 열기' : removal ? '삭제 검토하기' : '검토하기'}
                       {destination && <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />}
                     </Button>
                   </div>

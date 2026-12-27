@@ -32,7 +32,7 @@ import { SignupPassBanner, useSignupPassNotice } from '@/features/ledger-plan';
 import { PersonalProfileOverlay, useDefaultLedgerSave } from '@/features/personal-profile';
 import { PwaInstallBanner } from '@/features/pwa-install';
 import { apiAssetUrl } from '@/shared/api';
-import { useAssistantReview } from '@/shared/lib';
+import { applyThemeMode, isThemeMode, useAssistantReview } from '@/shared/lib';
 import type { AiChatEntrySource } from '@/shared/ui';
 
 const OpenAssistantContext = createContext<((source?: AiChatEntrySource) => void) | null>(null);
@@ -162,14 +162,34 @@ export const AppShell = ({
   const confirmationMemberProfiles = useLedgerMemberProfiles(confirmations.data ? currentLedger?.id : undefined);
   const confirmationCount = suppliedCount ?? confirmations.count;
   const defaultLedgerSave = useDefaultLedgerSave();
-  useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions'], async ({ kind, value }) => {
+  useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions', 'themeChange', 'openProfile'], async ({ kind, value, onCompleted }) => {
     if (kind === 'confirmTransactions') return (suppliedOpen ?? confirmations.open)();
+    if (kind === 'openProfile') {
+      onCompleted?.();
+      return resolvedOnOpenProfile?.();
+    }
+    if (kind === 'themeChange') {
+      if (!isThemeMode(value)) return;
+      applyThemeMode(value);
+      onCompleted?.();
+      const label = value === 'dark' ? '다크 모드' : value === 'light' ? '라이트 모드' : '시스템 설정';
+      toast({ title: `화면 테마를 ${label}로 변경했어요` });
+      return;
+    }
     if (!currentLedger || defaultLedgerSave.isPending) return;
     const next = value === 'last' ? null : currentLedger.id;
     const label = next === null ? '마지막으로 본 가계부' : currentLedger.name;
-    if (ledgerProfile.data?.defaultLedgerId === next) return void dialog.alert({ title: '이미 기본 진입 가계부로 설정되어 있어요.' });
+    if (ledgerProfile.data?.defaultLedgerId === next) {
+      onCompleted?.();
+      return void dialog.alert({ title: '이미 기본 진입 가계부로 설정되어 있어요.' });
+    }
     if (await dialog.confirm({ title: '기본 진입 가계부를 변경할까요?', description: `다음에 앱을 열면 ‘${label}’부터 보여드려요.`, confirmText: '변경' })) {
-      defaultLedgerSave.mutate(next, { onSuccess: () => toast({ title: '기본 진입 가계부를 변경했어요.' }) });
+      defaultLedgerSave.mutate(next, {
+        onSuccess: () => {
+          onCompleted?.();
+          toast({ title: '기본 진입 가계부를 변경했어요.' });
+        }
+      });
     }
   });
 

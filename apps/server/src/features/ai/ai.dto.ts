@@ -8,15 +8,19 @@ export const ALLOWED_AI_ROUTES = [
   '/settlement/monthly',
   '/settlement/annual',
   '/expenses',
+  '/expenses/fixed',
   '/income',
+  '/income/budget',
+  '/income/fixed',
   '/funds',
   '/installments',
   '/receivables',
   '/assets',
   '/settings/ledger',
+  '/settings/members',
+  '/settings/plan',
   '/settings/cards',
-  '/settings/budget',
-  '/settings/fixed'
+  '/settings/budget'
 ] as const;
 
 export type AllowedAiRoute = (typeof ALLOWED_AI_ROUTES)[number];

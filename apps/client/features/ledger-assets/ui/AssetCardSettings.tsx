@@ -30,7 +30,7 @@ import { useState } from 'react';
 
 import { CardPlate, OwnerName } from './AssetCardListParts';
 import { CardRegistrationDialog } from './CardRegistrationDialog';
-import { SameGroupReorderList, type ReorderGroup } from './SameGroupReorderList';
+import { SameGroupReorderList, resolveGroupedOrderDraft, type ReorderGroup } from './SameGroupReorderList';
 import { getCardBillingPeriod } from './cardPaymentDayOptions';
 
 import { CardConditionText } from '@/entities/card';
@@ -208,7 +208,12 @@ export const AssetCardSettings = ({
     };
   }).filter((group) => group.items.length > 0);
 
-  const startCardReorder = () => {
+  const startCardReorder = (proposedDraft?: Record<string, string[]>) => {
+    if (proposedDraft) {
+      setCardOrderDraftByGroup(proposedDraft);
+      setIsReorderingCards(true);
+      return;
+    }
     const initialDrafts: Record<string, string[]> = {};
     for (const group of cardReorderGroups) {
       initialDrafts[group.key] = group.items.map((item) => item.id);
@@ -229,9 +234,9 @@ export const AssetCardSettings = ({
     });
   };
 
-  useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, value }) => {
+  useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, targetId, value }) => {
     if (kind === 'cardOrder') {
-      if (canReorderCards) startCardReorder();
+      if (canReorderCards) startCardReorder(resolveGroupedOrderDraft(cardReorderGroups, value, targetId));
       else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
     } else if (hasLivingAccount) {
       setProposedQuery(value ?? undefined);
@@ -273,7 +278,7 @@ export const AssetCardSettings = ({
           ) : (
             <div className="flex items-center gap-1.5">
               {canReorderCards ? (
-                <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={startCardReorder}>
+                <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={() => startCardReorder()}>
                   <ArrowUpDown className="size-3.5" />
                   <span className="hidden sm:inline">순서 변경</span>
                 </Button>

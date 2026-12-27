@@ -199,6 +199,7 @@ const requiredValues: Partial<Record<ActionKind, string>> = {
   categoryEdit: '새 분류명',
   ledgerEdit: '새 가계부 이름',
   ledgerDefault: '현재 가계부 또는 마지막으로 본 가계부 중 기본으로 사용할 항목',
+  themeChange: '변경할 화면 테마(시스템, 라이트, 다크)',
   memberRole: '변경할 역할(관리자 또는 구성원)',
   outsiderCreate: '추가할 구성원 이름',
   outsiderEdit: '변경할 구성원 이름',
@@ -241,6 +242,7 @@ export const missingActionInput = (item: AiActionReviewDto) => {
   if (field === 'lastFour' && !/^\d{4}$/.test(value ?? '')) return '카드 끝 네 자리를 알려 주세요.';
   if (field === 'day' && !/^(?:[1-9]|[12]\d|3[01])$/.test(value ?? '')) return '1일부터 31일 사이의 날짜를 알려 주세요.';
   if (kind === 'planChange' && !['free', 'basic', 'plus', 'family'].includes(value ?? '')) return '변경할 플랜을 알려 주세요.';
+  if (kind === 'themeChange' && !['system', 'light', 'dark'].includes(value ?? '')) return '변경할 화면 테마(시스템, 라이트, 다크)를 알려 주세요.';
   if (kind === 'installmentPrepay') {
     if (!/^[1-9]\d{0,14}$/.test(value ?? '') || (item.unit && !['원', 'KRW'].includes(item.unit))) return '금액을 1원 이상의 원화 정수로 알려 주세요.';
   } else if (kind === 'fundAdjustment' || (field === 'amount' && kind !== 'assetBalance' && kind !== 'receive')) {

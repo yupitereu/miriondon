@@ -10,6 +10,8 @@ type SavedRecordLookup = { date: string; title: string; amount?: number | null }
 type ReviewAction = AiActionReviewDto & {
   carryovers?: AiActionReviewDto[];
   onCarryoversSaved?: (amounts: Map<string, number>) => void;
+  budgetItems?: AiActionReviewDto[];
+  onCompleted?: () => void;
   lookup?: SavedRecordLookup;
 };
 type Request = { ledgerId: string; action: ReviewAction; expires: number };

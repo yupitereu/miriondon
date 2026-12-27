@@ -168,7 +168,7 @@ it('검토 요청은 현재 가계부와 인증 사용자로 재검사하고 외
       field: 'name',
       value: '골드투자통장',
       unit: 'g',
-      assetDraft: { kind: 'savings_investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null, memo: null }
+      assetDraft: { kind: 'investment', subtype: 'gold_account', institution: '국민은행', quantity: '0.43', balance: null, memo: null }
     };
     await request(app.getHttpServer()).post(url).send(asset).expect(201);
     expect(review).toHaveBeenLastCalledWith({ id: 'session' }, ledgerId, 'secret', [asset]);

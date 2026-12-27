@@ -5,7 +5,7 @@ import { Button, Card, CardContent } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { IncomeView } from './IncomeView';
 
@@ -61,6 +61,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   const [deleteOnOpen, setDeleteOnOpen] = useState(false);
   const [proposedIncome, setProposedIncome] = useState<IncomeEditorDraft>();
   const [editingDraft, setEditingDraft] = useState<IncomeEditorDraft | null>(null);
+  const reviewCompletedRef = useRef<(() => void) | null>(null);
 
   const [budgetTargets, setBudgetTargets] = useState<BudgetTargetState[]>([]);
   const [activeBudgetKey, setActiveBudgetKey] = useState('');
@@ -212,6 +213,8 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
       const takeHomeChanged = !previousRecord || netIncomeRecord(previousRecord) !== nextNetTotal || previousRecord.budgetMonth !== variables.payload.budgetMonth;
       const targetPeriod = parseMonthKey(variables.payload.budgetMonth);
       setEditingDraft(null);
+      reviewCompletedRef.current?.();
+      reviewCompletedRef.current = null;
       if (formatMonth(periodMonth) !== variables.payload.budgetMonth) {
         setPeriodMonth(targetPeriod);
       }
@@ -252,6 +255,8 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     onSuccess: async (result, variables) => {
       if (result.adjustedAccount) await updateAssetState(queryClient, activeLedgerId, result.adjustedAccount);
       setEditingDraft(null);
+      reviewCompletedRef.current?.();
+      reviewCompletedRef.current = null;
       toast({ title: '수입을 삭제했어요' });
       await invalidateIncomeAndSettlement(activeLedgerId, variables.status === 'pending' || Boolean(result.adjustedAccount));
 
@@ -297,11 +302,12 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   useAssistantReview(
     incomesQuery.data && assetStates.data && memberProfiles.data ? activeLedgerId : undefined,
     ['incomeEdit', 'incomeDelete'],
-    ({ kind, targetId, field, value, mode, paymentDate, lookup }) => {
+    ({ kind, targetId, field, value, mode, paymentDate, lookup, onCompleted }) => {
       const incomes = incomesQuery.data?.incomes ?? [];
       const record = (targetId ? incomes.find((row) => row.id === targetId) : undefined) ?? (lookup ? incomes.find((row) => row.paymentDate === lookup.date && row.title === lookup.title) : undefined);
       if (!record) return void toast({ title: '요청한 수입 내역을 찾지 못했어요.' });
       const original = toIncomeEditorDraft(record);
+      reviewCompletedRef.current = onCompleted ?? null;
       setDeleteOnOpen(kind === 'incomeDelete');
       setEditingDraft(original);
       setProposedIncome(
@@ -583,7 +589,10 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
           createdMonthKeys={createdMonthKeys}
           taxRecordingEnabled={data.taxRecordingEnabled}
           saving={saveIncomeMutation.isPending || deleteIncomeMutation.isPending}
-          onClose={() => setEditingDraft(null)}
+          onClose={() => {
+            reviewCompletedRef.current = null;
+            setEditingDraft(null);
+          }}
           onSave={async (payload, options) => {
             await saveIncomeMutation.mutateAsync({ ledgerId: activeLedgerId, payload, options });
           }}

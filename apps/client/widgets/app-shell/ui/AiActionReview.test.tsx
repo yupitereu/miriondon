@@ -62,12 +62,7 @@ describe('꿀이 작업 검토', () => {
     expect(post).toHaveBeenCalledWith('/ledgers/ledger/ai/actions/review', expect.objectContaining({ assetDraft: item.assetDraft, unit: 'g' }), expect.anything());
     expect(patch).not.toHaveBeenCalled();
   });
-  it('분류 기본 예산과 월별 변경 전후 금액, 초대 대상과 이메일을 구분한다', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      writable: true,
-      configurable: true,
-      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    });
+  it('분류 기본 예산과 월별 변경 전후 금액, 초대 대상과 이메일을 구분한다', () => {
     const base = { targetId: null, month: null, unit: null, mode: null };
     renderReview([
       { ...base, kind: 'categoryCreate', label: '분류 추가', value: '여행', categoryType: 'saving_investment', defaultBudget: '120000' },
@@ -76,9 +71,20 @@ describe('꿀이 작업 검토', () => {
     ]);
     expect(screen.getByText('하나')).toBeTruthy();
     expect(screen.getByText('hana@example.com')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '한 번에 검토하기 (2건)' }));
-    await screen.findByRole('dialog', { name: '변경 작업 일괄 검토' });
+    expect(screen.getByRole('button', { name: '월 예산 관리에서 검토하기' })).toBeTruthy();
     for (const text of ['여행', '저축성 · 기본 예산', '120,000원', '식비', '2026-12', '변경 전 100,000원', '90,000원']) expect(screen.getByText(text)).toBeTruthy();
+  });
+  it('여러 기본 예산 변경은 일괄 모달 대신 분류 관리 페이지에서 한 번에 검토한다', async () => {
+    const base = { targetId: null, month: null, unit: '원', mode: null };
+    const items: ReviewItem[] = [
+      { ...base, kind: 'defaultBudget', targetId: 'cat-1', label: '기본 예산 변경 · 생활', before: '100000', after: '1500000', value: '1500000' },
+      { ...base, kind: 'defaultBudget', targetId: 'cat-2', label: '기본 예산 변경 · 저축', before: '586800', after: '2500000', value: '2500000' }
+    ];
+    post.mockImplementation((_url: string, body: { targetId?: string }) => Promise.resolve({ data: items.find((item) => item.targetId === body.targetId) }));
+    renderReview(items);
+    fireEvent.click(screen.getByRole('button', { name: '분류 관리에서 한 번에 검토하기 (2건)' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/settings/budget'));
+    expect(patch).not.toHaveBeenCalled();
   });
   it('연결 계좌는 식별자 대신 확인된 이름을 보여준다', () => {
     renderReview([{ ...action, kind: 'cardEdit', label: '카드 수정 · 생활카드 → 급여통장', field: 'paymentAssetId', value: 'secret-id', before: undefined, after: undefined }]);
@@ -111,7 +117,7 @@ describe('꿀이 작업 검토', () => {
     renderReview([item]);
     for (const text of ['테스트건', '테스트 회사', '95,000원', '입금일', '2026-12-25', '2026-12-18', '입금 예정', '입금 완료']) expect(screen.getByText(text)).toBeTruthy();
     fireEvent.click(screen.getByText('검토하기'));
-    await waitFor(() => expect(open).toHaveBeenCalledWith(item));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining(item)));
     expect(post).toHaveBeenCalledWith('/ledgers/ledger/ai/actions/review', expect.objectContaining({ paymentDate: '2026-12-18', value: 'received' }), expect.anything());
     expect(patch).not.toHaveBeenCalled();
   });

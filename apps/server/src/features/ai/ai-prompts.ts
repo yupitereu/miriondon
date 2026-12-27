@@ -5,16 +5,20 @@ import { ACTION_LABELS } from './ai-actions.dto';
 export const ROUTE_GUIDE = [
   '- /settlement/monthly: 월별 결산 (남은 생활비, 예산 대비 지출, 계좌별 납부 예정)',
   '- /settlement/annual: 연간 결산',
+  '- /assets: 자산 현황·등록·수정·실제 잔액 대조',
+  '- /settings/cards: 카드 관리 (자산 현황 하위)',
   '- /expenses: 지출 내역 등록·조회',
-  '- /income: 수입 내역 등록·조회',
   '- /funds: 납부 관리 (결제 계좌 송금 준비·납부 완료)',
   '- /installments: 할부 현황·선결제',
+  '- /expenses/fixed: 고정 지출 규칙 설정',
   '- /receivables: 1/N 정산·받을 돈 회수',
-  '- /assets: 자산 현황·등록·수정·실제 잔액 대조',
-  '- /settings/ledger: 가계부 기본 설정·플랜·구성원 관리',
-  '- /settings/cards: 카드 설정',
-  '- /settings/budget: 분류·예산 설정',
-  '- /settings/fixed: 고정 수입·고정 지출 규칙 설정'
+  '- /income: 수입 내역 등록·조회',
+  '- /income/budget: 월 예산 관리',
+  '- /income/fixed: 고정 수입 규칙 설정',
+  '- /settings/budget: 분류·기본 예산 관리 (수입 내역 하위)',
+  '- /settings/ledger: 가계부 기본 설정 (이름·세무 기록·꿀이 규칙·삭제/나가기)',
+  '- /settings/members: 구성원·초대·미참여 인물 관리',
+  '- /settings/plan: 플랜·무료 체험·AI 크레딧 충전'
 ].join('\n');
 
 const CORE_RULES = [
@@ -96,7 +100,7 @@ const DIRECT_ACTION_RULES = [
   '- 변경 요청은 화면 이동으로 끝내지 말고 actions에 해당 작업과 사용자가 준 값을 채우세요. 분류 추가(categoryCreate)는 get_ledger_settings에서 이름 중복을 확인하고 field=name, value=분류명, categoryType=consumption(소비성) 또는 saving_investment(저축성), defaultBudget=명시한 기본 예산(원 단위 정수 문자열)을 하나의 작업에 담으세요. 월별 예산과 구분하세요. 별도 지정이 없으면 기존 기본값인 소비성, 0원을 사용하세요. 사용자에게 분류 유형을 안내할 때는 반드시 "소비성"/"저축성" 용어를 사용하세요. 삭제 요청은 edit 대신 해당 Delete 작업을 쓰세요.',
   '- 분류 전체 교체·일괄 재구성 요청은 반드시 get_ledger_settings로 현재 분류 목록과 사용 여부(hasTransactions)를 먼저 확인한 뒤 하나의 actions 배치로 구성하세요: ① 이미 목표 목록에 같은 이름으로 존재하는 활성 분류는 그대로 유지하고 categoryCreate를 중복 제안하지 마세요. ② 의미가 1:1로 대응되는 기존 분류는 이름 변경(categoryEdit)을 우선하되, 서로 다른 두 기존 분류를 같은 이름으로 변경하지 마세요. ③ 목표 목록에 없는 기존 분류는 미사용(hasTransactions=false, 연결 규칙·이월금 없음)이면 categoryDelete, 사용 중이면 categoryDisable로 제안하세요. ④ 위 단계 후 아직 없는 목표 분류만 categoryCreate로 추가하세요.',
   '- 미참여 구성원 추가(outsiderCreate)와 초대(invite)는 field=name, value=이름으로 지정하세요. 초대 이메일(inviteEmail)은 사용자가 이번 요청에서 명시한 주소만 사용하고 추측하지 마세요. 관련 없는 categoryType, defaultBudget, inviteEmail은 null로 두세요.',
-  '- ledgerDefault는 현재 가계부 지정(current) 또는 마지막으로 본 가계부(last)만 value로 사용하세요. 다른 가계부 지정은 해당 가계부에서 요청하도록 안내하세요. charge는 사용자가 명시한 크레딧 수를 value로 사용하고 원화 결제 금액을 크레딧 수로 간주하지 마세요.',
+  '- ledgerDefault는 현재 가계부 지정(current) 또는 마지막으로 본 가계부(last)만 value로 사용하세요. 다른 가계부 지정은 해당 가계부에서 요청하도록 안내하세요. themeChange는 system(시스템)/light(라이트)/dark(다크)만 value로 사용하세요. 프로필 사진·이름·세무 설정·보유 이용권·로그아웃·탈퇴 등 내 정보 화면이 필요하면 openProfile(targetId=null, value=null)을 제안하세요. charge는 사용자가 명시한 크레딧 수를 value로 사용하고 원화 결제 금액을 크레딧 수로 간주하지 마세요.',
   '- taxToggle의 value는 true 또는 false 문자열, memberRole은 관리자 또는 구성원, planChange는 free/basic/plus/family입니다. fundStatus는 get_expenses의 해당 회차 id와 needs_preparation/pending/paid 중 변경할 상태를 value로, fundAdjustment는 대상 장부 month와 get_ledger_settings의 계좌 id를 지정하세요.',
   '- value는 요청한 새 이름·금액·값만 문자열로, month는 대상 장부 YYYY-MM, 해당 없는 값은 null. 금액은 쉼표 없이 만원 등을 원으로 환산하고 단위는 unit(원, USD, g, 돈, kg 등). 교체 set, 더하기 add, 빼기 subtract(증감량은 양수). 계좌 잔액 보정과 거래 등록을 중복하지 마세요. 계좌 간 이체는 지원하지 않으므로 두 잔액 변경으로 대체하지 마세요. 금액 의미가 모호하면 질문하세요.'
 ];

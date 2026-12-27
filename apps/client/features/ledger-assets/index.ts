@@ -3,4 +3,4 @@ export { AssetEditDialog } from './ui/AssetEditDialog';
 export { AssetRegistrationDialog } from './ui/AssetRegistrationDialog';
 export { CardEditDialog } from './ui/CardEditDialog';
 export { InstitutionComboboxField } from './ui/InstitutionComboboxField';
-export { SameGroupReorderList, type ReorderGroup } from './ui/SameGroupReorderList';
+export { SameGroupReorderList, resolveGroupedOrderDraft, type ReorderGroup } from './ui/SameGroupReorderList';

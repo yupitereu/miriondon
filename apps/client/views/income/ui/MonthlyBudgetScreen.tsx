@@ -1,11 +1,11 @@
 'use client';
 
-import { CATEGORY_NATURE_LABELS } from '@repo/domain';
+import { CATEGORY_NATURE_LABELS, getKstDateParts } from '@repo/domain';
 import { EmptyState, SummaryHeroCard, TransactionListHeader, dialog, toast, type PeriodMonthValue } from '@repo/ui-composition';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Button, Card, CardContent, NoticeBox, NumberInput, cn } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ChevronRight, RotateCcw } from 'lucide-react';
+import { ChevronRight, RotateCcw, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 
@@ -13,9 +13,17 @@ import { LEDGER_ICON_OPTIONS, useLedgerSelection, type LedgerIconKey, type Ledge
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { monthlyIncomesQueryOptions, netIncomeRecord } from '@/features/ledger-income';
-import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-budget';
+import {
+  LedgerMonthPicker,
+  START_MONTH_CHANGED_NOTICE,
+  confirmMonthDeletion,
+  deleteLedgerMonth,
+  refreshCreatedMonth,
+  showMonthDeletionError,
+  useLedgerMonthPeriod
+} from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
-import { formatSignedWon, formatWon } from '@/shared/lib';
+import { formatSignedWon, formatWon, useAssistantReview } from '@/shared/lib';
 import type { AnnualSettlementResponseDto, MonthlySettlementResponseDto, SettlementMonthSaveDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
@@ -59,6 +67,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
   const hasChangesRef = useRef(false);
+  const reviewCompletedRef = useRef<(() => void) | null>(null);
 
   const profile = useRequiredLedgerProfile();
   const ledgers = profile.data?.ledgers ?? [];
@@ -70,7 +79,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     role: '구성원'
   }));
 
-  const { periodMonth, handlePeriodChange, getMonthCellStatus, ledgerMonthKeysQuery, isPeriodPickerDisabled } = useLedgerMonthPeriod({
+  const { periodMonth, setPeriodMonth, replacePeriodMonth, handlePeriodChange, getMonthCellStatus, ledgerMonthKeysQuery, isPeriodPickerDisabled } = useLedgerMonthPeriod({
     ledgerId: activeLedgerId,
     initialPeriod,
     confirmBeforeChange: async () => {
@@ -145,22 +154,74 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
 
   const saveBudgetsMutation = useMutation({
     mutationFn: async (input: { ledgerId: string; period: PeriodMonthValue; budgets: { categoryId: string; amount: number }[] }) => {
-      const { data } = await apiClient.put<SettlementMonthSaveDto>(`/ledgers/${input.ledgerId}/settlement/monthly/budgets`, {
+      const { data } = await apiClient.patch<SettlementMonthSaveDto>(`/ledgers/${input.ledgerId}/settlement/monthly/budgets`, {
         year: input.period.year,
         month: input.period.month,
         budgets: input.budgets
       });
       return data;
     },
-    onSuccess: async (_result, input) => {
+    onSuccess: async (result, input) => {
+      reviewCompletedRef.current?.();
+      reviewCompletedRef.current = null;
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', input.ledgerId] })]);
-      toast({ title: `${input.period.month}월 예산을 저장했어요` });
+      toast(result.firstMonthChanged ? START_MONTH_CHANGED_NOTICE : { title: `${input.period.month}월 예산을 저장했어요` });
     },
     onError: (err) => {
       const message = axios.isAxiosError<{ message?: string }>(err) ? (err.response?.data?.message ?? '예산을 저장하지 못했어요.') : '예산을 저장하지 못했어요.';
       setError(message);
+      toast({ title: '예산을 저장하지 못했어요', description: message, variant: 'destructive' });
     }
   });
+
+  const deleteMonthMutation = useMutation({
+    mutationFn: deleteLedgerMonth,
+    onSuccess: async (_result, { ledgerId, period }) => {
+      const fallbackDate = new Date(period.year, period.month - 2, 1);
+      const fallback = { year: fallbackDate.getFullYear(), month: fallbackDate.getMonth() + 1 };
+      if (activeLedgerId === ledgerId) {
+        replacePeriodMonth(fallback);
+      }
+      toast({ title: `${period.year}년 ${period.month}월 장부를 삭제했어요` });
+      await refreshCreatedMonth(queryClient, ledgerId);
+    },
+    onError: showMonthDeletionError
+  });
+
+  useAssistantReview(
+    settlementQuery.data && incomesQuery.data && ledgerMonthKeysQuery.data ? activeLedgerId : undefined,
+    ['monthlyBudget'],
+    (action) => {
+      const proposals = action.budgetItems ?? [action];
+      const nextUpdates: Record<string, number> = {};
+      let firstMatchedId: string | null = null;
+      for (const proposal of proposals) {
+        if (!proposal.targetId || proposal.after == null) continue;
+        const amount = Number(proposal.after);
+        if (!Number.isSafeInteger(amount) || amount < 0) continue;
+        if (!categories.some((item) => item.id === proposal.targetId)) continue;
+        nextUpdates[proposal.targetId] = amount;
+        if (!firstMatchedId) firstMatchedId = proposal.targetId;
+      }
+      if (!firstMatchedId) return;
+      reviewCompletedRef.current = action.onCompleted ?? null;
+      setDraft((current) => ({ ...current, ...nextUpdates }));
+      setError('');
+      Array.from(document.querySelectorAll<HTMLElement>('[data-budget-id]'))
+        .find((el) => el.dataset.budgetId === firstMatchedId && el.getClientRects().length)
+        ?.scrollIntoView({ block: 'center' });
+    },
+    { periodMonth, setPeriodMonth }
+  );
+
+  const canDeleteMonth = (() => {
+    const today = getKstDateParts();
+    const isFuture = periodMonth.year > today.year || (periodMonth.year === today.year && periodMonth.month > today.month);
+    if (!isFuture) return false;
+    const keys = ledgerMonthKeysQuery.data?.createdMonthKeys ?? [];
+    const currentKey = `${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`;
+    return keys.length > 1 && keys[keys.length - 1] === currentKey;
+  })();
 
   const handleResetDraft = () => {
     setDraft(Object.fromEntries(categories.map((item) => [item.id, item.budget])));
@@ -395,7 +456,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                     const colorValue = getCategoryColorValue(item.color);
 
                     return (
-                      <div key={item.id} className="flex flex-col gap-section-gap p-3">
+                      <div key={item.id} data-budget-id={item.id} className="flex flex-col gap-section-gap p-3">
                         <div className="flex items-center gap-2">
                           <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
                           <strong className="truncate text-sm font-bold text-foreground">{item.name}</strong>
@@ -494,7 +555,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                         const colorValue = getCategoryColorValue(item.color);
 
                         return (
-                          <tr key={item.id}>
+                          <tr key={item.id} data-budget-id={item.id}>
                             <td className="px-3 py-list-y">
                               <div className="flex min-w-0 items-center gap-2">
                                 <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
@@ -575,6 +636,25 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
               분류 · 기본 예산 관리
               <ChevronRight aria-hidden="true" className="size-3.5" />
             </Link>
+            {canDeleteMonth ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-destructive"
+                disabled={deleteMonthMutation.isPending}
+                onClick={() => {
+                  void (async () => {
+                    if (!activeLedgerId || deleteMonthMutation.isPending) return;
+                    const confirmed = await confirmMonthDeletion(activeLedgerId, periodMonth);
+                    if (confirmed) deleteMonthMutation.mutate({ ledgerId: activeLedgerId, period: periodMonth });
+                  })();
+                }}
+              >
+                <Trash2 aria-hidden="true" className="size-3.5" />
+                {deleteMonthMutation.isPending ? '삭제 중…' : '이 달 장부 삭제'}
+              </Button>
+            ) : null}
           </div>
         </form>
       </div>

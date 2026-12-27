@@ -14,7 +14,7 @@ import { AssetsView } from './AssetsView';
 import { patchAssetBalance, assetStatesQueryKey, assetsOverviewQueryKey, updateAssetState, useAssetStates } from '@/entities/asset';
 import { ledgerSettingsQueryOptions, useLedgerSelection, LEDGER_ICON_OPTIONS, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { ASSET_GROUPS, ASSET_SUBTYPES, AssetEditDialog, AssetRegistrationDialog, type ReorderGroup } from '@/features/ledger-assets';
+import { ASSET_GROUPS, ASSET_SUBTYPES, AssetEditDialog, AssetRegistrationDialog, resolveGroupedOrderDraft, type ReorderGroup } from '@/features/ledger-assets';
 import { apiClient } from '@/shared/api';
 import { useAssistantReview } from '@/shared/lib';
 import type { AiActionReviewDto, LedgerSettingsResponseDto } from '@/shared/types';
@@ -120,14 +120,22 @@ export const AssetsScreen = () => {
     [settings]
   );
 
-  const startReorder = useCallback(() => {
-    const initialDrafts: Record<string, string[]> = {};
-    for (const group of reorderGroups) {
-      initialDrafts[group.key] = group.items.map((item) => item.id);
-    }
-    setOrderDraftByGroup(initialDrafts);
-    setIsReordering(true);
-  }, [reorderGroups]);
+  const startReorder = useCallback(
+    (proposedDraft?: Record<string, string[]>) => {
+      if (proposedDraft) {
+        setOrderDraftByGroup(proposedDraft);
+        setIsReordering(true);
+        return;
+      }
+      const initialDrafts: Record<string, string[]> = {};
+      for (const group of reorderGroups) {
+        initialDrafts[group.key] = group.items.map((item) => item.id);
+      }
+      setOrderDraftByGroup(initialDrafts);
+      setIsReordering(true);
+    },
+    [reorderGroups]
+  );
 
   const moveReorderItem = useCallback((groupKey: string, fromIndex: number, toIndex: number) => {
     setOrderDraftByGroup((prev) => {
@@ -182,7 +190,7 @@ export const AssetsScreen = () => {
       return;
     }
     if (kind === 'assetOrder') {
-      if (canReorderAssets) startReorder();
+      if (canReorderAssets) startReorder(resolveGroupedOrderDraft(reorderGroups, value, targetId));
       else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
       return;
     }

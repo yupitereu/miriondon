@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ArrowRight, ArrowUpDown, ChevronRight, CircleHelp, Plus, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useSettingsData } from '../shared/SettingsFrame';
 
@@ -50,6 +50,7 @@ export const BudgetSettingsView = () => {
   const [blockingCategory, setBlockingCategory] = useState<LedgerCategoryItem | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
+  const reviewCompletedRef = useRef<(() => void) | null>(null);
 
   const invalidateSettings = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })]);
@@ -93,6 +94,8 @@ export const BudgetSettingsView = () => {
   const saveDefaultBudgets = useMutation({
     mutationFn: async (budgets: Array<{ categoryId: string; defaultBudget: string }>) => (await apiClient.patch(`/ledgers/${ledgerId}/categories/default-budgets`, { budgets })).data,
     onSuccess: async () => {
+      reviewCompletedRef.current?.();
+      reviewCompletedRef.current = null;
       await invalidateSettings();
       setDraftBudgets({});
       setInvalidBudgetIds(new Set());
@@ -315,11 +318,24 @@ export const BudgetSettingsView = () => {
     setDraftBudgets((prev) => ({ ...prev, [category.id]: 0 }));
   };
 
-  const resolveProposedOrderIds = (proposedText: string | null | undefined): string[] => {
+  const resolveProposedOrderIds = (proposedText: string | null | undefined, targetId?: string | null): string[] => {
     const defaultIds = activeCategories.map((item) => item.id);
     if (!proposedText?.trim()) return defaultIds;
+    const trimmed = proposedText.trim();
+    if (targetId && /^[1-9]\d*$/.test(trimmed)) {
+      const fromIndex = defaultIds.indexOf(targetId);
+      if (fromIndex >= 0) {
+        const toIndex = Math.min(Number(trimmed), defaultIds.length) - 1;
+        const reordered = [...defaultIds];
+        const [moved] = reordered.splice(fromIndex, 1);
+        if (moved) {
+          reordered.splice(toIndex, 0, moved);
+          return reordered;
+        }
+      }
+    }
     const byName = new Map(activeCategories.map((item) => [item.name.trim(), item.id]));
-    const tokens = proposedText
+    const tokens = trimmed
       .split(/[\n,>→]+/)
       .map((token) => token.replace(/^\d+[.)]\s*/, '').trim())
       .filter(Boolean);
@@ -371,7 +387,7 @@ export const BudgetSettingsView = () => {
       return setAddOpen(true);
     }
     setProposedName(action.kind === 'categoryEdit' && action.field === 'name' && action.value ? action.value : undefined);
-    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value));
+    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value, action.targetId));
     const category = allCategories.find((row) => row.id === action.targetId);
     if (!category) return;
     switch (action.kind) {
@@ -384,12 +400,34 @@ export const BudgetSettingsView = () => {
       case 'categoryDisable':
         void handleRequestDisable(category);
         break;
-      case 'defaultBudget':
-        if (action.after) handleDraftBudgetChange(category.id, Number(action.after));
+      case 'defaultBudget': {
+        const proposals = action.budgetItems ?? [action];
+        const nextUpdates: Record<string, number> = {};
+        let firstMatchedId: string | null = null;
+        for (const proposal of proposals) {
+          if (!proposal.targetId || proposal.after == null) continue;
+          const amount = Number(proposal.after);
+          if (!Number.isSafeInteger(amount) || amount < 0) continue;
+          if (!activeCategories.some((row) => row.id === proposal.targetId)) continue;
+          nextUpdates[proposal.targetId] = amount;
+          if (!firstMatchedId) firstMatchedId = proposal.targetId;
+        }
+        if (Object.keys(nextUpdates).length > 0) {
+          setDraftBudgets((prev) => ({ ...prev, ...nextUpdates }));
+          setInvalidBudgetIds((prev) => {
+            if (prev.size === 0) return prev;
+            const copy = new Set(prev);
+            for (const id of Object.keys(nextUpdates)) copy.delete(id);
+            return copy;
+          });
+          reviewCompletedRef.current = action.onCompleted ?? null;
+        }
+        const scrollId = firstMatchedId ?? category.id;
         Array.from(document.querySelectorAll<HTMLElement>('[data-budget-id]'))
-          .find((el) => el.dataset.budgetId === category.id && el.getClientRects().length)
+          .find((el) => el.dataset.budgetId === scrollId && el.getClientRects().length)
           ?.scrollIntoView({ block: 'center' });
         break;
+      }
       default:
         setEditingCategory(category);
     }

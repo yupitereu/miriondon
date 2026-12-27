@@ -1,6 +1,6 @@
 'use client';
 
-import { CATEGORY_NATURE_LABELS, CATEGORY_NATURE_OPTIONS } from '@repo/domain';
+import { CATEGORY_NATURE_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -13,7 +13,7 @@ import {
 import { Badge, Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { ArrowRight, Check, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import {
   CATEGORY_COLOR_PICKER_INDICES,
@@ -27,7 +27,7 @@ import {
   type LedgerRecurringRuleItem
 } from '../model/category-budget';
 
-import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
 import { useDeferredOverlayClose } from '@/shared/ui';
 import { useUnsavedChanges } from '@/shared/ui';
@@ -113,10 +113,6 @@ export const CategoryAddOverlay = ({
 }) => {
   const [name, setName] = useState(proposal?.name ?? '');
   const [budget, setBudget] = useState<number | null>(() => Number(proposal?.defaultBudget ?? 0));
-  const [editing, setEditing] = useState(false);
-  const revealProposal = useCallback((node: HTMLElement | null) => {
-    node?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
   const [nature, setNature] = useState<CategoryNature>(proposal?.type ?? 'consumption');
   const [color, setColor] = useState(() => categories.length % CATEGORY_COLORS.length);
   const [iconKey, setIconKey] = useState<CategoryIconKey>(() => (proposal ? getCategoryIconKeyByName(proposal.name) : 'tag'));
@@ -159,37 +155,6 @@ export const CategoryAddOverlay = ({
     if (ok) handleClose(false);
   };
 
-  // 저장 전에는 실제 분류나 예산 합계에 포함하지 않는다. 직접 추가와 동일한 검증과 생성 요청을 사용한다.
-  if (open && proposal && !editing)
-    return (
-      <section aria-label="새 분류 검토" className="mb-4 space-y-2 rounded-xl border border-primary/30 bg-primary-tint p-3" ref={revealProposal}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="wine">추가 예정</Badge>
-          <CategoryIcon name={name} iconKey={iconKey} size="xs" />
-          <strong className="min-w-0 break-all text-sm">{name}</strong>
-          <span className="text-xs text-muted-foreground">{CATEGORY_NATURE_LABELS[nature]}</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm tabular-nums">기본 예산 {formatWon(budget ?? 0)}</span>
-          <div className="ml-auto flex gap-1.5">
-            <Button type="button" variant="ghost" size="sm" disabled={isPending} onClick={() => handleClose(false)}>
-              취소
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={() => setEditing(true)}>
-              수정
-            </Button>
-            <Button type="button" size="sm" disabled={isPending} onClick={() => void handleSubmit()}>
-              {isPending ? '저장 중…' : '저장'}
-            </Button>
-          </div>
-        </div>
-        {errorText && (
-          <p role="alert" className="text-xs text-destructive">
-            {errorText}
-          </p>
-        )}
-      </section>
-    );
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleClose}>
       <ResponsiveOverlayContent preventOutsideDismiss>
