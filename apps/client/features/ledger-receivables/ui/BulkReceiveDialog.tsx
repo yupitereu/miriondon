@@ -81,8 +81,11 @@ export const BulkReceiveDialog = ({
         const profile = entry.counterpartyMemberId ? (memberProfilesById.get(entry.counterpartyMemberId) ?? null) : null;
         const memberSources = entry.counterpartyMemberId ? accounts.filter((acc) => acc.ownerMemberId === entry.counterpartyMemberId) : [];
         const defaultDepositId = entry.depositAccountId && accountById.has(entry.depositAccountId) ? entry.depositAccountId : fallbackDepositAccountId;
-        const defaultSourceId =
-          entry.sourceAccountId && memberSources.some((acc) => acc.id === entry.sourceAccountId) ? entry.sourceAccountId : (memberSources[0]?.id ?? UNREGISTERED_SOURCE_ACCOUNT_ID);
+        const defaultSourceId = entry.sourceAccountId
+          ? memberSources.some((acc) => acc.id === entry.sourceAccountId)
+            ? entry.sourceAccountId
+            : UNREGISTERED_SOURCE_ACCOUNT_ID
+          : (memberSources[0]?.id ?? UNREGISTERED_SOURCE_ACCOUNT_ID);
 
         const existing = byPerson.get(personKey);
         const item = {
