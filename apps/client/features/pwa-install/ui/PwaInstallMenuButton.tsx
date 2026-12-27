@@ -1,7 +1,6 @@
 'use client';
 
-import { Button, Card, CardContent } from '@repo/ui-core';
-import { ChevronRight, Download, Smartphone } from 'lucide-react';
+import { ChevronRight, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 
 import { usePwaInstall } from '../model/usePwaInstall';
@@ -9,11 +8,11 @@ import { usePwaInstall } from '../model/usePwaInstall';
 import { PwaInstallGuideDialog } from './PwaInstallGuideDialog';
 
 type PwaInstallMenuButtonProps = {
-  variant?: 'card' | 'sheet' | 'sidebar' | 'sidebar-compact';
+  variant: 'sheet' | 'sidebar' | 'sidebar-compact';
   onBeforeOpen?: () => void;
 };
 
-export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInstallMenuButtonProps) => {
+export const PwaInstallMenuButton = ({ variant, onBeforeOpen }: PwaInstallMenuButtonProps) => {
   const { mode, platform, inAppBrowser, isIosChrome, installing, canOpenKakaoExternal, canShowMenuEntry, triggerNativeInstall, openExternalBrowser, copyCurrentUrl } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -23,11 +22,6 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
   const isInApp = mode === 'in-app-browser';
   const isDesktop = platform === 'other';
   const menuTitle = isDesktop ? '앱으로 설치' : '홈 화면에 앱 추가';
-  const cardDescription = isDesktop
-    ? '바탕화면이나 독에서 별도 앱 창으로 빠르게 열어요.'
-    : isInApp
-      ? '외부 브라우저에서 열면 홈 화면에 추가할 수 있어요.'
-      : '홈 화면 아이콘으로 주소창 없이 빠르게 열어요.';
 
   const handleOpen = async () => {
     if (isNative) {
@@ -60,7 +54,7 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
           <Smartphone aria-hidden="true" className="size-5 shrink-0" />
           <span>{menuTitle}</span>
         </button>
-      ) : variant === 'sheet' ? (
+      ) : (
         <button
           type="button"
           onClick={() => void handleOpen()}
@@ -80,30 +74,6 @@ export const PwaInstallMenuButton = ({ variant = 'card', onBeforeOpen }: PwaInst
             <ChevronRight aria-hidden="true" className="size-3" />
           </span>
         </button>
-      ) : (
-        <Card>
-          <CardContent className="flex-row items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
-                <Smartphone aria-hidden="true" className="size-4.5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">{menuTitle}</p>
-                <p className="text-xs text-muted-foreground break-keep">{cardDescription}</p>
-              </div>
-            </div>
-            <Button type="button" variant="outline" size="sm" disabled={installing} onClick={() => void handleOpen()} className="shrink-0">
-              {isNative ? (
-                <>
-                  <Download aria-hidden="true" className="size-3.5" />
-                  설치
-                </>
-              ) : (
-                '안내 보기'
-              )}
-            </Button>
-          </CardContent>
-        </Card>
       )}
 
       <PwaInstallGuideDialog

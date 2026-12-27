@@ -95,7 +95,7 @@ export const buildCategoryUsageSections = (category: LedgerCategoryItem, recurri
           meta: `매월 ${rule.day}일 · ${formatWon(net)}`
         };
       }),
-      href: '/settings/fixed',
+      href: '/expenses/fixed',
       actionLabel: '고정 지출로 이동'
     });
   }

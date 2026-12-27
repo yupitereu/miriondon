@@ -171,7 +171,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     render(
       <>
         <PwaInstallBanner />
-        <PwaInstallMenuButton variant="card" />
+        <PwaInstallMenuButton variant="sheet" />
       </>
     );
 
@@ -222,7 +222,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     render(
       <>
         <PwaInstallBanner />
-        <PwaInstallMenuButton variant="card" />
+        <PwaInstallMenuButton variant="sheet" />
       </>
     );
 

@@ -26,14 +26,13 @@ export const useSettingsData = () => {
   if (!context) throw new Error('Settings views must be rendered within SettingsFrame.');
   return context;
 };
-type SettingsTab = 'ledger' | 'members' | 'plan' | 'cards' | 'fixed' | 'fixed-income' | 'fixed-expense' | 'budget';
+type SettingsTab = 'ledger' | 'members' | 'plan' | 'cards' | 'fixed-income' | 'fixed-expense' | 'budget';
 
 const SETTING_TAB_META: Record<SettingsTab, { activeNav: AppNavKey; back?: { label: string; ariaLabel: string; href: string } }> = {
   ledger: { activeNav: 'settings' },
   members: { activeNav: 'settings', back: { label: '가계부 설정', ariaLabel: '가계부 설정으로 돌아가기', href: '/settings/ledger' } },
   plan: { activeNav: 'settings', back: { label: '가계부 설정', ariaLabel: '가계부 설정으로 돌아가기', href: '/settings/ledger' } },
   cards: { activeNav: 'assets', back: { label: '자산 현황', ariaLabel: '자산 현황으로 돌아가기', href: '/assets' } },
-  fixed: { activeNav: 'expenses', back: { label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', href: '/expenses' } },
   'fixed-income': { activeNav: 'income', back: { label: '수입 내역', ariaLabel: '수입 내역으로 돌아가기', href: '/income' } },
   'fixed-expense': { activeNav: 'expenses', back: { label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', href: '/expenses' } },
   budget: { activeNav: 'income', back: { label: '수입 내역', ariaLabel: '수입 내역으로 돌아가기', href: '/income' } }
@@ -44,7 +43,6 @@ const SETTING_TAB_TITLES: Record<SettingsTab, string> = {
   members: '구성원',
   plan: '플랜',
   cards: '카드',
-  fixed: '고정 수입 · 지출',
   'fixed-income': '고정 수입',
   'fixed-expense': '고정 지출',
   budget: '분류 관리'
@@ -65,7 +63,7 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
       ? 'fixed-income'
       : pathname === '/expenses/fixed'
         ? 'fixed-expense'
-        : ((['ledger', 'members', 'plan', 'cards', 'fixed', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger');
+        : ((['ledger', 'members', 'plan', 'cards', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger');
   const profile = useRequiredLedgerProfile();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
