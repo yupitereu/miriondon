@@ -63,7 +63,8 @@ export const aiChatRequestSchema = z
   .object({
     messages: z.array(aiChatMessageSchema).min(1).max(20),
     entrySource: z.enum(AI_ENTRY_SOURCES).optional(),
-    currentPath: z.string().trim().max(200).optional()
+    currentPath: z.string().trim().max(200).optional(),
+    clientRequestId: z.string().uuid().optional()
   })
   .strict();
 

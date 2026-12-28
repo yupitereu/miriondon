@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Req, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -12,6 +12,7 @@ import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema, LedgerOkDto } from '../ledger-settings/access/ledger-access.service';
 
 import { AiActionApplyService } from './ai-action-apply.service';
+import { AiChatResultService } from './ai-chat-result.service';
 import { actionSchema, AiActionApplyRequestDto, AiActionApplyResponseDto, AiActionDto, AiActionReviewDto, applyAiActionsSchema } from './ai-actions.dto';
 import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
@@ -28,6 +29,7 @@ import { AiService } from './ai.service';
 export class AiController {
   constructor(
     private readonly ai: AiService,
+    private readonly chatResults: AiChatResultService,
     private readonly imports: AiImportService,
     private readonly actions: AiActionsService,
     private readonly actionApply: AiActionApplyService,
@@ -124,7 +126,9 @@ export class AiController {
     const parsed = z.tuple([ledgerIdSchema, aiChatRequestSchema]).safeParse([ledgerId, body]);
     if (!parsed.success) throw new BadRequestException('메시지 형식을 확인해 주세요.');
 
-    return this.ai.chat(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+    const [target, input] = parsed.data;
+    const secret = ensureRequestKeySecret(this.auth, req, res);
+    return this.chatResults.run(req.authenticated, target, secret, input.clientRequestId, () => this.ai.chat(req.authenticated, target, input, secret));
   }
 
   /** 이미지(영수증·캡처)·PDF·CSV·HTML/XLS 표 파일과 함께 AI 비서와 대화한다. */
@@ -188,7 +192,31 @@ export class AiController {
       if (!rows.length) return { reply: `취소·거절 ${cancelled}건을 제외하면 등록할 거래가 없어요.`, navigation: null };
       return this.imports.run(req.authenticated, target, secret, randomUUID(), { rows, cancelled, request });
     }
-    return this.ai.chat(req.authenticated, target, input, secret, attachments);
+    return this.chatResults.run(req.authenticated, target, secret, input.clientRequestId, () => this.ai.chat(req.authenticated, target, input, secret, attachments));
+  }
+
+  /** 연결이 끊긴 AI 대화 요청의 임시 보관 결과(최대 1시간)를 조회한다. */
+  @Get('chat-results/:requestId')
+  @ApiOperation({ operationId: 'getAiChatResult', summary: 'AI 비서 임시 응답 조회' })
+  getChatResult(
+    @Req() req: AuthenticatedRequest,
+    @Param('ledgerId') ledgerId: string,
+    @Param('requestId') requestId: string,
+    @Query('consume') consume: string | undefined,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const parsed = z.tuple([ledgerIdSchema, z.string().uuid()]).safeParse([ledgerId, requestId]);
+    if (!parsed.success) throw new BadRequestException('요청 정보를 확인해 주세요.');
+    return this.chatResults.get(req.authenticated, parsed.data[0], ensureRequestKeySecret(this.auth, req, res), parsed.data[1], consume === '1');
+  }
+
+  /** 클라이언트가 정상 수신한 AI 임시 응답을 즉시 삭제한다. */
+  @Delete('chat-results/:requestId')
+  @ApiOperation({ operationId: 'deleteAiChatResult', summary: 'AI 비서 임시 응답 삭제' })
+  deleteChatResult(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Param('requestId') requestId: string, @Res({ passthrough: true }) res: Response) {
+    const parsed = z.tuple([ledgerIdSchema, z.string().uuid()]).safeParse([ledgerId, requestId]);
+    if (!parsed.success) throw new BadRequestException('요청 정보를 확인해 주세요.');
+    return this.chatResults.remove(req.authenticated, parsed.data[0], ensureRequestKeySecret(this.auth, req, res), parsed.data[1]);
   }
 
   /** 분석 진행 상태를 읽고 중단된 묶음만 이어서 처리한다. */

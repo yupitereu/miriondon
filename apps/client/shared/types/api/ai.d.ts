@@ -253,6 +253,7 @@ export interface ChatWithAiAssistantRequest {
   })[];
   entrySource?: "expense" | "income" | "fixed-expense" | "fixed-income" | "asset";
   currentPath?: string;
+  clientRequestId?: string;
 }
 
 /** POST /ledgers/{ledgerId}/ai/chat-with-files — path params */

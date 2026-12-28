@@ -436,6 +436,8 @@ const DraftSummary = ({
 };
 
 /** 꿀이 대화와 초안을 관리하고, 검토를 다시 열면 저장·건너뛰기가 끝나지 않은 첫 단계부터 이어간다. */
+class AiChatRecoveredFailureError extends Error {}
+
 export const AiChatPanel = ({
   open,
   entrySource,
@@ -612,22 +614,76 @@ export const AiChatPanel = ({
       answer?: string;
     }) => {
       const base = `/ledgers/${payload.targetLedgerId}/ai`;
+      const waitForVisible = async () => {
+        if (typeof document === 'undefined' || !document.hidden) return;
+        await new Promise<void>((resolve) => {
+          const onVisible = () => {
+            if (!document.hidden) {
+              document.removeEventListener('visibilitychange', onVisible);
+              resolve();
+            }
+          };
+          document.addEventListener('visibilitychange', onVisible);
+        });
+      };
+      const pollChatResult = async (requestId: string): Promise<AiChatResponseDto | null> => {
+        for (let attempt = 0; attempt < 45; attempt += 1) {
+          await waitForVisible();
+          if (attempt > 0) await new Promise((resolve) => window.setTimeout(resolve, 2000));
+          await waitForVisible();
+          try {
+            const { data } = await apiClient.get<{ status: 'missing' | 'pending' | 'done' | 'failed'; result?: AiChatResponseDto; message?: string }>(
+              `${base}/chat-results/${encodeURIComponent(requestId)}?consume=1`,
+              { errorNotice: 'handled' }
+            );
+            if (data.status === 'done' && data.result) return data.result;
+            if (data.status === 'failed') throw new AiChatRecoveredFailureError(data.message ?? '꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
+            if (data.status === 'missing') return null;
+          } catch (pollError) {
+            if (pollError instanceof AiChatRecoveredFailureError) throw pollError;
+            if (axios.isAxiosError(pollError) && pollError.response) return null;
+          }
+        }
+        return null;
+      };
       let result: AiChatResponseDto;
       if (payload.jobId) {
         result = (await apiClient.post<AiChatResponseDto>(base + '/imports/' + payload.jobId, { retry: payload.retry, answer: payload.answer }, { errorNotice: 'handled' })).data;
-      } else if (payload.files && payload.files.length > 0) {
-        const formData = new FormData();
-        formData.append('payload', JSON.stringify(payload.body));
-        for (const file of payload.files) {
-          formData.append('files', file);
-        }
-        const { data } = await apiClient.post<AiChatResponseDto>(`/ledgers/${payload.targetLedgerId}/ai/chat-with-files`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          errorNotice: 'handled'
-        });
-        result = data;
       } else {
-        return (await apiClient.post<AiChatResponseDto>(base + '/chat', payload.body, { errorNotice: 'handled' })).data;
+        const requestId = payload.body.clientRequestId ?? crypto.randomUUID();
+        const requestBody: ChatWithAiAssistantRequest = { ...payload.body, clientRequestId: requestId };
+        try {
+          if (payload.files && payload.files.length > 0) {
+            const formData = new FormData();
+            formData.append('payload', JSON.stringify(requestBody));
+            for (const file of payload.files) {
+              formData.append('files', file);
+            }
+            const { data } = await apiClient.post<AiChatResponseDto>(`/ledgers/${payload.targetLedgerId}/ai/chat-with-files`, formData, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              errorNotice: 'handled'
+            });
+            result = data;
+          } else {
+            result = (await apiClient.post<AiChatResponseDto>(base + '/chat', requestBody, { errorNotice: 'handled' })).data;
+          }
+          void apiClient.delete(`${base}/chat-results/${encodeURIComponent(requestId)}`, { errorNotice: 'handled' }).catch(() => undefined);
+          if (!payload.files || payload.files.length === 0) return result;
+        } catch (error) {
+          // iOS PWA 백그라운드 전환 등으로 연결이 끊긴 경우 서버에 1시간 보관된 응답을 이어받는다.
+          if (axios.isAxiosError(error) && !error.response) {
+            await waitForVisible();
+            const recovered = await pollChatResult(requestId);
+            if (recovered) {
+              result = recovered;
+              if (!payload.files || payload.files.length === 0) return result;
+            } else {
+              throw error;
+            }
+          } else {
+            throw error;
+          }
+        }
       }
       // 진행 상태는 가계부별 대화에 보관해 패널을 닫거나 새로고침해도 이어받는다.
       while (result.importJob) {
@@ -751,7 +807,11 @@ export const AiChatPanel = ({
       if (axios.isAxiosError(error) && error.response?.status === 402) {
         void queryClient.invalidateQueries({ queryKey: ledgerPlanQueryKey(variables.targetLedgerId) });
       }
-      const serverMessage = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+      const serverMessage = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : error instanceof AiChatRecoveredFailureError
+          ? error.message
+          : undefined;
       let failure = '꿀이의 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.';
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 504 || error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') failure = '응답 대기 시간이 초과됐어요. 다시 시도해 주세요.';

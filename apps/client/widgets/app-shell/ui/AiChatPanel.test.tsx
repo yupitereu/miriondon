@@ -94,7 +94,11 @@ describe('AiChatPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/ledgers/ledger-1/ai/chat', { messages: [{ role: 'user', content: '지출 화면 열어줘' }], currentPath: '/settlement/monthly' }, { errorNotice: 'handled' })
+      expect(post).toHaveBeenCalledWith(
+        '/ledgers/ledger-1/ai/chat',
+        expect.objectContaining({ messages: [{ role: 'user', content: '지출 화면 열어줘' }], currentPath: '/settlement/monthly', clientRequestId: expect.any(String) }),
+        { errorNotice: 'handled' }
+      )
     );
 
     expect(await screen.findByText('이번 달 지출 화면으로 이동할 수 있어요.')).toBeTruthy();
@@ -1061,7 +1065,7 @@ describe('AiChatPanel', () => {
     Element.prototype.scrollIntoView = vi.fn();
     stubMatchMedia();
     const account = { id: 'bank', name: '급여계좌', subtype: 'bank_account', ownerMemberId: 'me', status: 'active', inactive: false };
-    const members = [{ id: 'me', name: '나' }];
+    const members = [{ id: 'me', name: '나', ...(ledgerId === 'payroll-false' ? { taxProfile: { isWorker: true, isBusiness: false, businesses: [] } } : {}) }];
     const existing = {
       id: 'original',
       ownerMemberId: 'me',
