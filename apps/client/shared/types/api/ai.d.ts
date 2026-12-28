@@ -111,7 +111,6 @@ export interface AiRecoveryDto {
 
 export interface AiRecurringDraftDto {
   day: number | null;
-  startMonth: string | null;
   monthOffset: number;
 }
 

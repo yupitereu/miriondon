@@ -3,9 +3,9 @@ import {
   toInitialExpenseDetails,
   toInitialIncomeDetails,
   createDefaultIncomeLines,
+  LEGACY_TEMPLATE_CODE_MAP,
   workAllowanceLabel,
   createInitialRecurringRuleForm,
-  parseYearMonth,
   sumIncomeLines,
   type RecurringRule,
   type RecurringSubmission
@@ -22,11 +22,24 @@ const incomeAliases: Record<string, string> = {
   본봉: '기본급',
   상여: '상여금',
   보너스: '상여금',
-  성과금: '성과급',
+  성과급: '상여금',
+  성과금: '상여금',
+  인센티브: '상여금',
+  명절상여: '상여금',
+  명절상여금: '상여금',
+  정기상여: '상여금',
+  정기상여금: '상여금',
+  특별상여: '상여금',
+  특별상여금: '상여금',
   식비: '식대',
   중식대: '식대',
+  중식비: '식대',
   비과세식대: '식대',
   식대비과세: '식대',
+  식대지원금: '식대',
+  차량유지비: '자가운전보조금',
+  차량보조금: '자가운전보조금',
+  차량지원비: '자가운전보조금',
   근로소득세: '소득세',
   갑근세: '소득세',
   지방세: '지방소득세',
@@ -52,11 +65,12 @@ export const incomeLines = (item: AiDraftItemDto) => {
     const key = lineKey(line.label);
     const allowance = item.incomeType === 'employment' && line.itemType === 'payment' ? workAllowanceLabel(key) : undefined;
     const alias = allowance ?? incomeAliases[key];
+    const normalizedCode = line.templateCode ? (LEGACY_TEMPLATE_CODE_MAP[line.templateCode] ?? line.templateCode) : null;
     const template =
       allowance === '자가운전보조금'
         ? rows.find((row) => row.templateCode === 'driving-allowance-nontaxable')
         : line.templateCode !== undefined
-          ? rows.find((row) => line.templateCode && row.templateCode === line.templateCode)
+          ? rows.find((row) => normalizedCode && row.templateCode === normalizedCode)
           : rows.find((row) => row.templateCode && (lineKey(row.label) === key || row.label === alias));
     if (template && !(allowance && allowance !== '자가운전보조금' && line.taxClass === 'non_taxable')) {
       if (line.templateCode && line.taxClass && allowance !== '자가운전보조금') template.taxClass = line.taxClass;
@@ -73,10 +87,9 @@ export const incomeLines = (item: AiDraftItemDto) => {
   return defaults;
 };
 
-export const ruleForm = (item: AiDraftItemDto, settings: LedgerSettingsResponseDto, months: readonly string[], rule?: RecurringRule) => {
+export const ruleForm = (item: AiDraftItemDto, settings: LedgerSettingsResponseDto, _months: readonly string[], rule?: RecurringRule) => {
   const base = createInitialRecurringRuleForm({ kind: item.kind, memberId: item.memberId ?? settings.ledger.memberId, rule });
   if (rule || !item.recurring) return base;
-  const start = item.recurring.startMonth ?? months.at(-1);
   return {
     ...base,
     title: item.title,
@@ -85,7 +98,6 @@ export const ruleForm = (item: AiDraftItemDto, settings: LedgerSettingsResponseD
     paymentMethod: item.cardId ? 'card:' + item.cardId : item.assetId ? 'asset:' + item.assetId : 'none',
     categoryId: item.categoryId ?? 'none',
     day: item.recurring.day,
-    startMonth: start ? parseYearMonth(start) : base.startMonth,
     monthOffset: item.kind === 'income' ? item.recurring.monthOffset : 0,
     discountAmount: item.cardDiscount ?? 0,
     cardPoints: item.cardPoints ?? 0,
@@ -117,7 +129,7 @@ export const matchingRules = (item: AiDraftItemDto, settings: LedgerSettingsResp
       {
         id: rule.id,
         title: rule.title || rule.payer || '',
-        date: rule.startMonth.slice(0, 7),
+        date: '',
         amount,
         categoryName: settings.categories.find((c) => c.id === rule.categoryId)?.name ?? rule.incomeType,
         paymentMethodName: methodName(settings, rule)
@@ -126,10 +138,9 @@ export const matchingRules = (item: AiDraftItemDto, settings: LedgerSettingsResp
   });
 };
 
-export const recurringMissingFields = (item: AiDraftItemDto, settings?: LedgerSettingsResponseDto, months?: readonly string[]) => {
+export const recurringMissingFields = (item: AiDraftItemDto, settings?: LedgerSettingsResponseDto, _months?: readonly string[]) => {
   const missing: string[] = [];
   if (!item.recurring?.day) missing.push('day');
-  if (!item.recurring?.startMonth || (months && !months.includes(item.recurring.startMonth))) missing.push('startMonth');
   if (!item.memberId) missing.push('member');
   if (!item.payer?.trim()) missing.push('payer');
   if (item.kind === 'expense' ? item.amount == null || item.amount < 0 : !item.amount || item.amount <= 0) missing.push('amount');
@@ -172,7 +183,7 @@ export const ruleSummary = ({ form, payload }: RecurringSubmission, settings: Le
     cardDiscount: form.discountAmount,
     cardPoints: form.cardPoints,
     includeInCardPerformance: form.performanceIncluded,
-    date: payload.startMonth,
-    recurring: { day: payload.day, startMonth: payload.startMonth, monthOffset: payload.monthOffset }
+    date: '',
+    recurring: { day: payload.day, monthOffset: payload.monthOffset }
   };
 };

@@ -568,6 +568,13 @@
       "when": 1798421600000,
       "tag": "0080_move_physical_assets_to_other_asset",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798444320000,
+      "tag": "0081_drop_recurring_rules_start_month",
+      "breakpoints": true
     }
   ]
 }

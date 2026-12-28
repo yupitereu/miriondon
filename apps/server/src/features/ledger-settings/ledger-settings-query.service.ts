@@ -397,7 +397,6 @@ export class LedgerSettingsQueryService {
           assetId: rule.assetId,
           fundingAssetId: rule.fundingAssetId,
           categoryId: rule.categoryId,
-          startMonth: rule.startMonth.slice(0, 7),
           day: rule.dayOfMonth,
           monthOffset: rule.incomeMonthOffset ?? 0,
           incomeType: rule.incomeType,

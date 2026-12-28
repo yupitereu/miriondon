@@ -30,7 +30,6 @@ const DENIED_MONTH_MESSAGE = '월별 장부는 소유자 또는 관리자만 생
 const MISSING_DRAFT_FIELD_LABELS: Record<string, string> = {
   amount: '금액',
   day: '매월 실행일',
-  startMonth: '시작 연월',
   member: '구성원',
   paymentMethod: '결제수단',
   asset: '입금 계좌',

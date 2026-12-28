@@ -104,6 +104,7 @@ type FixedRuleSectionProps = {
   onAdd: () => void;
   onEdit: (rule: Rule) => void;
   highlightedRuleId?: string | null;
+  showMember?: boolean;
 };
 
 const getRuleMethodKey = (rule: Rule) => {
@@ -120,7 +121,7 @@ const getRuleDisplayAmount = (kind: 'income' | 'expense', rule: Rule) => {
 };
 
 /** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
-export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, resolveMethodVisual, methodOrder, onAdd, onEdit, highlightedRuleId }: FixedRuleSectionProps) => {
+export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, resolveMethodVisual, methodOrder, onAdd, onEdit, highlightedRuleId, showMember }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -246,6 +247,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
     handleResetDetailFilters();
   };
 
+  const showMemberColumn = showMember ?? memberOptions.length > 1;
   const filterGroups = [
     {
       key: 'category',
@@ -255,14 +257,18 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
       onChange: setSelectedCategories,
       renderOption: (option: string) => categoryMap.get(option) ?? option
     },
-    {
-      key: 'member',
-      label: config.memberFilterLabel,
-      options: memberOptions,
-      selected: selectedMembers,
-      onChange: setSelectedMembers,
-      renderOption: (option: string) => <MemberAvatar ledgerId={ledgerId} memberId={option} size="xs" variant="compact" />
-    },
+    ...(showMemberColumn
+      ? [
+          {
+            key: 'member',
+            label: config.memberFilterLabel,
+            options: memberOptions,
+            selected: selectedMembers,
+            onChange: setSelectedMembers,
+            renderOption: (option: string) => <MemberAvatar ledgerId={ledgerId} memberId={option} size="xs" variant="compact" />
+          }
+        ]
+      : []),
     {
       key: 'method',
       label: config.methodFilterLabel,
@@ -468,7 +474,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           </div>
                           {description ? <p className="truncate text-xs leading-snug text-muted-foreground">{description}</p> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                            <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
+                            {showMemberColumn ? <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" /> : null}
                             <span className="truncate">{methodLabel}</span>
                           </div>
                         </div>
@@ -505,9 +511,11 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                   <th scope="col" className="w-32 px-2 py-list-y text-left font-medium whitespace-nowrap lg:w-40">
                     {config.methodFilterLabel}
                   </th>
-                  <th scope="col" className="w-14 px-2 py-list-y text-center font-medium whitespace-nowrap xl:w-24">
-                    {config.memberFilterLabel}
-                  </th>
+                  {showMemberColumn ? (
+                    <th scope="col" className="w-14 px-2 py-list-y text-center font-medium whitespace-nowrap xl:w-24">
+                      {config.memberFilterLabel}
+                    </th>
+                  ) : null}
                   <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-36">
                     {config.amountColumnLabel}
                   </th>
@@ -546,9 +554,9 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                       </td>
                       <td className="px-3 py-list-y">
                         <p className="truncate font-semibold text-foreground">{displayTitle}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {description ?? (rule.payer ? `${rule.startMonth.slice(0, 7).replace('-', '.')}부터` : kind === 'income' ? '지급처 미입력' : `${rule.startMonth.slice(0, 7).replace('-', '.')}부터`)}
-                        </p>
+                        {description || (!rule.payer && kind === 'income') ? (
+                          <p className="truncate text-xs text-muted-foreground">{description ?? '지급처 미입력'}</p>
+                        ) : null}
                       </td>
                       <td className="min-w-0 px-2 py-list-y">
                         <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
@@ -559,14 +567,16 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           <span className="truncate">{methodLabel}</span>
                         </p>
                       </td>
-                      <td className="px-2 py-list-y text-center whitespace-nowrap">
-                        <span className="inline-flex justify-center xl:hidden">
-                          <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
-                        </span>
-                        <span className="hidden justify-center xl:inline-flex">
-                          <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
-                        </span>
-                      </td>
+                      {showMemberColumn ? (
+                        <td className="px-2 py-list-y text-center whitespace-nowrap">
+                          <span className="inline-flex justify-center xl:hidden">
+                            <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
+                          </span>
+                          <span className="hidden justify-center xl:inline-flex">
+                            <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
+                          </span>
+                        </td>
+                      ) : null}
                       <td className="px-3 py-list-y text-right whitespace-nowrap tabular-nums">
                         <p className={cn('font-bold', config.amountTextClass)}>{net === null ? '금액 미입력' : formatWon(net)}</p>
                         {discount > 0 ? <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">할인 -{formatWon(discount)}</p> : null}

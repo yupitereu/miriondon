@@ -100,7 +100,6 @@ const formatMonthDay = (isoDate: string) => {
 
 const MISSING_REASON_LABELS: Record<string, string> = {
   day: '예정일 확인',
-  startMonth: '시작월 확인',
   payer: '사용처/지급처 확인',
   incomeType: '수입 종류 확인',
   tax: '세무 정보 확인',
@@ -154,7 +153,7 @@ export const getDraftMissingFields = (item: AiDraftReviewItem): string[] => {
     if (item.recoveries?.length) missing.push('recovery');
     if (item.reviewNote) missing.push('statement');
     if (item.cardId && item.hasPerformanceCondition !== false && item.includeInCardPerformance == null && !hasUnresolvedDuplicate) missing.push('performance');
-    if (item.cardId && item.cardDiscount && item.hasPerformanceCondition !== false && item.includeInCardPerformance === true) missing.push('discount');
+    if (item.cardId && item.cardDiscount && item.hasPerformanceCondition !== false && item.includeInCardPerformance === true && !item.discountPerformanceRule) missing.push('discount');
     if (!item.cardId && !item.assetId) missing.push('paymentMethod');
   } else {
     if (!item.assetId) missing.push('asset');
@@ -200,7 +199,7 @@ const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormC
     id: item.id,
     mode: 'create',
     sourceKind: 'payment_assist',
-    paymentAmount: item.amount == null ? null : item.amount + (item.prepaidAmount ?? 0),
+    paymentAmount: item.amount == null ? null : item.amount,
     cardDiscount: item.cardDiscount ?? 0,
     prepaidAmount: item.prepaidAmount,
     prepaidReceiptType: item.prepaidReceiptType,
@@ -741,12 +740,7 @@ export const AiDraftReviewModal = ({
                       </Badge>
                     ) : null}
                   </span>
-                  {row.recurring && (
-                    <span className="text-xs text-muted-foreground">
-                      {missing.includes('startMonth') ? <Badge variant="destructive">시작월 확인</Badge> : row.recurring.startMonth + '부터'}
-                      {row.recurring.monthOffset ? ' · 익월 예산' : ''}
-                    </span>
-                  )}
+                  {row.recurring?.monthOffset ? <span className="text-xs text-muted-foreground">익월 예산</span> : null}
                   {row.memo ? <span className="truncate text-xs text-muted-foreground">{row.memo}</span> : null}
                   {!isExpense && row.payer ? <span className="truncate text-xs text-muted-foreground">{row.payer}</span> : null}
                 </span>
@@ -763,12 +757,12 @@ export const AiDraftReviewModal = ({
               }
               metadata={
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  {row.memberId && memberNamesById.has(row.memberId) ? (
+                  {memberNamesById.size > 1 && row.memberId && memberNamesById.has(row.memberId) ? (
                     <>
                       <MemberAvatar ledgerId={ledgerId} memberId={row.memberId} size="xs" variant="avatar" />
                       <span className="shrink-0 whitespace-nowrap">{memberNamesById.get(row.memberId)}</span>
                     </>
-                  ) : row.memberName ? (
+                  ) : memberNamesById.size > 1 && row.memberName ? (
                     <span className="shrink-0 whitespace-nowrap">{row.memberName}</span>
                   ) : null}
                   {(row.cardId || row.assetId) && row.paymentMethodName ? <span className="min-w-0 truncate">{row.paymentMethodName}</span> : null}

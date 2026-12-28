@@ -82,7 +82,7 @@ const readStoredMessages = (ledgerId: string): ChatMessageItem[] => {
     const parsed = JSON.parse(raw, (key, value: unknown) => {
       if (key === 'expenseDraft' && value && typeof value === 'object' && 'approvedAmount' in value && !('paymentAmount' in value)) {
         const { approvedAmount, ...draft } = value;
-        return { ...draft, paymentAmount: approvedAmount == null ? null : Number(approvedAmount) + Number('prepaidAmount' in draft ? (draft.prepaidAmount ?? 0) : 0) };
+        return { ...draft, paymentAmount: approvedAmount == null ? null : Number(approvedAmount) };
       }
       if (key !== 'transactionDate' || typeof value !== 'string' || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
       const date = new Date(value);

@@ -309,7 +309,7 @@ export class AiImportService {
         kind: income ? 'income' : 'expense',
         title: r.recurringDay ? r.details || r.title : r.title,
         payer: r.income?.payer ?? r.title,
-        recurring: r.recurringDay ? { day: r.recurringDay, startMonth: c.today.slice(0, 7), monthOffset: 0 } : null,
+        recurring: r.recurringDay ? { day: r.recurringDay, monthOffset: 0 } : null,
         memberName: r.memberName || members[label.member] || c.myMemberName,
         performanceReason: draft.performanceReason ?? label.reason,
         includeInCardPerformance: r.performance ?? label.performance,

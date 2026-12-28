@@ -1,9 +1,8 @@
 'use client';
 
 import { CARD_DISCOUNT_PERFORMANCE_RULES, CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, type CardDiscountPerformanceRule } from '@repo/domain';
-import { PeriodPicker } from '@repo/ui-composition';
-import { Card, Checkbox, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { Plus, X } from 'lucide-react';
+import { Button, Checkbox, Input, NumberInput, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { CircleHelp, Plus, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { getCategoryColorValue } from '../model/category-budget';
@@ -14,6 +13,7 @@ import { CategoryIconChip } from './CategoryIconChip';
 import { ExpenseTaxSection } from './ExpenseTaxSection';
 
 import { FundingAccountSelect, MemberSelect, PaymentMethodSelect, type MemberTaxProfile, type PaymentMethodSelectOption } from '@/entities/ledger';
+import { formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type OwnerOption = { id: string };
@@ -25,7 +25,6 @@ type CardOption = LedgerSettingsResponseDto['cards'][number];
 export const RecurringExpenseFields = ({
   ledgerId,
   form,
-  createdMonthKeys,
   setForm,
   owners,
   ownerNameMap,
@@ -52,7 +51,6 @@ export const RecurringExpenseFields = ({
 }: {
   ledgerId: string;
   form: RecurringRuleFormState;
-  createdMonthKeys: readonly string[];
   setForm: Dispatch<SetStateAction<RecurringRuleFormState>>;
   owners: OwnerOption[];
   ownerNameMap: Map<string, string>;
@@ -78,7 +76,7 @@ export const RecurringExpenseFields = ({
   clearInvalid: (field: string) => void;
 }) => (
   <>
-    <Card radius="xl" padding="none" className="min-w-0 gap-3 p-3.5 md:p-4">
+    <section className="flex min-w-0 flex-col gap-3">
       <h3 className="text-sm font-bold text-foreground">지출 정보</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -138,27 +136,14 @@ export const RecurringExpenseFields = ({
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">실사용자</label>
-          <MemberSelect ledgerId={ledgerId} label="실사용자" value={form.ownerMemberId} options={owners} onChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))} />
-        </div>
+        {owners.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-foreground">실사용자</label>
+            <MemberSelect ledgerId={ledgerId} label="실사용자" value={form.ownerMemberId} options={owners} onChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))} />
+          </div>
+        ) : null}
 
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">적용 시작월</label>
-          <PeriodPicker
-            mode="month"
-            variant="outlined"
-            size="default"
-            value={form.startMonth}
-            getCellStatus={({ year, month }) => (month && createdMonthKeys.includes(`${year}-${String(month).padStart(2, '0')}`) ? undefined : { disabled: true })}
-            disabled={createdMonthKeys.length === 0}
-            onChange={(value) => setForm((prev) => ({ ...prev, startMonth: value }))}
-            aria-label="적용 시작월 선택"
-            className="px-2"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
+        <div className={owners.length > 1 ? 'flex min-w-0 flex-col gap-1.5 sm:col-span-2' : 'flex min-w-0 flex-col gap-1.5'}>
           <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
             매월 예정일
           </label>
@@ -169,7 +154,7 @@ export const RecurringExpenseFields = ({
               clearInvalid('day');
             }}
           >
-            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full">
+            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full min-w-0">
               <SelectValue placeholder="예정일 선택" />
             </SelectTrigger>
             <SelectContent>
@@ -182,9 +167,9 @@ export const RecurringExpenseFields = ({
           </Select>
         </div>
       </div>
-    </Card>
+    </section>
 
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
+    <section className="flex flex-col gap-3 border-t border-border pt-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-foreground">결제 정보</h3>
       </div>
@@ -246,6 +231,49 @@ export const RecurringExpenseFields = ({
           />
         </div>
 
+        {isCardPayment && hasCardPerformanceCondition
+          ? (() => {
+              const selectedCardExclusionText = allCards.find((card) => card.id === form.paymentMethod.slice('card:'.length))?.exclusionText?.trim();
+              return (
+                <div className="flex min-w-0 items-center gap-1">
+                  <Checkbox
+                    wrapperClassName="min-h-8"
+                    label={<span className="text-xs font-semibold text-foreground">카드 이용 실적에 반영</span>}
+                    checked={form.performanceIncluded}
+                    onCheckedChange={(checked) => {
+                      const nextIncluded = checked === true;
+                      setForm((prev) => ({
+                        ...prev,
+                        performanceIncluded: nextIncluded,
+                        discountPerformanceRule: nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
+                      }));
+                      if (!nextIncluded) clearInvalid('discountPerformanceRule');
+                    }}
+                  />
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="카드 실적 제외 조건 안내"
+                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <CircleHelp aria-hidden="true" className="size-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 text-xs">
+                      <p className="mb-1.5 font-bold text-foreground">카드 실적 제외 조건</p>
+                      {selectedCardExclusionText ? (
+                        <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">{selectedCardExclusionText}</p>
+                      ) : (
+                        <p className="text-[11px] leading-relaxed text-muted-foreground">등록된 제외 조건 정보가 없어요. 카드사 안내를 확인해 주세요.</p>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              );
+            })()
+          : null}
+
         {expenseMethodKind === 'account' ? (
           <FundingAccountSelect
             recurring
@@ -279,7 +307,7 @@ export const RecurringExpenseFields = ({
                     className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
                   >
                     <Plus aria-hidden="true" className="size-3" />
-                    <span>포인트</span>
+                    <span>적립</span>
                   </button>
                 ) : null}
               </div>
@@ -300,115 +328,109 @@ export const RecurringExpenseFields = ({
         </div>
 
         {discountVisible || pointsVisible ? (
-          <div className={cn('grid items-end gap-2 md:gap-3', discountVisible && pointsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
+          <div className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3">
             {discountVisible ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="recurring-discount" className="text-xs font-semibold text-foreground">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-h-5 items-center gap-1">
+                  <label htmlFor="recurring-discount" className="text-xs font-semibold text-foreground whitespace-nowrap">
                     할인 금액
                   </label>
-                  <button
-                    type="button"
-                    onClick={onCollapseDiscount}
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <X aria-hidden="true" className="size-3" />
-                    <span>닫기</span>
-                  </button>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="할인 금액 안내"
+                        className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <CircleHelp aria-hidden="true" className="size-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="z-[60] w-80 max-w-[calc(100vw-2rem)] space-y-2 p-3 text-xs leading-relaxed text-muted-foreground break-keep">
+                      <p className="font-bold text-foreground">할인 금액은 어떻게 입력하나요?</p>
+                      <p>카드 승인 후 청구할인이나 포인트 사용으로 줄어든 금액을 원 단위로 입력해 주세요.</p>
+                    </PopoverContent>
+                  </Popover>
                 </div>
-                <NumberInput
-                  id="recurring-discount"
-                  value={form.discountAmount}
-                  placeholder="0"
-                  suffix="원"
-                  allowNegative={false}
-                  invalid={invalid.includes('discountAmount')}
-                  onValueChange={(value) => {
-                    setForm((prev) => ({
-                      ...prev,
-                      discountAmount: value,
-                      discountPerformanceRule: (value ?? 0) > 0 ? prev.discountPerformanceRule : null
-                    }));
-                    clearInvalid('discountAmount');
-                    if ((value ?? 0) <= 0) clearInvalid('discountPerformanceRule');
-                  }}
-                />
+                <div className={cn('grid min-w-0 items-center gap-3', isCardPayment && hasCardPerformanceCondition && form.performanceIncluded ? 'grid-cols-2' : 'grid-cols-[minmax(0,1fr)_auto]')}>
+                  <NumberInput
+                    id="recurring-discount"
+                    value={form.discountAmount}
+                    placeholder="0"
+                    suffix="원"
+                    allowNegative={false}
+                    invalid={invalid.includes('discountAmount')}
+                    onValueChange={(value) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        discountAmount: value,
+                        discountPerformanceRule: (value ?? 0) > 0 ? prev.discountPerformanceRule : null
+                      }));
+                      clearInvalid('discountAmount');
+                      if ((value ?? 0) <= 0) clearInvalid('discountPerformanceRule');
+                    }}
+                  />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {isCardPayment && hasCardPerformanceCondition && form.performanceIncluded ? (
+                      <Select
+                        value={form.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? '' : (form.discountPerformanceRule ?? '')}
+                        onValueChange={(value) => {
+                          setForm((prev) => ({ ...prev, discountPerformanceRule: value as CardDiscountPerformanceRule }));
+                          clearInvalid('discountPerformanceRule');
+                        }}
+                      >
+                        <SelectTrigger id="recurring-discount-performance-rule" aria-label="할인 거래 실적 반영 기준" invalid={invalid.includes('discountPerformanceRule')}>
+                          <SelectValue placeholder="실적 반영 기준" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.filter((option) => option.value !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED).map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : null}
+                    <Button type="button" size="icon-xxs" variant="ghost" aria-label="할인 닫기" onClick={onCollapseDiscount} className="shrink-0 text-muted-foreground hover:text-destructive">
+                      <X aria-hidden="true" className="size-3" />
+                    </Button>
+                  </div>
+                </div>
               </div>
             ) : null}
 
             {pointsVisible ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="recurring-points" className="text-xs font-semibold text-foreground">
-                    포인트 적립
-                  </label>
-                  <button
-                    type="button"
-                    onClick={onCollapsePoints}
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor="recurring-points" className="text-xs font-semibold text-foreground">
+                  포인트 적립
+                </label>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <NumberInput
+                      id="recurring-points"
+                      value={form.cardPoints}
+                      placeholder="0"
+                      suffix="P"
+                      allowNegative={false}
+                      invalid={invalid.includes('cardPoints')}
+                      onValueChange={(value) => {
+                        setForm((prev) => ({ ...prev, cardPoints: value }));
+                        clearInvalid('cardPoints');
+                      }}
+                    />
+                  </div>
+                  <Button type="button" size="icon-xxs" variant="ghost" aria-label="포인트 적립 닫기" onClick={onCollapsePoints} className="shrink-0 text-muted-foreground hover:text-destructive">
                     <X aria-hidden="true" className="size-3" />
-                    <span>닫기</span>
-                  </button>
+                  </Button>
                 </div>
-                <NumberInput
-                  id="recurring-points"
-                  value={form.cardPoints}
-                  placeholder="0"
-                  suffix="P"
-                  allowNegative={false}
-                  invalid={invalid.includes('cardPoints')}
-                  onValueChange={(value) => {
-                    setForm((prev) => ({ ...prev, cardPoints: value }));
-                    clearInvalid('cardPoints');
-                  }}
-                />
               </div>
             ) : null}
           </div>
         ) : null}
 
-        {isCardPayment ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Checkbox
-              wrapperClassName="min-h-8"
-              label="카드 이용 실적에 반영"
-              checked={form.performanceIncluded}
-              onCheckedChange={(checked) => {
-                const nextIncluded = checked === true;
-                setForm((prev) => ({
-                  ...prev,
-                  performanceIncluded: nextIncluded,
-                  discountPerformanceRule: nextIncluded && prev.discountPerformanceRule !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? prev.discountPerformanceRule : null
-                }));
-                if (!nextIncluded) clearInvalid('discountPerformanceRule');
-              }}
-            />
-            {hasCardPerformanceCondition && form.performanceIncluded && (form.discountAmount ?? 0) > 0 ? (
-              <div className="w-[170px] max-w-full">
-                <label htmlFor="recurring-discount-performance-rule" className="sr-only">
-                  할인 거래 실적 반영 기준
-                </label>
-                <Select
-                  value={form.discountPerformanceRule === CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED ? '' : (form.discountPerformanceRule ?? '')}
-                  onValueChange={(value) => {
-                    setForm((prev) => ({ ...prev, discountPerformanceRule: value as CardDiscountPerformanceRule }));
-                    clearInvalid('discountPerformanceRule');
-                  }}
-                >
-                  <SelectTrigger id="recurring-discount-performance-rule" aria-label="할인 거래 실적 반영 기준" invalid={invalid.includes('discountPerformanceRule')}>
-                    <SelectValue placeholder="실적 반영 기준" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS.filter((option) => option.value !== CARD_DISCOUNT_PERFORMANCE_RULES.EXCLUDED).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
+        {discountVisible && (form.discountAmount ?? 0) > 0 && form.amount !== null && form.amount > 0 ? (
+          <div className="flex items-center justify-between rounded-lg border border-expense/20 bg-expense-tint px-3.5 py-2.5">
+            <span className="text-xs font-semibold text-foreground">실결제 금액</span>
+            <span className="text-base font-extrabold text-expense tabular-nums">{formatWon(Math.max(0, form.amount - (form.discountAmount ?? 0)))}</span>
           </div>
         ) : null}
       </div>

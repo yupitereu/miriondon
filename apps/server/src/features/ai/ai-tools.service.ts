@@ -208,7 +208,7 @@ export const AI_READ_TOOLS: readonly AiToolDefinition[] = [
     type: 'function',
     name: 'get_incomes',
     description:
-      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 제목·지급처(query, 공백과 기호 무시), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day와 startMonth를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
+      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 제목·지급처(query, 공백과 기호 무시), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
     strict: true,
     parameters: {
       type: 'object',
@@ -412,7 +412,6 @@ export type IncomeSource = {
   assetId: string;
   incomeType: AiDraftItemDto['incomeType'];
   day: number | null;
-  startMonth: string;
   monthOffset: number;
   items: AiIncomeLineDto[];
   details?: Record<string, unknown>;
@@ -420,7 +419,6 @@ export type IncomeSource = {
 export type ExpenseSource = {
   merchant: string;
   day: number;
-  startMonth: string;
   amount: number;
   memberId: string;
   categoryId: string | null;
@@ -839,7 +837,6 @@ export class AiToolsService {
         amount: r.amount,
         day: r.day,
         monthOffset: r.monthOffset,
-        startMonth: r.startMonth,
         paymentMethod: r.cardId ? (cardNames.get(r.cardId) ?? '카드') : r.assetId ? (assetNames.get(r.assetId) ?? '계좌') : null,
         fundingAccountName: r.fundingAssetId ? (assetNames.get(r.fundingAssetId) ?? null) : null,
         categoryName: r.categoryId ? (categoryNames.get(r.categoryId) ?? null) : null,
@@ -1354,7 +1351,6 @@ export class AiToolsService {
         expenseSources.set(item.id, {
           merchant: item.merchant,
           day: Number(item.date.slice(-2)),
-          startMonth: occurrence.budgetMonth.slice(0, 7),
           amount: item.approvedAmount ?? item.amount,
           memberId: expense.userMemberId,
           categoryId: categories.size === 1 ? [...categories][0]! : null,
@@ -1529,7 +1525,6 @@ export class AiToolsService {
           assetId: row.assetId,
           incomeType: row.incomeType as IncomeSource['incomeType'],
           day: row.paymentDate ? Number(row.paymentDate.slice(-2)) : null,
-          startMonth: (row.paymentDate ?? row.budgetMonth).slice(0, 7),
           monthOffset: row.paymentDate ? monthIndex(row.budgetMonth) - monthIndex(row.paymentDate) : 0,
           items: sourceLines.get(row.id) ?? [],
           details
@@ -2052,7 +2047,6 @@ export class AiToolsService {
         const recurring = {
           ...raw.recurring,
           day: raw.recurring.day ?? original?.day ?? null,
-          startMonth: raw.recurring.startMonth ?? original?.startMonth ?? todayIso.slice(0, 7),
           monthOffset: incomeSource ? (incomeSource.monthOffset === 1 ? 1 : 0) : raw.recurring.monthOffset
         };
         const match = isExpense && !source ? matchDraftCard(activeCards.filter(ownerFilter(raw)), raw) : null;
@@ -2067,7 +2061,6 @@ export class AiToolsService {
             : matchByName(isExpense ? activeAssets.filter(ownerFilter(raw)) : activeAssets, raw.paymentMethodName);
         const category = source ? activeCategories.find((c) => c.id === source.categoryId) : isExpense ? matchByName(activeCategories, raw.categoryName) : null;
         if (!recurring.day) missingFields.push('day');
-        if (!recurring.startMonth) missingFields.push('startMonth');
         if (!isExpense && !(incomeSource?.incomeType ?? raw.incomeType)) missingFields.push('incomeType');
         if (!asset && !card) missingFields.push(isExpense ? 'paymentMethod' : 'asset');
         if (isExpense && !category) missingFields.push('category');
@@ -2091,7 +2084,7 @@ export class AiToolsService {
           incomeItems,
           incomeDetails: incomeSource?.details,
           reviewNote,
-          date: recurring.startMonth ?? '',
+          date: '',
           title,
           amount,
           categoryId: category?.id ?? null,
@@ -2122,10 +2115,12 @@ export class AiToolsService {
 
       if (raw.kind === 'expense') {
         const { splits, reviewNote: splitNote } = resolveExpenseSplits(raw, activeCategories);
-        const receiptValid = validPrepaidReceipt({
+        const prepaidReceiptType = taxRecordingEnabled && raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null;
+        const prepaidReceiptAmount = taxRecordingEnabled && raw.prepaidAmount && prepaidReceiptType && prepaidReceiptType !== '미발급' ? (raw.prepaidReceiptAmount ?? null) : null;
+        const receiptValid = !taxRecordingEnabled || validPrepaidReceipt({
           prepaidAmount: String(raw.prepaidAmount ?? 0),
-          prepaidReceiptType: raw.prepaidReceiptType,
-          prepaidReceiptAmount: String(raw.prepaidReceiptAmount ?? 0)
+          prepaidReceiptType,
+          prepaidReceiptAmount: String(prepaidReceiptAmount ?? 0)
         });
         const reviewNote = raw.reviewNote ?? splitNote ?? (receiptValid ? undefined : '선불금 현금영수증 발급 유형과 발급 금액을 확인해 주세요.');
         const matchedCategory = splits ? null : matchByName(activeCategories, raw.categoryName);
@@ -2186,8 +2181,8 @@ export class AiToolsService {
               }
             : {}),
           prepaidAmount: raw.prepaidAmount ?? null,
-          prepaidReceiptType: raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null,
-          prepaidReceiptAmount: raw.prepaidAmount && raw.prepaidReceiptType !== '미발급' ? (raw.prepaidReceiptAmount ?? null) : null,
+          prepaidReceiptType,
+          prepaidReceiptAmount,
           ...(() => {
             const resolvedTaxInfo = resolveExpenseTaxInfo(raw.taxInfo, matchedCard?.ownerMemberId ?? matchedAsset?.ownerMemberId ?? memberId, Boolean(matchedCard), amount);
             return resolvedTaxInfo ? { taxInfo: resolvedTaxInfo } : {};

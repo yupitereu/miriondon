@@ -239,7 +239,7 @@ export class IncomesService {
 
       if (input.sourceRuleId) {
         const [rule] = await this.db.orm
-          .select({ ownerMemberId: recurringRules.ownerMemberId, assetId: recurringRules.assetId, startMonth: recurringRules.startMonth, status: recurringRules.status, kind: recurringRules.kind })
+          .select({ ownerMemberId: recurringRules.ownerMemberId, assetId: recurringRules.assetId, status: recurringRules.status, kind: recurringRules.kind })
           .from(recurringRules)
           .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.id, input.sourceRuleId)))
           .limit(1);
@@ -248,8 +248,7 @@ export class IncomesService {
           rule.kind !== 'income' ||
           rule.status !== 'active' ||
           rule.ownerMemberId !== input.ownerMemberId ||
-          rule.assetId !== input.assetId ||
-          rule.startMonth > toMonthDate(input.budgetMonth)
+          rule.assetId !== input.assetId
         ) {
           throw new ConflictException('고정 수입 설정이 변경되었어요. 목록을 새로고침해 주세요.');
         }

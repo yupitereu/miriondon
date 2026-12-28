@@ -75,7 +75,6 @@ describe('ledger asset and basic settings HTTP', () => {
       assetId: ownerMemberId,
       cardId: null,
       categoryId: ledgerId,
-      startMonth: '2026-12',
       day: 1,
       monthOffset: 0,
       incomeType: null

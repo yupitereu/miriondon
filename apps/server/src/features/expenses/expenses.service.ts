@@ -482,11 +482,11 @@ export class ExpensesService {
 
       if (input.sourceRuleId) {
         const [rule] = await this.db.orm
-          .select({ id: recurringRules.id, kind: recurringRules.kind, status: recurringRules.status, startMonth: recurringRules.startMonth })
+          .select({ id: recurringRules.id, kind: recurringRules.kind, status: recurringRules.status })
           .from(recurringRules)
           .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.id, input.sourceRuleId)))
           .limit(1);
-        if (!rule || rule.kind !== 'expense' || rule.status !== 'active' || rule.startMonth > toMonthDate(input.budgetMonth)) {
+        if (!rule || rule.kind !== 'expense' || rule.status !== 'active') {
           throw new ConflictException('고정 지출 설정이 변경되었어요. 목록을 새로고침해 주세요.');
         }
       }
@@ -954,13 +954,31 @@ export class ExpensesService {
           .returning({ id: expenses.id });
         if (!updatedExpense) throw new ConflictException('지출 원거래가 변경되었어요. 다시 조회해 주세요.');
 
+        const principalUnchanged = roundPrincipal === parseIntAmount(decrypt(existingOcc.principalCipher, 'expense_occurrences', existingOcc.id, 'principal'));
+        const planUnchanged = !structureChanged && !originalChanged && principalUnchanged;
+        // 날짜나 메모만 바뀌면 후속 회차에서 개별 조정한 원금·분류를 유지한다.
+        const moveOnly = moveRounds && planUnchanged;
+        let redistributeRounds = isInstallment && !moveOnly;
+        if (
+          redistributeRounds &&
+          planUnchanged &&
+          perf.performanceState === existingOcc.performanceState &&
+          (discount === 0 || (input.discountPerformanceRule ?? null) === existingExpense.discountPerformanceRule) &&
+          others.some((row) => row.installmentNo !== null && targetNo !== null && row.installmentNo > targetNo && row.status === 'needs_preparation')
+        ) {
+          const previousSplits = await tx
+            .select({ id: expenseSplits.id, categoryId: expenseSplits.categoryId, grossCipher: expenseSplits.grossCipher })
+            .from(expenseSplits)
+            .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, existingOcc.id)));
+          const previousAmounts = previousSplits.map((split) => JSON.stringify([split.categoryId, parseIntAmount(decrypt(split.grossCipher, 'expense_splits', split.id, 'gross'))])).sort();
+          const nextAmounts = input.splits.map((split) => JSON.stringify([split.categoryId, parseIntAmount(split.grossAmount)])).sort();
+          redistributeRounds = previousAmounts.length !== nextAmounts.length || previousAmounts.some((value, index) => value !== nextAmounts[index]);
+        }
+
         const recoveryTotal = input.recoveries.reduce((sum, rec) => sum + parseIntAmount(rec.targetAmount), 0);
         await tx.delete(expenseSplits).where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.occurrenceId, existingOcc.id)));
         await tx.insert(expenseSplits).values(this.splitRows(key, nameVersion, ledgerId, existingOcc.id, input.splits, recoveryTotal));
 
-        // 날짜만 바꿀 때는 회차별로 조정한 원금·이자와 분류를 재배분하지 않는다.
-        const moveOnly =
-          moveRounds && !structureChanged && !originalChanged && roundPrincipal === parseIntAmount(decrypt(existingOcc.principalCipher, 'expense_occurrences', existingOcc.id, 'principal'));
         if (moveRounds) {
           if (input.transactionDate > getKstDateParts(now).iso && others.some((row) => row.status === 'paid')) throw new BadRequestException('납부 완료된 회차가 있어 미래 거래일로 변경할 수 없어요.');
           for (const row of others) {
@@ -976,7 +994,7 @@ export class ExpensesService {
               .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.id, row.id)));
           }
         }
-        if (isInstallment && targetNo !== null && !moveOnly) {
+        if (redistributeRounds && targetNo !== null) {
           const initialNo = structureChanged ? targetNo : (instRow?.initialNo ?? targetNo);
           const priorPrincipal = computePriorInstallmentPrincipal(actualPaid, totalCount, initialNo);
           const fixedPrincipalSum =

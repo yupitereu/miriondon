@@ -15,7 +15,7 @@ const raw = {
   memo: null,
   status: null,
   suspectedDuplicateIds: null,
-  recurring: { day: 31, startMonth: '2026-12', monthOffset: 1 },
+  recurring: { day: 31, monthOffset: 1 },
   incomeItems: [
     { itemType: 'payment', label: '기본급', amount: 3000, taxClass: 'taxable' },
     { itemType: 'deduction', label: '보험료', amount: 100, taxClass: null }
@@ -28,7 +28,7 @@ it('다른 두 달 이상 반복된 거래만 묶고 동명이인·동일 표시
 });
 it('고정 수입의 말일·익월 예산과 명세를 보존하고 범위를 벗어난 일정은 거부한다', () => {
   expect(aiModelDraftItemSchema.parse(raw)).toMatchObject(raw);
-  for (const change of [{ day: 32 }, { day: 0 }, { monthOffset: -1 }, { startMonth: '2026-13' }])
+  for (const change of [{ day: 32 }, { day: 0 }, { monthOffset: -1 }])
     expect(aiModelDraftItemSchema.safeParse({ ...raw, recurring: { ...raw.recurring, ...change } }).success).toBe(false);
   expect(aiModelDraftItemSchema.safeParse({ ...raw, incomeItems: [{ ...raw.incomeItems[1], amount: -1 }] }).success).toBe(false);
 });
@@ -61,13 +61,13 @@ it('고정 규칙은 일반 거래 조회 없이 해석하고 지급·공제 합
     'me',
     [
       aiModelDraftItemSchema.parse({ ...raw, amount: 5000 }),
-      aiModelDraftItemSchema.parse({ ...raw, kind: 'expense', payer: '통신사', title: '인터넷', categoryName: '통신비', incomeItems: null, recurring: { day: null, startMonth: null, monthOffset: 0 } })
+      aiModelDraftItemSchema.parse({ ...raw, kind: 'expense', payer: '통신사', title: '인터넷', categoryName: '통신비', incomeItems: null, recurring: { day: null, monthOffset: 0 } })
     ],
     true
   );
   expect(rows).toHaveBeenCalledTimes(3);
   expect(drafts[0]).toMatchObject({ assetId: 'bank', memberId: 'me', amount: 2900, reviewNote: expect.stringContaining('실수령액'), recurring: raw.recurring });
-  expect(drafts[1]).toMatchObject({ categoryId: 'cat', missingFields: ['day'], recurring: { day: null, startMonth: expect.stringMatching(/^\d{4}-\d{2}$/), monthOffset: 0 } });
+  expect(drafts[1]).toMatchObject({ categoryId: 'cat', missingFields: ['day'], recurring: { day: null, monthOffset: 0 } });
   expect(drafts[1]?.duplicateCandidates).toBeUndefined();
 });
 
@@ -95,7 +95,7 @@ it('고정 지출은 시작월 미지정 시 금월을 기본값으로 채우고
         categoryName: '주거/통신',
         paymentMethodName: '생활비통장',
         incomeItems: null,
-        recurring: { day: 24, startMonth: null, monthOffset: 0 }
+        recurring: { day: 24, monthOffset: 0 }
       })
     ],
     true
@@ -104,7 +104,7 @@ it('고정 지출은 시작월 미지정 시 금월을 기본값으로 채우고
     amount: 0,
     categoryId: 'cat',
     assetId: 'bank',
-    recurring: { day: 24, startMonth: expect.stringMatching(/^\d{4}-\d{2}$/), monthOffset: 0 },
+    recurring: { day: 24, monthOffset: 0 },
     missingFields: []
   });
 });
@@ -176,9 +176,9 @@ it('조회한 외화 지출을 고정 지출로 만들면 원본 승인액과 �
     incomeItems: null,
     amount: 11,
     sourceExpenseId: id,
-    recurring: { day: null, startMonth: null, monthOffset: 0 }
+    recurring: { day: null, monthOffset: 0 }
   });
-  const drafts = await service.resolveDrafts('ledger', key, 'me', [draft, { ...draft, recurring: { day: 5, startMonth: '2027-01', monthOffset: 0 } }], false, [], sources);
+  const drafts = await service.resolveDrafts('ledger', key, 'me', [draft, { ...draft, recurring: { day: 5, monthOffset: 0 } }], false, [], sources);
   expect(drafts[0]).toMatchObject({
     title: 'OpenAI',
     payer: 'OpenAI',
@@ -191,10 +191,10 @@ it('조회한 외화 지출을 고정 지출로 만들면 원본 승인액과 �
     cardDiscount: 400,
     cardPoints: 120,
     includeInCardPerformance: true,
-    recurring: { day: 19, startMonth: '2026-12' },
+    recurring: { day: 19 },
     missingFields: []
   });
-  expect(drafts[1]?.recurring).toMatchObject({ day: 5, startMonth: '2027-01' });
+  expect(drafts[1]?.recurring).toMatchObject({ day: 5 });
 });
 
 it('기존 수입을 고정 수입으로 전환할 때 원본의 입금일·익월 예산·구성원·계좌·명세를 보존한다', async () => {
@@ -258,7 +258,7 @@ it('기존 수입을 고정 수입으로 전환할 때 원본의 입금일·익�
     incomeType: null,
     amount: 1,
     sourceIncomeId: id,
-    recurring: { day: null, startMonth: null, monthOffset: 0 }
+    recurring: { day: null, monthOffset: 0 }
   });
   const drafts = await service.resolveDrafts('ledger', key, 'me', [draft], false, [], new Map(), sources);
   expect(drafts[0]).toMatchObject({
@@ -270,7 +270,7 @@ it('기존 수입을 고정 수입으로 전환할 때 원본의 입금일·익�
     assetId: 'bank',
     paymentMethodName: '급여계좌',
     incomeDetails: { employment: '상용근로자' },
-    recurring: { day: 23, startMonth: '2026-12', monthOffset: 1 },
+    recurring: { day: 23, monthOffset: 1 },
     missingFields: [],
     incomeItems: [
       { templateCode: 'base-pay', taxClass: 'taxable', amount: 3000 },

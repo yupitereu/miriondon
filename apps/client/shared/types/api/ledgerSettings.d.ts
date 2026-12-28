@@ -139,7 +139,6 @@ export interface LedgerSettingsRecurringRuleDto {
   assetId: string | null;
   fundingAssetId?: string | null;
   categoryId: string | null;
-  startMonth: string;
   day: number;
   monthOffset: number;
   incomeType: string | null;
@@ -490,7 +489,6 @@ export interface CreateLedgerSettingsRecurringRuleRequest {
   assetId: string | null;
   fundingAssetId?: string | null;
   categoryId: string | null;
-  startMonth: string;
   day: number;
   monthOffset: number;
   incomeType: string | null;

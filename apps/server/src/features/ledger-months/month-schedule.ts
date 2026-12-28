@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 
 import { ConflictException } from '@nestjs/common';
 import { INCOME_TYPE_CODES, INCOME_TYPE_LABELS, type CardDiscountPerformanceRule } from '@repo/domain';
-import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { CryptoService } from '../../infra/crypto/crypto.service';
 import type { DatabaseService } from '../../infra/database/database.service';
@@ -36,12 +36,10 @@ export const planMonth = async (tx: Tx, ledgerId: string, month: string, previou
     const active = await tx
       .select()
       .from(recurringRules)
-      .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.status, 'active'), lte(recurringRules.startMonth, month)))
+      .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.status, 'active')))
       .orderBy(asc(recurringRules.id));
     for (const rule of active) {
       if (used.has(rule.id)) continue;
-      const paymentMonth = scheduledDate(month, 1, rule.incomeMonthOffset ?? 0);
-      if (rule.kind === 'income' && paymentMonth < rule.startMonth) continue;
       rules.push(rule);
     }
   }

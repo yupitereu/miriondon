@@ -32,7 +32,6 @@ const RECURRING_FIELD_MESSAGES: Record<string, string> = {
   assetId: '계좌·자산 정보를 확인해 주세요.',
   fundingAssetId: '송금 계좌를 확인해 주세요.',
   categoryId: '분류 정보를 확인해 주세요.',
-  startMonth: '적용 시작월 형식을 확인해 주세요.',
   day: '매월 예정일은 1일부터 31일 사이로 입력해 주세요.',
   monthOffset: '예산 반영월 오프셋을 확인해 주세요.',
   incomeType: '고정 수입 유형을 확인해 주세요.',
@@ -163,7 +162,7 @@ export class LedgerBudgetSettingsController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['kind', 'title', 'payer', 'amount', 'ownerMemberId', 'personId', 'cardId', 'assetId', 'categoryId', 'startMonth', 'day', 'monthOffset', 'incomeType'],
+      required: ['kind', 'title', 'payer', 'amount', 'ownerMemberId', 'personId', 'cardId', 'assetId', 'categoryId', 'day', 'monthOffset', 'incomeType'],
       properties: {
         kind: { type: 'string', enum: ['income', 'expense'] },
         title: { type: 'string' },
@@ -175,7 +174,6 @@ export class LedgerBudgetSettingsController {
         assetId: { type: 'string', format: 'uuid', nullable: true },
         fundingAssetId: { type: 'string', format: 'uuid', nullable: true },
         categoryId: { type: 'string', format: 'uuid', nullable: true },
-        startMonth: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
         day: { type: 'integer', minimum: 1, maximum: 31 },
         monthOffset: { type: 'integer', minimum: -12, maximum: 12 },
         incomeType: { type: 'string', nullable: true },

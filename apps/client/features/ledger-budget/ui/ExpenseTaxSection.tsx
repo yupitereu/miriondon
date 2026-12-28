@@ -47,14 +47,9 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
   const hasWorkerDetailValue = Boolean(taxInfo.yearEndTaxType || (cashReceiptAllowed && taxInfo.cashReceiptType));
   const [taxTab, setTaxTab] = useState<ExpenseTaxScope>(() => (taxInfo.taxScope === 'business' || taxInfo.isBusinessExpense ? 'business' : 'worker'));
   const activeTaxScope: ExpenseTaxScope = taxInfo.taxScope === 'business' || taxInfo.isBusinessExpense ? 'business' : taxInfo.taxScope === 'worker' || hasWorkerDetailValue ? 'worker' : taxTab;
-  const workerTaxActive = showWorkerTax && (!dualTaxEligible || activeTaxScope === 'worker');
-  const businessTaxActive = showBusinessTax && (dualTaxEligible ? activeTaxScope === 'business' : Boolean(taxInfo.isBusinessExpense));
-  const hasBusinessValue = Boolean(taxInfo.isBusinessExpense || selectedBusinessId || taxInfo.proofType || (taxInfo.inputVatAmount ?? 0) > 0);
-  const hasTaxInfoValue = Boolean((workerTaxActive && hasWorkerDetailValue) || (businessTaxActive && hasBusinessValue));
   const hasTaxInfoError = businessIdInvalid || inputVatInvalid;
   const [storedTaxExpanded, setStoredTaxExpanded] = useStoredJson<boolean | null>(EXPENSE_TAX_OPEN_KEY, null, parseStoredBoolean);
-  const [defaultTaxExpanded] = useState(() => hasTaxInfoValue);
-  const isTaxOpen = (storedTaxExpanded ?? defaultTaxExpanded) || hasTaxInfoError;
+  const isTaxOpen = (storedTaxExpanded ?? false) || hasTaxInfoError;
 
   if (!showTaxSection) {
     return null;
@@ -68,8 +63,10 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
     }
   };
 
+  const showCashReceiptField = cashReceiptAllowed && Boolean(taxInfo.yearEndTaxType || taxInfo.cashReceiptType);
+
   const workerTaxFields = (
-    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+    <div className={cn('grid grid-cols-1 gap-2.5', showCashReceiptField && 'md:grid-cols-2')}>
       <div className="flex flex-col gap-1">
         <label htmlFor="fix-exp-tax-yearend" className="text-xs font-semibold text-foreground">
           공제 구분
@@ -103,7 +100,7 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
         </Select>
       </div>
 
-      {cashReceiptAllowed ? (
+      {showCashReceiptField ? (
         <div className="flex flex-col gap-1">
           <label htmlFor="fix-exp-tax-cash-receipt" className="text-xs font-semibold text-foreground">
             현금영수증
@@ -126,7 +123,7 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__none__">선택 안 함</SelectItem>
+              <SelectItem value="__none__">미확인</SelectItem>
               {EXPENSE_CASH_RECEIPT_OPTIONS.map((option) => (
                 <SelectItem key={option} value={option}>
                   {option}
@@ -256,7 +253,7 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
+    <section className="flex flex-col gap-3 border-t border-border pt-4">
       <button
         type="button"
         aria-expanded={isTaxOpen}
@@ -270,14 +267,11 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
       </button>
 
       {isTaxOpen ? (
-        <div className="flex flex-col gap-3 border-t border-border pt-3">
+        <div className="flex flex-col gap-3">
           {dualTaxEligible ? (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-xs font-semibold text-foreground">적용 구분</span>
-                  <span className="text-[11px] text-muted-foreground">한 가지만 적용되며 항목 선택 시에만 저장돼요</span>
-                </div>
+                <span className="text-xs font-semibold text-foreground">적용 구분</span>
                 <div role="group" aria-label="적용 구분" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5">
                   {(
                     [
@@ -307,10 +301,7 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
               {activeTaxScope === 'business' ? businessTaxContent : null}
             </>
           ) : showWorkerTax ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-semibold text-muted-foreground">근로자(부양가족)</span>
-              {workerTaxFields}
-            </div>
+            workerTaxFields
           ) : showBusinessTax ? (
             businessTaxContent
           ) : null}

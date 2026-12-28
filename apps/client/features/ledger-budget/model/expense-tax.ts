@@ -40,7 +40,7 @@ export const resolveExpenseTaxMeta = ({
   const selectedBusinessId = ownerBusinesses.some((business) => business.id === taxInfo?.businessId) ? taxInfo?.businessId : retainedBusiness?.id;
   const taxOwnerStatus = ownerTaxProfile?.taxStatus ?? '해당 없음';
   const allowsYearEndTax = taxOwnerStatus === '근로자' || (taxOwnerStatus === '근로자의 부양가족' && ownerBusinesses.length === 0);
-  const cashReceiptAllowed = methodKind !== 'card';
+  const cashReceiptAllowed = methodKind === 'account' || methodKind === 'cash';
   const showWorkerTax = allowsYearEndTax || Boolean(taxInfo?.yearEndTaxType || (cashReceiptAllowed && taxInfo?.cashReceiptType));
   const showBusinessTax = ownerBusinesses.length > 0 || Boolean(retainedBusiness || taxInfo?.isBusinessExpense);
   const showTaxSection = taxEnabled && (showWorkerTax || showBusinessTax);

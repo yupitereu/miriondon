@@ -8,7 +8,7 @@ import { insertMonthSchedule, planMonth, scheduledDate } from './month-schedule'
 const instant = new Date('2026-12-31T15:00:00.000Z');
 const key = Buffer.alloc(32);
 const month = '2027-01-01';
-const base = { startMonth: '2026-12-01', dayOfMonth: 31, version: 1n, assetId: 'account', titleCipher: Buffer.from('정기'), payerCipher: null, ownerMemberId: 'owner' };
+const base = { dayOfMonth: 31, version: 1n, assetId: 'account', titleCipher: Buffer.from('정기'), payerCipher: null, ownerMemberId: 'owner' };
 const salary = { ...base, id: 'salary', kind: 'income', incomeType: 'other_receipt', incomeMonthOffset: 1, incomeDetailsCipher: null };
 const rent = { ...base, id: 'rent', kind: 'expense', categoryId: 'category', expenseAmountCipher: Buffer.from('5000'), expenseDetailsCipher: null, cardId: null };
 
@@ -22,7 +22,7 @@ const fixture = () => {
       ]
     ],
     [incomes, []],
-    [recurringRules, [salary, rent, { ...rent, id: 'duplicate' }, { ...salary, id: 'future', startMonth: month }]],
+    [recurringRules, [salary, rent, { ...rent, id: 'duplicate' }]],
     [recurringIncomeItems, [{ id: 'line', ruleId: 'salary', itemType: 'payment', labelCipher: Buffer.from('급여'), amountCipher: Buffer.from('100'), taxClassCipher: null, sortOrder: 0 }]],
     [assets, [{ id: 'account', subtype: 'bank_account', status: 'active', ownerMemberId: 'owner' }]]
   ]);

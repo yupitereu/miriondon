@@ -1193,8 +1193,6 @@ export const recurringRules = app.table(
     fundingAssetId: uuid('funding_asset_id'),
     /** categories 테이블의 대상 레코드 식별자 */
     categoryId: uuid('category_id'),
-    /** 반복 거래의 적용 시작 월 */
-    startMonth: date('start_month').notNull(),
     /** 매월 예정일의 일 숫자 */
     dayOfMonth: smallint('day_of_month').notNull(),
     /** 고정수입 입금월 대비 예산 반영월 차이 (expense는 NULL) */
@@ -1254,11 +1252,10 @@ export const recurringRules = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('recurring_rules_ledger_category_id_idx').on(t.ledgerId, t.categoryId),
-    index('recurring_rules_ledger_id_kind_status_start_month_idx').on(t.ledgerId, t.kind, t.status, t.startMonth),
+    index('recurring_rules_ledger_id_kind_status_idx').on(t.ledgerId, t.kind, t.status),
     check('recurring_rules_rule_1_check', sql`kind IN ('income', 'expense')`),
     check('recurring_rules_rule_2_check', sql`status IN ('active', 'paused', 'deleted')`),
     check('recurring_rules_rule_3_check', sql`day_of_month BETWEEN 1 AND 31`),
-    check('recurring_rules_rule_4_check', sql`extract(day from start_month) = 1`),
     check('recurring_rules_rule_5_check', sql`version > 0`),
     check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`),
     check('recurring_rules_discount_performance_rule_check', sql`${t.discountPerformanceRule} IS NULL OR ${t.discountPerformanceRule} IN ('approved_amount', 'actual_paid', 'excluded')`)

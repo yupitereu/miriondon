@@ -104,11 +104,6 @@ const rawDraftSchema = z.object({
   recurring: z
     .object({
       day: z.number().int().min(1).max(31).nullable().describe('매월 예정일, 말일은 31, 미확인은 null'),
-      startMonth: z
-        .string()
-        .regex(/^(?:20\d{2}|2100)-(?:0[1-9]|1[0-2])$/)
-        .nullable()
-        .describe('적용 시작 장부 YYYY-MM, 미지정은 금월 또는 null(금월로 자동 설정)'),
       monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0')
     })
     .nullish(),
@@ -261,7 +256,6 @@ export class AiExpenseSplitDto {
 
 export class AiRecurringDraftDto {
   @ApiProperty({ type: Number, nullable: true }) day!: number | null;
-  @ApiProperty({ type: String, nullable: true }) startMonth!: string | null;
   @ApiProperty() monthOffset!: number;
 }
 

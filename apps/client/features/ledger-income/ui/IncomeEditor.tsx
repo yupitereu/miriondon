@@ -31,10 +31,9 @@ import {
 import { IncomeKindIcon } from './IncomeKindIcon';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
-import { MemberAvatar, MemberSelect, PaymentMethodIcon, type MemberTaxProfile } from '@/entities/ledger';
+import { MemberAvatar, MemberSelect, PaymentMethodIcon, hasMultipleLedgerMembers, shouldShowLedgerMember, type MemberTaxProfile } from '@/entities/ledger';
 import {
   EMPLOYMENT_OPTIONS,
-  INCOME_DETAIL_FIELDS,
   IncomeLineItemsEditor,
   IncomeTaxSection,
   createDefaultIncomeLines,
@@ -50,7 +49,7 @@ import type { CreateIncomeRequest, IncomeDepositAccountDto, IncomeMemberDto, Inc
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
 
-const sectionClassName = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4';
+const sectionClassName = 'flex min-w-0 flex-col gap-3';
 
 const parseDate = (value: string): Date | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -237,21 +236,15 @@ export const IncomeEditor = ({
   const attributionManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.date && initialDraft.attributionMonth !== initialDraft.date.slice(0, 7)));
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const [storedTaxOpen, setStoredTaxOpen] = useStoredJson<boolean | null>(INCOME_TAX_OPEN_KEY, null, parseStoredBoolean);
-  const [taxOpenFallback, setTaxOpenFallback] = useState(
-    () =>
-      Boolean(initialDraft.details.businessId) ||
-      Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.attributionMonth !== initialDraft.month) ||
-      Boolean(initialDraft.existing && initialDraft.kind === '근로소득' && initialDraft.details.employment) ||
-      INCOME_DETAIL_FIELDS[initialDraft.kind].some(({ key }) => Boolean(initialDraft.details[key]))
-  );
   const [taxOpenForced, setTaxOpenForced] = useState(false);
-  const taxOpen = taxOpenForced || (storedTaxOpen ?? taxOpenFallback);
+  const taxOpen = taxOpenForced || (storedTaxOpen ?? false);
   const handleTaxOpenChange = (nextOpen: boolean) => {
     setTaxOpenForced(false);
     setStoredTaxOpen(nextOpen);
   };
   const [paymentsOpen, setPaymentsOpen] = useState(true);
   const [deductionsOpen, setDeductionsOpen] = useState(() => hasPositiveLine(initialDraft.deductions));
+  const [budgetMonthExpanded, setBudgetMonthExpanded] = useState(() => Boolean(initialDraft.existing && initialDraft.month && initialDraft.date && initialDraft.month !== initialDraft.date.slice(0, 7)));
   const [draftsByKind, setDraftsByKind] = useState<Partial<Record<IncomeKind, Pick<IncomeEditorDraft, 'payments' | 'deductions' | 'details'>>>>({});
 
   const activeRelatedAssets = relatedAssets.filter((asset) => asset.status === 'active' || asset.id === initialDraft.details.relatedAssetId);
@@ -276,9 +269,7 @@ export const IncomeEditor = ({
   const net = paymentSum - deductionSum;
   const hasPositivePayment = paymentSum > 0;
   const hasAmounts = hasPositivePayment && validLines(draft.payments, 'payments', incomeTaxEnabled) && validLines(draft.deductions, 'deductions', incomeTaxEnabled) && net >= 0;
-  const eligibleFixedIncomeRules = fixedIncomeRules.filter(
-    (rule) => rule.kind === 'income' && rule.status === 'active' && rule.assetId && rule.incomeType && rule.startMonth.slice(0, 7) <= draft.month
-  );
+  const eligibleFixedIncomeRules = fixedIncomeRules.filter((rule) => rule.kind === 'income' && rule.status === 'active' && rule.assetId && rule.incomeType);
   const availableFixedIncomeRules = eligibleFixedIncomeRules.filter((rule) => !appliedFixedIncomeRuleIds.includes(rule.id));
   const selectedFixedIncomeRules = availableFixedIncomeRules.filter((rule) => selectedFixedIncomeIds.has(rule.id));
   const fixedIncomeBalanceEntries = (pendingFixedIncomeRules ?? []).map((rule) => {
@@ -548,24 +539,20 @@ export const IncomeEditor = ({
           {reviewContent}
           {!draft.existing && onOpenAssistant ? (
             <div className="mt-1">
-              <AiChatEntryBanner source="income" prompt="명세서·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
+              <AiChatEntryBanner source="income" prompt="명세서 한 장이나 채팅 한 줄로 수입을 채워요" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
             </div>
           ) : null}
 
           {!draft.existing && onApplyFixedIncomes ? (
-            <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
-              <TabsList aria-label="수입 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+            <Tabs variant="underline" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+              <TabsList aria-label="수입 입력 방식" className="grid w-full grid-cols-2 border-b border-border">
                 {(
                   [
                     ['manual', '직접 입력'],
                     ['fixed', '고정 수입 적용']
                   ] as const
                 ).map(([mode, label]) => (
-                  <TabsTrigger
-                    key={mode}
-                    value={mode}
-                    className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
-                  >
+                  <TabsTrigger key={mode} value={mode} className="min-h-9 px-2 text-sm font-semibold">
                     {label}
                   </TabsTrigger>
                 ))}
@@ -618,10 +605,17 @@ export const IncomeEditor = ({
                         />
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="truncate text-sm font-semibold text-foreground">{rule.payer || rule.title || '고정 수입'}</span>
-                          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                            <MemberAvatar ledgerId={ledgerId} memberId={rule.ownerMemberId} size="xs" variant="description" />
-                            {rule.payer && rule.title && rule.title !== rule.payer ? <span className="min-w-0 truncate">· {rule.title}</span> : null}
-                          </span>
+                          {hasMultipleLedgerMembers(members) || (rule.payer && rule.title && rule.title !== rule.payer) ? (
+                            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                              {hasMultipleLedgerMembers(members) ? <MemberAvatar ledgerId={ledgerId} memberId={rule.ownerMemberId} size="xs" variant="description" /> : null}
+                              {rule.payer && rule.title && rule.title !== rule.payer ? (
+                                <span className="min-w-0 truncate">
+                                  {hasMultipleLedgerMembers(members) ? '· ' : ''}
+                                  {rule.title}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="shrink-0 text-sm font-bold tabular-nums text-income">{formatWon(amount)}</span>
                       </label>
@@ -642,6 +636,11 @@ export const IncomeEditor = ({
               <section className={sectionClassName}>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
+                  {!budgetMonthExpanded && draft.month === draft.date.slice(0, 7) && !invalidFields?.month ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setBudgetMonthExpanded(true)}>
+                      예산 반영월 변경
+                    </Button>
+                  ) : null}
                 </div>
                 <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
                   <div className="min-[360px]:col-span-2 sm:col-span-1">
@@ -654,83 +653,86 @@ export const IncomeEditor = ({
                     <Field label="상세내역 (선택)">{(id) => <Input id={id} maxLength={80} value={draft.title} onChange={(event) => update('title', event.target.value)} />}</Field>
                   </div>
 
-                  <Field
-                    label="분류"
-                    help={
-                      <dl className="divide-y divide-border">
-                        {INCOME_KINDS.map((kind) => (
-                          <div key={kind} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
-                            <dt className="flex items-center gap-1.5 font-semibold text-foreground">
-                              <IncomeKindIcon kind={kind} size="xs" withChip decorative />
-                              <span>{kind}</span>
-                            </dt>
-                            <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    }
-                  >
-                    {(id) => (
-                      <Select
-                        value={draft.kind}
-                        onValueChange={(next) => {
-                          const kind = INCOME_KINDS.find((item) => item === next);
-                          if (!kind || kind === draft.kind) return;
-                          setDraftsByKind((current) => ({ ...current, [draft.kind]: { payments: draft.payments, deductions: draft.deductions, details: draft.details } }));
-                          const cached = draftsByKind[kind];
-                          const eligible = getEligibleRelatedAssets(kind, activeRelatedAssets);
-                          const defaultRelatedAssetId = kind === '이자소득' || kind === '배당소득' || kind === '자산 처분' ? eligible[0]?.id : undefined;
-                          const defaults = cached ?? {
-                            ...createDefaultIncomeLines(kind),
-                            details: kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : defaultRelatedAssetId ? { relatedAssetId: defaultRelatedAssetId } : {}
-                          };
-                          setDraft((current) => ({ ...current, kind, ...defaults }));
-                          setPaymentsOpen(true);
-                          setDeductionsOpen(hasPositiveLine(defaults.deductions));
-                          if (storedTaxOpen === null) setTaxOpenFallback(INCOME_DETAIL_FIELDS[kind].some(({ key }) => Boolean(defaults.details[key])));
-                        }}
-                      >
-                        <SelectTrigger id={id} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
+                  <div className={shouldShowLedgerMember(members.map((member) => member.id), draft.ownerMemberId) ? undefined : 'min-[360px]:col-span-2'}>
+                    <Field
+                      label="분류"
+                      help={
+                        <dl className="divide-y divide-border">
                           {INCOME_KINDS.map((kind) => (
-                            <SelectItem key={kind} value={kind}>
-                              <span className="inline-flex items-center gap-2">
+                            <div key={kind} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-1.5 first:pt-0 last:pb-0">
+                              <dt className="flex items-center gap-1.5 font-semibold text-foreground">
                                 <IncomeKindIcon kind={kind} size="xs" withChip decorative />
                                 <span>{kind}</span>
-                              </span>
-                            </SelectItem>
+                              </dt>
+                              <dd className="text-muted-foreground">{INCOME_KIND_DESCRIPTIONS[kind]}</dd>
+                            </div>
                           ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </Field>
+                        </dl>
+                      }
+                    >
+                      {(id) => (
+                        <Select
+                          value={draft.kind}
+                          onValueChange={(next) => {
+                            const kind = INCOME_KINDS.find((item) => item === next);
+                            if (!kind || kind === draft.kind) return;
+                            setDraftsByKind((current) => ({ ...current, [draft.kind]: { payments: draft.payments, deductions: draft.deductions, details: draft.details } }));
+                            const cached = draftsByKind[kind];
+                            const eligible = getEligibleRelatedAssets(kind, activeRelatedAssets);
+                            const defaultRelatedAssetId = kind === '이자소득' || kind === '배당소득' || kind === '자산 처분' ? eligible[0]?.id : undefined;
+                            const defaults = cached ?? {
+                              ...createDefaultIncomeLines(kind),
+                              details: kind === '근로소득' ? { employment: EMPLOYMENT_OPTIONS[0] } : defaultRelatedAssetId ? { relatedAssetId: defaultRelatedAssetId } : {}
+                            };
+                            setDraft((current) => ({ ...current, kind, ...defaults }));
+                            setPaymentsOpen(true);
+                            setDeductionsOpen(hasPositiveLine(defaults.deductions));
+                          }}
+                        >
+                          <SelectTrigger id={id} className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {INCOME_KINDS.map((kind) => (
+                              <SelectItem key={kind} value={kind}>
+                                <span className="inline-flex items-center gap-2">
+                                  <IncomeKindIcon kind={kind} size="xs" withChip decorative />
+                                  <span>{kind}</span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </Field>
+                  </div>
 
-                  <Field label="구성원">
-                    {(id) => (
-                      <MemberSelect
-                        ledgerId={ledgerId}
-                        label="구성원"
-                        id={id}
-                        triggerClassName="w-full"
-                        value={draft.ownerMemberId}
-                        options={members.map(({ id: memberId }) => ({ id: memberId }))}
-                        onChange={(ownerMemberId) =>
-                          setDraft((current) =>
-                            current.ownerMemberId === ownerMemberId
-                              ? current
-                              : {
-                                  ...current,
-                                  ownerMemberId,
-                                  accountId: current.existing ? '' : getDefaultDepositAccountId(depositAccounts, ownerMemberId),
-                                  details: { ...current.details, businessId: undefined }
-                                }
-                          )
-                        }
-                      />
-                    )}
-                  </Field>
+                  {shouldShowLedgerMember(members.map((member) => member.id), draft.ownerMemberId) ? (
+                    <Field label="구성원">
+                      {(id) => (
+                        <MemberSelect
+                          ledgerId={ledgerId}
+                          label="구성원"
+                          id={id}
+                          triggerClassName="w-full"
+                          value={draft.ownerMemberId}
+                          options={members.map(({ id: memberId }) => ({ id: memberId }))}
+                          onChange={(ownerMemberId) =>
+                            setDraft((current) =>
+                              current.ownerMemberId === ownerMemberId
+                                ? current
+                                : {
+                                    ...current,
+                                    ownerMemberId,
+                                    accountId: current.existing ? '' : getDefaultDepositAccountId(depositAccounts, ownerMemberId),
+                                    details: { ...current.details, businessId: undefined }
+                                  }
+                            )
+                          }
+                        />
+                      )}
+                    </Field>
+                  ) : null}
 
                   <Field label="입금일">
                     {(id) => (
@@ -802,7 +804,7 @@ export const IncomeEditor = ({
                     )}
                   </Field>
 
-                  <div className="min-[360px]:col-span-2 sm:col-span-1">
+                  <div className={budgetMonthExpanded || draft.month !== draft.date.slice(0, 7) || Boolean(invalidFields?.month) ? 'min-[360px]:col-span-2 sm:col-span-1' : 'min-[360px]:col-span-2'}>
                     <Field label="입금 계좌" help={<p className="text-muted-foreground">구성원 본인이 소유한 계좌만 입금 계좌로 선택할 수 있어요.</p>}>
                       {(id) => (
                         <Select value={draft.accountId} disabled={!ownerAccounts.length} onValueChange={(value) => update('accountId', value)}>
@@ -824,32 +826,34 @@ export const IncomeEditor = ({
                     </Field>
                   </div>
 
-                  <div className="min-[360px]:col-span-2 sm:col-span-1">
-                    <Field label="예산 반영월" help={'이 수입을 예산에 반영할 월을 선택해 주세요.\n입금일과 다른 월을 선택할 수 있어요.'}>
-                    {(id) => {
-                      const value = parseMonth(draft.month);
-                      return value ? (
-                        <PeriodPicker
-                          id={id}
-                          mode="month"
-                          size="default"
-                          value={value}
-                          invalid={Boolean(invalidFields?.month)}
-                          onChange={(month) => {
-                            monthManuallyChanged.current = true;
-                            const formatted = formatMonth(month);
-                            if (!taxRecordingEnabled && !attributionManuallyChanged.current) {
-                              setDraft((current) => ({ ...current, month: formatted, attributionMonth: formatted }));
-                            } else {
-                              update('month', formatted);
-                            }
-                          }}
-                          className="min-w-0"
-                        />
-                      ) : null;
-                    }}
-                    </Field>
-                  </div>
+                  {budgetMonthExpanded || draft.month !== draft.date.slice(0, 7) || Boolean(invalidFields?.month) ? (
+                    <div className="min-[360px]:col-span-2 sm:col-span-1">
+                      <Field label="예산 반영월" help={'이 수입을 예산에 반영할 월을 선택해 주세요.\n입금일과 다른 월을 선택할 수 있어요.'}>
+                      {(id) => {
+                        const value = parseMonth(draft.month);
+                        return value ? (
+                          <PeriodPicker
+                            id={id}
+                            mode="month"
+                            size="default"
+                            value={value}
+                            invalid={Boolean(invalidFields?.month)}
+                            onChange={(month) => {
+                              monthManuallyChanged.current = true;
+                              const formatted = formatMonth(month);
+                              if (!taxRecordingEnabled && !attributionManuallyChanged.current) {
+                                setDraft((current) => ({ ...current, month: formatted, attributionMonth: formatted }));
+                              } else {
+                                update('month', formatted);
+                              }
+                            }}
+                            className="min-w-0"
+                          />
+                        ) : null;
+                      }}
+                      </Field>
+                    </div>
+                  ) : null}
                 </div>
               </section>
 
@@ -917,7 +921,7 @@ export const IncomeEditor = ({
                 invalidFields={invalidFields ?? undefined}
               />
 
-              <section className={cn(sectionClassName, 'gap-2 border-income/20 bg-income-tint')}>
+              <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-income/20 bg-income-tint px-3.5 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-foreground">실수령액</h3>
                   <output className="text-base font-extrabold text-income tabular-nums">{hasAmounts ? formatWon(net) : '—'}</output>
@@ -951,7 +955,9 @@ export const IncomeEditor = ({
               {
                 id: 'income-balance',
                 title: reflectionTitle || '수입',
-                headerMeta: <MemberAvatar ledgerId={ledgerId} memberId={reflectionMemberId ?? initialDraft.ownerMemberId} size="xs" variant="compact" className="mt-1" />,
+                headerMeta: shouldShowLedgerMember(members.map((member) => member.id), reflectionMemberId ?? initialDraft.ownerMemberId) ? (
+                  <MemberAvatar ledgerId={ledgerId} memberId={reflectionMemberId ?? initialDraft.ownerMemberId} size="xs" variant="compact" className="mt-1" />
+                ) : undefined,
                 defaultChecked: canReflectBalance,
                 amount: balanceAdjustmentDelta,
                 signedAmount: true,

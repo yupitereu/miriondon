@@ -26,7 +26,6 @@ export type RecurringRuleFormState = {
   paymentMethod: string;
   fundingAssetId: string | null;
   categoryId: string;
-  startMonth: PeriodMonthValue;
   day: number | null;
   monthOffset: number;
   status: string;
@@ -126,7 +125,6 @@ export const sanitizeExpenseDetails = (details?: ExpenseTaxInfo): Record<string,
 
 /** 기존 규칙 또는 기본값으로부터 고정 거래 편집 폼 초기 상태를 생성한다. */
 export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind: 'income' | 'expense'; memberId: string; rule?: RecurringRule }): RecurringRuleFormState => {
-  const defaultStart = getKstDateParts().yearMonth;
   const initialKind = resolveIncomeKind(rule?.incomeType);
   const initialLines = kind === 'income' ? toInitialLines(rule, initialKind) : { payments: [], deductions: [] };
 
@@ -139,7 +137,6 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     paymentMethod: resolveInitialMethod(rule),
     fundingAssetId: rule?.fundingAssetId ?? null,
     categoryId: rule?.categoryId ?? 'none',
-    startMonth: parseYearMonth(rule?.startMonth.slice(0, 7) ?? defaultStart),
     day: rule ? rule.day : 25,
     monthOffset: rule?.monthOffset ?? 0,
     status: rule?.status ?? 'active',
@@ -158,7 +155,6 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
 export const countReceivedMonths = (createdMonthKeys: readonly string[], form: RecurringRuleFormState) => {
   const todayIso = getKstDateParts().iso;
   return createdMonthKeys.filter((monthKey) => {
-    if (monthKey < formatYearMonth(form.startMonth)) return false;
     const [year, month] = monthKey.split('-').map(Number);
     const paymentMonth = new Date(year!, month! - 1 - form.monthOffset, 1);
     const paymentDay = Math.min(form.day ?? 25, new Date(paymentMonth.getFullYear(), paymentMonth.getMonth() + 1, 0).getDate());
@@ -201,7 +197,6 @@ export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind:
     cardId,
     categoryId: kind === 'expense' && form.categoryId !== 'none' ? form.categoryId : null,
     incomeType: kind === 'income' ? form.incomeType : null,
-    startMonth: formatYearMonth(form.startMonth),
     day: form.day ?? 25,
     monthOffset: form.monthOffset,
 

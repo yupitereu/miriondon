@@ -251,7 +251,6 @@ integration('월별·연간 결산 PostgreSQL', () => {
       ledgerId,
       ownerMemberId: otherMemberId,
       kind: 'expense',
-      startMonth: '2026-01-01',
       dayOfMonth: 8,
       titleCipher: encrypted('title', '통신비'),
       expenseAmountCipher: encrypted('expense_amount', '35000'),

@@ -193,7 +193,6 @@ integration('onboarding PostgreSQL transaction', () => {
       assetId: payment.id,
       cardId: null,
       categoryId: settings.categories[0].id,
-      startMonth: month.month.slice(0, 7),
       day: 10,
       monthOffset: 0,
       incomeType: null

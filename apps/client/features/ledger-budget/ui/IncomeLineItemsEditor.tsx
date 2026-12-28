@@ -30,7 +30,57 @@ type IncomeLineItemsEditorProps = {
 };
 
 export const IncomeLineItemsEditor = ({ kind, manualEntry: _manualEntry, payments, deductions, taxEnabled, onChange, expandedSections, onExpandedChange, errors }: IncomeLineItemsEditorProps) => {
-  const [internalExpanded, setInternalExpanded] = useState<Record<SectionKey, boolean>>({ payments: true, deductions: true });
+  const [internalExpanded, setInternalExpanded] = useState<Record<SectionKey, boolean>>(() => ({
+    payments: true,
+    deductions: deductions.some((row) => row.amount !== null && row.amount > 0)
+  }));
+  const [detailExpanded, setDetailExpanded] = useState(false);
+  const hasComplexLines =
+    (payments[0]?.amount ?? 0) < 0 ||
+    payments.some((row, index) => index > 0 && (row.amount ?? 0) !== 0) ||
+    payments.some((row) => !row.templateCode && (row.amount ?? 0) !== 0) ||
+    deductions.some((row) => (row.amount ?? 0) > 0);
+  const hasLineErrors = Boolean(
+    errors?.payments?.name?.size || errors?.payments?.amount?.size || errors?.payments?.taxStatus?.size || errors?.deductions?.name?.size || errors?.deductions?.amount?.size
+  );
+  const primaryPayment = payments[0];
+  const showSimpleAmount = !taxEnabled && !detailExpanded && !hasComplexLines && !hasLineErrors && Boolean(primaryPayment);
+
+  if (showSimpleAmount && primaryPayment) {
+    return (
+      <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <label htmlFor={`income-simple-amount-${kind}`} className="text-sm font-bold text-foreground">
+              수입 금액
+            </label>
+            <button
+              type="button"
+              onClick={() => setDetailExpanded(true)}
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-border-strong bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent active:scale-[0.97]"
+            >
+              <Plus aria-hidden="true" className="size-3" />
+              <span>세부 항목</span>
+            </button>
+          </div>
+        </div>
+        <NumberInput
+          id={`income-simple-amount-${kind}`}
+          aria-label="수입 금액"
+          placeholder="0"
+          suffix="원"
+          allowNegative={false}
+          value={primaryPayment.amount}
+          onValueChange={(value) =>
+            onChange(
+              'payments',
+              payments.map((row, idx) => (idx === 0 ? { ...row, amount: value } : row))
+            )
+          }
+        />
+      </section>
+    );
+  }
   const expanded = {
     payments: expandedSections?.payments ?? internalExpanded.payments,
     deductions: expandedSections?.deductions ?? internalExpanded.deductions
@@ -80,19 +130,41 @@ export const IncomeLineItemsEditor = ({ kind, manualEntry: _manualEntry, payment
           );
 
         return (
-          <section key={key} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4">
-            <button
-              type="button"
-              aria-expanded={isExpanded}
-              onClick={() => toggleSection(key)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <h3 className="text-sm font-bold text-foreground">{label}</h3>
-              <span className="flex shrink-0 items-center gap-1.5">
+          <section key={key} className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleSection(key)}
+                  className="flex cursor-pointer items-center gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <h3 className="text-sm font-bold text-foreground">{label}</h3>
+                </button>
+                <button
+                  type="button"
+                  aria-label={isPayment ? '지급 항목 추가' : '공제 항목 추가'}
+                  onClick={() => {
+                    addCustomRow();
+                    if (!isExpanded) toggleSection(key);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-border-strong bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent active:scale-[0.97]"
+                >
+                  <Plus aria-hidden="true" className="size-3" />
+                  <span>항목 추가</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={`${label} ${isExpanded ? '접기' : '펼치기'}`}
+                onClick={() => toggleSection(key)}
+                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
                 <span className="text-sm font-bold text-foreground tabular-nums">{formatWon(sectionSum)}</span>
                 <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
-              </span>
-            </button>
+              </button>
+            </div>
 
             {isExpanded ? (
               <div className="grid min-w-0 gap-2">
@@ -178,10 +250,6 @@ export const IncomeLineItemsEditor = ({ kind, manualEntry: _manualEntry, payment
                     </div>
                   );
                 })}
-
-                <Button type="button" size="sm" variant="outline" className="mt-1 w-full justify-center" onClick={addCustomRow}>
-                  <Plus aria-hidden="true" className="size-3.5" /> {isPayment ? '지급 항목 추가' : '공제 항목 추가'}
-                </Button>
               </div>
             ) : null}
           </section>

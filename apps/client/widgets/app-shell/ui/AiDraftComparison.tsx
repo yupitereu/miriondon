@@ -175,7 +175,6 @@ export const AiIncomeOrRuleComparison = ({
   ];
   if (item.recurring && rule) {
     rows.push(
-      ['시작월', item.recurring.startMonth, candidate.date],
       ['예정일', dayLabel(item.recurring.day), dayLabel(rule.day)],
       ['상태', item.recurringReview?.existing?.status === 'paused' ? '중지' : '활성', rule.status === 'paused' ? '중지' : '활성']
     );
