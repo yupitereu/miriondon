@@ -14,9 +14,8 @@ import { Badge, Button, Checkbox, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
-import { PaymentMethodIcon } from '@/entities/ledger';
 import { apiAssetUrl } from '@/shared/api';
-import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDetailDto, FundConfirmationDto, LedgerMemberProfileDto } from '@/shared/types';
+import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDto, LedgerMemberProfileDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
 
 type Props = {
@@ -31,11 +30,6 @@ type Props = {
 const won = (amount: bigint) => amount.toLocaleString('ko-KR').replace('-', '−') + '원';
 const total = (items: FundConfirmationDto[]) => items.reduce((sum, item) => sum + BigInt(item.amount), BigInt(0));
 const shortDate = (date: string) => date.slice(5).replace('-', '.');
-const detailPreview = (details: FundConfirmationDetailDto[]) => {
-  const first = details[0]!;
-  if (details.length === 1) return `${shortDate(first.date)} · ${first.title}`;
-  return `${first.title} 외 ${details.length - 1}건`;
-};
 const toggle = (values: Set<string>, id: string) => {
   const next = new Set(values);
   if (!next.delete(id)) next.add(id);
@@ -43,7 +37,7 @@ const toggle = (values: Set<string>, id: string) => {
 };
 
 const SpenderChip = ({ profile }: { profile: LedgerMemberProfileDto }) => (
-  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground" title={profile.name}>
     <ProfileAvatar
       name={profile.name}
       src={apiAssetUrl(profile.avatarSrc)}
@@ -51,7 +45,7 @@ const SpenderChip = ({ profile }: { profile: LedgerMemberProfileDto }) => (
       variant={profile.isNonMember ? 'non-member' : 'member'}
       className="size-4 text-[9px]"
     />
-    <span className="truncate">{profile.name}</span>
+    <span className="hidden truncate sm:inline">{profile.name}</span>
   </span>
 );
 
@@ -169,7 +163,19 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                   <span className={cn(tone, 'shrink-0 tabular-nums')}>{won(total(rows))}</span>
                 </div>
                 <div className="divide-y divide-border">
-                  {rows.map((row) => {
+                  {Array.from(
+                    rows.reduce((groups, row) => {
+                      const labelKey = shortDate(row.date);
+                      const list = groups.get(labelKey) ?? [];
+                      list.push(row);
+                      groups.set(labelKey, list);
+                      return groups;
+                    }, new Map<string, FundConfirmationDto[]>())
+                  ).map(([dateLabel, dateRows]) => (
+                    <div key={dateLabel}>
+                      <div className="border-b border-border/50 bg-muted/45 px-3 py-1 text-xs font-semibold text-muted-foreground tabular-nums sm:px-3.5">{dateLabel}</div>
+                      <div className="divide-y divide-border">
+                        {dateRows.map((row) => {
                     const details = row.details ?? [];
                     const isExpandable = details.length > 1 || (details.length === 1 && details[0]!.title !== row.title);
                     const singleDetail = !isExpandable && details.length === 1 ? details[0]! : null;
@@ -211,19 +217,16 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                               </span>
                             </div>
                             {singleMeta.length > 0 ? <div className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">{singleMeta.join(' · ')}</div> : null}
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium leading-tight text-muted-foreground">
-                              <span className="tabular-nums">{shortDate(row.date)}</span>
+                            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-tight text-muted-foreground">
                               {rowProfile ? (
                                 <>
-                                  <span aria-hidden="true">·</span>
                                   <SpenderChip profile={rowProfile} />
+                                  <span aria-hidden="true" className="hidden sm:inline">
+                                    ·
+                                  </span>
                                 </>
                               ) : null}
-                              <span aria-hidden="true">·</span>
-                              <span className="inline-flex min-w-0 items-center gap-1">
-                                {account ? <PaymentMethodIcon kind={account.isCash || account.subtype === 'cash' ? 'cash' : 'account'} /> : null}
-                                <span className="truncate">{account?.name ?? '잔액 반영 불가'}</span>
-                              </span>
+                              <span className="truncate">{account?.name ?? '잔액 반영 불가'}</span>
                             </div>
                             {isExpandable ? (
                               <button
@@ -232,7 +235,7 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                                 onClick={() => setExpanded(toggle(expanded, row.token))}
                                 className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                               >
-                                <span>{isOpen ? `상세 내역 접기 (${details.length}건)` : `${detailPreview(details)} · 상세 보기`}</span>
+                                <span>{isOpen ? `상세 접기 (${details.length}건)` : `상세 보기 (${details.length}건)`}</span>
                                 <ChevronDown aria-hidden="true" className={cn('size-3 shrink-0 transition-transform duration-200', isOpen && 'rotate-180')} />
                               </button>
                             ) : null}
@@ -253,29 +256,26 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                                   const detailTone = row.kind === 'income' ? 'scheduled' : detail.status === 'needs_preparation' ? 'action' : 'waiting';
                                   const detailLabel = row.kind === 'income' ? '입금 예정' : detail.status === 'needs_preparation' ? '납부 준비' : '납부 대기';
                                   return (
-                                    <li key={detail.id} className="flex items-center justify-between gap-2 py-2 pl-9 pr-3 text-xs sm:pl-10 sm:pr-3.5">
+                                    <li key={detail.id} className="flex items-start justify-between gap-2 px-3 py-2 text-xs sm:px-3.5">
+                                      <span className="mt-0.5 min-w-touch shrink-0 text-center text-[11px] font-medium text-muted-foreground tabular-nums">{shortDate(detail.date)}</span>
                                       <div className="min-w-0 flex-1 wrap-anywhere">
                                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                           <span className="font-medium text-foreground break-keep">{detail.title}</span>
                                           {detail.installmentNo != null ? <span className="text-[11px] text-muted-foreground tabular-nums">{detail.installmentNo}회차</span> : null}
                                         </div>
-                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-                                          <span className="tabular-nums">{shortDate(detail.date)}</span>
-                                          {profile ? (
-                                            <>
-                                              <span aria-hidden="true">·</span>
-                                              <SpenderChip profile={profile} />
-                                            </>
-                                          ) : null}
-                                          {detail.memo ? (
-                                            <>
-                                              <span aria-hidden="true">·</span>
-                                              <span className="break-keep">{detail.memo}</span>
-                                            </>
-                                          ) : null}
-                                        </div>
+                                        {profile || detail.memo ? (
+                                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                                            {profile ? <SpenderChip profile={profile} /> : null}
+                                            {profile && detail.memo ? (
+                                              <span aria-hidden="true" className="hidden sm:inline">
+                                                ·
+                                              </span>
+                                            ) : null}
+                                            {detail.memo ? <span className="break-keep">{detail.memo}</span> : null}
+                                          </div>
+                                        ) : null}
                                       </div>
-                                      <span className="flex shrink-0 items-center gap-1.5">
+                                      <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
                                         <span className="text-xs font-semibold tabular-nums text-foreground">{won(BigInt(detail.amount))}</span>
                                         <PaymentStatusChip tone={detailTone} label={detailLabel} className="size-4 [&_svg]:size-2.5" />
                                       </span>
@@ -287,8 +287,11 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                           </div>
                         ) : null}
                       </div>
-                    );
-                  })}
+                        );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </section>
               );
