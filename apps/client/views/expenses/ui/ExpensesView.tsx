@@ -52,6 +52,7 @@ type ExpenseRowViewModel = {
   categories: string[];
   savingLivingAmount: number;
   installmentLabel?: string;
+  paymentMethodKey: string;
   paymentMethodLabel: string;
   userMemberId: string;
   userName: string;
@@ -141,6 +142,7 @@ export const ExpensesView = ({
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
       const asset = record.assetId ? accountById.get(record.assetId) : undefined;
+      const paymentMethodKey = card ? `card:${card.id}` : asset ? `account:${asset.id}` : 'unknown';
       const paymentMethodLabel = card ? card.displayName : (asset?.name ?? '결제 수단');
       const userName = memberById.get(record.userMemberId)?.name ?? '구성원';
       const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[record.status];
@@ -174,6 +176,7 @@ export const ExpensesView = ({
         categories: categoryNames.length > 0 ? categoryNames : ['기타'],
         savingLivingAmount,
         installmentLabel,
+        paymentMethodKey,
         paymentMethodLabel,
         userMemberId: record.userMemberId,
         userName,
@@ -201,14 +204,53 @@ export const ExpensesView = ({
     [data.categories, rows]
   );
 
-  const methodOptions = useMemo(
-    () =>
-      mergeFilterOptions(
-        [...data.cards.filter((c) => c.status === 'active').map((c) => c.displayName), ...data.accounts.filter((a) => a.status === 'active').map((a) => a.name)],
-        rows.map((item) => item.paymentMethodLabel)
-      ),
-    [data.cards, data.accounts, rows]
-  );
+  const methodMetaByKey = useMemo(() => {
+    const map = new Map<string, { label: string; ownerMemberId?: string; visual?: PaymentMethodVisual }>();
+    for (const card of data.cards) {
+      map.set(`card:${card.id}`, {
+        label: card.displayName,
+        ownerMemberId: card.ownerMemberId,
+        visual: {
+          kind: 'card',
+          issuer: card.issuer,
+          plateColor: card.plateColor ?? null,
+          plateOrientation: card.plateOrientation ?? 'vertical'
+        }
+      });
+    }
+    for (const account of data.accounts) {
+      map.set(`account:${account.id}`, {
+        label: account.name,
+        ownerMemberId: account.ownerMemberId,
+        visual: { kind: account.subtype === 'cash' ? 'cash' : 'account' }
+      });
+    }
+    return map;
+  }, [data.cards, data.accounts]);
+
+  const methodOptions = useMemo(() => {
+    const base = [
+      ...data.cards.filter((c) => c.status === 'active').map((c) => `card:${c.id}`),
+      ...data.accounts.filter((a) => a.status === 'active').map((a) => `account:${a.id}`)
+    ];
+    return mergeFilterOptions(
+      base,
+      rows.map((item) => item.paymentMethodKey)
+    );
+  }, [data.cards, data.accounts, rows]);
+
+  const duplicateMethodLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const key of methodOptions) {
+      const label = methodMetaByKey.get(key)?.label ?? (key === 'unknown' ? '결제 수단' : key);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [label, count] of counts) {
+      if (count > 1) dups.add(label);
+    }
+    return dups;
+  }, [methodOptions, methodMetaByKey]);
 
   const userOptions = useMemo(
     () =>
@@ -271,28 +313,15 @@ export const ExpensesView = ({
     return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{option}</span>;
   };
 
-  const methodVisualByLabel = useMemo(() => {
-    const map = new Map<string, PaymentMethodVisual>();
-    for (const card of data.cards) {
-      map.set(card.displayName, {
-        kind: 'card',
-        issuer: card.issuer,
-        plateColor: card.plateColor ?? null,
-        plateOrientation: card.plateOrientation ?? 'vertical'
-      });
-    }
-    for (const account of data.accounts) {
-      map.set(account.name, { kind: account.subtype === 'cash' ? 'cash' : 'account' });
-    }
-    return map;
-  }, [data.cards, data.accounts]);
-
   const renderMethodOption = (option: string): ReactNode => {
-    const visual = methodVisualByLabel.get(option);
+    const meta = methodMetaByKey.get(option);
+    const label = meta?.label ?? (option === 'unknown' ? '결제 수단' : option);
+    const showOwner = duplicateMethodLabels.has(label) && Boolean(meta?.ownerMemberId);
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        {visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
-        <span className="truncate">{option}</span>
+        {meta?.visual ? <PaymentMethodIcon kind={meta.visual.kind} issuer={meta.visual.issuer} label={label} plateColor={meta.visual.plateColor} plateOrientation={meta.visual.plateOrientation} /> : null}
+        <span className="truncate">{label}</span>
+        {showOwner && meta?.ownerMemberId ? <MemberAvatar ledgerId={activeLedgerId} memberId={meta.ownerMemberId} size="xs" variant="avatar" /> : null}
       </span>
     );
   };
@@ -334,7 +363,7 @@ export const ExpensesView = ({
       .filter((item) => {
         if (selectedKinds.size > 0 && !selectedKinds.has(EXPENSE_KIND_LABELS[item.kind])) return false;
         if (selectedCategories.size > 0 && !item.categories.some((cat) => selectedCategories.has(cat))) return false;
-        if (selectedMethods.size > 0 && !selectedMethods.has(item.paymentMethodLabel)) return false;
+        if (selectedMethods.size > 0 && !selectedMethods.has(item.paymentMethodKey)) return false;
         if (selectedUsers.size > 0 && !selectedUsers.has(item.userName)) return false;
         if (selectedStatuses.size > 0 && !selectedStatuses.has(item.statusLabel)) return false;
         if (!q) return true;
@@ -804,7 +833,7 @@ export const ExpensesView = ({
                           <td className="min-w-0 px-3 py-3.5">
                             <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground/70">
                               {(() => {
-                                const visual = methodVisualByLabel.get(item.paymentMethodLabel);
+                                const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
                                 return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                               })()}
                               <span className="truncate">{item.paymentMethodLabel}</span>
@@ -860,7 +889,7 @@ export const ExpensesView = ({
                       <td className="min-w-0 px-3 py-4">
                         <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
                           {(() => {
-                            const visual = methodVisualByLabel.get(item.paymentMethodLabel);
+                            const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
                             return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                           })()}
                           <span className="truncate">{item.paymentMethodLabel}</span>
