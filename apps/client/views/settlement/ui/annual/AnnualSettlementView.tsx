@@ -7,6 +7,7 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Badge,
   Card,
   CardContent,
   CardHeader,
@@ -290,16 +291,12 @@ export const AnnualSettlementView = ({
         <Card className="flex flex-col gap-3.5">
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">연간 수입 대비 지출</h3>
+            {spendToIncomePct !== null ? (
+              <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
+                지출 {spendToIncomePct}%
+              </Badge>
+            ) : null}
           </div>
-
-          {incomeTotal !== null || expenseTotal !== null ? (
-            <div className={cn('flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums', totalIncomeVal - totalExpenseVal >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45')}>
-              <span className="text-[11px] font-medium text-muted-foreground">연간 수입·지출 차액</span>
-              <strong className={cn('text-base font-extrabold tracking-tight', totalIncomeVal - totalExpenseVal >= 0 ? 'text-income' : 'text-expense')}>
-                {formatSignedWon(totalIncomeVal - totalExpenseVal)}
-              </strong>
-            </div>
-          ) : null}
 
           <div className="flex flex-col gap-3 text-xs tabular-nums">
             <div className="flex flex-col gap-1.5">
@@ -365,37 +362,38 @@ export const AnnualSettlementView = ({
             </div>
           </div>
 
-          {yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
-            <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
-              <span className="font-medium">{yoyScopeLabel}</span>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                {yoyIncomeDiff !== null ? (
-                  <span>
-                    수입{' '}
-                    <strong className={cn('font-semibold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
-                      {yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff)}
-                    </strong>
+          {incomeTotal !== null || expenseTotal !== null || yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
+            <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3 tabular-nums">
+              {incomeTotal !== null || expenseTotal !== null ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground">연간 수입·지출 차액</span>
+                  <span className={cn('font-bold', totalIncomeVal - totalExpenseVal >= 0 ? 'text-income' : 'text-expense')}>
+                    {formatSignedWon(totalIncomeVal - totalExpenseVal)}
                   </span>
-                ) : null}
-                {yoyExpenseDiff !== null ? (
-                  <span>
-                    지출{' '}
-                    <strong className={cn('font-semibold', yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff < 0 ? 'text-positive' : 'text-foreground')}>
-                      {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
-                    </strong>
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          ) : peakMonth ? (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
-              <span>
-                최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
-              </span>
-              {lowMonth && lowMonth.month !== peakMonth.month ? (
-                <span>
-                  최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
-                </span>
+                </div>
+              ) : null}
+              {yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
+                <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                  <span className="font-medium">{yoyScopeLabel}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    {yoyIncomeDiff !== null ? (
+                      <span>
+                        수입{' '}
+                        <strong className={cn('font-semibold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
+                          {yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff)}
+                        </strong>
+                      </span>
+                    ) : null}
+                    {yoyExpenseDiff !== null ? (
+                      <span>
+                        지출{' '}
+                        <strong className={cn('font-semibold', yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff < 0 ? 'text-positive' : 'text-foreground')}>
+                          {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
+                        </strong>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -443,7 +441,27 @@ export const AnnualSettlementView = ({
           </div>
 
           {ratioMode === 'nature' ? (
-            <ExpenseNatureBreakdown consumptionSpent={consumptionSpentTotal} savingSpent={savingSpentTotal} emptyText="기록된 연간 지출 내역이 없어요." />
+            <ExpenseNatureBreakdown
+              consumptionSpent={consumptionSpentTotal}
+              savingSpent={savingSpentTotal}
+              incomeTotal={incomeTotal}
+              showTotal={false}
+              footerExtra={
+                peakMonth ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span>
+                      최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
+                    </span>
+                    {lowMonth && lowMonth.month !== peakMonth.month ? (
+                      <span>
+                        최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null
+              }
+              emptyText="기록된 연간 지출 내역이 없어요."
+            />
           ) : totalAnnualCatSpent > 0 ? (
             <div className="flex flex-1 flex-col gap-3.5">
               <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
@@ -456,13 +474,13 @@ export const AnnualSettlementView = ({
                   />
                 ))}
               </div>
-              <ul className="flex flex-col gap-2 text-xs tabular-nums">
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs tabular-nums">
                 {topAnnualCategories.map((item) => {
                   const pct = Math.round((item.spent / totalAnnualCatSpent) * 100);
                   const isRest = item.id === '__rest__';
                   return (
-                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
+                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         {isRest ? (
                           <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-muted-foreground">…</span>
                         ) : (
@@ -470,18 +488,26 @@ export const AnnualSettlementView = ({
                         )}
                         <span className="truncate font-medium text-foreground">{item.name}</span>
                       </div>
-                      <div className="flex shrink-0 items-baseline gap-2">
-                        <span className="text-[11px] font-medium text-muted-foreground">{formatWon(item.spent)}</span>
-                        <span className="w-8 text-right font-bold text-foreground">{pct}%</span>
+                      <div className="flex shrink-0 items-baseline gap-1.5">
+                        <span className="hidden text-[11px] font-medium text-muted-foreground sm:inline">{formatWon(item.spent)}</span>
+                        <span className="font-bold text-foreground">{pct}%</span>
                       </div>
                     </li>
                   );
                 })}
               </ul>
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-                <span className="text-muted-foreground">연간 총 지출</span>
-                <span className="font-bold text-foreground">{formatWon(totalAnnualCatSpent)}</span>
-              </div>
+              {peakMonth ? (
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
+                  <span>
+                    최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
+                  </span>
+                  {lowMonth && lowMonth.month !== peakMonth.month ? (
+                    <span>
+                      최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="py-4 text-center text-xs text-muted-foreground">{isAll ? '기록된 연간 지출 내역이 없어요.' : '선택한 구성원의 연간 지출 내역이 없어요.'}</p>

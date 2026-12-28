@@ -246,6 +246,8 @@ export class MonthlySettlementResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: { type: 'array', items: { $ref: getSchemaPath(SettlementDailyPointDto) } } })
   dailyCumulativePreviousByMemberId!: Record<string, SettlementDailyPointDto[]>;
   @ApiProperty() plannedSpent!: number;
+  @ApiPropertyOptional() expenseCount?: number;
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'number' } }) expenseCountByMemberId?: Record<string, number>;
   @ApiProperty({ type: SettlementExpenseStructureDto }) expenseStructure!: SettlementExpenseStructureDto;
   @ApiProperty() referenceDay!: number;
   @ApiProperty({ type: [SettlementAccountPaymentDto] }) accountPayments!: SettlementAccountPaymentDto[];

@@ -2,6 +2,7 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { Tabs, TabsList, TabsTrigger } from '@repo/ui-core';
+import type { ReactNode } from 'react';
 
 import { formatWon } from '@/shared/lib';
 import type { SettlementExpenseStructureDto } from '@/shared/types';
@@ -34,7 +35,7 @@ export const ExpenseRatioModeToggle = ({ value, onChange }: { value: ExpenseRati
       {(
         [
           { key: 'category', label: '분류별' },
-          { key: 'nature', label: '소비·저축' }
+          { key: 'nature', label: '유형별' }
         ] as const
       ).map((option) => (
         <TabsTrigger key={option.key} value={option.key} className="min-h-0 rounded-full px-3 py-0.5 text-[11px] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground">
@@ -45,7 +46,27 @@ export const ExpenseRatioModeToggle = ({ value, onChange }: { value: ExpenseRati
   </Tabs>
 );
 
-export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyText }: { consumptionSpent: number; savingSpent: number; emptyText: string }) => {
+const formatIncomeRatio = (amount: number, incomeTotal: number) => {
+  const pct = (amount / incomeTotal) * 100;
+  if (pct > 0 && pct < 1) return '1% 미만';
+  return `${Math.round(pct)}%`;
+};
+
+export const ExpenseNatureBreakdown = ({
+  consumptionSpent,
+  savingSpent,
+  incomeTotal = null,
+  showTotal = true,
+  footerExtra,
+  emptyText
+}: {
+  consumptionSpent: number;
+  savingSpent: number;
+  incomeTotal?: number | null;
+  showTotal?: boolean;
+  footerExtra?: ReactNode;
+  emptyText: string;
+}) => {
   const safeConsumption = Math.max(0, consumptionSpent);
   const safeSaving = Math.max(0, savingSpent);
   const total = safeConsumption + safeSaving;
@@ -56,6 +77,7 @@ export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyTex
 
   const consumptionPct = Math.round((safeConsumption / total) * 100);
   const savingPct = 100 - consumptionPct;
+  const hasIncome = incomeTotal !== null && incomeTotal > 0;
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
@@ -85,7 +107,10 @@ export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyTex
             </span>
             <span className="shrink-0 font-extrabold text-expense">{consumptionPct}%</span>
           </dt>
-          <dd className="truncate text-sm font-bold text-foreground">{formatWon(safeConsumption)}</dd>
+          <dd className="flex flex-col gap-0.5">
+            <span className="truncate text-sm font-bold text-foreground">{formatWon(safeConsumption)}</span>
+            {hasIncome ? <span className="text-[11px] font-medium text-muted-foreground">수입 대비 {formatIncomeRatio(safeConsumption, incomeTotal)}</span> : null}
+          </dd>
         </div>
 
         <div className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
@@ -96,14 +121,24 @@ export const ExpenseNatureBreakdown = ({ consumptionSpent, savingSpent, emptyTex
             </span>
             <span className="shrink-0 font-extrabold text-income">{savingPct}%</span>
           </dt>
-          <dd className="truncate text-sm font-bold text-foreground">{formatWon(safeSaving)}</dd>
+          <dd className="flex flex-col gap-0.5">
+            <span className="truncate text-sm font-bold text-foreground">{formatWon(safeSaving)}</span>
+            {hasIncome ? <span className="text-[11px] font-medium text-muted-foreground">수입 대비 {formatIncomeRatio(safeSaving, incomeTotal)}</span> : null}
+          </dd>
         </div>
       </dl>
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-        <span className="text-muted-foreground">총 지출</span>
-        <span className="font-bold text-foreground">{formatWon(total)}</span>
-      </div>
+      {showTotal || footerExtra ? (
+        <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3 text-xs tabular-nums">
+          {showTotal ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">총 지출</span>
+              <span className="font-bold text-foreground">{formatWon(total)}</span>
+            </div>
+          ) : null}
+          {footerExtra}
+        </div>
+      ) : null}
     </div>
   );
 };

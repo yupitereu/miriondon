@@ -23,7 +23,9 @@ export const MonthlyOverviewCharts = ({
   totalConsumptionSpent,
   fixedSpent,
   variableSpent,
-  categoryBudgets
+  categoryBudgets,
+  expenseCount,
+  referenceDay
 }: {
   hasMonthIncome: boolean;
   budgetIncome: number;
@@ -35,6 +37,8 @@ export const MonthlyOverviewCharts = ({
   fixedSpent: number;
   variableSpent: number;
   categoryBudgets: CategoryBudgetItem[];
+  expenseCount: number;
+  referenceDay: number;
 }) => {
   const [ratioMode, setRatioMode] = useState<ExpenseRatioMode>('category');
   const incomeAmount = hasMonthIncome ? budgetIncome : 0;
@@ -51,7 +55,6 @@ export const MonthlyOverviewCharts = ({
   const fixedSpentPct = structureTotal > 0 ? Math.max(0, Math.round((fixedSpent / structureTotal) * expensePct)) : 0;
   const variableSpentPct = structureTotal > 0 ? Math.max(0, expensePct - fixedSpentPct) : 0;
   const spendToIncomePct = incomeAmount > 0 && expenseAmount >= 0 ? Math.round((expenseAmount / incomeAmount) * 100) : null;
-  const savingToIncomePct = incomeAmount > 0 && savingSpent >= 0 ? Math.round((savingSpent / incomeAmount) * 100) : null;
   const netBalance = incomeAmount - expenseAmount;
 
   const rankedCategories = categoryBudgets
@@ -68,19 +71,35 @@ export const MonthlyOverviewCharts = ({
 
   const totalCategorySpent = rankedCategories.reduce((sum, item) => sum + item.spent, 0);
   const topLegendCategories =
-    rankedCategories.length > 4
+    rankedCategories.length > 6
       ? [
-          ...rankedCategories.slice(0, 3),
+          ...rankedCategories.slice(0, 5),
           {
             id: '__rest__',
-            name: `외 ${rankedCategories.length - 3}개`,
+            name: `외 ${rankedCategories.length - 5}개`,
             nature: 'consumption' as const,
             iconKey: undefined,
-            spent: rankedCategories.slice(3).reduce((sum, item) => sum + item.spent, 0),
+            spent: rankedCategories.slice(5).reduce((sum, item) => sum + item.spent, 0),
             color: 'hsl(var(--muted-foreground) / 0.45)'
           }
         ]
       : rankedCategories;
+
+  const dailyAvgSpent = referenceDay > 0 && totalSpent > 0 ? Math.round(totalSpent / referenceDay) : null;
+
+  const monthlyFooterExtra =
+    expenseCount > 0 || dailyAvgSpent !== null ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span>
+          거래 <strong className="font-semibold text-foreground">{expenseCount.toLocaleString('ko-KR')}건</strong>
+        </span>
+        {dailyAvgSpent !== null ? (
+          <span>
+            일평균 <strong className="font-semibold text-foreground">{formatWon(dailyAvgSpent)}</strong>
+          </span>
+        ) : null}
+      </div>
+    ) : null;
 
   return (
     <section aria-label="월간 지출 요약 그래프" className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -88,25 +107,11 @@ export const MonthlyOverviewCharts = ({
         <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground">수입 대비 지출</h3>
           {spendToIncomePct !== null ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
-                지출 {spendToIncomePct}%
-              </Badge>
-              {savingToIncomePct !== null && savingToIncomePct > 0 ? (
-                <Badge variant="income" className="font-bold tabular-nums">
-                  저축률 {savingToIncomePct}%
-                </Badge>
-              ) : null}
-            </div>
+            <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
+              지출 {spendToIncomePct}%
+            </Badge>
           ) : null}
         </div>
-
-        {hasMonthIncome ? (
-          <div className={cn('flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 tabular-nums', netBalance >= 0 ? 'bg-income-tint/45' : 'bg-expense-tint/45')}>
-            <span className="text-[11px] font-medium text-muted-foreground">월 수입·지출 차액</span>
-            <strong className={cn('text-base font-extrabold tracking-tight', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</strong>
-          </div>
-        ) : null}
 
         <div className="flex flex-col gap-3 text-xs tabular-nums">
           <div className="flex flex-col gap-1.5">
@@ -171,6 +176,12 @@ export const MonthlyOverviewCharts = ({
             ) : null}
           </div>
         </div>
+        {hasMonthIncome ? (
+          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
+            <span className="text-muted-foreground">월 수입·지출 차액</span>
+            <span className={cn('font-bold', netBalance >= 0 ? 'text-income' : 'text-expense')}>{formatSignedWon(netBalance)}</span>
+          </div>
+        ) : null}
       </Card>
 
       <Card className="flex flex-col gap-3.5">
@@ -215,7 +226,14 @@ export const MonthlyOverviewCharts = ({
         </div>
 
         {ratioMode === 'nature' ? (
-          <ExpenseNatureBreakdown consumptionSpent={totalConsumptionSpent} savingSpent={savingSpent} emptyText="이번 달 지출 내역이 없어요." />
+          <ExpenseNatureBreakdown
+            consumptionSpent={totalConsumptionSpent}
+            savingSpent={savingSpent}
+            incomeTotal={hasMonthIncome ? incomeAmount : null}
+            showTotal={false}
+            footerExtra={monthlyFooterExtra}
+            emptyText="이번 달 지출 내역이 없어요."
+          />
         ) : totalCategorySpent > 0 ? (
           <div className="flex flex-1 flex-col gap-3.5">
             <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
@@ -228,13 +246,13 @@ export const MonthlyOverviewCharts = ({
                 />
               ))}
             </div>
-            <ul className="flex flex-col gap-2 text-xs tabular-nums">
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs tabular-nums">
               {topLegendCategories.map((item) => {
                 const pct = Math.round((item.spent / totalCategorySpent) * 100);
                 const isRest = item.id === '__rest__';
                 return (
-                  <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                  <li key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       {isRest ? (
                         <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-muted-foreground">…</span>
                       ) : (
@@ -242,23 +260,30 @@ export const MonthlyOverviewCharts = ({
                       )}
                       <span className="truncate font-medium text-foreground">{item.name}</span>
                       {item.nature === 'saving' ? (
-                        <Badge size="sm" variant="income" className="shrink-0">
+                        <Badge size="sm" variant="income" className="hidden shrink-0 sm:inline-flex">
                           {CATEGORY_NATURE_LABELS.saving_investment}
                         </Badge>
                       ) : null}
                     </div>
-                    <div className="flex shrink-0 items-baseline gap-2">
-                      <span className="text-[11px] font-medium text-muted-foreground">{formatWon(item.spent)}</span>
-                      <span className="w-8 text-right font-bold text-foreground">{pct}%</span>
+                    <div className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="hidden text-[11px] font-medium text-muted-foreground sm:inline">{formatWon(item.spent)}</span>
+                      <span className="font-bold text-foreground">{pct}%</span>
                     </div>
                   </li>
                 );
               })}
             </ul>
-            <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-              <span className="text-muted-foreground">{totalCategorySpent === totalSpent ? '총 지출' : '양수인 분류 합계'}</span>
-              <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>
-            </div>
+            {totalCategorySpent !== totalSpent || monthlyFooterExtra ? (
+              <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3 text-xs tabular-nums">
+                {totalCategorySpent !== totalSpent ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">양수인 분류 합계</span>
+                    <span className="font-bold text-foreground">{formatWon(totalCategorySpent)}</span>
+                  </div>
+                ) : null}
+                {monthlyFooterExtra}
+              </div>
+            ) : null}
           </div>
         ) : (
           <p className="py-4 text-center text-xs text-muted-foreground">{totalSpent < 0 ? '순지출이 음수여서 지출 비율을 표시할 수 없어요.' : '이번 달 지출 내역이 없어요.'}</p>

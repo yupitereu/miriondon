@@ -200,6 +200,11 @@ export const MonthlySettlementScreen = ({ initialPeriod }: { initialPeriod?: Per
         categoryBudgets={categoryBudgets}
         totals={totals}
         plannedSpent={data.plannedSpent}
+        expenseCount={
+          isAllOwners
+            ? (data.expenseCount ?? 0)
+            : [...selectedOwnerIds].reduce((sum, memberId) => sum + (data.expenseCountByMemberId?.[memberId] ?? 0), 0)
+        }
         expenseStructure={data.expenseStructure}
         budgetNatureFilter={budgetNatureFilter}
         onChangeBudgetNatureFilter={setBudgetNatureFilter}

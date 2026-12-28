@@ -330,6 +330,8 @@ export class SettlementMonthlyService {
           : null;
       const consumptionCategoryIds = new Set(categoryRows.filter((c) => c.categoryType !== 'saving_investment').map((c) => c.id));
       let plannedSpent = 0;
+      let expenseCount = 0;
+      const expenseCountByMemberId: Record<string, number> = {};
       const expenseStructure = {
         fixedSpent: 0,
         variableSpent: 0,
@@ -343,8 +345,14 @@ export class SettlementMonthlyService {
         const occDay = Number.parseInt(occDate.slice(8, 10), 10);
 
         if (occ.budgetMonth === targetMonthDate) {
+          let countedOccurrence = false;
           for (const split of splits) {
             if (!includedCategoryIds.has(split.categoryId)) continue;
+            if (!countedOccurrence) {
+              expenseCount += 1;
+              expenseCountByMemberId[occ.ownerMemberId] = (expenseCountByMemberId[occ.ownerMemberId] ?? 0) + 1;
+              countedOccurrence = true;
+            }
             currentDaily.add(occ.ownerMemberId, occDay, split.amount, consumptionCategoryIds.has(split.categoryId));
             if (occDate > todayIso) {
               plannedSpent += split.amount;
@@ -706,6 +714,8 @@ export class SettlementMonthlyService {
         dailyCumulativeCurrentByMemberId,
         dailyCumulativePreviousByMemberId,
         plannedSpent,
+        expenseCount,
+        expenseCountByMemberId,
         expenseStructure,
         referenceDay,
         accountPayments,

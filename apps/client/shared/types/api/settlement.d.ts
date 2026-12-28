@@ -193,6 +193,8 @@ export interface MonthlySettlementResponseDto {
   dailyCumulativeCurrentByMemberId: Record<string, SettlementDailyPointDto[]>;
   dailyCumulativePreviousByMemberId: Record<string, SettlementDailyPointDto[]>;
   plannedSpent: number;
+  expenseCount?: number;
+  expenseCountByMemberId?: Record<string, number>;
   expenseStructure: SettlementExpenseStructureDto;
   referenceDay: number;
   accountPayments: SettlementAccountPaymentDto[];

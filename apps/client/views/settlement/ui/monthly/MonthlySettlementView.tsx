@@ -34,6 +34,7 @@ export const MonthlySettlementView = ({
   categoryBudgets,
   totals,
   plannedSpent,
+  expenseCount,
   expenseStructure,
   budgetNatureFilter,
   onChangeBudgetNatureFilter,
@@ -71,6 +72,7 @@ export const MonthlySettlementView = ({
   categoryBudgets: CategoryBudgetItem[];
   totals: { budget: number; carryOver: number; spent: number; filteredSpent: number; savingSpent: number; filteredSavingSpent: number };
   plannedSpent: number;
+  expenseCount: number;
   expenseStructure: SettlementExpenseStructureDto;
   budgetNatureFilter: 'all' | 'consumption' | 'saving';
   onChangeBudgetNatureFilter: (next: 'all' | 'consumption' | 'saving') => void;
@@ -308,6 +310,8 @@ export const MonthlySettlementView = ({
             fixedSpent={filteredExpenseStructure.fixedSpent}
             variableSpent={filteredExpenseStructure.variableSpent}
             categoryBudgets={categoryBudgets}
+            expenseCount={expenseCount}
+            referenceDay={referenceDay}
           />
 
           <MonthlyCardAccountPayments ledgerId={ledgerId} accountPayments={accountPayments} period={periodMonth} selectedOwnerMemberIds={isAllOwners ? null : selectedOwnerMemberIds} />
