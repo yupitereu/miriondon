@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useSettingsData } from '../shared/SettingsFrame';
 
 import { AssetCardSettings, CardEditDialog } from '@/features/ledger-assets';
-import { SAVED_FEEDBACK_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
+import { SAVED_TOAST_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 export const AssetCardSettingsView = () => {
@@ -30,7 +30,7 @@ export const AssetCardSettingsView = () => {
     toast({
       title: '카드 정보를 저장했어요',
       description: label,
-      duration: SAVED_FEEDBACK_DURATION_MS,
+      duration: SAVED_TOAST_DURATION_MS,
       action: (
         <ToastAction
           altText="방금 저장한 카드 보기"

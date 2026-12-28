@@ -16,7 +16,7 @@ import { ledgerSettingsQueryOptions, useLedgerSelection, LEDGER_ICON_OPTIONS, us
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { ASSET_GROUPS, ASSET_SUBTYPES, AssetEditDialog, AssetRegistrationDialog, resolveGroupedOrderDraft, type ReorderGroup } from '@/features/ledger-assets';
 import { apiClient } from '@/shared/api';
-import { SAVED_FEEDBACK_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
+import { SAVED_TOAST_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
 import type { AiActionReviewDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
@@ -66,7 +66,7 @@ export const AssetsScreen = () => {
       toast({
         title,
         description: assetMeta?.name,
-        duration: SAVED_FEEDBACK_DURATION_MS,
+        duration: SAVED_TOAST_DURATION_MS,
         action: (
           <ToastAction altText="방금 저장한 자산 보기" onClick={() => setReopenDetail((prev) => ({ assetId: id, nonce: (prev?.nonce ?? 0) + 1 }))}>
             보기
@@ -329,7 +329,7 @@ export const AssetsScreen = () => {
             toast({
               title: isLiability ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요',
               description: label,
-              duration: SAVED_FEEDBACK_DURATION_MS,
+              duration: SAVED_TOAST_DURATION_MS,
               action: (
                 <ToastAction
                   altText="방금 저장한 자산 보기"

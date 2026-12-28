@@ -11,7 +11,7 @@ import { FixedRuleSection } from './FixedRuleSection';
 
 import { useLedgerMemberProfiles, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
 import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
-import { SAVED_FEEDBACK_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
+import { SAVED_TOAST_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { useOpenAssistant } from '@/widgets/app-shell';
 
@@ -32,7 +32,7 @@ export const FixedSettingsView = ({ section }: { section: 'income' | 'expense' }
     toast({
       title: isEdit ? `${kindLabel}을 수정했어요` : `${kindLabel}을 추가했어요`,
       description: label,
-      duration: SAVED_FEEDBACK_DURATION_MS,
+      duration: SAVED_TOAST_DURATION_MS,
       action: (
         <ToastAction
           altText={`방금 저장한 ${kindLabel} 보기`}

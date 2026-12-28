@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const SAVED_FEEDBACK_DURATION_MS = 6000;
+export const SAVED_TOAST_DURATION_MS = 3000;
 export const SAVED_ROW_HIGHLIGHT_CLASS = 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25';
 
 /** 저장 직후 목록에서 방금 추가·수정한 행을 일정 시간 강조한다. */
