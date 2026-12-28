@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react';
-
 import { cn } from '@repo/ui-core';
+import type { ReactNode } from 'react';
 
 import { ProfileAvatar, type ProfileAvatarColor, type ProfileAvatarVariant } from './ProfileAvatar';
 
