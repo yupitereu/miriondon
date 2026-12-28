@@ -1,4 +1,4 @@
-import { metalValue, ASSET_SUBTYPES_BY_KIND, type AssetKind } from '@repo/domain';
+import { ASSET_KIND_OPTIONS, ASSET_SUBTYPES_BY_KIND, metalValue, type AssetKind } from '@repo/domain';
 import type { ComponentType } from 'react';
 
 import { getAssetBalance, getAssetPrincipal, type AssetStates } from '@/entities/asset';
@@ -12,14 +12,16 @@ export type AssetGroupMeta = {
   description: string;
 };
 
+const ASSET_KIND_LABELS = Object.fromEntries(ASSET_KIND_OPTIONS.map((option) => [option.value, option.label])) as Record<AssetKind, string>;
+
 export const ASSET_GROUP_ORDER: readonly AssetGroupMeta[] = [
-  { key: 'cash_account', label: '생활 자금', description: '생활비 입출금 계좌 · 현금' },
-  { key: 'savings_deposit', label: '저축·예적금', description: '입출금 계좌 · 예·적금' },
-  { key: 'investment', label: '투자·연금', description: '주식·채권·펀드 · 디지털 자산 · 연금 · 보험 · 외화 계좌 · 금·은 통장' },
-  { key: 'real_estate', label: '부동산', description: '아파트 · 오피스텔 · 토지 등 부동산' },
-  { key: 'other_asset', label: '실물·기타 자산', description: '외화 현금 · 금·은 현물 · 명품·시계 · 자동차 · 수집품 · 회원권 · 상품권·포인트 등' },
-  { key: 'receivable_deposit', label: '대여·임차보증금', description: '돌려받을 대여 원금 · 임차 보증금' },
-  { key: 'liability', label: '부채', description: '대출 남은 원금 · 차입금 · 임대 보증금' }
+  { key: 'cash_account', label: ASSET_KIND_LABELS.cash_account, description: '생활비 입출금 계좌 · 현금' },
+  { key: 'savings_deposit', label: ASSET_KIND_LABELS.savings_deposit, description: '입출금 계좌 · 현금 · 예·적금' },
+  { key: 'investment', label: ASSET_KIND_LABELS.investment, description: '주식·채권·펀드 · 디지털 자산 · 연금 · 보험 · 외화 계좌 · 금·은 통장' },
+  { key: 'real_estate', label: ASSET_KIND_LABELS.real_estate, description: '아파트 · 오피스텔 · 토지 등 부동산' },
+  { key: 'other_asset', label: ASSET_KIND_LABELS.other_asset, description: '외화 현금 · 금·은 현물 · 명품·시계 · 자동차 · 수집품 · 회원권 · 상품권·포인트 등' },
+  { key: 'receivable_deposit', label: ASSET_KIND_LABELS.receivable_deposit, description: '돌려받을 대여 원금 · 임차 보증금' },
+  { key: 'liability', label: ASSET_KIND_LABELS.liability, description: '대출 남은 원금 · 차입금 · 임대 보증금' }
 ] as const;
 
 export const ASSET_GROUP_VISUALS: Record<

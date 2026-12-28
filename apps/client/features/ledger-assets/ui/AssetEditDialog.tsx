@@ -40,7 +40,7 @@ export const AssetEditDialog = ({
 }) => {
   const ledgerId = settings.ledger.id;
   const queryClient = useQueryClient();
-  const canSwitchBankAccountKind = asset.subtype === 'bank_account' && (asset.kind === 'cash_account' || asset.kind === 'savings_deposit');
+  const canSwitchLiquidAccountKind = (asset.subtype === 'bank_account' || asset.subtype === 'cash') && (asset.kind === 'cash_account' || asset.kind === 'savings_deposit');
   const [kind, setKind] = useState(asset.kind);
   const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
   const [initialVersion] = useState(assetState.version);
@@ -258,16 +258,16 @@ export const AssetEditDialog = ({
         <AssetDetailsFields
           ledgerId={ledgerId}
           value={{ kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
-          kindOptions={canSwitchBankAccountKind ? ASSET_GROUPS.filter((group) => group.value === 'cash_account' || group.value === 'savings_deposit') : ASSET_GROUPS}
+          kindOptions={canSwitchLiquidAccountKind ? ASSET_GROUPS.filter((group) => group.value === 'cash_account' || group.value === 'savings_deposit') : ASSET_GROUPS}
           subtypeOptions={ASSET_SUBTYPES[kind] ?? []}
           ownerOptions={owners}
-          kindDisabled={!canSwitchBankAccountKind}
+          kindDisabled={!canSwitchLiquidAccountKind}
           subtypeDisabled
           ownerDisabled={!canChangeOwner}
           nameInvalid={nameInvalid}
           isEdit
           onChangeKind={(nextKind) => {
-            if (canSwitchBankAccountKind) setKind(nextKind);
+            if (canSwitchLiquidAccountKind) setKind(nextKind);
           }}
           onChangeSubtype={() => {}}
           onChangeOwner={setOwnerMemberId}

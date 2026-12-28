@@ -100,7 +100,7 @@ export class LedgerAssetSettingsService {
       }
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
-      if (input.kind !== asset.kind && !(asset.subtype === 'bank_account' && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))) {
+      if (input.kind !== asset.kind && !(['bank_account', 'cash'].includes(asset.subtype) && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))) {
         throw new BadRequestException('이 자산은 선택한 구분으로 변경할 수 없습니다.');
       }
       const nameCipher = this.crypto.encrypt(key, input.name, `ledger:${ledgerId}:assets:${assetId}:name:${nameVersion}`, nameVersion);

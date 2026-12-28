@@ -582,6 +582,13 @@
       "when": 1798486680000,
       "tag": "0082_add_recurring_rules_holiday_adjustment",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798500960000,
+      "tag": "0083_allow_cash_in_savings_deposit",
+      "breakpoints": true
     }
   ]
 }
