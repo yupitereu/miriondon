@@ -40,7 +40,7 @@ import {
 
 import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
-import { InstitutionLogo, MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { InstitutionLogo, MemberAvatar, resolveInstitutionLogoCode, type LedgerSummary } from '@/entities/ledger';
 import { ASSET_SUBTYPES, SameGroupReorderList, getAssetSubtypeIconMeta, type ReorderGroup } from '@/features/ledger-assets';
 import { SAVED_ROW_HIGHLIGHT_CLASS, formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto, LedgerSettingsResponseDto } from '@/shared/types';
@@ -102,6 +102,14 @@ const AssetSubtypeBadge = ({ kind, subtype, label, className }: { kind?: string;
       <span className="truncate">{label}</span>
     </span>
   );
+};
+
+const AssetInstitutionCellIcon = ({ institution, kind, subtype }: { institution?: string | null; kind?: string; subtype: string }) => {
+  if (resolveInstitutionLogoCode(institution)) {
+    return <InstitutionLogo name={institution} size="xs" />;
+  }
+  const { icon: Icon, colorClass } = getAssetSubtypeIconMeta(subtype, kind);
+  return <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', colorClass)} />;
 };
 
 const AssetOwnerDescription = ({
@@ -668,7 +676,7 @@ export const AssetsView = ({
                             )}
                           >
                             <div className="flex min-w-0 items-center gap-2.5 text-left">
-                              {item.institution ? (
+                              {resolveInstitutionLogoCode(item.institution) ? (
                                 <InstitutionLogo name={item.institution} size="lg" showNameOnHover />
                               ) : (
                                 <span
@@ -811,7 +819,7 @@ export const AssetsView = ({
                                     <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
                                       {item.institution ? (
                                         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                                          <InstitutionLogo name={item.institution} size="xs" />
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
                                           <span className="truncate">{item.institution}</span>
                                         </span>
                                       ) : (
@@ -912,7 +920,7 @@ export const AssetsView = ({
                                     <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
                                       {item.institution ? (
                                         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                                          <InstitutionLogo name={item.institution} size="xs" />
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
                                           <span className="truncate">{item.institution}</span>
                                         </span>
                                       ) : (
@@ -1005,7 +1013,7 @@ export const AssetsView = ({
                                     <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
                                       {item.institution ? (
                                         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                                          <InstitutionLogo name={item.institution} size="xs" />
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
                                           <span className="truncate">{item.institution}</span>
                                         </span>
                                       ) : (
