@@ -439,7 +439,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
               <section key={day} aria-label={`매월 ${day}일 ${config.title} 내역`} className="border-t border-border-strong/60 first:border-t-0">
                 <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground/75 tabular-nums">매월 {day}일</div>
                 <div className="divide-y divide-border">
-                  {dayItems.map(({ rule, member, badgeLabel, methodLabel }) => {
+                  {dayItems.map(({ rule, member, badgeLabel, methodKey, methodLabel }) => {
                     const isPaused = rule.status === 'paused';
                     const displayTitle = rule.payer || rule.title || (kind === 'income' ? '고정 수입' : '고정 지출');
                     const description = rule.payer && rule.title && rule.title !== rule.payer ? rule.title : null;
@@ -474,7 +474,12 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           </div>
                           {description ? <p className="truncate text-xs leading-snug text-muted-foreground">{description}</p> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                            {showMemberColumn ? <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" /> : null}
+                            {showMemberColumn ? (
+                              <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
+                            ) : (() => {
+                              const visual = resolveMethodVisual?.(methodKey);
+                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            })()}
                             <span className="truncate">{methodLabel}</span>
                           </div>
                         </div>

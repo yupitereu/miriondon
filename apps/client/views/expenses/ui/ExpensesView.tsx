@@ -734,7 +734,14 @@ export const ExpensesView = ({
                                   </div>
                                   {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground/85">{item.record.memo}</span> : null}
                                   <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground/85">
-                                    {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" /> : null}
+                                    {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? (
+                                      <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                                    ) : item.paymentMethodKey === 'private-asset' ? (
+                                      <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                                    ) : (() => {
+                                      const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                                      return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                                    })()}
                                     <span className="truncate">{item.paymentMethodLabel}</span>
                                   </div>
                                 </div>
@@ -782,7 +789,12 @@ export const ExpensesView = ({
                           </div>
                           {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{item.record.memo}</span> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                            {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" /> : null}
+                            {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? (
+                              <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                            ) : (() => {
+                              const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            })()}
                             <span className="truncate">{item.paymentMethodLabel}</span>
                           </div>
                         </div>

@@ -314,7 +314,9 @@ export const IncomeView = ({
                   <ul className="divide-y divide-border">
                     {dateItems.map((record) => {
                       const owner = memberById.get(record.ownerMemberId);
-                      const depositAccountName = accountById.get(record.assetId)?.name ?? null;
+                      const depositAccount = accountById.get(record.assetId);
+                      const depositAccountName = depositAccount?.name ?? null;
+                      const depositAccountKind = depositAccount?.subtype === 'cash' ? 'cash' : 'account';
                       return (
                         <li key={record.id}>
                           <button
@@ -333,6 +335,8 @@ export const IncomeView = ({
                               <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
                                 {owner && shouldShowLedgerMember(activeMemberIds, record.ownerMemberId) ? (
                                   <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
+                                ) : depositAccountName ? (
+                                  <PaymentMethodIcon kind={depositAccountKind} />
                                 ) : null}
                                 <span className="truncate">{depositAccountName ?? '—'}</span>
                               </div>

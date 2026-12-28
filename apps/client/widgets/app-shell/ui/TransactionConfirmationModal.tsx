@@ -14,6 +14,7 @@ import { Badge, Button, Checkbox, cn } from '@repo/ui-core';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
+import { PaymentMethodIcon } from '@/entities/ledger';
 import { apiAssetUrl } from '@/shared/api';
 import type { FundConfirmationsDto, ConfirmTransactionsRequest, FundConfirmationDto, LedgerMemberProfileDto } from '@/shared/types';
 import { BalanceReflectionDialog } from '@/shared/ui';
@@ -225,6 +226,8 @@ export function TransactionConfirmationModal({ data: { items, accounts }, member
                                     ·
                                   </span>
                                 </>
+                              ) : account ? (
+                                <PaymentMethodIcon kind={account.isCash || account.subtype === 'cash' ? 'cash' : 'account'} />
                               ) : null}
                               <span className="truncate">{account?.name ?? '잔액 반영 불가'}</span>
                             </div>
