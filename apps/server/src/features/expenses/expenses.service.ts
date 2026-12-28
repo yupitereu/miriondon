@@ -1541,6 +1541,13 @@ export class ExpensesService {
 
       const nextReceived = parseIntAmount(next.receivedAmount);
       const delta = nextReceived - prevInfo.sum;
+      const nextDepositAccountId = next.depositAccountId ?? null;
+      if (delta === 0 && nextDepositAccountId && existingReceipts.some((receipt) => receipt.receivableId === existing.id && receipt.toAssetId !== nextDepositAccountId)) {
+        await tx
+          .update(receivableReceipts)
+          .set({ toAssetId: nextDepositAccountId })
+          .where(and(eq(receivableReceipts.ledgerId, ledgerId), eq(receivableReceipts.receivableId, existing.id)));
+      }
       if (delta !== 0 && operationId) {
         const toAssetId = next.depositAccountId ?? prevInfo.toAssetId;
         if (!toAssetId) throw new BadRequestException('회수 입금 계좌를 선택해 주세요.');
