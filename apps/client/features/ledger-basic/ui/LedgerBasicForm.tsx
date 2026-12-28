@@ -1,6 +1,7 @@
 'use client';
 
-import { Checkbox, FormField, Input, cn } from '@repo/ui-core';
+import { FormField, Input, Popover, PopoverContent, PopoverTrigger, Switch, cn } from '@repo/ui-core';
+import { CircleHelp } from 'lucide-react';
 import { useId } from 'react';
 
 import { LedgerIconPicker, type LedgerIconKey } from '@/entities/ledger';
@@ -43,8 +44,25 @@ export const LedgerBasicForm = ({
         <LedgerIconPicker value={iconKey} onChange={onIconKeyChange} disabled={disabled} className="sm:max-w-md" buttonClassName="h-11" />
       </div>
 
-      <div className="border-t border-border pt-4">
-        <Checkbox label="세무정보 기록하기" description={taxDescription} checked={taxEnabled} disabled={disabled} onCheckedChange={(checked) => onTaxEnabledChange(checked === true)} />
+      <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+        <div className="flex items-center gap-1">
+          <span className="text-[13px] font-semibold leading-snug text-foreground">세무정보 기록하기</span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="세무정보 기록하기 안내"
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <CircleHelp aria-hidden="true" className="size-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+              {taxDescription}
+            </PopoverContent>
+          </Popover>
+        </div>
+        <Switch aria-label="세무정보 기록하기" checked={taxEnabled} disabled={disabled} onCheckedChange={onTaxEnabledChange} />
       </div>
     </section>
   );

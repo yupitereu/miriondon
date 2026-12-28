@@ -80,7 +80,7 @@ export const AiRulesOverlay = ({
     >
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>꿀이 규칙</ResponsiveOverlayTitle>
+          <ResponsiveOverlayTitle>AI 비서 꿀이 규칙</ResponsiveOverlayTitle>
           <ResponsiveOverlayDescription>이 가계부에서 다음 질문부터 적용해요. 두 규칙이 다르면 공통 규칙을 우선해요.</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
         <ResponsiveOverlayBody className="gap-5">

@@ -1,10 +1,10 @@
 'use client';
 
 import { dialog, type ProfileAvatarColor } from '@repo/ui-composition';
-import { Button, Checkbox } from '@repo/ui-core';
+import { Button, Popover, PopoverContent, PopoverTrigger, Switch } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ChevronRight, Crown, ExternalLink, Users } from 'lucide-react';
+import { ChevronRight, CircleHelp, Crown, ExternalLink, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -542,14 +542,14 @@ export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 
             ) : null}
           </div>
           <dl className="divide-y divide-border text-sm">
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">가계부 이름</dt>
               <dd className="flex min-w-0 items-center gap-1.5 font-semibold">
                 <LedgerIcon iconKey={resolveIconKey(current.icon)} className="size-4 shrink-0 text-primary" />
                 <span className="truncate">{current.name}</span>
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">소유자</dt>
               <dd className="flex min-w-0 items-center font-semibold">
                 {(() => {
@@ -558,7 +558,7 @@ export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 
                 })()}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">생성일</dt>
               <dd className="font-semibold tabular-nums">
                 {(() => {
@@ -567,11 +567,11 @@ export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 
                 })()}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="shrink-0 text-muted-foreground">장부 시작월</dt>
               <dd className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
                 {current.firstMonth ? (
-                  <Button asChild variant="link" size="sm" className="h-auto px-0 py-1 text-sm tabular-nums">
+                  <Button asChild variant="link" size="sm" className="h-auto min-h-0 px-0 py-0 text-sm tabular-nums">
                     <Link href={{ pathname: '/settlement/monthly', query: { month: current.firstMonth } }}>
                       <ExternalLink aria-hidden="true" className="size-3.5" />
                       {current.firstMonth.slice(0, 4)}년 {Number(current.firstMonth.slice(5))}월
@@ -582,28 +582,63 @@ export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 
                 )}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">기준 통화</dt>
               <dd className="font-semibold">원 (KRW)</dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-muted-foreground">꿀이 규칙</dt>
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
+              <dt className="flex items-center gap-1 text-muted-foreground">
+                <span>AI 비서 꿀이 규칙</span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="AI 비서 꿀이 규칙 안내"
+                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <CircleHelp aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                    AI 비서 꿀이가 이 가계부에서 거래를 분석·분류할 때 따르는 공통 규칙과 내 규칙을 설정해요.
+                  </PopoverContent>
+                </Popover>
+              </dt>
               <dd>
-                <Button type="button" variant="outline" size="sm" aria-label="꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
+                <Button type="button" variant="outline" size="sm" aria-label="AI 비서 꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
                   설정
                 </Button>
               </dd>
             </div>
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
+              <dt className="flex items-center gap-1 text-muted-foreground">
+                <span>세무정보 기록하기</span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="세무정보 기록하기 안내"
+                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <CircleHelp aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                    추후 업데이트 예정인 연말정산·종합소득세 신고 기능에서 활용할 정보를 미리 기록해 둘 수 있어요.
+                  </PopoverContent>
+                </Popover>
+              </dt>
+              <dd className="shrink-0">
+                <Switch
+                  aria-label="세무정보 기록하기"
+                  wrapperClassName="min-h-0 min-w-0"
+                  checked={current.taxEnabled}
+                  disabled={!isOwner || saveBasic.isPending}
+                  onCheckedChange={toggleTax}
+                />
+              </dd>
+            </div>
           </dl>
-          <div className="mt-2 border-t border-border pt-3">
-            <Checkbox
-              label="세무정보 기록하기"
-              description="추후 업데이트 예정인 연말정산·종합소득세 신고 기능에서 활용할 정보를 미리 기록해 둘 수 있어요."
-              checked={current.taxEnabled}
-              disabled={!isOwner || saveBasic.isPending}
-              onCheckedChange={toggleTax}
-            />
-          </div>
         </section>
           </>
         ) : null}
