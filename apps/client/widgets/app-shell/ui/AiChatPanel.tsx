@@ -4,7 +4,7 @@ import { toast } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUp, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -59,7 +59,7 @@ const RESIZE_HANDLES: ReadonlyArray<{ direction: ResizeDirection; className: str
   { direction: 'se', className: 'right-0 bottom-0 size-3.5 cursor-nwse-resize' }
 ];
 const LONG_CHAT_TIP_THRESHOLD = 10;
-const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENTS = 10;
 const ACCEPTED_FILE_ATTR = 'image/*,.pdf,.csv,.xls,.xlsx,.html,.htm';
 const DEFAULT_ATTACHMENT_PROMPT = '첨부한 파일에서 지출·수입 내역을 추출해 주세요.';
 const EMPTY_MESSAGES: ChatMessageItem[] = [];
@@ -464,10 +464,12 @@ export const AiChatPanel = ({
   const [activeDraftMessageId, setActiveDraftMessageId] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<ChatFilePreviewState | null>(null);
   const [longChatTipDismissed, setLongChatTipDismissed] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const { isDesktop, interacting, hasCustomFrame, panelStyle, dragHandlers, createResizeHandlers, resetFrame } = useFloatingPanelFrame(panelRef, FRAME_STORAGE_KEY);
   const [mounted, setMounted] = useState(open);
   useOverlayBackButtonCallback(open, onClose);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
@@ -596,10 +598,43 @@ export const AiChatPanel = ({
     setLongChatTipDismissed(false);
   };
 
+  const scrollWasOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, open]);
+    if (!open || !mounted) {
+      scrollWasOpenRef.current = false;
+      return;
+    }
+    const container = scrollContainerRef.current;
+    const isOpening = !scrollWasOpenRef.current;
+    scrollWasOpenRef.current = true;
+
+    if (!isOpening) {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    const scrollToBottom = () => {
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+        setShowScrollBottom(false);
+      }
+    };
+    scrollToBottom();
+    const rafId = window.requestAnimationFrame(scrollToBottom);
+    const timerId = window.setTimeout(scrollToBottom, 250);
+    const onImageLoad = () => scrollToBottom();
+    const images = container ? Array.from(container.querySelectorAll('img')) : [];
+    for (const img of images) {
+      if (!img.complete) img.addEventListener('load', onImageLoad, { once: true });
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      for (const img of images) {
+        img.removeEventListener('load', onImageLoad);
+      }
+    };
+  }, [messages, open, mounted]);
 
   const chatMutation = useMutation({
     mutationKey,
@@ -942,7 +977,7 @@ export const AiChatPanel = ({
         !/다시|파일|첨부|엑셀|원본|재분석|재등록/.test(trimmed);
       const reuseIds = !patchOnly && rawText === draft && !pendingFiles.length ? previousFiles.map((file) => file.id) : [];
       if (reuseIds.length > MAX_ATTACHMENTS) {
-        setFileError('한 번에 5개까지 사용할 수 있어요. 대화에서 필요한 파일명을 눌러 주세요.');
+        setFileError(`한 번에 ${MAX_ATTACHMENTS}개까지 사용할 수 있어요. 대화에서 필요한 파일명을 눌러 주세요.`);
         return;
       }
       const filesToSend = reuseIds.length ? (await Promise.all(reuseIds.map((id) => restoreChatFile(ledgerId, id)))).filter((file): file is File => !!file) : pendingFiles;
@@ -1140,7 +1175,16 @@ export const AiChatPanel = ({
         </Button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4" aria-live="polite">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollContainerRef}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            setShowScrollBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 120);
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+          aria-live="polite"
+        >
         {messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center gap-3 text-center">
             <Image src="/kkuli.webp" alt="" width={48} height={48} unoptimized className="size-12 shrink-0 object-contain" />
@@ -1179,7 +1223,27 @@ export const AiChatPanel = ({
                               if (!pendingFiles.includes(file)) appendFiles([file]);
                             }}
                             onMissingFile={() => setFileError('이전 파일을 불러올 수 없어요. 다시 첨부해 주세요.')}
-                            onPreview={setImagePreview}
+                            onPreview={(clicked) => {
+                              if (!clicked.file.type.startsWith('image/') || !ledgerId || !message.attachmentIds || message.attachmentIds.length <= 1) {
+                                setImagePreview(clicked);
+                                return;
+                              }
+                              const clickedAttachmentId = message.attachmentIds[idx];
+                              void Promise.all(
+                                message.attachmentIds.map(async (id) => ({ id, file: await restoreChatFile(ledgerId, id) }))
+                              ).then((entries) => {
+                                const imageItems = entries
+                                  .filter((entry): entry is { id: string; file: File } => Boolean(entry.file?.type.startsWith('image/')))
+                                  .map((entry) => ({ id: entry.id, file: entry.file, reattachFile: entry.file }));
+                                const startIndex = imageItems.findIndex((item) => item.id === clickedAttachmentId);
+                                if (imageItems.length > 1 && startIndex >= 0) {
+                                  const items = imageItems.map(({ file, reattachFile }) => ({ file, reattachFile }));
+                                  setImagePreview({ ...items[startIndex]!, items, index: startIndex });
+                                } else {
+                                  setImagePreview(clicked);
+                                }
+                              });
+                            }}
                           />
                         ))}
                       </div>
@@ -1307,6 +1371,20 @@ export const AiChatPanel = ({
             <div ref={scrollEndRef} />
           </>
         )}
+        </div>
+        {showScrollBottom && messages.length > 0 ? (
+          <button
+            type="button"
+            aria-label="최하단으로 이동"
+            onClick={() => {
+              const container = scrollContainerRef.current;
+              if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+            }}
+            className="absolute bottom-3 left-1/2 z-10 inline-flex size-9 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface-elevated/95 text-foreground shadow-md backdrop-blur-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </button>
+        ) : null}
       </div>
 
       <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
@@ -1387,7 +1465,21 @@ export const AiChatPanel = ({
             <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
               {pendingFiles.map((file, idx) =>
                 file.type.startsWith('image/') ? (
-                  <PendingImageThumb key={`${file.name}-${file.size}-${idx}`} file={file} onRemove={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))} onPreview={setImagePreview} />
+                  <PendingImageThumb
+                    key={`${file.name}-${file.size}-${idx}`}
+                    file={file}
+                    onRemove={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    onPreview={(clicked) => {
+                      const imageFiles = pendingFiles.filter((pending) => pending.type.startsWith('image/'));
+                      if (clicked.file.type.startsWith('image/') && imageFiles.length > 1) {
+                        const items = imageFiles.map((pending) => ({ file: pending }));
+                        const startIndex = imageFiles.indexOf(clicked.file);
+                        setImagePreview({ file: clicked.file, items, index: startIndex >= 0 ? startIndex : 0 });
+                        return;
+                      }
+                      setImagePreview(clicked);
+                    }}
+                  />
                 ) : (
                   <Badge key={`${file.name}-${file.size}-${idx}`} variant="neutral" size="md" className="max-w-[13rem] gap-1 pr-1">
                     <button
