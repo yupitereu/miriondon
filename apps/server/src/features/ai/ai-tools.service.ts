@@ -479,7 +479,7 @@ export class AiToolsService {
     ]);
 
     const map = new Map<string, string>();
-    const taxProfiles = new Map<string, { isWorker: boolean; isBusiness: boolean; businesses: { id: string; name: string; active: boolean }[] }>();
+    const taxProfiles = new Map<string, { isWorker: boolean; isFreelancer: boolean; isBusiness: boolean; businesses: { id: string; name: string; active: boolean }[] }>();
     for (const row of memberRows) {
       map.set(row.id, sanitize(this.decryptText(key, ledgerId, 'ledger_members', row.id, 'display_name', row.displayNameCipher) ?? '구성원', 40));
       const rawTaxText = this.decryptText(key, ledgerId, 'ledger_members', row.id, 'tax_profile', row.taxProfileCipher);
@@ -496,7 +496,8 @@ export class AiToolsService {
           const hasActiveBusiness = businesses.some((business) => business.active);
           const isWorker = parsed.taxStatus === '근로자' || (parsed.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(parsed.isWorker);
           const isBusiness = hasActiveBusiness || Boolean(parsed.isBusiness);
-          taxProfiles.set(row.id, { isWorker, isBusiness, businesses });
+          const isFreelancer = Boolean(parsed.isFreelancer);
+          taxProfiles.set(row.id, { isWorker, isFreelancer, isBusiness, businesses });
         } catch {
           // 손상된 세무 프로필은 무시한다.
         }
@@ -580,6 +581,7 @@ export class AiToolsService {
               ? {
                   taxProfile: {
                     isWorker: profile.isWorker,
+                    isFreelancer: profile.isFreelancer,
                     isBusiness: profile.isBusiness,
                     businesses: profile.businesses.filter((b) => b.active).map((b) => b.name)
                   }
@@ -1986,6 +1988,16 @@ export class AiToolsService {
       if (!taxRecordingEnabled || !rawTaxInfo || !ownerId) return undefined;
       const profile = memberTaxProfiles?.get(ownerId);
       if (!profile) return undefined;
+      const wantsFreelancer = profile.isFreelancer && rawTaxInfo.taxScope === 'freelancer';
+      if (wantsFreelancer) {
+        const allowedProof =
+          rawTaxInfo.proofType === '신용·체크카드' || rawTaxInfo.proofType === '현금영수증(지출증빙)' || rawTaxInfo.proofType === '간이영수증·기타' ? rawTaxInfo.proofType : undefined;
+        return {
+          taxScope: 'freelancer',
+          isBusinessExpense: true,
+          ...(allowedProof ? { proofType: allowedProof } : {})
+        };
+      }
       const wantsBusiness = profile.isBusiness && (rawTaxInfo.taxScope === 'business' || rawTaxInfo.isBusinessExpense === true);
       if (wantsBusiness) {
         const activeBusinesses = profile.businesses.filter((b) => b.active);

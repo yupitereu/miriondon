@@ -114,6 +114,7 @@ export interface AiRecoveryDto {
 export interface AiRecurringDraftDto {
   day: number | null;
   monthOffset: number;
+  holidayAdjustment?: "none" | "previous_business_day" | "next_business_day";
 }
 
 export interface AiIncomeLineDto {

@@ -104,7 +104,11 @@ const rawDraftSchema = z.object({
   recurring: z
     .object({
       day: z.number().int().min(1).max(31).nullable().describe('매월 예정일, 말일은 31, 미확인은 null'),
-      monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0')
+      monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0'),
+      holidayAdjustment: z
+        .enum(['none', 'previous_business_day', 'next_business_day'])
+        .optional()
+        .describe('주말·공휴일 조정: 기본 none, 급여 등 선지급은 previous_business_day, 대출·보험 등 다음 영업일 출금은 next_business_day')
     })
     .nullish(),
   incomeItems: z
@@ -128,7 +132,7 @@ const rawDraftSchema = z.object({
   prepaidReceiptAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
   taxInfo: z
     .object({
-      taxScope: z.enum(['worker', 'business']).nullable().optional(),
+      taxScope: z.enum(['worker', 'freelancer', 'business']).nullable().optional(),
       yearEndTaxType: z.enum(EXPENSE_YEAR_END_TAX_OPTIONS).nullable().optional(),
       cashReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).nullable().optional(),
       isBusinessExpense: z.boolean().nullable().optional(),
@@ -257,6 +261,7 @@ export class AiExpenseSplitDto {
 export class AiRecurringDraftDto {
   @ApiProperty({ type: Number, nullable: true }) day!: number | null;
   @ApiProperty() monthOffset!: number;
+  @ApiPropertyOptional({ enum: ['none', 'previous_business_day', 'next_business_day'] }) holidayAdjustment?: 'none' | 'previous_business_day' | 'next_business_day';
 }
 
 export class AiIncomeLineDto {
@@ -275,7 +280,7 @@ export class AiRecoveryDto {
   @ApiProperty({ type: String, nullable: true }) depositAccountId!: string | null;
 }
 export class AiExpenseTaxInfoDto {
-  @ApiPropertyOptional({ enum: ['worker', 'business'], nullable: true }) taxScope?: 'worker' | 'business' | null;
+  @ApiPropertyOptional({ enum: ['worker', 'freelancer', 'business'], nullable: true }) taxScope?: 'worker' | 'freelancer' | 'business' | null;
   @ApiPropertyOptional({ enum: [...EXPENSE_YEAR_END_TAX_OPTIONS], nullable: true }) yearEndTaxType?: ExpenseYearEndTaxType | null;
   @ApiPropertyOptional({ enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true }) cashReceiptType?: ExpenseCashReceiptType | null;
   @ApiPropertyOptional({ type: Boolean, nullable: true }) isBusinessExpense?: boolean | null;
