@@ -322,6 +322,7 @@ export const IncomeTaxSection = ({
                     return (
                       <NumberInput
                         id={id}
+                        suffix="원"
                         invalid={Boolean(invalidFields?.invalidDetailAmountKeys?.has(field.key))}
                         value={value ? Number(value) : null}
                         onValueChange={(amount) => onDetailChange(field.key, amount === null ? '' : String(amount))}

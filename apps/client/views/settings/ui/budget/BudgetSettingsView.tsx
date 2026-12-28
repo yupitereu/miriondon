@@ -503,7 +503,7 @@ export const BudgetSettingsView = () => {
                     onClick={() => handleStartReorder()}
                   >
                     <ArrowUpDown className="size-3.5" />
-                    <span className="hidden sm:inline">순서 변경</span>
+                    <span>순서 변경</span>
                   </Button>
                 ) : null}
                 <Button
@@ -634,7 +634,7 @@ export const BudgetSettingsView = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <label htmlFor={`mobile-budget-${category.id}`} className="shrink-0 text-xs text-muted-foreground">
                         기본 예산
                       </label>
@@ -644,7 +644,7 @@ export const BudgetSettingsView = () => {
                         placeholder="0"
                         suffix="원"
                         disabled={!canConfigure}
-                        wrapperClassName="flex-1"
+                        wrapperClassName="w-40"
                         value={getDraftBudget(category)}
                         invalid={invalidBudgetIds.has(category.id)}
                         onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
@@ -657,9 +657,9 @@ export const BudgetSettingsView = () => {
                         <button
                           type="button"
                           onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                          className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/75"
+                          className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
                         >
-                          {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                          {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
                         </button>
                       </div>
                     ) : null}
@@ -786,9 +786,9 @@ export const BudgetSettingsView = () => {
                               <button
                                 type="button"
                                 onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                                className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/75"
+                                className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
                               >
-                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
                               </button>
                             ) : null}
                           </div>

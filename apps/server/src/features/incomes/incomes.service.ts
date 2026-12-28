@@ -127,6 +127,7 @@ export class IncomesService {
           id: row.id,
           name: decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '',
           ownerMemberId: row.ownerMemberId,
+          kind: row.kind,
           subtype: row.subtype,
           status: row.status
         }));

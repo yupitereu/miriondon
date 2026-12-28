@@ -1,18 +1,20 @@
 'use client';
 
 import { toast, type PeriodMonthValue } from '@repo/ui-composition';
-import { Button, Card, CardContent } from '@repo/ui-core';
-import { useQuery } from '@tanstack/react-query';
+import { Button, Card, CardContent, ToastAction } from '@repo/ui-core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import { IncomeView } from './IncomeView';
 
 import { useAssetStates } from '@/entities/asset';
 import { useLedgerSelection, LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { IncomeEditor, applyIncomeAssistantPatch, monthlyIncomesQueryOptions, toIncomeEditorDraft, type IncomeEditorProps } from '@/features/ledger-income';
+import { IncomeEditor, applyIncomeAssistantPatch, monthlyIncomesQueryKey, monthlyIncomesQueryOptions, toIncomeEditorDraft, type IncomeEditorProps } from '@/features/ledger-income';
 import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-budget';
-import { useAssistantReview } from '@/shared/lib';
+import { formatWon, useAssistantReview } from '@/shared/lib';
+import type { IncomesMonthlyResponseDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 import { useIncomeEditorController } from '@/widgets/income-editor';
 
@@ -25,8 +27,17 @@ const IncomeEditorWithAssistant = (props: IncomeEditorProps) => {
 
 export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const profile = useRequiredLedgerProfile();
+  const [highlightedIncomeId, setHighlightedIncomeId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    },
+    []
+  );
 
   const ledgers = profile.data?.ledgers ?? [];
   const activeLedgerId = selectedLedgerId ?? profile.data?.defaultLedgerId ?? ledgers[0]?.id ?? '';
@@ -58,7 +69,32 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
     assetStates: assetStates.data,
     fixedIncomeRules: ledgerSettingsQuery.data?.recurringRules.filter((rule) => rule.kind === 'income'),
     createdMonthKeys,
-    Editor: IncomeEditorWithAssistant
+    Editor: IncomeEditorWithAssistant,
+    onSaveSuccess: ({ incomeId, isEdit, label, netAmount, budgetMonth }) => {
+      setHighlightedIncomeId(incomeId);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => setHighlightedIncomeId((current) => (current === incomeId ? null : current)), 6000);
+      const [yearStr, monthStr] = budgetMonth.split('-');
+      const targetYear = Number(yearStr) || periodMonth.year;
+      const targetMonth = Number(monthStr) || periodMonth.month;
+      toast({
+        title: isEdit ? '수입을 수정했어요' : '수입을 추가했어요',
+        description: `${label} · ${formatWon(netAmount)}`,
+        duration: 6000,
+        action: (
+          <ToastAction
+            altText="방금 저장한 수입 보기"
+            onClick={() => {
+              const cached = queryClient.getQueryData<IncomesMonthlyResponseDto>(monthlyIncomesQueryKey(activeLedgerId, targetYear, targetMonth));
+              const target = cached?.incomes.find((item) => item.id === incomeId);
+              if (target) editor.openEdit(target);
+            }}
+          >
+            보기
+          </ToastAction>
+        )
+      });
+    }
   });
   useAssistantReview(
     incomesQuery.data && assetStates.data && memberProfiles.data ? activeLedgerId : undefined,
@@ -152,6 +188,7 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
       onLedgerChange={setSelectedLedgerId}
       onAddIncome={editor.openCreate}
       onEditIncome={editor.openEdit}
+      highlightedIncomeId={highlightedIncomeId}
       onOpenFixedSettings={() => router.push('/income/fixed')}
       overlays={editor.overlays}
     />

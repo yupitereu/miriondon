@@ -60,9 +60,9 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
     icon: Wallet,
     href: '/income',
     children: [
+      { label: '분류 관리', href: '/settings/budget' },
       { label: '월 예산 관리', href: '/income/budget' },
-      { label: '고정 수입', href: '/income/fixed' },
-      { label: '분류 관리', href: '/settings/budget' }
+      { label: '고정 수입', href: '/income/fixed' }
     ]
   },
   {

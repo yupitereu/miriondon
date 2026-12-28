@@ -18,13 +18,13 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ArrowDownCircle, ArrowUpCircle, ChevronRight, CircleHelp, Plus, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, CircleHelp, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { MemberAvatar, PaymentMethodIcon, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { IncomeKindIcon } from '@/features/ledger-income';
-import { formatWon } from '@/shared/lib';
+import { SAVED_ROW_HIGHLIGHT_CLASS, formatWon } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type Rule = LedgerSettingsResponseDto['recurringRules'][number];
@@ -45,7 +45,6 @@ type FixedRuleSectionConfig = {
   badgeColumnLabel: string;
   memberFilterLabel: string;
   methodFilterLabel: string;
-  partyColumnLabel: string;
   amountColumnLabel: string;
   amountTextClass: string;
   buttonVariant: 'income' | 'expense';
@@ -67,7 +66,6 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     badgeColumnLabel: '분류',
     memberFilterLabel: '구성원',
     methodFilterLabel: '입금 계좌',
-    partyColumnLabel: '입금 계좌 · 구성원',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-income',
     buttonVariant: 'income'
@@ -87,7 +85,6 @@ const SECTION_CONFIG: Record<'income' | 'expense', FixedRuleSectionConfig> = {
     badgeColumnLabel: '분류',
     memberFilterLabel: '실사용자',
     methodFilterLabel: '결제 수단',
-    partyColumnLabel: '결제 수단 · 실사용자',
     amountColumnLabel: '예정 금액',
     amountTextClass: 'text-expense',
     buttonVariant: 'expense'
@@ -106,6 +103,7 @@ type FixedRuleSectionProps = {
   methodOrder?: readonly string[];
   onAdd: () => void;
   onEdit: (rule: Rule) => void;
+  highlightedRuleId?: string | null;
 };
 
 const getRuleMethodKey = (rule: Rule) => {
@@ -122,9 +120,8 @@ const getRuleDisplayAmount = (kind: 'income' | 'expense', rule: Rule) => {
 };
 
 /** 고정 수입 또는 고정 지출 목록(검색·필터 + 모바일 구분선 리스트 + 태블릿/PC 테이블) 섹션. */
-export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, resolveMethodVisual, methodOrder, onAdd, onEdit }: FixedRuleSectionProps) => {
+export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolveBadgeLabel, resolveCategoryMeta, resolveMethodLabel, resolveMethodVisual, methodOrder, onAdd, onEdit, highlightedRuleId }: FixedRuleSectionProps) => {
   const config = SECTION_CONFIG[kind];
-  const Icon = kind === 'income' ? ArrowDownCircle : ArrowUpCircle;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(() => new Set());
@@ -133,7 +130,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const enrichedRules = useMemo(() => {
-    const sorted = [...rules].sort((a, b) => a.day - b.day || (a.title || a.payer || '').localeCompare(b.title || b.payer || '', 'ko'));
+    const sorted = [...rules].sort((a, b) => b.day - a.day || (a.title || a.payer || '').localeCompare(b.title || b.payer || '', 'ko'));
     return sorted.map((rule) => {
       const member = resolveMember(kind === 'expense' && rule.personId ? rule.personId : rule.ownerMemberId);
       const badgeLabel = resolveBadgeLabel(rule);
@@ -205,6 +202,15 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
       return true;
     });
   }, [enrichedRules, searchQuery, selectedCategories, selectedMembers, selectedMethods]);
+
+  const renderCategoryIcon = (rule: Rule, badgeLabel: string) => {
+    if (kind === 'income') {
+      return <IncomeKindIcon kind={badgeLabel as IncomeKind} size="sm" withChip />;
+    }
+    const meta = resolveCategoryMeta?.(rule);
+    if (!meta) return null;
+    return <CategoryIconChip name={badgeLabel} iconKey={meta.iconKey} color={getCategoryColorValue(meta.color)} size="sm" />;
+  };
 
   const renderCategoryBadge = (rule: Rule, badgeLabel: string) => {
     if (kind === 'income') {
@@ -328,7 +334,6 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
       <section id={config.id} className="scroll-mt-20 rounded-xl border border-border bg-card p-4 sm:p-5" aria-label={config.ariaLabel}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Icon aria-hidden="true" className={cn('size-4', config.amountTextClass)} />
           <h2 className="text-base font-bold">{config.title}</h2>
           <Popover>
             <PopoverTrigger asChild>
@@ -416,58 +421,72 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
         />
       ) : (
         <>
-          <div className="divide-y divide-border border-t border-border md:hidden">
-            {filteredRules.map(({ rule, member, badgeLabel, methodLabel }) => {
-              const isPaused = rule.status === 'paused';
-              const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
-              const { net, discount } = getRuleDisplayAmount(kind, rule);
-              return (
-                <div
-                  key={rule.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${displayTitle} 수정`}
-                  className={cn(
-                    'flex cursor-pointer flex-col gap-2 py-3 transition-colors last:pb-0 hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                    isPaused && 'opacity-70'
-                  )}
-                  onClick={() => onEdit(rule)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    onEdit(rule);
-                  }}
-                >
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {renderCategoryBadge(rule, badgeLabel)}
-                    <span aria-hidden="true" className="text-muted-foreground">
-                      ·
-                    </span>
-                    <span className="font-medium text-foreground tabular-nums">매월 {rule.day}일</span>
-                    {isPaused ? <Badge variant="warning">일시중지</Badge> : null}
-                  </div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <strong className="block truncate text-sm font-bold text-foreground">{displayTitle}</strong>
-                      {rule.title && rule.payer ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.payer}</p> : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5 leading-5">
-                      <div className="text-right">
-                        <strong className={cn('block text-sm font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
-                          {net === null ? '금액 미입력' : formatWon(net)}
-                        </strong>
-                        {discount > 0 ? <span className="block text-[11px] font-medium whitespace-nowrap text-muted-foreground tabular-nums">할인 -{formatWon(discount)}</span> : null}
+          <div className="-mx-4 overflow-hidden border-t border-border sm:-mx-5 md:hidden">
+            {Array.from(
+              filteredRules.reduce((groups, entry) => {
+                const list = groups.get(entry.rule.day) ?? [];
+                list.push(entry);
+                groups.set(entry.rule.day, list);
+                return groups;
+              }, new Map<number, typeof filteredRules>())
+            ).map(([day, dayItems]) => (
+              <section key={day} aria-label={`매월 ${day}일 ${config.title} 내역`} className="border-t border-border-strong/60 first:border-t-0">
+                <div className="border-b border-border/60 bg-muted/70 px-list-x py-1.5 text-xs font-bold text-foreground/75 tabular-nums">매월 {day}일</div>
+                <div className="divide-y divide-border">
+                  {dayItems.map(({ rule, member, badgeLabel, methodLabel }) => {
+                    const isPaused = rule.status === 'paused';
+                    const displayTitle = rule.payer || rule.title || (kind === 'income' ? '고정 수입' : '고정 지출');
+                    const description = rule.payer && rule.title && rule.title !== rule.payer ? rule.title : null;
+                    const { net, discount } = getRuleDisplayAmount(kind, rule);
+                    return (
+                      <div
+                        key={rule.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${displayTitle} 수정`}
+                        className={cn(
+                          'flex min-h-20 cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                          isPaused && 'opacity-70',
+                          rule.id === highlightedRuleId && SAVED_ROW_HIGHLIGHT_CLASS
+                        )}
+                        onClick={() => onEdit(rule)}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          event.preventDefault();
+                          onEdit(rule);
+                        }}
+                      >
+                        {renderCategoryIcon(rule, badgeLabel)}
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <strong className="truncate text-sm font-bold text-foreground">{displayTitle}</strong>
+                            {isPaused ? (
+                              <Badge variant="warning" className="shrink-0">
+                                일시중지
+                              </Badge>
+                            ) : null}
+                          </div>
+                          {description ? <p className="truncate text-xs leading-snug text-muted-foreground">{description}</p> : null}
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
+                            <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
+                            <span className="truncate">{methodLabel}</span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5 leading-5">
+                          <div className="text-right">
+                            <strong className={cn('block text-sm font-bold whitespace-nowrap tabular-nums', config.amountTextClass)}>
+                              {net === null ? '금액 미입력' : formatWon(net)}
+                            </strong>
+                            {discount > 0 ? <span className="block text-[11px] font-medium whitespace-nowrap text-muted-foreground tabular-nums">할인 -{formatWon(discount)}</span> : null}
+                          </div>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/60" />
+                        </div>
                       </div>
-                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="sm" variant="compact" />
-                    <span className="min-w-0 flex-1 truncate">{methodLabel}</span>
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </section>
+            ))}
           </div>
 
           <div className="hidden overflow-hidden rounded-lg border border-border md:block">
@@ -483,8 +502,11 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                   <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
                     내용
                   </th>
-                  <th scope="col" className="w-36 px-2 py-list-y text-left font-medium whitespace-nowrap lg:w-44">
-                    {config.partyColumnLabel}
+                  <th scope="col" className="w-32 px-2 py-list-y text-left font-medium whitespace-nowrap lg:w-40">
+                    {config.methodFilterLabel}
+                  </th>
+                  <th scope="col" className="w-14 px-2 py-list-y text-center font-medium whitespace-nowrap xl:w-24">
+                    {config.memberFilterLabel}
                   </th>
                   <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-36">
                     {config.amountColumnLabel}
@@ -494,7 +516,8 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
               <tbody className="divide-y divide-border">
                 {filteredRules.map(({ rule, member, badgeLabel, methodKey, methodLabel }) => {
                   const isPaused = rule.status === 'paused';
-                  const displayTitle = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
+                  const displayTitle = rule.payer || rule.title || (kind === 'income' ? '고정 수입' : '고정 지출');
+                  const description = rule.payer && rule.title && rule.title !== rule.payer ? rule.title : null;
                   const { net, discount } = getRuleDisplayAmount(kind, rule);
                   return (
                     <tr
@@ -509,8 +532,9 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         onEdit(rule);
                       }}
                       className={cn(
-                        'cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-                        isPaused && 'opacity-70'
+                        'cursor-pointer transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                        isPaused && 'opacity-70',
+                        rule.id === highlightedRuleId && SAVED_ROW_HIGHLIGHT_CLASS
                       )}
                     >
                       <td className="px-2 py-list-y text-center text-xs">
@@ -521,14 +545,12 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         <div className="flex justify-center">{renderCategoryBadge(rule, badgeLabel)}</div>
                       </td>
                       <td className="px-3 py-list-y">
-                        <p className="truncate font-semibold text-foreground">{rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출')}</p>
+                        <p className="truncate font-semibold text-foreground">{displayTitle}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {rule.title
-                            ? rule.payer || (kind === 'income' ? '지급처 미입력' : `${rule.startMonth.slice(0, 7).replace('-', '.')}부터`)
-                            : `${rule.startMonth.slice(0, 7).replace('-', '.')}부터`}
+                          {description ?? (rule.payer ? `${rule.startMonth.slice(0, 7).replace('-', '.')}부터` : kind === 'income' ? '지급처 미입력' : `${rule.startMonth.slice(0, 7).replace('-', '.')}부터`)}
                         </p>
                       </td>
-                      <td className="px-2 py-list-y">
+                      <td className="min-w-0 px-2 py-list-y">
                         <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
                           {(() => {
                             const visual = resolveMethodVisual?.(methodKey);
@@ -536,9 +558,14 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                           })()}
                           <span className="truncate">{methodLabel}</span>
                         </p>
-                        <div className="mt-0.5 flex items-center gap-1.5">
+                      </td>
+                      <td className="px-2 py-list-y text-center whitespace-nowrap">
+                        <span className="inline-flex justify-center xl:hidden">
+                          <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
+                        </span>
+                        <span className="hidden justify-center xl:inline-flex">
                           <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="compact" />
-                        </div>
+                        </span>
                       </td>
                       <td className="px-3 py-list-y text-right whitespace-nowrap tabular-nums">
                         <p className={cn('font-bold', config.amountTextClass)}>{net === null ? '금액 미입력' : formatWon(net)}</p>

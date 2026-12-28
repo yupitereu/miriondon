@@ -274,6 +274,9 @@ export class IncomeDepositAccountDto {
   @ApiProperty()
   ownerMemberId!: string;
 
+  @ApiPropertyOptional()
+  kind?: string;
+
   @ApiProperty()
   subtype!: string;
 

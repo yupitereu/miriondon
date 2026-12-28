@@ -58,6 +58,11 @@ const cardHasPerformanceCondition = (card?: LedgerSettingsResponseDto['cards'][n
   );
 
 /** 고정 수입·고정 지출 규칙 추가/수정 모달. */
+const getDefaultDepositPaymentMethod = (assets: LedgerSettingsResponseDto['assets'], ownerMemberId: string) => {
+  const match = assets.find((asset) => !asset.inactive && asset.ownerMemberId === ownerMemberId && asset.kind === 'cash_account' && asset.subtype === 'bank_account');
+  return match ? `asset:${match.id}` : 'none';
+};
+
 export const RecurringRuleDialog = ({
   settings,
   kind,
@@ -65,6 +70,7 @@ export const RecurringRuleDialog = ({
   confirmDeleteOnOpen,
   proposal,
   review,
+  onSaved,
   onClose,
   onOpenAssistant: openAssistant
 }: {
@@ -82,6 +88,7 @@ export const RecurringRuleDialog = ({
     onApply: (submission: RecurringSubmission) => void;
     note?: string;
   };
+  onSaved?: (info: { id: string; isEdit: boolean; label: string }) => void;
   onClose: () => void;
   onOpenAssistant?: ((source?: AiChatEntrySource) => void) | null;
 }) => {
@@ -103,10 +110,12 @@ export const RecurringRuleDialog = ({
     const initial = createInitialRecurringRuleForm({ kind, memberId, rule });
     const latestMonth = createdMonthKeys.at(-1);
     const defaultCategoryId = !rule && kind === 'expense' ? settings.categories.find((category) => category.status === 'active')?.id : undefined;
+    const defaultPaymentMethod = !rule && kind === 'income' ? getDefaultDepositPaymentMethod(settings.assets, initial.ownerMemberId) : undefined;
     return {
       ...initial,
       ...(!rule && latestMonth ? { startMonth: parseYearMonth(latestMonth) } : {}),
-      ...(defaultCategoryId ? { categoryId: defaultCategoryId } : {})
+      ...(defaultCategoryId ? { categoryId: defaultCategoryId } : {}),
+      ...(defaultPaymentMethod ? { paymentMethod: defaultPaymentMethod } : {})
     };
   });
   // 바뀐 값으로 바로 열어도 변경 여부는 저장된 원본과 비교한다.
@@ -305,9 +314,15 @@ export const RecurringRuleDialog = ({
         return;
       }
 
-      toast({
-        title: rule ? (kind === 'income' ? '고정 수입을 수정했어요' : '고정 지출을 수정했어요') : kind === 'income' ? '고정 수입을 추가했어요' : '고정 지출을 추가했어요'
-      });
+      const savedId = (result as { id?: string }).id ?? rule?.id;
+      const savedLabel = form.payer.trim() || form.title.trim() || (kind === 'income' ? '고정 수입' : '고정 지출');
+      if (onSaved && savedId) {
+        onSaved({ id: savedId, isEdit: Boolean(rule), label: savedLabel });
+      } else {
+        toast({
+          title: rule ? (kind === 'income' ? '고정 수입을 수정했어요' : '고정 지출을 수정했어요') : kind === 'income' ? '고정 수입을 추가했어요' : '고정 지출을 추가했어요'
+        });
+      }
     },
     onError: (error, action) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -403,7 +418,7 @@ export const RecurringRuleDialog = ({
   const handleDelete = async (closeOnCancel = false) => {
     if (!rule) return;
 
-    const displayLabel = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
+    const displayLabel = rule.payer || rule.title || (kind === 'income' ? '고정 수입' : '고정 지출');
     const ok = await dialog.confirm({
       title: `'${displayLabel}' 고정 ${kind === 'income' ? '수입' : '지출'}을 삭제할까요?`,
       description: '신규 생성 월부터 자동 생성을 멈춰요. 이미 생성된 월의 내역은 그대로 유지돼요.',
@@ -470,6 +485,7 @@ export const RecurringRuleDialog = ({
                 setForm={setForm}
                 owners={owners}
                 activeAccounts={incomeDepositAccounts}
+                resolveDefaultPaymentMethod={!rule ? (ownerMemberId) => getDefaultDepositPaymentMethod(settings.assets, ownerMemberId) : undefined}
                 relatedAssets={incomeRelatedAssets}
                 taxEnabled={incomeTaxEnabled}
                 ownerTaxProfile={ownerTaxProfile}

@@ -32,6 +32,7 @@ export const RecurringIncomeFields = ({
   setForm,
   owners,
   activeAccounts,
+  resolveDefaultPaymentMethod,
   relatedAssets,
   taxEnabled,
   ownerTaxProfile,
@@ -50,6 +51,7 @@ export const RecurringIncomeFields = ({
   setForm: Dispatch<SetStateAction<RecurringRuleFormState>>;
   owners: OwnerOption[];
   activeAccounts: AssetOption[];
+  resolveDefaultPaymentMethod?: (ownerMemberId: string) => string;
   relatedAssets: AssetOption[];
   taxEnabled: boolean;
   ownerTaxProfile: MemberTaxProfile | undefined;
@@ -64,7 +66,39 @@ export const RecurringIncomeFields = ({
   <>
     <Card radius="xl" padding="none" className="min-w-0 gap-3 p-3.5 md:p-4">
       <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+        <div className="flex flex-col gap-1.5 min-[360px]:col-span-2 sm:col-span-1">
+          <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
+            지급처
+          </label>
+          <Input
+            id="recurring-payer"
+            maxLength={50}
+            value={form.payer}
+            placeholder="예: (주)미리온돈"
+            invalid={invalid.includes('payer')}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, payer: event.target.value }));
+              clearInvalid('payer');
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 min-[360px]:col-span-2 sm:col-span-1">
+          <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
+            상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
+          </label>
+          <Input
+            id="recurring-title"
+            maxLength={80}
+            value={form.title}
+            placeholder="예: 정규 월 급여"
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, title: event.target.value }));
+            }}
+          />
+        </div>
+
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1">
             <label className="text-xs font-semibold text-foreground">분류</label>
@@ -142,73 +176,14 @@ export const RecurringIncomeFields = ({
             value={form.ownerMemberId}
             options={owners}
             onChange={(value) => {
-              setForm((prev) => (prev.ownerMemberId === value ? prev : { ...prev, ownerMemberId: value, paymentMethod: 'none' }));
+              setForm((prev) =>
+                prev.ownerMemberId === value
+                  ? prev
+                  : { ...prev, ownerMemberId: value, paymentMethod: resolveDefaultPaymentMethod ? resolveDefaultPaymentMethod(value) : 'none' }
+              );
               clearInvalid('account');
             }}
           />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
-            지급처
-          </label>
-          <Input
-            id="recurring-payer"
-            maxLength={50}
-            value={form.payer}
-            placeholder="예: (주)미리온돈"
-            invalid={invalid.includes('payer')}
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, payer: event.target.value }));
-              clearInvalid('payer');
-            }}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
-            상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
-          </label>
-          <Input
-            id="recurring-title"
-            maxLength={80}
-            value={form.title}
-            placeholder="예: 정규 월 급여"
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, title: event.target.value }));
-            }}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">입금 계좌</label>
-          <Select
-            value={form.paymentMethod === 'none' ? '' : form.paymentMethod}
-            disabled={!activeAccounts.length}
-            onValueChange={(value) => {
-              setForm((prev) => ({ ...prev, paymentMethod: value }));
-              clearInvalid('account');
-            }}
-          >
-            <SelectTrigger invalid={invalid.includes('account')} className="min-w-0">
-              <SelectValue placeholder={activeAccounts.length ? '계좌 선택' : '등록된 계좌 없음'} />
-            </SelectTrigger>
-            <SelectContent>
-              {activeAccounts.length > 0 ? (
-                <SelectGroup>
-                  <SelectLabel>입금 계좌</SelectLabel>
-                  {activeAccounts.map((asset) => (
-                    <SelectItem key={asset.id} value={`asset:${asset.id}`}>
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <PaymentMethodIcon kind={asset.subtype === 'cash' ? 'cash' : 'account'} />
-                        <span className="truncate">{asset.name}</span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ) : null}
-            </SelectContent>
-          </Select>
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -236,19 +211,6 @@ export const RecurringIncomeFields = ({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">예산 반영 방식</label>
-          <Select value={String(form.monthOffset)} onValueChange={(value) => setForm((prev) => ({ ...prev, monthOffset: Number(value) }))}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">입금 당월 예산에 반영</SelectItem>
-              <SelectItem value="1">익월(다음 달) 예산에 배정</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
           <label className="text-xs font-semibold text-foreground">적용 시작월</label>
           <PeriodPicker
             mode="month"
@@ -261,6 +223,50 @@ export const RecurringIncomeFields = ({
             aria-label="적용 시작월 선택"
             className="px-2"
           />
+        </div>
+
+        <div className="flex flex-col gap-1.5 min-[360px]:col-span-2 sm:col-span-1">
+          <label className="text-xs font-semibold text-foreground">입금 계좌</label>
+          <Select
+            value={form.paymentMethod === 'none' ? '' : form.paymentMethod}
+            disabled={!activeAccounts.length}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, paymentMethod: value }));
+              clearInvalid('account');
+            }}
+          >
+            <SelectTrigger invalid={invalid.includes('account')} className="w-full min-w-0">
+              <SelectValue placeholder={activeAccounts.length ? '계좌 선택' : '등록된 계좌 없음'} />
+            </SelectTrigger>
+            <SelectContent>
+              {activeAccounts.length > 0 ? (
+                <SelectGroup>
+                  <SelectLabel>입금 계좌</SelectLabel>
+                  {activeAccounts.map((asset) => (
+                    <SelectItem key={asset.id} value={`asset:${asset.id}`}>
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <PaymentMethodIcon kind={asset.subtype === 'cash' ? 'cash' : 'account'} />
+                        <span className="truncate">{asset.name}</span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ) : null}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5 min-[360px]:col-span-2 sm:col-span-1">
+          <label className="text-xs font-semibold text-foreground">예산 반영 방식</label>
+          <Select value={String(form.monthOffset)} onValueChange={(value) => setForm((prev) => ({ ...prev, monthOffset: Number(value) }))}>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">입금 당월 예산에 반영</SelectItem>
+              <SelectItem value="1">익월(다음 달) 예산에 배정</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </Card>

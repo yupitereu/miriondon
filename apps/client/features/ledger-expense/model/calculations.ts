@@ -788,7 +788,7 @@ export const computeRecoveryBalanceDeltas = (prevRecoveries: readonly ExpenseRec
 
 export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: ExpenseFormContext, myMemberId: string): ExpenseFormDraft => {
   const methods = buildPaymentMethodOptions(context.cards, context.accounts, context.memberNamesById);
-  const firstMethod = methods[0];
+  const firstMethod = methods.find((method) => method.ownerMemberId === myMemberId) ?? methods[0];
   const defaultDay = Math.min(getKstDateParts().day, new Date(viewedMonth.year, viewedMonth.month, 0).getDate());
   const defaultDate = new Date(viewedMonth.year, viewedMonth.month - 1, defaultDay);
   const defaultStatus = firstMethod ? getDefaultPaymentStatusForMethod(firstMethod, defaultDate) : '납부 준비';
@@ -815,7 +815,7 @@ export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: 
     installmentRound: 1,
     installmentPrincipal: null,
     installmentFee: 0,
-    userMemberId: firstMethod?.ownerMemberId ?? myMemberId,
+    userMemberId: myMemberId || firstMethod?.ownerMemberId || '',
     paymentStatus: defaultStatus,
     fundingAssetId: defaultFundingId,
     includeInCardPerformance: true,

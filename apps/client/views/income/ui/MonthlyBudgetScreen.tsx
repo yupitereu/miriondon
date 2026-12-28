@@ -484,7 +484,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <label htmlFor={`mobile-monthly-budget-${item.id}`} className="shrink-0 text-xs text-muted-foreground">
                             월 예산
                           </label>
@@ -494,7 +494,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                             placeholder="0"
                             suffix="원"
                             allowNegative={false}
-                            wrapperClassName="flex-1"
+                            wrapperClassName="w-40"
                             value={draftValue}
                             onValueChange={(value) => {
                               setDraft((current) => ({ ...current, [item.id]: value }));
@@ -511,9 +511,9 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                                 setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
                                 setError('');
                               }}
-                              className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                              className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
                             >
-                              {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                              {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
                             </button>
                           </div>
                         ) : null}
@@ -608,9 +608,9 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                                       setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
                                       setError('');
                                     }}
-                                    className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
+                                    className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
                                   >
-                                    {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
+                                    {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
                                   </button>
                                 ) : null}
                               </div>

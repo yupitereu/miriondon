@@ -24,6 +24,7 @@ export interface IncomeDepositAccountDto {
   id: string;
   name: string;
   ownerMemberId: string;
+  kind?: string;
   subtype: string;
   status: string;
 }

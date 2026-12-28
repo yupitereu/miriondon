@@ -48,7 +48,8 @@ export const useIncomeEditorController = ({
   assetStates,
   fixedIncomeRules,
   createdMonthKeys,
-  Editor = IncomeEditor
+  Editor = IncomeEditor,
+  onSaveSuccess
 }: {
   activeLedgerId: string;
   periodMonth: PeriodMonthValue;
@@ -58,6 +59,7 @@ export const useIncomeEditorController = ({
   fixedIncomeRules: IncomeEditorProps['fixedIncomeRules'];
   createdMonthKeys: ReadonlySet<string>;
   Editor?: ComponentType<IncomeEditorProps>;
+  onSaveSuccess?: (info: { incomeId: string; isEdit: boolean; label: string; netAmount: number; budgetMonth: string }) => void | Promise<void>;
 }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -197,8 +199,19 @@ export const useIncomeEditorController = ({
       if (formatMonth(periodMonth) !== variables.payload.budgetMonth) {
         setPeriodMonth?.(targetPeriod);
       }
-      toast({ title: variables.options.existing ? '수입을 수정했어요' : '수입을 추가했어요' });
       await invalidateIncomeAndSettlement(variables.ledgerId, affectsExpectedIncome || Boolean(result.adjustedAccount));
+      if (onSaveSuccess) {
+        const label = variables.payload.payer || variables.payload.title || '수입';
+        await onSaveSuccess({
+          incomeId: result.id,
+          isEdit: Boolean(variables.options.existing),
+          label,
+          netAmount: nextNetTotal,
+          budgetMonth: variables.payload.budgetMonth
+        });
+      } else {
+        toast({ title: variables.options.existing ? '수입을 수정했어요' : '수입을 추가했어요' });
+      }
 
       const role = data?.role ?? 'member';
       if (takeHomeChanged) promptBudgetAdjustment(result.affectedMonths, variables.payload.budgetMonth, role);

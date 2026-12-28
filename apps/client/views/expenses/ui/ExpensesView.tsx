@@ -97,6 +97,7 @@ export type ExpensesViewProps = {
   onLedgerChange: (ledgerId: string) => void;
   onAddExpense: () => void;
   onEditExpense: (record: ExpenseOccurrenceRecordDto) => void;
+  highlightedExpenseId?: string | null;
   overlays?: ReactNode;
 };
 
@@ -112,6 +113,7 @@ export const ExpensesView = ({
   onLedgerChange,
   onAddExpense,
   onEditExpense,
+  highlightedExpenseId,
   overlays
 }: ExpensesViewProps) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -625,7 +627,11 @@ export const ExpensesView = ({
                                 key={item.record.id}
                                 type="button"
                                 onClick={() => onEditExpense(item.record)}
-                                className="flex min-h-21 w-full cursor-pointer items-center gap-3 bg-muted/20 px-list-x py-list-y text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary"
+                                data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                                className={cn(
+                                  'flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary',
+                                  item.record.id === highlightedExpenseId ? 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25' : 'bg-muted/20'
+                                )}
                               >
                                 <span className="opacity-75">{renderCategoryIconStack(item.categories)}</span>
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -672,7 +678,11 @@ export const ExpensesView = ({
                         key={item.record.id}
                         type="button"
                         onClick={() => onEditExpense(item.record)}
-                        className="flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                        className={cn(
+                          'flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary',
+                          item.record.id === highlightedExpenseId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25'
+                        )}
                       >
                         {renderCategoryIconStack(item.categories)}
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -759,7 +769,15 @@ export const ExpensesView = ({
 
                   {isUpcomingOpen
                     ? upcomingExpenses.map((item) => (
-                        <tr key={item.record.id} onClick={() => onEditExpense(item.record)} className="cursor-pointer bg-muted/20 transition-colors hover:bg-muted/40">
+                        <tr
+                          key={item.record.id}
+                          onClick={() => onEditExpense(item.record)}
+                          data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                          className={cn(
+                            'cursor-pointer transition-colors duration-500 hover:bg-muted/40',
+                            item.record.id === highlightedExpenseId ? 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25' : 'bg-muted/20'
+                          )}
+                        >
                           <td className="px-2 py-3.5 text-center text-xs font-semibold text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                           <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground/75">
                             <div className="flex justify-center opacity-80 xl:hidden">{renderCategoryIconStack(item.categories)}</div>
@@ -812,7 +830,12 @@ export const ExpensesView = ({
                     <tr
                       key={item.record.id}
                       onClick={() => onEditExpense(item.record)}
-                      className={cn('cursor-pointer transition-colors hover:bg-muted/40', index === 0 && upcomingExpenses.length > 0 && 'border-t-2 border-border-strong/50')}
+                      data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                      className={cn(
+                        'cursor-pointer transition-colors duration-500 hover:bg-muted/40',
+                        index === 0 && upcomingExpenses.length > 0 && 'border-t-2 border-border-strong/50',
+                        item.record.id === highlightedExpenseId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25'
+                      )}
                     >
                       <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                       <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground">

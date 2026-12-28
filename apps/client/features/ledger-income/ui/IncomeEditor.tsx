@@ -163,6 +163,15 @@ type PendingBalanceConfirmation =
   | { kind: 'save'; payload: CreateIncomeRequest; options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode } }
   | { kind: 'delete'; draft: IncomeEditorDraft };
 
+const getDefaultDepositAccountId = (accounts: readonly IncomeDepositAccountDto[], ownerMemberId: string) =>
+  accounts.find(
+    (account) =>
+      account.ownerMemberId === ownerMemberId &&
+      account.status === 'active' &&
+      account.subtype === 'bank_account' &&
+      (!account.kind || account.kind === 'cash_account')
+  )?.id ?? '';
+
 /** 수입 내역을 편집하고 입금 상태에 따라 잔액 반영 여부를 확인한 뒤 저장을 호출자에게 맡긴다. */
 export const IncomeEditor = ({
   ledgerId,
@@ -208,13 +217,18 @@ export const IncomeEditor = ({
     closeTimerRef.current = setTimeout(done, 220);
   };
 
-  const [draft, setDraft] = useState<IncomeEditorDraft>(() => reviewDraft ?? initialDraft);
+  const [resolvedInitialDraft] = useState<IncomeEditorDraft>(() =>
+    !initialDraft.existing && !initialDraft.accountId
+      ? { ...initialDraft, accountId: getDefaultDepositAccountId(depositAccounts, initialDraft.ownerMemberId) }
+      : initialDraft
+  );
+  const [draft, setDraft] = useState<IncomeEditorDraft>(() => reviewDraft ?? resolvedInitialDraft);
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIncomeIds, setSelectedFixedIncomeIds] = useState<Set<string>>(() => new Set());
   const [pendingFixedIncomeRules, setPendingFixedIncomeRules] = useState<readonly LedgerSettingsResponseDto['recurringRules'][number][] | null>(null);
   const [fixedIncomeSaving, setFixedIncomeSaving] = useState(false);
   const [pendingBalanceConfirmation, setPendingBalanceConfirmation] = useState<PendingBalanceConfirmation | null>(null);
-  const [initialSnapshot] = useState(() => JSON.stringify(initialDraft));
+  const [initialSnapshot] = useState(() => JSON.stringify(resolvedInitialDraft));
   const statusManuallyChanged = useRef(false);
   const monthManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.month && initialDraft.date && initialDraft.month !== initialDraft.date.slice(0, 7)));
   const attributionManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.date && initialDraft.attributionMonth !== initialDraft.date.slice(0, 7)));
@@ -582,7 +596,7 @@ export const IncomeEditor = ({
                       >
                         <Checkbox
                           checked={selectedFixedIncomeIds.has(rule.id)}
-                          aria-label={`${rule.title || rule.payer || '고정 수입'} 선택`}
+                          aria-label={`${rule.payer || rule.title || '고정 수입'} 선택`}
                           onCheckedChange={(checked) =>
                             setSelectedFixedIncomeIds((current) => {
                               const next = new Set(current);
@@ -593,10 +607,10 @@ export const IncomeEditor = ({
                           }
                         />
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
-                          <span className="truncate text-sm font-semibold text-foreground">{rule.title || rule.payer || '고정 수입'}</span>
+                          <span className="truncate text-sm font-semibold text-foreground">{rule.payer || rule.title || '고정 수입'}</span>
                           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                             <MemberAvatar ledgerId={ledgerId} memberId={rule.ownerMemberId} size="xs" variant="description" />
-                            {rule.payer && rule.payer !== rule.title ? <span className="min-w-0 truncate">· {rule.payer}</span> : null}
+                            {rule.payer && rule.title && rule.title !== rule.payer ? <span className="min-w-0 truncate">· {rule.title}</span> : null}
                           </span>
                         </span>
                         <span className="shrink-0 text-sm font-bold tabular-nums text-income">{formatWon(amount)}</span>
@@ -620,6 +634,16 @@ export const IncomeEditor = ({
                   <h3 className="text-sm font-bold text-foreground">수입 정보</h3>
                 </div>
                 <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+                  <div className="min-[360px]:col-span-2 sm:col-span-1">
+                    <Field label="지급처">
+                      {(id) => <Input id={id} maxLength={50} invalid={Boolean(invalidFields?.payer)} value={draft.payer} onChange={(event) => update('payer', event.target.value)} />}
+                    </Field>
+                  </div>
+
+                  <div className="min-[360px]:col-span-2 sm:col-span-1">
+                    <Field label="상세내역 (선택)">{(id) => <Input id={id} maxLength={80} value={draft.title} onChange={(event) => update('title', event.target.value)} />}</Field>
+                  </div>
+
                   <Field
                     label="분류"
                     help={
@@ -684,36 +708,40 @@ export const IncomeEditor = ({
                         options={members.map(({ id: memberId }) => ({ id: memberId }))}
                         onChange={(ownerMemberId) =>
                           setDraft((current) =>
-                            current.ownerMemberId === ownerMemberId ? current : { ...current, ownerMemberId, accountId: '', details: { ...current.details, businessId: undefined } }
+                            current.ownerMemberId === ownerMemberId
+                              ? current
+                              : {
+                                  ...current,
+                                  ownerMemberId,
+                                  accountId: current.existing ? '' : getDefaultDepositAccountId(depositAccounts, ownerMemberId),
+                                  details: { ...current.details, businessId: undefined }
+                                }
                           )
                         }
                       />
                     )}
                   </Field>
 
-                  <Field label="지급처">
-                    {(id) => <Input id={id} maxLength={50} invalid={Boolean(invalidFields?.payer)} value={draft.payer} onChange={(event) => update('payer', event.target.value)} />}
-                  </Field>
-
-                  <Field label="상세내역 (선택)">{(id) => <Input id={id} maxLength={80} value={draft.title} onChange={(event) => update('title', event.target.value)} />}</Field>
-
-                  <Field label="입금 계좌" help={<p className="text-muted-foreground">구성원 본인이 소유한 계좌만 입금 계좌로 선택할 수 있어요.</p>}>
+                  <Field label="입금일">
                     {(id) => (
-                      <Select value={draft.accountId} disabled={!ownerAccounts.length} onValueChange={(value) => update('accountId', value)}>
-                        <SelectTrigger id={id} invalid={Boolean(invalidFields?.accountId)} className="min-w-0">
-                          <SelectValue placeholder={ownerAccounts.length ? '계좌 선택' : '등록된 계좌 없음'} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ownerAccounts.map((account) => (
-                            <SelectItem key={account.id} value={account.id}>
-                              <span className="inline-flex min-w-0 items-center gap-1.5">
-                                <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
-                                <span className="truncate">{account.name}</span>
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <DatePicker
+                        id={id}
+                        value={parseDate(draft.date)}
+                        invalid={Boolean(invalidFields?.date)}
+                        onChange={(date) => {
+                          const nextMonth = date ? formatMonth({ year: date.getFullYear(), month: date.getMonth() + 1 }) : null;
+                          setDraft((current) => ({
+                            ...current,
+                            date: formatDate(date),
+                            month: nextMonth && !monthManuallyChanged.current ? nextMonth : current.month,
+                            attributionMonth: nextMonth && !attributionManuallyChanged.current ? nextMonth : current.attributionMonth,
+                            status: date && isFutureTransactionDate(date) ? 'pending' : date && !statusManuallyChanged.current ? (isPastTransactionDate(date) ? 'received' : 'pending') : current.status
+                          }));
+                        }}
+                        presets={[]}
+                        placeholder="날짜 선택"
+                        className="min-w-0"
+                      />
                     )}
                   </Field>
 
@@ -764,30 +792,30 @@ export const IncomeEditor = ({
                     )}
                   </Field>
 
-                  <Field label="입금일">
-                    {(id) => (
-                      <DatePicker
-                        id={id}
-                        value={parseDate(draft.date)}
-                        invalid={Boolean(invalidFields?.date)}
-                        onChange={(date) => {
-                          const nextMonth = date ? formatMonth({ year: date.getFullYear(), month: date.getMonth() + 1 }) : null;
-                          setDraft((current) => ({
-                            ...current,
-                            date: formatDate(date),
-                            month: nextMonth && !monthManuallyChanged.current ? nextMonth : current.month,
-                            attributionMonth: nextMonth && !attributionManuallyChanged.current ? nextMonth : current.attributionMonth,
-                            status: date && isFutureTransactionDate(date) ? 'pending' : date && !statusManuallyChanged.current ? (isPastTransactionDate(date) ? 'received' : 'pending') : current.status
-                          }));
-                        }}
-                        presets={[]}
-                        placeholder="날짜 선택"
-                        className="min-w-0"
-                      />
-                    )}
-                  </Field>
+                  <div className="min-[360px]:col-span-2 sm:col-span-1">
+                    <Field label="입금 계좌" help={<p className="text-muted-foreground">구성원 본인이 소유한 계좌만 입금 계좌로 선택할 수 있어요.</p>}>
+                      {(id) => (
+                        <Select value={draft.accountId} disabled={!ownerAccounts.length} onValueChange={(value) => update('accountId', value)}>
+                          <SelectTrigger id={id} invalid={Boolean(invalidFields?.accountId)} className="w-full min-w-0">
+                            <SelectValue placeholder={ownerAccounts.length ? '계좌 선택' : '등록된 계좌 없음'} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ownerAccounts.map((account) => (
+                              <SelectItem key={account.id} value={account.id}>
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                  <span className="truncate">{account.name}</span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </Field>
+                  </div>
 
-                  <Field label="예산 반영월" help={'이 수입을 예산에 반영할 월을 선택해 주세요.\n입금일과 다른 월을 선택할 수 있어요.'}>
+                  <div className="min-[360px]:col-span-2 sm:col-span-1">
+                    <Field label="예산 반영월" help={'이 수입을 예산에 반영할 월을 선택해 주세요.\n입금일과 다른 월을 선택할 수 있어요.'}>
                     {(id) => {
                       const value = parseMonth(draft.month);
                       return value ? (
@@ -810,7 +838,8 @@ export const IncomeEditor = ({
                         />
                       ) : null;
                     }}
-                  </Field>
+                    </Field>
+                  </div>
                 </div>
               </section>
 

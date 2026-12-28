@@ -1,19 +1,20 @@
 'use client';
 
 import { toast, type PeriodMonthValue } from '@repo/ui-composition';
-import { Button, Card, CardContent } from '@repo/ui-core';
+import { Button, Card, CardContent, ToastAction } from '@repo/ui-core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ExpensesView } from './ExpensesView';
 
 import { useAssetStates } from '@/entities/asset';
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { applyExpenseAssistantPatch, toExpenseFormDraft, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
+import { applyExpenseAssistantPatch, monthlyExpensesQueryKey, monthlyExpensesQueryOptions, toExpenseFormDraft, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
 import { LedgerMonthPicker, useLedgerMonthPeriod } from '@/features/settlement-budget';
-import { useAssistantReview } from '@/shared/lib';
+import { formatWon, useAssistantReview } from '@/shared/lib';
+import type { ExpensesMonthlyResponseDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, ExpenseFormOverlayWithAssistant } from '@/widgets/app-shell';
 
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
@@ -22,6 +23,14 @@ const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.fin
 export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValue }) => {
   const queryClient = useQueryClient();
   const { selectedLedgerId, selectLedger } = useLedgerSelection();
+  const [highlightedExpenseId, setHighlightedExpenseId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    },
+    []
+  );
 
   const profile = useRequiredLedgerProfile();
 
@@ -69,6 +78,31 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
     loadAdjustments: async (targetPeriod) => {
       const fundsData = fundsQuery.data ?? (await queryClient.fetchQuery(monthlyFundsQueryOptions(activeLedgerId, targetPeriod.year, targetPeriod.month)).catch(() => null));
       return fundsData?.adjustments ?? [];
+    },
+    onSaveSuccess: ({ occurrenceId, isEdit, payload }) => {
+      setHighlightedExpenseId(occurrenceId);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => setHighlightedExpenseId((current) => (current === occurrenceId ? null : current)), 6000);
+      const amount = Math.max(0, Number(payload.approvedAmount || 0) - Number(payload.cardDiscount || 0));
+      const [yearStr, monthStr] = payload.budgetMonth.split('-');
+      const targetPeriod = { year: Number(yearStr) || periodMonth.year, month: Number(monthStr) || periodMonth.month };
+      toast({
+        title: isEdit ? '지출을 수정했어요' : '지출을 추가했어요',
+        description: `${payload.merchant || '지출'} · ${formatWon(amount)}`,
+        duration: 6000,
+        action: (
+          <ToastAction
+            altText="방금 저장한 지출 보기"
+            onClick={() => {
+              const cached = queryClient.getQueryData<ExpensesMonthlyResponseDto>(monthlyExpensesQueryKey(activeLedgerId, targetPeriod.year, targetPeriod.month));
+              const target = cached?.expenses.find((item) => item.id === occurrenceId);
+              if (target) editor.openEdit(target, targetPeriod);
+            }}
+          >
+            보기
+          </ToastAction>
+        )
+      });
     },
     FormOverlayComponent: ExpenseFormOverlayWithAssistant
   });
@@ -165,6 +199,7 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
       onLedgerChange={selectLedger}
       onAddExpense={editor.openCreate}
       onEditExpense={(record) => editor.openEdit(record, periodMonth)}
+      highlightedExpenseId={highlightedExpenseId}
       overlays={editor.overlays}
     />
   );
