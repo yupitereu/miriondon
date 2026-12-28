@@ -23,6 +23,7 @@ import {
   installments,
   ledgerInvitations,
   ledgerMembers,
+  ledgers,
   receivableReceipts,
   receivables
 } from '../../infra/database/schema';
@@ -42,7 +43,7 @@ import { matchExpenseDuplicates, type ExistingExpenseCandidate } from './ai-expe
 import { resolveExpenseSplits } from './ai-expense-splits';
 import { productGuideTopics, readProductGuide } from './ai-product-guide';
 import { AiRulesService } from './ai-rules.service';
-import type { AiIncomeLineDto, AiDraftItemDto, AiDuplicateCandidateDto, AiModelDraftItem } from './ai.dto';
+import type { AiDraftItemDto, AiDuplicateCandidateDto, AiExpenseTaxInfoDto, AiIncomeLineDto, AiModelDraftItem } from './ai.dto';
 
 export type AiToolDefinition = {
   type: 'function';
@@ -464,27 +465,50 @@ export class AiToolsService {
   }
 
   private async loadMemberNamesMap(ledgerId: string, key: Buffer) {
-    const memberRows = await this.db.orm
-      .select({
-        id: ledgerMembers.id,
-        userId: ledgerMembers.userId,
-        displayNameCipher: ledgerMembers.displayNameCipher,
-        role: ledgerMembers.role,
-        status: ledgerMembers.status
-      })
-      .from(ledgerMembers)
-      .where(and(eq(ledgerMembers.ledgerId, ledgerId), isNull(ledgerMembers.hiddenAt)));
+    const [[ledgerRow], memberRows] = await Promise.all([
+      this.db.orm.select({ taxRecordingEnabled: ledgers.taxRecordingEnabled }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
+      this.db.orm
+        .select({
+          id: ledgerMembers.id,
+          userId: ledgerMembers.userId,
+          displayNameCipher: ledgerMembers.displayNameCipher,
+          taxProfileCipher: ledgerMembers.taxProfileCipher,
+          role: ledgerMembers.role,
+          status: ledgerMembers.status
+        })
+        .from(ledgerMembers)
+        .where(and(eq(ledgerMembers.ledgerId, ledgerId), isNull(ledgerMembers.hiddenAt)))
+    ]);
 
     const map = new Map<string, string>();
+    const taxProfiles = new Map<string, { isWorker: boolean; isBusiness: boolean; businesses: { id: string; name: string; active: boolean }[] }>();
     for (const row of memberRows) {
       map.set(row.id, sanitize(this.decryptText(key, ledgerId, 'ledger_members', row.id, 'display_name', row.displayNameCipher) ?? '구성원', 40));
+      const rawTaxText = this.decryptText(key, ledgerId, 'ledger_members', row.id, 'tax_profile', row.taxProfileCipher);
+      if (rawTaxText) {
+        try {
+          const parsed = JSON.parse(rawTaxText) as {
+            taxStatus?: string;
+            isWorker?: boolean;
+            isBusiness?: boolean;
+            businesses?: { id: string; name: string; active: boolean }[];
+          };
+          const businesses = Array.isArray(parsed.businesses) ? parsed.businesses : [];
+          const hasActiveBusiness = businesses.some((business) => business.active);
+          const isWorker = parsed.taxStatus === '근로자' || (parsed.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(parsed.isWorker);
+          const isBusiness = hasActiveBusiness || Boolean(parsed.isBusiness);
+          taxProfiles.set(row.id, { isWorker, isBusiness, businesses });
+        } catch {
+          // 손상된 세무 프로필은 무시한다.
+        }
+      }
     }
-    return { memberRows, memberNames: map };
+    return { memberRows, memberNames: map, memberTaxProfiles: taxProfiles, taxRecordingEnabled: Boolean(ledgerRow?.taxRecordingEnabled) };
   }
 
   async loadBaseContext(currentUserId: string, ledgerId: string, ledgerName: string, key: Buffer) {
     const { year, month } = getKstYearMonth();
-    const [{ memberRows, memberNames }, categoryRows, assetRows, cardRows, { rules: preferences }] = await Promise.all([
+    const [{ memberRows, memberNames, memberTaxProfiles, taxRecordingEnabled = false }, categoryRows, assetRows, cardRows, { rules: preferences }] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
       this.db.orm
         .select({ id: categories.id, name: categories.name })
@@ -541,12 +565,29 @@ export class AiToolsService {
     return {
       preferences: { shared: preferences.shared, personal: preferences.personal },
       ledgerName: sanitize(ledgerName, 60),
+      taxRecordingEnabled,
       today: getKstDateParts(new Date()).iso,
       currentMonth: `${year}년 ${month}월`,
       myMemberName: myMember ? (memberNames.get(myMember.id) ?? null) : null,
       members: memberRows
         .filter((m) => m.status === 'joined' || m.status === 'pending' || m.status === 'unjoined')
-        .map((m) => ({ name: memberNames.get(m.id) ?? '구성원', role: m.role, status: m.status })),
+        .map((m) => {
+          const profile = taxRecordingEnabled ? memberTaxProfiles?.get(m.id) : undefined;
+          return {
+            name: memberNames.get(m.id) ?? '구성원',
+            role: m.role,
+            status: m.status,
+            ...(profile
+              ? {
+                  taxProfile: {
+                    isWorker: profile.isWorker,
+                    isBusiness: profile.isBusiness,
+                    businesses: profile.businesses.filter((b) => b.active).map((b) => b.name)
+                  }
+                }
+              : {})
+          };
+        }),
       categories: categoryRows.map((row) => sanitize(row.name, 40)).filter(Boolean),
       assets: (() => {
         const currentMemberId = memberRows.find((m) => m.userId === currentUserId)?.id ?? null;
@@ -1723,7 +1764,7 @@ export class AiToolsService {
     incomeSources: ReadonlyMap<string, IncomeSource> = new Map()
   ): Promise<AiDraftItemDto[]> {
     const todayIso = getKstDateParts(new Date()).iso;
-    const [{ memberRows, memberNames }, categoryRows, cardRows, assetRows] = await Promise.all([
+    const [{ memberRows, memberNames, memberTaxProfiles, taxRecordingEnabled = false }, categoryRows, cardRows, assetRows] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
       this.db.orm
         .select({ id: categories.id, name: categories.name })
@@ -1940,6 +1981,42 @@ export class AiToolsService {
       }
     }
 
+    const resolveExpenseTaxInfo = (
+      rawTaxInfo: AiModelDraftItem['taxInfo'],
+      ownerId: string | null,
+      isCard: boolean,
+      totalAmount: number | null
+    ): AiExpenseTaxInfoDto | undefined => {
+      if (!taxRecordingEnabled || !rawTaxInfo || !ownerId) return undefined;
+      const profile = memberTaxProfiles?.get(ownerId);
+      if (!profile) return undefined;
+      const wantsBusiness = profile.isBusiness && (rawTaxInfo.taxScope === 'business' || rawTaxInfo.isBusinessExpense === true);
+      if (wantsBusiness) {
+        const activeBusinesses = profile.businesses.filter((b) => b.active);
+        const matchedBusiness = rawTaxInfo.businessName ? matchByName(activeBusinesses, rawTaxInfo.businessName) : activeBusinesses.length === 1 ? activeBusinesses[0] : null;
+        const vat =
+          typeof rawTaxInfo.inputVatAmount === 'number' && rawTaxInfo.inputVatAmount > 0 && (totalAmount == null || rawTaxInfo.inputVatAmount <= totalAmount)
+            ? rawTaxInfo.inputVatAmount
+            : null;
+        return {
+          taxScope: 'business',
+          isBusinessExpense: true,
+          ...(matchedBusiness ? { businessId: matchedBusiness.id } : {}),
+          ...(rawTaxInfo.proofType ? { proofType: rawTaxInfo.proofType } : {}),
+          ...(vat !== null ? { inputVatAmount: vat } : {})
+        };
+      }
+      if (!profile.isWorker) return undefined;
+      const yearEndTaxType = rawTaxInfo.yearEndTaxType ?? null;
+      const cashReceiptType = !isCard ? (rawTaxInfo.cashReceiptType ?? null) : null;
+      if (!yearEndTaxType && !cashReceiptType) return undefined;
+      return {
+        taxScope: 'worker',
+        ...(yearEndTaxType ? { yearEndTaxType } : {}),
+        ...(cashReceiptType ? { cashReceiptType } : {})
+      };
+    };
+
     const existingIncomeById = new Map(existingIncomes.map((inc) => [inc.id, inc]));
 
     return rawDrafts.map((raw, idx) => {
@@ -2028,6 +2105,12 @@ export class AiToolsService {
           cardPoints: card ? (source ? source.points : raw.cardPoints) : null,
           includeInCardPerformance: performance === false ? false : card ? (source ? source.performance : raw.includeInCardPerformance) : null,
           hasPerformanceCondition: performance,
+          ...(isExpense
+            ? (() => {
+                const resolvedTaxInfo = resolveExpenseTaxInfo(raw.taxInfo, card?.ownerMemberId ?? asset?.ownerMemberId ?? matchedMember?.id ?? null, Boolean(card), amount);
+                return resolvedTaxInfo ? { taxInfo: resolvedTaxInfo } : {};
+              })()
+            : {}),
           memo: null,
           status: isExpense ? 'needs_preparation' : 'pending',
           incomeType: isExpense ? null : (incomeSource?.incomeType ?? raw.incomeType),
@@ -2105,6 +2188,10 @@ export class AiToolsService {
           prepaidAmount: raw.prepaidAmount ?? null,
           prepaidReceiptType: raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null,
           prepaidReceiptAmount: raw.prepaidAmount && raw.prepaidReceiptType !== '미발급' ? (raw.prepaidReceiptAmount ?? null) : null,
+          ...(() => {
+            const resolvedTaxInfo = resolveExpenseTaxInfo(raw.taxInfo, matchedCard?.ownerMemberId ?? matchedAsset?.ownerMemberId ?? memberId, Boolean(matchedCard), amount);
+            return resolvedTaxInfo ? { taxInfo: resolvedTaxInfo } : {};
+          })(),
           cardPoints: raw.cardPoints ?? null,
           date,
           title,

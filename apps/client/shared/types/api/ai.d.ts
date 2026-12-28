@@ -141,6 +141,16 @@ export interface AiDuplicateCandidateDto {
   categoryName: string | null;
 }
 
+export interface AiExpenseTaxInfoDto {
+  taxScope?: "worker" | "business" | null;
+  yearEndTaxType?: "일반 공제 (카드·현금영수증)" | "의료비" | "교육비" | "기부금" | "대중교통" | "전통시장" | "도서·공연·문화" | null;
+  cashReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  isBusinessExpense?: boolean | null;
+  businessId?: string | null;
+  proofType?: "세금계산서" | "계산서" | "신용·체크카드" | "현금영수증(지출증빙)" | "간이영수증·기타" | null;
+  inputVatAmount?: number | null;
+}
+
 export interface AiDraftItemDto {
   userExcluded?: boolean;
   sourceRowId?: string | null;
@@ -167,6 +177,7 @@ export interface AiDraftItemDto {
   prepaidAmount?: number | null;
   prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
   prepaidReceiptAmount?: number | null;
+  taxInfo?: AiExpenseTaxInfoDto | null;
   id: string;
   kind: "expense" | "income";
   date: string;
