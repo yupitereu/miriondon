@@ -289,12 +289,27 @@ export const AssetEditDialog = ({
                   description={
                     privateBlocked
                       ? '연결된 카드 또는 고정 거래가 있어 비공개로 전환할 수 없어요.'
-                      : '나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래·결산·AI에서 제외돼요.'
+                      : '나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래 선택·AI에서 제외돼요. 기존 지출·회수 내역의 계좌명은 다른 구성원에게 ‘비공개 자산’으로 표시돼요.'
                   }
                   checked={isPrivate}
                   disabled={busy || privateBlocked}
                   onCheckedChange={(checked) => {
                     const nextChecked = checked === true;
+                    if (!asset.isPrivate && nextChecked) {
+                      void (async () => {
+                        const confirmed = await dialog.confirm({
+                          title: '비공개 자산으로 전환할까요?',
+                          description:
+                            '이 자산으로 기록된 기존 지출·회수 내역의 계좌명은 다른 구성원에게 ‘비공개 자산’으로 표시돼요. 기존 내역을 그대로 공개하고 싶다면 취소 후, 같은 세부유형의 새로운 비공개 자산을 추가해 주세요.',
+                          confirmText: '비공개로 전환',
+                          cancelText: '취소'
+                        });
+                        if (!confirmed) return;
+                        setIsPrivate(true);
+                        setOwnerMemberId(asset.ownerMemberId);
+                      })();
+                      return;
+                    }
                     setIsPrivate(nextChecked);
                     if (nextChecked) setOwnerMemberId(asset.ownerMemberId);
                   }}

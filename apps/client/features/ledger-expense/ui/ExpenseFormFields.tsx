@@ -14,13 +14,15 @@ import {
   PopoverTrigger,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectSeparator,
   SelectTrigger,
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { CircleHelp, Plus, X } from 'lucide-react';
+import { CircleHelp, Lock, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -119,6 +121,18 @@ export const ExpenseFormFields = ({
 
   const activeCategories = categories.filter((c) => c.status === 'active' || draft.splits.some((s) => s.categoryId === c.id));
   const depositAccounts = accounts.filter((a) => a.status === 'active' || draft.recoveries.some((r) => r.depositAccountId === a.id));
+  const groupedDepositAccounts = (() => {
+    const groups = new Map<string, ExpenseAccountOptionDto[]>();
+    for (const account of depositAccounts) {
+      const key = account.ownerMemberId || '';
+      const bucket = groups.get(key) ?? [];
+      bucket.push(account);
+      groups.set(key, bucket);
+    }
+    const memberOrder = new Map(members.map((member, index) => [member.id, index]));
+    return Array.from(groups.entries()).sort(([a], [b]) => (memberOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (memberOrder.get(b) ?? Number.MAX_SAFE_INTEGER));
+  })();
+  const shouldGroupDepositAccounts = groupedDepositAccounts.length > 1;
 
   const handleAddSplit = () => {
     const expectedTotal = draft.paymentPlan === 'installment' ? metrics.principal : metrics.approved;
@@ -1373,7 +1387,7 @@ export const ExpenseFormFields = ({
                       <div className="flex flex-col gap-1">
                         <span className="text-xs font-semibold text-foreground">입금 계좌</span>
                         <Select
-                          value={isDepositUnavailable ? undefined : rec.depositAccountId || undefined}
+                          value={rec.depositAccountId || undefined}
                           onValueChange={(value) =>
                             onChange({
                               ...draft,
@@ -1381,26 +1395,48 @@ export const ExpenseFormFields = ({
                             })
                           }
                         >
-                          <SelectTrigger
-                            aria-label={`입금 계좌 ${index + 1}`}
-                            invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id] || isDepositUnavailable)}
-                          >
+                          <SelectTrigger aria-label={`입금 계좌 ${index + 1}`} invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id])}>
                             <SelectValue placeholder="입금 계좌 선택" />
                           </SelectTrigger>
                           <SelectContent>
-                            {depositAccounts.map((account) => (
-                              <SelectItem key={account.id} value={account.id}>
-                                <span className="inline-flex min-w-0 items-center gap-1.5">
-                                  <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
-                                  <span className="truncate">{account.name}</span>
+                            {isDepositUnavailable ? (
+                              <SelectItem value={rec.depositAccountId}>
+                                <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                                  <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+                                  <span className="truncate">비공개 자산</span>
                                 </span>
                               </SelectItem>
-                            ))}
+                            ) : null}
+                            {shouldGroupDepositAccounts
+                              ? groupedDepositAccounts.map(([ownerKey, groupAccounts], groupIndex) => {
+                                  const ownerName = ownerKey ? (memberNamesById.get(ownerKey) ?? '구성원') : '기타';
+                                  return (
+                                    <SelectGroup key={ownerKey || 'other'} className={groupIndex > 0 ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
+                                      <SelectLabel className="flex items-center gap-1.5 py-1.5 text-[11px] font-bold text-muted-foreground">
+                                        {ownerKey ? <MemberAvatar ledgerId={ledgerId} memberId={ownerKey} size="xs" variant="avatar" /> : null}
+                                        <span>{ownerName}</span>
+                                      </SelectLabel>
+                                      {groupAccounts.map((account) => (
+                                        <SelectItem key={account.id} value={account.id}>
+                                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                                            <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                            <span className="truncate">{account.name}</span>
+                                          </span>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectGroup>
+                                  );
+                                })
+                              : depositAccounts.map((account) => (
+                                  <SelectItem key={account.id} value={account.id}>
+                                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                                      <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                      <span className="truncate">{account.name}</span>
+                                    </span>
+                                  </SelectItem>
+                                ))}
                           </SelectContent>
                         </Select>
-                        {isDepositUnavailable ? (
-                          <p className="text-[11px] font-medium text-warning break-keep">기존 계좌가 비공개 처리되어 공개 계좌를 다시 선택해 주세요.</p>
-                        ) : null}
                       </div>
                     );
                   })()}
