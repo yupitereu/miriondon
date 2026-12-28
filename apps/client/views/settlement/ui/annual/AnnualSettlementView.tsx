@@ -181,14 +181,14 @@ export const AnnualSettlementView = ({
     .sort((a, b) => b.spent - a.spent);
   const totalAnnualCatSpent = annualCategoryTotals.reduce((acc, item) => acc + item.spent, 0);
   const topAnnualCategories =
-    annualCategoryTotals.length > 4
+    annualCategoryTotals.length > 6
       ? [
-          ...annualCategoryTotals.slice(0, 3),
+          ...annualCategoryTotals.slice(0, 5),
           {
             id: '__rest__',
-            name: `외 ${annualCategoryTotals.length - 3}개`,
+            name: `외 ${annualCategoryTotals.length - 5}개`,
             iconKey: undefined,
-            spent: annualCategoryTotals.slice(3).reduce((acc, item) => acc + item.spent, 0),
+            spent: annualCategoryTotals.slice(5).reduce((acc, item) => acc + item.spent, 0),
             color: 'hsl(var(--muted-foreground) / 0.45)'
           }
         ]
