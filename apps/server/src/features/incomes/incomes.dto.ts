@@ -252,6 +252,9 @@ export class IncomeMemberTaxProfileDto {
   @ApiProperty({ type: Boolean })
   isBusiness!: boolean;
 
+  @ApiPropertyOptional({ type: Boolean })
+  isFreelancer?: boolean;
+
   @ApiProperty({ type: [IncomeMemberBusinessDto] })
   businesses!: IncomeMemberBusinessDto[];
 }

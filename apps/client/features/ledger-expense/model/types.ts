@@ -16,7 +16,7 @@ export type PaymentPlan = 'lump-sum' | 'installment';
 export type InstallmentType = 'interest-free' | 'interest';
 export type PaymentStatus = ExpensePaymentStatusLabel;
 export type PaymentMethodKind = 'card' | 'account' | 'cash';
-export type ExpenseTaxScope = 'worker' | 'business';
+export type ExpenseTaxScope = 'worker' | 'freelancer' | 'business';
 
 export type ExpenseTaxInfo = {
   taxScope?: ExpenseTaxScope;

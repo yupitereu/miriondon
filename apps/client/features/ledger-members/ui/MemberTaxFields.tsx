@@ -25,6 +25,7 @@ export const getMemberTaxSummaryBadges = (profile: MemberTaxProfile | undefined)
   if (!profile) return ['미설정'];
   const badges: string[] = [];
   if (profile.taxStatus) badges.push(profile.taxStatus);
+  if (profile.isFreelancer) badges.push('프리랜서');
   const activeBusinesses = profile.businesses.filter((item) => item.active);
   if (activeBusinesses.length > 0) {
     badges.push(`사업자 ${activeBusinesses.length}개`);
@@ -292,19 +293,23 @@ export const useMemberBusinessSubView = ({
 export const MemberTaxFields = ({
   taxProfile,
   onTaxStatusChange,
+  onIsFreelancerChange,
   onAddBusiness,
   onEditBusiness
 }: {
   taxProfile: MemberTaxProfile;
   onTaxStatusChange: (status: LedgerTaxStatus) => void;
+  onIsFreelancerChange?: (isFreelancer: boolean) => void;
   onAddBusiness: () => void;
   onEditBusiness: (business: MemberBusinessRecord) => void;
 }) => {
   return (
     <MemberTaxSettingsPanel
       taxStatus={taxProfile.taxStatus ? TAX_STATUS_TO_VALUE[taxProfile.taxStatus] : undefined}
+      isFreelancer={taxProfile.isFreelancer}
       businesses={taxProfile.businesses}
       onTaxStatusChange={(status) => onTaxStatusChange(TAX_VALUE_TO_STATUS[status])}
+      onIsFreelancerChange={onIsFreelancerChange}
       onAddBusiness={onAddBusiness}
       onEditBusiness={onEditBusiness}
     />

@@ -255,7 +255,11 @@ export const IncomeEditor = ({
   const ownerAccounts = depositAccounts.filter((account) => account.ownerMemberId === draft.ownerMemberId && (account.status === 'active' || account.id === initialDraft.accountId));
 
   const isOtherReceipt = draft.kind === INCOME_TYPE_LABELS.other_receipt;
-  const incomeTaxEnabled = taxRecordingEnabled && !isOtherReceipt;
+  const ownerTaxInfo = ownerMember?.taxProfile;
+  const hasOwnerTaxEligibility = Boolean(
+    ownerTaxInfo?.isWorker || ownerTaxInfo?.isFreelancer || ownerTaxInfo?.isBusiness || ownerTaxInfo?.businesses.some((b) => b.active)
+  );
+  const incomeTaxEnabled = taxRecordingEnabled && !isOtherReceipt && hasOwnerTaxEligibility;
   const { selectedBusinessId, employmentInvalid, invalidServiceRange, invalidDetailAmountKeys } = resolveIncomeTaxMeta({
     kind: draft.kind,
     taxEnabled: incomeTaxEnabled,
@@ -804,7 +808,7 @@ export const IncomeEditor = ({
                     )}
                   </Field>
 
-                  <div className={budgetMonthExpanded || draft.month !== draft.date.slice(0, 7) || Boolean(invalidFields?.month) ? 'min-[360px]:col-span-2 sm:col-span-1' : 'min-[360px]:col-span-2'}>
+                  <div className={budgetMonthExpanded || draft.month !== draft.date.slice(0, 7) || Boolean(invalidFields?.month) ? 'min-w-0' : 'min-[360px]:col-span-2'}>
                     <Field label="입금 계좌" help={<p className="text-muted-foreground">구성원 본인이 소유한 계좌만 입금 계좌로 선택할 수 있어요.</p>}>
                       {(id) => (
                         <Select value={draft.accountId} disabled={!ownerAccounts.length} onValueChange={(value) => update('accountId', value)}>
@@ -827,7 +831,7 @@ export const IncomeEditor = ({
                   </div>
 
                   {budgetMonthExpanded || draft.month !== draft.date.slice(0, 7) || Boolean(invalidFields?.month) ? (
-                    <div className="min-[360px]:col-span-2 sm:col-span-1">
+                    <div className="min-w-0">
                       <Field label="예산 반영월" help={'이 수입을 예산에 반영할 월을 선택해 주세요.\n입금일과 다른 월을 선택할 수 있어요.'}>
                       {(id) => {
                         const value = parseMonth(draft.month);

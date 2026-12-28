@@ -68,7 +68,7 @@ export class LedgerMemberSettingsController {
     schema: {
       type: 'object',
       required: ['businesses'],
-      properties: { taxStatus: { type: 'string', enum: ['해당 없음', '근로자', '근로자의 부양가족'] }, businesses: { type: 'array', items: { type: 'object', additionalProperties: true } } }
+      properties: { taxStatus: { type: 'string', enum: ['해당 없음', '근로자', '근로자의 부양가족'] }, isFreelancer: { type: 'boolean' }, businesses: { type: 'array', items: { type: 'object', additionalProperties: true } } }
     }
   })
   @ApiOkResponse({ type: LedgerOkDto })
@@ -127,7 +127,7 @@ export class LedgerMemberSettingsController {
     schema: {
       type: 'object',
       required: ['businesses'],
-      properties: { taxStatus: { type: 'string', enum: ['해당 없음', '근로자', '근로자의 부양가족'] }, businesses: { type: 'array', items: { type: 'object', additionalProperties: true } } }
+      properties: { taxStatus: { type: 'string', enum: ['해당 없음', '근로자', '근로자의 부양가족'] }, isFreelancer: { type: 'boolean' }, businesses: { type: 'array', items: { type: 'object', additionalProperties: true } } }
     }
   })
   @ApiOkResponse({ type: LedgerOkDto })

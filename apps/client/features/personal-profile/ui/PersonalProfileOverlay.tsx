@@ -127,7 +127,13 @@ export const PersonalProfileOverlay = ({
       onOpenChange={onOpenChange}
       onLogout={onLogout}
       logoutPending={logoutPending}
-      onTaxSaved={(profile) => queryClient.setQueryData<OnboardingTaxProfileResponseDto>(TAX_PROFILE_QUERY_KEY, { profile })}
+      onTaxSaved={(profile) => {
+        queryClient.setQueryData<OnboardingTaxProfileResponseDto>(TAX_PROFILE_QUERY_KEY, { profile });
+        void queryClient.invalidateQueries({ queryKey: ['ledger-settings'] });
+        void queryClient.invalidateQueries({
+          predicate: (query) => Array.isArray(query.queryKey) && query.queryKey[0] === 'ledgers' && (query.queryKey[2] === 'expenses' || query.queryKey[2] === 'incomes')
+        });
+      }}
     />
   );
 };
@@ -301,6 +307,9 @@ const ProfileContent = ({
                         const nextStatus = status === 'none' ? '해당 없음' : status === 'worker' ? '근로자' : '근로자의 부양가족';
                         if (nextStatus !== taxProfile.taxStatus) updateTax({ ...taxProfile, taxStatus: nextStatus });
                       }}
+                      onIsFreelancerChange={(isFreelancer) => {
+                        updateTax({ ...taxProfile, taxStatus: taxProfile.taxStatus ?? '해당 없음', isFreelancer });
+                      }}
                       onAddBusiness={business.openAdd}
                       onEditBusiness={business.openEdit}
                     />
@@ -390,11 +399,13 @@ class TaxProfileErrorBoundary extends Component<{ children: ReactNode; onRetry: 
 const TaxSettingsContent = ({
   taxProfile,
   onTaxStatusChange,
+  onIsFreelancerChange,
   onAddBusiness,
   onEditBusiness
 }: {
   taxProfile: MemberTaxProfile;
   onTaxStatusChange: (status: 'none' | 'worker' | 'dependent') => void;
+  onIsFreelancerChange: (isFreelancer: boolean) => void;
   onAddBusiness: () => void;
   onEditBusiness: (business: MemberTaxProfile['businesses'][number]) => void;
 }) => {
@@ -407,8 +418,10 @@ const TaxSettingsContent = ({
   return (
     <MemberTaxSettingsPanel
       taxStatus={profile.taxStatus === '해당 없음' ? 'none' : profile.taxStatus === '근로자' ? 'worker' : profile.taxStatus === '근로자의 부양가족' ? 'dependent' : undefined}
+      isFreelancer={profile.isFreelancer ?? taxProfile.isFreelancer}
       businesses={taxProfile.businesses}
       onTaxStatusChange={onTaxStatusChange}
+      onIsFreelancerChange={onIsFreelancerChange}
       onAddBusiness={onAddBusiness}
       onEditBusiness={onEditBusiness}
     />

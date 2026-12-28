@@ -262,8 +262,18 @@ export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 
     onSuccess: async (_response, { target, profile }) => {
       if (target.kind === 'profile') {
         queryClient.setQueryData<OnboardingTaxProfileResponseDto>(['profile', 'tax'], { profile });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['ledger-settings'] }),
+          queryClient.invalidateQueries({
+            predicate: (query) => Array.isArray(query.queryKey) && query.queryKey[0] === 'ledgers' && (query.queryKey[2] === 'expenses' || query.queryKey[2] === 'incomes')
+          })
+        ]);
       } else {
-        await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }),
+          queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId, 'expenses'] }),
+          queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId, 'incomes'] })
+        ]);
       }
     },
     onError: () => {

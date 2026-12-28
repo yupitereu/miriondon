@@ -33,4 +33,11 @@ export { MemberAvatar, type MemberAvatarSize, type MemberAvatarVariant } from '.
 export { FundingAccountSelect } from './ui/FundingAccountSelect';
 export { InstitutionLogo, resolveInstitutionLogoCode, type InstitutionLogoSize } from './ui/InstitutionLogo';
 export { MemberSelect } from './ui/MemberSelect';
+export {
+  ExpenseTaxSection,
+  type ExpenseTaxSectionBusinessItem,
+  type ExpenseTaxSectionProps,
+  type ExpenseTaxSectionScope,
+  type ExpenseTaxSectionValue
+} from './ui/ExpenseTaxSection';
 export { PaymentMethodIcon, PaymentMethodSelect, type PaymentMethodSelectOption, type PaymentMethodVisual } from './ui/PaymentMethodSelect';

@@ -157,7 +157,7 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
   const client = new QueryClient();
   const onChange = vi.fn();
   const draft = makeDraft({ paymentPlan: 'lump-sum', paymentAmount: 40680, splits: [{ id: 'food', categoryId: 'cat-1', amount: 40680, discount: 0, installmentFee: 0 }] });
-  const form = (value: ExpenseFormDraft) => (
+  const form = (value: ExpenseFormDraft, formMembers: ExpenseMemberOptionDto[] = members) => (
     <QueryClientProvider client={client}>
       <ExpenseFormFields
         ledgerId="ledger-1"
@@ -165,13 +165,14 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
         methods={methods}
         accounts={accounts}
         categories={categories}
-        members={members}
+        members={formMembers}
         memberNamesById={memberNamesById}
         taxRecordingEnabled
         onChange={onChange}
       />
     </QueryClientProvider>
   );
+  const workerMembers: ExpenseMemberOptionDto[] = [{ id: 'member-1', taxProfile: { isWorker: true, isBusiness: false, businesses: [] } }];
   const { rerender } = render(form(draft));
   fireEvent.click(screen.getByRole('button', { name: '선불금·포인트' }));
   const help = screen.getByRole('button', { name: '선불금·포인트 사용 안내' });
@@ -184,6 +185,8 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
   expect(next).toMatchObject({ paymentAmount: 40680, prepaidAmount: 3460, splits: [{ amount: 40680 }] });
   rerender(form(next));
   expect(screen.getByLabelText('카드 승인 금액')).toBe(screen.getByDisplayValue('40,680'));
+  // 결제수단 소유자가 세무 항목 해당없음이면 선불금 현금영수증(세무 정보)을 노출하지 않는다.
+  expect(screen.queryByRole('button', { name: /세무 정보/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '할인' }));
   const discountHelp = screen.getByRole('button', { name: '할인 금액 안내' });
   fireEvent.click(discountHelp);
@@ -192,11 +195,11 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
   expect(screen.queryAllByText('실결제 금액')).toHaveLength(0);
   rerender(form({ ...next, cardDiscount: 1000 }));
   expect(screen.getAllByText('실결제 금액')).toHaveLength(1);
-  rerender(form(next));
+  rerender(form(next, workerMembers));
   expect(screen.queryByLabelText('선불금 발급 금액')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /세무 정보/ }));
   expect(screen.queryByLabelText('선불금 발급 금액')).toBeNull();
-  rerender(form({ ...next, prepaidReceiptType: '소득공제용' }));
+  rerender(form({ ...next, prepaidReceiptType: '소득공제용' }, workerMembers));
   expect(screen.getByLabelText('선불금 발급 금액')).toBeTruthy();
   fireEvent.click(screen.getAllByRole('button', { name: '닫기' })[0]!);
   expect(onChange.mock.lastCall?.[0]).toMatchObject({ paymentAmount: 40680, prepaidAmount: null, splits: [{ amount: 40680 }] });

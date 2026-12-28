@@ -227,6 +227,9 @@ export const LedgerMemberEditOverlay = ({
                           <MemberTaxFields
                             taxProfile={memberEditorTaxProfile}
                             onTaxStatusChange={(taxStatus: LedgerTaxStatus) => onPersistTaxProfile({ ...memberEditorTaxProfile, taxStatus })}
+                            onIsFreelancerChange={(isFreelancer) =>
+                              onPersistTaxProfile({ ...memberEditorTaxProfile, taxStatus: memberEditorTaxProfile.taxStatus ?? '해당 없음', isFreelancer })
+                            }
                             onAddBusiness={memberTaxSubView.openAdd}
                             onEditBusiness={memberTaxSubView.openEdit}
                           />
@@ -474,6 +477,9 @@ export const LedgerOutsiderEditOverlay = ({
                     <MemberTaxFields
                       taxProfile={outsiderEditorTaxProfile}
                       onTaxStatusChange={(taxStatus: LedgerTaxStatus) => onPersistTaxProfile({ ...outsiderEditorTaxProfile, taxStatus })}
+                      onIsFreelancerChange={(isFreelancer) =>
+                        onPersistTaxProfile({ ...outsiderEditorTaxProfile, taxStatus: outsiderEditorTaxProfile.taxStatus ?? '해당 없음', isFreelancer })
+                      }
                       onAddBusiness={outsiderTaxSubView.openAdd}
                       onEditBusiness={outsiderTaxSubView.openEdit}
                     />

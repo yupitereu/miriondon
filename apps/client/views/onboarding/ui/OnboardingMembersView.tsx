@@ -212,6 +212,7 @@ export const OnboardingMembersView = () => {
                     <MemberTaxFields
                       taxProfile={activeTaxProfile}
                       onTaxStatusChange={(status) => patchTaxProfile(manageTaxKey, (prev) => ({ ...prev, taxStatus: status }))}
+                      onIsFreelancerChange={(isFreelancer) => patchTaxProfile(manageTaxKey, (prev) => ({ ...prev, taxStatus: prev.taxStatus ?? '해당 없음', isFreelancer }))}
                       onAddBusiness={taxSubView.openAdd}
                       onEditBusiness={taxSubView.openEdit}
                     />
@@ -227,6 +228,7 @@ export const OnboardingMembersView = () => {
                     <MemberTaxFields
                       taxProfile={activeTaxProfile}
                       onTaxStatusChange={(status) => patchTaxProfile(manageTaxKey, (prev) => ({ ...prev, taxStatus: status }))}
+                      onIsFreelancerChange={(isFreelancer) => patchTaxProfile(manageTaxKey, (prev) => ({ ...prev, taxStatus: prev.taxStatus ?? '해당 없음', isFreelancer }))}
                       onAddBusiness={taxSubView.openAdd}
                       onEditBusiness={taxSubView.openEdit}
                     />

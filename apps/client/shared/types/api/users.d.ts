@@ -60,6 +60,7 @@ export interface BusinessDto {
 
 export interface TaxProfileDto {
   taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  isFreelancer?: boolean;
   businesses: BusinessDto[];
 }
 
@@ -70,6 +71,7 @@ export interface OnboardingTaxProfileResponseDto {
 /** PATCH /profile/tax — request body */
 export interface UpdateProfileTaxRequest {
   taxStatus?: "해당 없음" | "근로자" | "근로자의 부양가족";
+  isFreelancer?: boolean;
   businesses: ({
     id: string;
     name: string;

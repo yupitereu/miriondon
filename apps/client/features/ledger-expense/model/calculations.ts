@@ -465,7 +465,7 @@ export const validateExpenseTaxInfo = (taxInfo: ExpenseTaxInfo | undefined, chec
   const errors: string[] = [];
   let businessId = false;
   let inputVatAmount = false;
-  const isBusinessTaxSelected = taxInfo?.taxScope === 'business' || Boolean(taxInfo?.isBusinessExpense);
+  const isBusinessTaxSelected = taxInfo?.taxScope === 'business' || (Boolean(taxInfo?.isBusinessExpense) && taxInfo?.taxScope !== 'freelancer');
 
   if (checkTaxInfo && isBusinessTaxSelected && !taxInfo?.businessId) {
     errors.push('사업 경비에 연결할 사업자를 선택해 주세요.');

@@ -162,7 +162,10 @@ export const RecurringRuleDialog = ({
 
   const ownerTaxProfile = resolveOwnerTaxProfile(form.ownerMemberId);
   const retainedRecordBusinessId = typeof rule?.incomeDetails?.businessId === 'string' ? rule.incomeDetails.businessId : undefined;
-  const incomeTaxEnabled = kind === 'income' && taxEnabled && form.incomeType !== INCOME_TYPE_LABELS.other_receipt;
+  const hasIncomeOwnerTaxEligibility = Boolean(
+    (ownerTaxProfile?.taxStatus && ownerTaxProfile.taxStatus !== '해당 없음') || ownerTaxProfile?.isFreelancer || ownerTaxProfile?.businesses.some((b) => b.active)
+  );
+  const incomeTaxEnabled = kind === 'income' && taxEnabled && form.incomeType !== INCOME_TYPE_LABELS.other_receipt && hasIncomeOwnerTaxEligibility;
   const taxMeta = resolveIncomeTaxMeta({
     kind: form.incomeType,
     taxEnabled: incomeTaxEnabled,

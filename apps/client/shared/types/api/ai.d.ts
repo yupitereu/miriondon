@@ -1,3 +1,5 @@
+import type { ExpenseYearEndTaxType } from "@repo/domain";
+
 /**
  * This file was auto-generated from OpenAPI spec.
  * Do not make direct changes to the file.
@@ -141,8 +143,8 @@ export interface AiDuplicateCandidateDto {
 }
 
 export interface AiExpenseTaxInfoDto {
-  taxScope?: "worker" | "business" | null;
-  yearEndTaxType?: "일반 공제 (카드·현금영수증)" | "의료비" | "교육비" | "기부금" | "대중교통" | "전통시장" | "도서·공연·문화" | null;
+  taxScope?: "worker" | "freelancer" | "business" | null;
+  yearEndTaxType?: ExpenseYearEndTaxType | null;
   cashReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
   isBusinessExpense?: boolean | null;
   businessId?: string | null;

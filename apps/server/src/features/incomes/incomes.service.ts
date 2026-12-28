@@ -108,14 +108,26 @@ export class IncomesService {
       const referencedAssetIds = new Set(incomeRows.map((row) => row.assetId));
 
       const members: IncomeMemberDto[] = memberRows.map((row) => {
-        const taxProfile = parseJsonSafe<IncomeMemberTaxProfileDto>(decrypt(row.taxProfileCipher, 'ledger_members', row.id, 'tax_profile'));
+        const rawTaxProfile = parseJsonSafe<{
+          taxStatus?: string;
+          isWorker?: boolean;
+          isBusiness?: boolean;
+          isFreelancer?: boolean;
+          businesses?: IncomeMemberTaxProfileDto['businesses'];
+        }>(decrypt(row.taxProfileCipher, 'ledger_members', row.id, 'tax_profile'));
+        const businesses = Array.isArray(rawTaxProfile?.businesses) ? rawTaxProfile.businesses : [];
+        const hasActiveBusiness = businesses.some((business) => business.active);
+        const isWorker = rawTaxProfile?.taxStatus === '근로자' || (rawTaxProfile?.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(rawTaxProfile?.isWorker);
+        const isBusiness = hasActiveBusiness || Boolean(rawTaxProfile?.isBusiness);
+        const isFreelancer = Boolean(rawTaxProfile?.isFreelancer);
         return {
           id: row.id,
-          taxProfile: taxProfile
+          taxProfile: rawTaxProfile
             ? {
-                isWorker: Boolean(taxProfile.isWorker),
-                isBusiness: Boolean(taxProfile.isBusiness),
-                businesses: Array.isArray(taxProfile.businesses) ? taxProfile.businesses : []
+                isWorker,
+                isBusiness,
+                isFreelancer,
+                businesses
               }
             : null
         };

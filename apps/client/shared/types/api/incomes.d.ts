@@ -12,6 +12,7 @@ export interface IncomeMemberBusinessDto {
 export interface IncomeMemberTaxProfileDto {
   isWorker: boolean;
   isBusiness: boolean;
+  isFreelancer?: boolean;
   businesses: IncomeMemberBusinessDto[];
 }
 

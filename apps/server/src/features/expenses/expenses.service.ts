@@ -384,18 +384,21 @@ export class ExpensesService {
           taxStatus?: string;
           isWorker?: boolean;
           isBusiness?: boolean;
+          isFreelancer?: boolean;
           businesses?: ExpenseMemberTaxProfileDto['businesses'];
         }>(decrypt(row.taxProfileCipher, 'ledger_members', row.id, 'tax_profile'));
         const businesses = Array.isArray(rawTaxProfile?.businesses) ? rawTaxProfile.businesses : [];
         const hasActiveBusiness = businesses.some((business) => business.active);
         const isWorker = rawTaxProfile?.taxStatus === '근로자' || (rawTaxProfile?.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(rawTaxProfile?.isWorker);
         const isBusiness = hasActiveBusiness || Boolean(rawTaxProfile?.isBusiness);
+        const isFreelancer = Boolean(rawTaxProfile?.isFreelancer);
         return {
           id: row.id,
           taxProfile: rawTaxProfile
             ? {
                 isWorker,
                 isBusiness,
+                isFreelancer,
                 businesses
               }
             : null

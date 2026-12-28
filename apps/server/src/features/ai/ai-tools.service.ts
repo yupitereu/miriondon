@@ -489,6 +489,7 @@ export class AiToolsService {
             taxStatus?: string;
             isWorker?: boolean;
             isBusiness?: boolean;
+            isFreelancer?: boolean;
             businesses?: { id: string; name: string; active: boolean }[];
           };
           const businesses = Array.isArray(parsed.businesses) ? parsed.businesses : [];
