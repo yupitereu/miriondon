@@ -393,12 +393,7 @@ export const FundsView = ({
   };
 
   const handleSaveAdjustment = async (assetId: string, sourceAssetId: string | null, nextAmount: number, memo: string) => {
-    try {
-      await onSaveAdjustment(assetId, sourceAssetId, nextAmount, memo);
-      setAdjustDialogState((prev) => ({ ...prev, open: false }));
-    } catch {
-      setAdjustDialogState((prev) => ({ ...prev, open: false }));
-    }
+    await onSaveAdjustment(assetId, sourceAssetId, nextAmount, memo);
   };
 
   const handleDirectStatusTransition = (targetStatus: ExpensePaymentStatusLabel) => {
@@ -428,6 +423,23 @@ export const FundsView = ({
       setReleaseTargetStatus(targetStatus);
       setReleaseDialogOpen(true);
     }
+  };
+
+  const handleGroupStatusTransition = (targetStatus: '납부 대기' | '납부 완료') => {
+    if (adjustingTransactions.length === 0) return;
+    if (targetStatus === '납부 완료' && adjustingTransactions.some((item) => isFutureIsoDate(item.transactionDate))) {
+      void dialog.alert({
+        title: '납부 완료로 변경할 수 없어요',
+        description: '미래 거래일이 포함된 내역은 납부 완료로 변경할 수 없어요.'
+      });
+      return;
+    }
+    const targetIds = new Set(adjustingTransactions.map((item) => item.id));
+    setReviewTarget(null);
+    setExcludedIds(new Set(visibleItems.filter((item) => !targetIds.has(item.id)).map((item) => item.id)));
+    setAdjustDialogState((prev) => ({ ...prev, open: false }));
+    if (targetStatus === '납부 대기') setPrepareConfirmOpen(true);
+    else setCompleteConfirmOpen(true);
   };
 
   const openAccountDetails = (group: FundAccountGroupSummary) => setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
@@ -1125,6 +1137,7 @@ export const FundsView = ({
         transactions={adjustingTransactions}
         isPending={isAdjustmentPending}
         onSave={(assetId, sourceAssetId, nextAdj, memo) => void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo)}
+        onStatusTransition={handleGroupStatusTransition}
       />
 
       {createAdjustOpen ? (

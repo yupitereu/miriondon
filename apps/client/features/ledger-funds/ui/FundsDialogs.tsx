@@ -10,6 +10,7 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Button, Input, NoticeBox, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
+import { ArrowRight } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 
 import { formatSignedWon, formatWon } from '@/shared/lib';
@@ -28,6 +29,7 @@ type AdjustmentEditDialogProps = {
   transactions: readonly FundTransactionItemDto[];
   isPending?: boolean;
   onSave: (assetId: string, sourceAssetId: string | null, nextAdjustment: number, memo: string) => void;
+  onStatusTransition?: (targetStatus: '납부 대기' | '납부 완료') => void;
 };
 
 export const AdjustmentEditDialog = ({
@@ -41,7 +43,8 @@ export const AdjustmentEditDialog = ({
   groupTotal,
   transactions,
   isPending = false,
-  onSave
+  onSave,
+  onStatusTransition
 }: AdjustmentEditDialogProps) => {
   const [amount, setAmount] = useState<number | null>(() => initialAdjustment);
   const [memo, setMemo] = useState(adjustmentMemo);
@@ -50,6 +53,7 @@ export const AdjustmentEditDialog = ({
 
   const signedAdjustment = Math.trunc(amount ?? 0);
   const previewNeeded = Math.max(0, groupTotal + signedAdjustment);
+  const hasChanges = signedAdjustment !== initialAdjustment || memo.trim() !== adjustmentMemo.trim();
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -62,12 +66,21 @@ export const AdjustmentEditDialog = ({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-3">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>계좌별 현황</ResponsiveOverlayTitle>
-            <ResponsiveOverlayDescription>
-              {sourceAccountName}에서 {account.name}(으)로 옮길 준비 금액의 조정을 수정해요.
-            </ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
 
           <ResponsiveOverlayBody className="gap-3">
+            <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-xs">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-muted-foreground">송금 계좌</p>
+                <p className="truncate font-semibold text-foreground">{sourceAccountName}</p>
+              </div>
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-muted-foreground">결제 계좌</p>
+                <p className="truncate font-semibold text-foreground">{account.name}</p>
+              </div>
+            </div>
+
             <section className="flex flex-col gap-1.5">
               <h3 className="text-xs font-semibold text-foreground">
                 거래 내역 <span className="font-normal text-muted-foreground">{transactions.length}건</span>
@@ -96,14 +109,28 @@ export const AdjustmentEditDialog = ({
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">조정 금액</span>
-                {signedAdjustment !== 0 ? (
-                  <button type="button" onClick={() => setAmount(0)} className="text-[11px] font-semibold text-primary hover:underline">
-                    0원으로 초기화
-                  </button>
-                ) : null}
+                <div className="flex items-center gap-2 text-[11px] tabular-nums">
+                  {signedAdjustment !== initialAdjustment ? (
+                    <button type="button" onClick={() => setAmount(initialAdjustment)} className="font-medium text-muted-foreground hover:text-foreground hover:underline">
+                      원래 금액 {formatSignedWon(initialAdjustment)}
+                    </button>
+                  ) : null}
+                  {signedAdjustment !== 0 ? (
+                    <button type="button" onClick={() => setAmount(0)} className="font-semibold text-primary hover:underline">
+                      0원으로 초기화
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
-              <NumberInput allowNegative aria-label="조정 금액" value={amount} onValueChange={setAmount} suffix="원" placeholder="예: -15,000 또는 15,000" />
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <NumberInput allowNegative aria-label="조정 금액" value={amount} onValueChange={setAmount} suffix="원" placeholder="예: -15,000 또는 15,000" />
+                </div>
+                <Button type="submit" variant="primary" size="md" className="shrink-0" disabled={isPending || !hasChanges}>
+                  {isPending ? '저장 중...' : '저장'}
+                </Button>
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -117,7 +144,7 @@ export const AdjustmentEditDialog = ({
               <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span>거래 합계 {formatWon(groupTotal)}</span>
                 <span>
-                  조정 금액 {formatSignedWon(signedAdjustment)} · {signedAdjustment > 0 ? '준비 금액에 더해요' : signedAdjustment < 0 ? '준비 금액에서 빼요' : '변화 없음'}
+                  조정 금액 {formatSignedWon(signedAdjustment)}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 font-bold text-foreground">
@@ -127,14 +154,16 @@ export const AdjustmentEditDialog = ({
             </div>
           </ResponsiveOverlayBody>
 
-          <ResponsiveOverlayFooter>
-            <Button type="button" variant="outline" size="md" disabled={isPending} onClick={() => onOpenChange(false)}>
-              취소
-            </Button>
-            <Button type="submit" variant="primary" size="md" disabled={isPending}>
-              {isPending ? '저장 중...' : '저장'}
-            </Button>
-          </ResponsiveOverlayFooter>
+          {onStatusTransition && transactions.length > 0 ? (
+            <ResponsiveOverlayFooter className="grid w-full grid-cols-2 gap-2 sm:grid">
+              <Button type="button" variant="outline" size="md" className="w-full" disabled={isPending} onClick={() => onStatusTransition('납부 완료')}>
+                납부 완료로 변경
+              </Button>
+              <Button type="button" variant="primary" size="md" className="w-full" disabled={isPending} onClick={() => onStatusTransition('납부 대기')}>
+                납부 대기로 변경
+              </Button>
+            </ResponsiveOverlayFooter>
+          ) : null}
         </form>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
