@@ -395,11 +395,10 @@ export const AssetsView = ({
       <NoticeBox variant="warning">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs leading-5 font-medium text-foreground tabular-nums break-keep">
-            생활비 예상 잔액이 {currentMonthLabel} 남은 예산보다{' '}
+            남은 예산보다{' '}
             <strong className="font-bold text-warning">
-              {formatWon(Math.abs(livingBudgetDiff))} {livingBudgetDiff > 0 ? '더 많아요' : '더 적어요'}
+              {formatWon(Math.abs(livingBudgetDiff))} {livingBudgetDiff > 0 ? '많아요' : '적어요'}
             </strong>
-            .
           </span>
           <button
             type="button"
