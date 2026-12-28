@@ -308,7 +308,7 @@ export const AssetsScreen = () => {
         reorderGroups={reorderGroups}
         orderDraftByGroup={orderDraftByGroup}
         isSavingOrder={reorderMutation.isPending}
-        onStartReorder={startReorder}
+        onStartReorder={() => startReorder()}
         onCancelReorder={() => {
           setIsReordering(false);
           setOrderDraftByGroup({});

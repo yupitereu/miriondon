@@ -425,7 +425,7 @@ export const AssetsView = ({
     ) : (
       <div className="flex shrink-0 items-center gap-1.5">
         {!hasActiveFilters && canReorderAssets && onStartReorder ? (
-          <Button type="button" variant="outline" size={size} aria-label="자산 순서 변경" onClick={onStartReorder}>
+          <Button type="button" variant="outline" size={size} aria-label="자산 순서 변경" onClick={() => onStartReorder()}>
             <ArrowUpDown className="size-3.5" />
             <span>순서 변경</span>
           </Button>
