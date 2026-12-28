@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type InputEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type InputEvent, type KeyboardEvent, type MouseEvent } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -64,6 +64,30 @@ const parseNumericInput = (raw: string, allowNegative: boolean): { displayDigits
   };
 };
 
+const countDigitsAndMinus = (text: string, allowNegative: boolean): number => {
+  const normalized = text.replace(/−/g, '-');
+  let count = 0;
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i]!;
+    if (ch >= '0' && ch <= '9') count += 1;
+    else if (allowNegative && ch === '-' && count === 0) count += 1;
+  }
+  return count;
+};
+
+const caretIndexForCount = (formatted: string, targetCount: number, allowNegative: boolean): number => {
+  if (targetCount <= 0) return 0;
+  let count = 0;
+  for (let i = 0; i < formatted.length; i += 1) {
+    const ch = formatted[i]!;
+    if ((ch >= '0' && ch <= '9') || (allowNegative && ch === '-' && count === 0)) {
+      count += 1;
+      if (count >= targetCount) return i + 1;
+    }
+  }
+  return formatted.length;
+};
+
 const NumberInput = ({
   value,
   defaultValue,
@@ -85,11 +109,23 @@ const NumberInput = ({
   const [uncontrolledValue, setUncontrolledValue] = useState<number | null>(defaultValue ?? null);
   const [pendingMinus, setPendingMinus] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
   const selectAllOnMouseUpRef = useRef(false);
   const startedWithZeroRef = useRef(false);
 
   const currentNumber = isControlled ? (value ?? null) : uncontrolledValue;
   const displayValue = pendingMinus && currentNumber === null ? '-' : formatNumericDisplay(currentNumber, formatThousands);
+
+  useLayoutEffect(() => {
+    const targetCount = pendingCaretRef.current;
+    if (targetCount === null) return;
+    pendingCaretRef.current = null;
+    const el = inputRef.current;
+    if (!el || document.activeElement !== el) return;
+    const nextPos = caretIndexForCount(displayValue, targetCount, allowNegative);
+    el.setSelectionRange(nextPos, nextPos);
+  }, [displayValue, allowNegative]);
   const hintEnabled = showKoreanHint ?? props.suffix === '원';
   const koreanHint = hintEnabled && isFocused ? formatKoreanWon(currentNumber) : null;
 
@@ -126,7 +162,12 @@ const NumberInput = ({
     e.preventDefault();
   };
 
-  const applyRawValue = (raw: string) => {
+  const applyRawValue = (raw: string, caretPosition?: number | null) => {
+    if (caretPosition !== undefined && caretPosition !== null) {
+      pendingCaretRef.current = countDigitsAndMinus(raw.slice(0, caretPosition), allowNegative);
+    } else {
+      pendingCaretRef.current = null;
+    }
     const { displayDigits, parsed } = parseNumericInput(raw, allowNegative);
     setPendingMinus(displayDigits === '-');
 
@@ -154,14 +195,16 @@ const NumberInput = ({
 
     e.preventDefault();
     const target = e.currentTarget;
+    inputRef.current = target;
     const start = target.selectionStart ?? target.value.length;
     const end = target.selectionEnd ?? target.value.length;
     const merged = target.value.slice(0, start) + pasted + target.value.slice(end);
-    applyRawValue(merged);
+    applyRawValue(merged, start + pasted.length);
   };
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    applyRawValue(e.target.value);
+    inputRef.current = e.currentTarget;
+    applyRawValue(e.target.value, e.target.selectionStart);
   };
 
   const handleFocus = (e: FocusEvent<HTMLInputElement>) => {
