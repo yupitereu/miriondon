@@ -105,7 +105,8 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
   });
   const performanceSectionTitle = period ? `${period.month}월 실적 현황` : '실적 현황';
   const issuerPlate = card.issuer || card.last4 ? resolvePlateStyle(card.issuer ?? card.name, card.plateColor) : null;
-  const progressFillClass = issuerPlate && !issuerPlate.isLight ? cn('bg-linear-to-r', issuerPlate.gradientClass) : 'bg-primary';
+  const isLightPlate = Boolean(issuerPlate?.isLight);
+  const progressFillClass = issuerPlate ? cn('bg-linear-to-r', issuerPlate.gradientClass) : 'bg-primary';
 
   return (
     <div
@@ -397,16 +398,26 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                           return (
                             <div key={tier.step} className="relative flex-1">
                               <div className={cn('h-progress-track w-full overflow-hidden bg-muted', isFirst && 'rounded-l-full', isLast && 'rounded-r-full')}>
-                                <div className={cn('relative h-full overflow-hidden transition-all', progressFillClass)} style={{ width: `${progressPct}%` }}>
-                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/35 to-transparent" />
-                                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-white/15 to-white/30" />
+                                <div
+                                  className={cn(
+                                    'relative h-full overflow-hidden transition-all',
+                                    progressFillClass,
+                                    isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]'
+                                  )}
+                                  style={{ width: `${progressPct}%` }}
+                                >
+                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/40 to-transparent" />
+                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/15 to-transparent" />
+                                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-white/15 to-white/25" />
                                 </div>
                               </div>
                               <span
                                 aria-hidden
                                 className={cn(
                                   'absolute right-0 top-1/2 z-10 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full ring-2 ring-card',
-                                  achieved ? progressFillClass : 'border border-border-strong bg-card'
+                                  achieved
+                                    ? cn(progressFillClass, isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]')
+                                    : 'border border-border-strong bg-card'
                                 )}
                               />
                             </div>
