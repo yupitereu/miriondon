@@ -38,7 +38,7 @@ import { getCardBillingPeriod } from './cardPaymentDayOptions';
 import { CardConditionText } from '@/entities/card';
 import { InstitutionLogo, hasLedgerSettingsMultiplePeople, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { SAVED_ROW_HIGHLIGHT_CLASS, useAssistantReview } from '@/shared/lib';
+import { SAVED_ROW_HIGHLIGHT_CLASS, useAssistantReview, useGroupedReorderState } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
@@ -164,8 +164,6 @@ export const AssetCardSettings = ({
   const [cardId, setCardId] = useState<string | null>(null);
   const [proposedQuery, setProposedQuery] = useState<string>();
   const [registering, setRegistering] = useState(false);
-  const [isReorderingCards, setIsReorderingCards] = useState(false);
-  const [cardOrderDraftByGroup, setCardOrderDraftByGroup] = useState<Record<string, string[]>>({});
   const owners = new Map<string, Owner>([
     ...settings.members.map((member) => [member.id, { id: member.id, name: profileById.get(member.id)?.name ?? '구성원', pending: member.pending }] as const),
     ...settings.outsiders.map((person) => [person.id, { id: person.id, name: profileById.get(person.id)?.name ?? '구성원', pending: false }] as const)
@@ -179,19 +177,6 @@ export const AssetCardSettings = ({
   const filteredCards = settings.cards
     .filter((item) => !selected.size || selected.has(item.ownerMemberId))
     .sort((left, right) => Number(left.status === 'inactive') - Number(right.status === 'inactive'));
-
-  const reorderCardsMutation = useMutation({
-    mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
-    onSuccess: async () => {
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
-      setIsReorderingCards(false);
-      setCardOrderDraftByGroup({});
-    },
-    onError: (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      void dialog.alert({ title: '카드 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
-    }
-  });
 
   const canReorderCards = settings.ledger.role !== 'member' && selected.size === 0 && CARD_GROUPS.some((group) => filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value).length > 1);
 
@@ -213,35 +198,31 @@ export const AssetCardSettings = ({
     };
   }).filter((group) => group.items.length > 0);
 
-  const startCardReorder = (proposedDraft?: Record<string, string[]>) => {
-    if (proposedDraft) {
-      setCardOrderDraftByGroup(proposedDraft);
-      setIsReorderingCards(true);
-      return;
-    }
-    const initialDrafts: Record<string, string[]> = {};
-    for (const group of cardReorderGroups) {
-      initialDrafts[group.key] = group.items.map((item) => item.id);
-    }
-    setCardOrderDraftByGroup(initialDrafts);
-    setIsReorderingCards(true);
-  };
+  const {
+    isReordering: isReorderingCards,
+    orderDraftByGroup: cardOrderDraftByGroup,
+    startReorder: startCardReorder,
+    startReorderWithDraft: startCardReorderWithDraft,
+    cancelReorder: cancelCardReorder,
+    moveItem: moveCardItem,
+    getFlattenedIds: getFlattenedCardIds
+  } = useGroupedReorderState(cardReorderGroups);
 
-  const moveCardItem = (groupKey: string, fromIndex: number, toIndex: number) => {
-    setCardOrderDraftByGroup((prev) => {
-      const current = prev[groupKey];
-      if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
-      const next = [...current];
-      const [moved] = next.splice(fromIndex, 1);
-      if (!moved) return prev;
-      next.splice(toIndex, 0, moved);
-      return { ...prev, [groupKey]: next };
-    });
-  };
+  const reorderCardsMutation = useMutation({
+    mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
+    onSuccess: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
+      cancelCardReorder();
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '카드 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+    }
+  });
 
   useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, targetId, value }) => {
     if (kind === 'cardOrder') {
-      if (canReorderCards) startCardReorder(resolveGroupedOrderDraft(cardReorderGroups, value, targetId));
+      if (canReorderCards) startCardReorderWithDraft(resolveGroupedOrderDraft(cardReorderGroups, value, targetId));
       else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
     } else if (hasLivingAccount) {
       setProposedQuery(value ?? undefined);
@@ -250,7 +231,7 @@ export const AssetCardSettings = ({
   });
 
   const saveCardReorder = () => {
-    const flattened = cardReorderGroups.flatMap((group) => cardOrderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
+    const flattened = getFlattenedCardIds();
     if (flattened.length > 0) reorderCardsMutation.mutate(flattened);
   };
 
@@ -261,16 +242,7 @@ export const AssetCardSettings = ({
 
   const headerActions = isReorderingCards ? (
     <div className="flex items-center gap-1.5">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={reorderCardsMutation.isPending}
-        onClick={() => {
-          setIsReorderingCards(false);
-          setCardOrderDraftByGroup({});
-        }}
-      >
+      <Button type="button" variant="outline" size="sm" disabled={reorderCardsMutation.isPending} onClick={cancelCardReorder}>
         취소
       </Button>
       <Button type="button" variant="primary" size="sm" disabled={reorderCardsMutation.isPending} onClick={saveCardReorder}>
@@ -280,7 +252,7 @@ export const AssetCardSettings = ({
   ) : (
     <div className="flex items-center gap-1.5">
       {canReorderCards ? (
-        <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={() => startCardReorder()}>
+        <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={startCardReorder}>
           <ArrowUpDown className="size-3.5" />
           <span>순서 변경</span>
         </Button>

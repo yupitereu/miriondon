@@ -1,6 +1,6 @@
 export { mergeAccountBalanceDeltas, type AccountBalanceDeltaInput, type MergedAccountBalanceDelta } from './balanceReflections';
 export { formatChartWon, formatSignedWon, formatWon } from './format';
-export { getReorderShiftY, usePointerReorder } from './usePointerReorder';
+export { getReorderShiftY, useGroupedReorderState, usePointerReorder } from './usePointerReorder';
 export { SAVED_FEEDBACK_DURATION_MS, SAVED_ROW_HIGHLIGHT_CLASS, SAVED_TOAST_DURATION_MS, useRowHighlight } from './useRowHighlight';
 export { useStoredJson } from './useStoredJson';
 export { showValidationAlert } from './validation';

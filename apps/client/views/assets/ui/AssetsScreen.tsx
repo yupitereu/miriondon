@@ -16,7 +16,7 @@ import { ledgerSettingsQueryOptions, useLedgerSelection, LEDGER_ICON_OPTIONS, us
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { ASSET_GROUPS, ASSET_SUBTYPES, AssetEditDialog, AssetRegistrationDialog, resolveGroupedOrderDraft, type ReorderGroup } from '@/features/ledger-assets';
 import { apiClient } from '@/shared/api';
-import { SAVED_TOAST_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
+import { SAVED_TOAST_DURATION_MS, useAssistantReview, useGroupedReorderState, useRowHighlight } from '@/shared/lib';
 import type { AiActionReviewDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
@@ -37,8 +37,6 @@ export const AssetsScreen = () => {
   const [registration, setRegistration] = useState<AiActionReviewDto | 'manual' | null>(null);
   const [editingAsset, setEditingAsset] = useState<LedgerSettingsResponseDto['assets'][number] | null>(null);
   const [proposal, setProposal] = useState<{ field: string; value: string } | 'delete'>();
-  const [isReordering, setIsReordering] = useState(false);
-  const [orderDraftByGroup, setOrderDraftByGroup] = useState<Record<string, string[]>>({});
 
   const profile = useRequiredLedgerProfile();
 
@@ -89,23 +87,6 @@ export const AssetsScreen = () => {
     }
   });
 
-  const reorderMutation = useMutation({
-    mutationFn: async (assetIds: string[]) => (await apiClient.patch(`/ledgers/${activeLedgerId}/assets/reorder`, { assetIds })).data,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }),
-        queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(activeLedgerId) }),
-        queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId] })
-      ]);
-      setIsReordering(false);
-      setOrderDraftByGroup({});
-    },
-    onError: (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      void dialog.alert({ title: '자산 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
-    }
-  });
-
   const settings = settingsQuery.data;
 
   const canReorderAssets = useMemo(
@@ -134,47 +115,33 @@ export const AssetsScreen = () => {
     }).filter((group) => group.items.length > 0);
   }, [settings]);
 
+  const { isReordering, orderDraftByGroup, startReorder, startReorderWithDraft, cancelReorder, moveItem: moveReorderItem, getFlattenedIds } = useGroupedReorderState(reorderGroups);
+
+  const reorderMutation = useMutation({
+    mutationFn: async (assetIds: string[]) => (await apiClient.patch(`/ledgers/${activeLedgerId}/assets/reorder`, { assetIds })).data,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }),
+        queryClient.invalidateQueries({ queryKey: assetsOverviewQueryKey(activeLedgerId) }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId] })
+      ]);
+      cancelReorder();
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '자산 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
+    }
+  });
+
   const inactiveAssets = useMemo(
     () => (settings ? settings.assets.filter((asset) => asset.inactive && (settings.ledger.role !== 'member' || asset.ownerMemberId === settings.ledger.memberId)) : []),
     [settings]
   );
 
-  const startReorder = useCallback(
-    (proposedDraft?: Record<string, string[]>) => {
-      if (proposedDraft) {
-        setOrderDraftByGroup(proposedDraft);
-        setIsReordering(true);
-        return;
-      }
-      const initialDrafts: Record<string, string[]> = {};
-      for (const group of reorderGroups) {
-        initialDrafts[group.key] = group.items.map((item) => item.id);
-      }
-      setOrderDraftByGroup(initialDrafts);
-      setIsReordering(true);
-    },
-    [reorderGroups]
-  );
-
-  const moveReorderItem = useCallback(
-    (groupKey: string, fromIndex: number, toIndex: number) => {
-      setOrderDraftByGroup((prev) => {
-        const current = prev[groupKey] ?? reorderGroups.find((group) => group.key === groupKey)?.items.map((item) => item.id);
-        if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
-        const next = [...current];
-        const [moved] = next.splice(fromIndex, 1);
-        if (!moved) return prev;
-        next.splice(toIndex, 0, moved);
-        return { ...prev, [groupKey]: next };
-      });
-    },
-    [reorderGroups]
-  );
-
   const saveReorder = useCallback(() => {
-    const flattened = reorderGroups.flatMap((group) => orderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
+    const flattened = getFlattenedIds();
     if (flattened.length > 0) reorderMutation.mutate(flattened);
-  }, [reorderGroups, orderDraftByGroup, reorderMutation]);
+  }, [getFlattenedIds, reorderMutation]);
 
   const openAssetEdit = useCallback(
     async (asset: LedgerSettingsResponseDto['assets'][number]) => {
@@ -212,7 +179,7 @@ export const AssetsScreen = () => {
       return;
     }
     if (kind === 'assetOrder') {
-      if (canReorderAssets) startReorder(resolveGroupedOrderDraft(reorderGroups, value, targetId));
+      if (canReorderAssets) startReorderWithDraft(resolveGroupedOrderDraft(reorderGroups, value, targetId));
       else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
       return;
     }
@@ -308,11 +275,8 @@ export const AssetsScreen = () => {
         reorderGroups={reorderGroups}
         orderDraftByGroup={orderDraftByGroup}
         isSavingOrder={reorderMutation.isPending}
-        onStartReorder={() => startReorder()}
-        onCancelReorder={() => {
-          setIsReordering(false);
-          setOrderDraftByGroup({});
-        }}
+        onStartReorder={startReorder}
+        onCancelReorder={cancelReorder}
         onSaveReorder={saveReorder}
         onMoveReorderItem={moveReorderItem}
         overlays={registration ? <AssetRegistrationWithAssistant initialAsset={registration === 'manual' ? undefined : registration} settings={settings} onClose={() => setRegistration(null)} /> : null}
