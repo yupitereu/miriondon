@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/monthly-settlement-data';
+import { AnimatedCollapse } from '../shared/AnimatedCollapse';
 
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { monthlyExpensesQueryOptions } from '@/features/ledger-expense';
@@ -62,7 +63,7 @@ export const MonthlyBudgetSection = ({
 }) => {
   const [plannedModalOpen, setPlannedModalOpen] = useState(false);
   const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
-  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<string[]>([]);
 
   const needsPlannedQuery = plannedSpent > 0 && isAllOwners;
   const plannedExpensesQuery = useQuery({
@@ -104,7 +105,7 @@ export const MonthlyBudgetSection = ({
   }, [isAllOwners, plannedExpensesQuery.data, selectedOwnerMemberIds]);
 
   const toggleCategoryExpand = (categoryId: string) => {
-    setExpandedCategoryId((current) => (current === categoryId ? null : categoryId));
+    setExpandedCategoryIds((current) => (current.includes(categoryId) ? current.filter((id) => id !== categoryId) : [...current, categoryId]));
   };
 
   const renderCategoryExpenseList = (categoryId: string) => {
@@ -704,11 +705,11 @@ export const MonthlyBudgetSection = ({
                             const remaining = available - item.spent;
                             const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
                             const isOver = isAllOwners && remaining < 0;
-                            const isExpanded = expandedCategoryId === item.id;
+                            const isExpanded = expandedCategoryIds.includes(item.id);
                             const colorValue = getCategoryColorValue(item.color, index);
 
                             return (
-                              <div key={item.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
+                              <div key={item.id} className={cn('flex flex-col px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
                                 <button
                                   type="button"
                                   aria-expanded={isExpanded}
@@ -777,7 +778,9 @@ export const MonthlyBudgetSection = ({
                                   </dl>
                                 ) : null}
                                 </button>
-                                {isExpanded ? renderCategoryExpenseList(item.id) : null}
+                                <AnimatedCollapse open={isExpanded}>
+                                  <div className="pt-3">{renderCategoryExpenseList(item.id)}</div>
+                                </AnimatedCollapse>
                               </div>
                             );
                           })}
@@ -827,7 +830,7 @@ export const MonthlyBudgetSection = ({
                             const remaining = available - item.spent;
                             const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
                             const isOver = isAllOwners && remaining < 0;
-                            const isExpanded = expandedCategoryId === item.id;
+                            const isExpanded = expandedCategoryIds.includes(item.id);
                             const colorValue = getCategoryColorValue(item.color, index);
 
                             return (
@@ -899,13 +902,13 @@ export const MonthlyBudgetSection = ({
                                   <ChevronDown aria-hidden="true" className={cn('inline-block size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
                                 </td>
                               </tr>
-                              {isExpanded ? (
-                                <tr className="bg-muted/20">
-                                  <td colSpan={colSpan} className="px-3 py-2.5">
-                                    {renderCategoryExpenseList(item.id)}
-                                  </td>
-                                </tr>
-                              ) : null}
+                              <tr className={cn('bg-muted/20', !isExpanded && 'border-0')}>
+                                <td colSpan={colSpan} className="border-0 p-0">
+                                  <AnimatedCollapse open={isExpanded}>
+                                    <div className="px-3 py-2.5">{renderCategoryExpenseList(item.id)}</div>
+                                  </AnimatedCollapse>
+                                </td>
+                              </tr>
                               </Fragment>
                             );
                           })}

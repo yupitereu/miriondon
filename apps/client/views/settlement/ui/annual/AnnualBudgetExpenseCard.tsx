@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 
 import type { AnnualSettlementBudgetItem, AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
+import { AnimatedCollapse } from '../shared/AnimatedCollapse';
 
 import { CategoryIconChip } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
@@ -82,7 +83,7 @@ export const AnnualBudgetExpenseCard = ({
   fixedExpenseRules?: AnnualFixedExpenseRule[];
 }) => {
   const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
-  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<string[]>([]);
   const [fixedSimModalOpen, setFixedSimModalOpen] = useState(false);
   const [disabledRuleIds, setDisabledRuleIds] = useState<Set<string>>(() => new Set());
 
@@ -123,7 +124,7 @@ export const AnnualBudgetExpenseCard = ({
   }, [budgets, categoryRows, comparableExpenses, createdMonths, isAll]);
 
   const toggleCategoryExpand = (categoryId: string) => {
-    setExpandedCategoryId((current) => (current === categoryId ? null : categoryId));
+    setExpandedCategoryIds((current) => (current.includes(categoryId) ? current.filter((id) => id !== categoryId) : [...current, categoryId]));
   };
 
   const renderMonthlyBreakdown = (categoryId: string) => {
@@ -585,13 +586,13 @@ export const AnnualBudgetExpenseCard = ({
                     <div className="flex flex-col divide-y divide-border">
                       {section.rows.map((row) => {
                         const isOver = isAll && row.budget !== null && row.spent > row.budget;
-                        const isExpanded = expandedCategoryId === row.id;
+                        const isExpanded = expandedCategoryIds.includes(row.id);
                         const showBudget = isAll && row.budget !== null;
                         const remaining = showBudget && row.budget !== null ? row.budget - row.spent : null;
                         const showYoy = row.yoyDiff !== null;
                         const metricCount = 1 + (showBudget ? 2 : 0) + (showYoy ? 1 : 0);
                         return (
-                          <div key={row.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
+                          <div key={row.id} className={cn('flex flex-col px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
                             <button
                               type="button"
                               aria-expanded={isExpanded}
@@ -662,7 +663,9 @@ export const AnnualBudgetExpenseCard = ({
                               </dl>
                             )}
                             </button>
-                            {isExpanded ? renderMonthlyBreakdown(row.id) : null}
+                            <AnimatedCollapse open={isExpanded}>
+                              <div className="pt-3">{renderMonthlyBreakdown(row.id)}</div>
+                            </AnimatedCollapse>
                           </div>
                         );
                       })}
@@ -711,7 +714,7 @@ export const AnnualBudgetExpenseCard = ({
                       ) : null}
                       {section.rows.map((row) => {
                         const isOver = isAll && row.budget !== null && row.spent > row.budget;
-                        const isExpanded = expandedCategoryId === row.id;
+                        const isExpanded = expandedCategoryIds.includes(row.id);
                         const remaining = isAll && row.budget !== null ? row.budget - row.spent : null;
                         return (
                           <Fragment key={row.id}>
@@ -777,13 +780,13 @@ export const AnnualBudgetExpenseCard = ({
                               <ChevronDown aria-hidden="true" className={cn('inline-block size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
                             </td>
                           </tr>
-                          {isExpanded ? (
-                            <tr className="bg-muted/20">
-                              <td colSpan={colSpan} className="px-3 py-2.5">
-                                {renderMonthlyBreakdown(row.id)}
-                              </td>
-                            </tr>
-                          ) : null}
+                          <tr className={cn('bg-muted/20', !isExpanded && 'border-0')}>
+                            <td colSpan={colSpan} className="border-0 p-0">
+                              <AnimatedCollapse open={isExpanded}>
+                                <div className="px-3 py-2.5">{renderMonthlyBreakdown(row.id)}</div>
+                              </AnimatedCollapse>
+                            </td>
+                          </tr>
                           </Fragment>
                         );
                       })}
