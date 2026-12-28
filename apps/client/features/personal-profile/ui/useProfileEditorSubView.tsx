@@ -9,6 +9,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 
 import { AUTH_ME_QUERY_KEY, PROFILE_QUERY_KEY, setProfileHint } from '@/features/auth-session';
 import { apiAssetUrl, apiClient } from '@/shared/api';
+import { MAX_UPLOAD_TOTAL_BYTES } from '@/shared/lib';
 import type { AuthMeResponseDto, ProfileSettingsDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
 
@@ -94,8 +95,8 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !editor) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-      await dialog.alert({ title: '사진을 확인해 주세요', description: '4MB 이하의 PNG, JPG 또는 WebP 사진을 선택해 주세요.' });
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      await dialog.alert({ title: '사진을 확인해 주세요', description: 'PNG, JPG 또는 WebP 사진을 선택해 주세요.' });
       return;
     }
     const url = URL.createObjectURL(file);
@@ -112,6 +113,10 @@ export const useProfileEditorSubView = (options?: { onSaved?: (profile: ProfileE
           (blob) => {
             if (!blob) {
               void dialog.alert({ title: '사진을 처리하지 못했어요' });
+              return;
+            }
+            if (blob.size > MAX_UPLOAD_TOTAL_BYTES) {
+              void dialog.alert({ title: '사진을 확인해 주세요', description: '변환된 사진이 4MB를 초과했어요. 다른 사진을 선택해 주세요.' });
               return;
             }
             const avatarFile = new File([blob], 'profile.webp', { type: 'image/webp' });
