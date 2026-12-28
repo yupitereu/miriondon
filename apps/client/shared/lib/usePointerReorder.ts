@@ -70,16 +70,15 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
   useEffect(() => {
     if (!dragGroupKey || !dragId) return;
 
+    const getGapIndex = (clientY: number) => {
+      const midpoints = midpointsRef.current;
+      const gapIndex = midpoints.findIndex((midpoint) => clientY < midpoint);
+      return gapIndex < 0 ? midpoints.length : gapIndex;
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
       const offsetY = event.clientY - startYRef.current;
-      const midpoints = midpointsRef.current;
-      let nextGap = midpoints.length;
-      for (let i = 0; i < midpoints.length; i += 1) {
-        if (event.clientY < midpoints[i]!) {
-          nextGap = i;
-          break;
-        }
-      }
+      const nextGap = getGapIndex(event.clientY);
       setDragging((prev) => (prev ? { ...prev, offsetY } : null));
       if (dropTargetRef.current?.groupKey !== dragGroupKey || dropTargetRef.current.gapIndex !== nextGap) {
         const nextDrop = { groupKey: dragGroupKey, gapIndex: nextGap };
@@ -88,8 +87,8 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
       }
     };
 
-    const finishDrag = () => {
-      const currentDrop = dropTargetRef.current;
+    const finishDrag = (event: PointerEvent) => {
+      const currentDrop = { groupKey: dragGroupKey, gapIndex: getGapIndex(event.clientY) };
       if (currentDrop && currentDrop.groupKey === dragGroupKey) {
         const ids = draftIdsRef.current[dragGroupKey] ?? [];
         const fromIndex = ids.indexOf(dragId);

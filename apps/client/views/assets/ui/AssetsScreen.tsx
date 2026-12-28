@@ -156,17 +156,20 @@ export const AssetsScreen = () => {
     [reorderGroups]
   );
 
-  const moveReorderItem = useCallback((groupKey: string, fromIndex: number, toIndex: number) => {
-    setOrderDraftByGroup((prev) => {
-      const current = prev[groupKey];
-      if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
-      const next = [...current];
-      const [moved] = next.splice(fromIndex, 1);
-      if (!moved) return prev;
-      next.splice(toIndex, 0, moved);
-      return { ...prev, [groupKey]: next };
-    });
-  }, []);
+  const moveReorderItem = useCallback(
+    (groupKey: string, fromIndex: number, toIndex: number) => {
+      setOrderDraftByGroup((prev) => {
+        const current = prev[groupKey] ?? reorderGroups.find((group) => group.key === groupKey)?.items.map((item) => item.id);
+        if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
+        const next = [...current];
+        const [moved] = next.splice(fromIndex, 1);
+        if (!moved) return prev;
+        next.splice(toIndex, 0, moved);
+        return { ...prev, [groupKey]: next };
+      });
+    },
+    [reorderGroups]
+  );
 
   const saveReorder = useCallback(() => {
     const flattened = reorderGroups.flatMap((group) => orderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
