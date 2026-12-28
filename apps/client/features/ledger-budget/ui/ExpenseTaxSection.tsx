@@ -18,6 +18,10 @@ import {
 } from '../model/expense-tax';
 
 import type { MemberTaxProfile } from '@/entities/ledger';
+import { useStoredJson } from '@/shared/lib';
+
+const EXPENSE_TAX_OPEN_KEY = 'miriondon:tax-section-open';
+const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
 
 type ExpenseTaxSectionProps = {
   taxEnabled: boolean;
@@ -48,8 +52,9 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
   const hasBusinessValue = Boolean(taxInfo.isBusinessExpense || selectedBusinessId || taxInfo.proofType || (taxInfo.inputVatAmount ?? 0) > 0);
   const hasTaxInfoValue = Boolean((workerTaxActive && hasWorkerDetailValue) || (businessTaxActive && hasBusinessValue));
   const hasTaxInfoError = businessIdInvalid || inputVatInvalid;
-  const [taxExpanded, setTaxExpanded] = useState(() => hasTaxInfoValue);
-  const isTaxOpen = taxExpanded || hasTaxInfoError;
+  const [storedTaxExpanded, setStoredTaxExpanded] = useStoredJson<boolean | null>(EXPENSE_TAX_OPEN_KEY, null, parseStoredBoolean);
+  const [defaultTaxExpanded] = useState(() => hasTaxInfoValue);
+  const isTaxOpen = (storedTaxExpanded ?? defaultTaxExpanded) || hasTaxInfoError;
 
   if (!showTaxSection) {
     return null;
@@ -255,7 +260,7 @@ export const ExpenseTaxSection = ({ taxEnabled, ownerTaxProfile, methodKind, tax
       <button
         type="button"
         aria-expanded={isTaxOpen}
-        onClick={() => setTaxExpanded((open) => !open)}
+        onClick={() => setStoredTaxExpanded(!isTaxOpen)}
         className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <h3 className="text-sm font-bold text-foreground">

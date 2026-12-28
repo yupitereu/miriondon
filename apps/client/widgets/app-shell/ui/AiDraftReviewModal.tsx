@@ -43,6 +43,8 @@ import {
   toExpenseMutationPayload,
   toPrepaidDraft,
   toPrepaidPayload,
+  toTaxFactsPayload,
+  type ExpenseTaxInfo,
   toPaymentStatusCode,
   toPaymentStatusLabel,
   type ExpenseFormContext,
@@ -168,6 +170,20 @@ const reviewRowClassName = (excluded: boolean, needsReview: boolean) =>
     excluded ? 'border-l-border-strong bg-muted/35' : needsReview ? 'border-l-warning bg-card' : 'border-l-positive bg-card'
   );
 
+const toExpenseTaxInfoFromAi = (raw?: AiDraftItemDto['taxInfo']): ExpenseTaxInfo | undefined => {
+  if (!raw) return undefined;
+  const info: ExpenseTaxInfo = {
+    ...(raw.taxScope ? { taxScope: raw.taxScope } : {}),
+    ...(raw.yearEndTaxType ? { yearEndTaxType: raw.yearEndTaxType } : {}),
+    ...(raw.cashReceiptType ? { cashReceiptType: raw.cashReceiptType } : {}),
+    ...(raw.isBusinessExpense ? { isBusinessExpense: true } : {}),
+    ...(raw.businessId ? { businessId: raw.businessId } : {}),
+    ...(raw.proofType ? { proofType: raw.proofType } : {}),
+    ...(typeof raw.inputVatAmount === 'number' && raw.inputVatAmount > 0 ? { inputVatAmount: raw.inputVatAmount } : {})
+  };
+  return Object.keys(info).length ? info : undefined;
+};
+
 const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormContext): ExpenseFormDraft => {
   // 수정 초안의 원본 ID·버전과 적립값을 유지해 재편집 후에도 같은 거래를 갱신한다.
   if (item.expenseDraft) return item.expenseDraft;
@@ -189,6 +205,7 @@ const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormC
     prepaidAmount: item.prepaidAmount,
     prepaidReceiptType: item.prepaidReceiptType,
     prepaidReceiptAmount: item.prepaidReceiptAmount,
+    taxInfo: toExpenseTaxInfoFromAi(item.taxInfo),
     cardPoints: item.cardPoints ?? null,
     merchant: item.title,
     memo: item.memo ?? '',
@@ -493,6 +510,7 @@ export const AiDraftReviewModal = ({
               if (target.cardId && target.hasPerformanceCondition !== false && target.includeInCardPerformance == null) throw new Error('카드 실적 포함 여부를 선택해 주세요.');
               const amountStr = String(target.amount!);
               const budgetMonth = target.date.slice(0, 7);
+              const taxFacts = toTaxFactsPayload(toExpenseTaxInfoFromAi(target.taxInfo));
               payload = {
                 cardId: target.cardId ?? null,
                 assetId: target.cardId ? null : (target.assetId ?? null),
@@ -511,8 +529,14 @@ export const AiDraftReviewModal = ({
                 discountPerformanceRule: target.cardDiscount && target.includeInCardPerformance === false ? 'excluded' : (target.discountPerformanceRule ?? null),
                 sourceKind: 'payment_assist',
                 splits: target.splits?.length
-                  ? target.splits.map((split) => ({ categoryId: split.categoryId!, grossAmount: String(split.amount), discountAmount: String(split.discount), feeAmount: '0' }))
-                  : [{ categoryId: target.categoryId!, grossAmount: amountStr, discountAmount: String(target.cardDiscount ?? 0), feeAmount: '0' }],
+                  ? target.splits.map((split, index) => ({
+                      categoryId: split.categoryId!,
+                      grossAmount: String(split.amount),
+                      discountAmount: String(split.discount),
+                      feeAmount: '0',
+                      ...(index === 0 && taxFacts ? { taxFacts } : {})
+                    }))
+                  : [{ categoryId: target.categoryId!, grossAmount: amountStr, discountAmount: String(target.cardDiscount ?? 0), feeAmount: '0', ...(taxFacts ? { taxFacts } : {}) }],
                 recoveries: []
               };
             }
@@ -1091,6 +1115,7 @@ export const AiDraftReviewModal = ({
               prepaidAmount: savedDraft.prepaidAmount,
               prepaidReceiptType: savedDraft.prepaidReceiptType,
               prepaidReceiptAmount: savedDraft.prepaidReceiptAmount,
+              taxInfo: savedDraft.taxInfo ?? null,
               cardPoints: savedDraft.cardPoints,
               date: dateIso || editingExpense.draft.viewedMonth.year + '-' + String(editingExpense.draft.viewedMonth.month).padStart(2, '0') + '-01',
               title: savedDraft.merchant.trim(),

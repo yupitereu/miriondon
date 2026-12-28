@@ -39,7 +39,7 @@ import { RecurringIncomeFields, type RecurringIncomeLineErrors } from './Recurri
 import { assetStatesQueryKey, getAssetBalance, updateAssetState, useAssetStates } from '@/entities/asset';
 import { useLedgerMemberProfiles, useLedgerMonthKeys, type MemberTaxProfile } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
+import { formatWon, showValidationAlert, useAssistantConfirmation, useStoredJson } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
 import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useDeferredOverlayClose, useUnsavedChanges } from '@/shared/ui';
 
@@ -58,6 +58,9 @@ const cardHasPerformanceCondition = (card?: LedgerSettingsResponseDto['cards'][n
   );
 
 /** 고정 수입·고정 지출 규칙 추가/수정 모달. */
+const INCOME_TAX_OPEN_KEY = 'miriondon:tax-section-open';
+const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
+
 const getDefaultDepositPaymentMethod = (assets: LedgerSettingsResponseDto['assets'], ownerMemberId: string) => {
   const match = assets.find((asset) => !asset.inactive && asset.ownerMemberId === ownerMemberId && asset.kind === 'cash_account' && asset.subtype === 'bank_account');
   return match ? `asset:${match.id}` : 'none';
@@ -128,7 +131,14 @@ export const RecurringRuleDialog = ({
     return baseline;
   });
   const initialFormJson = JSON.stringify(baseline);
-  const [incomeTaxOpen, setIncomeTaxOpen] = useState(() => Boolean(rule?.incomeDetails && Object.keys(rule.incomeDetails).length > 0));
+  const [storedIncomeTaxOpen, setStoredIncomeTaxOpen] = useStoredJson<boolean | null>(INCOME_TAX_OPEN_KEY, null, parseStoredBoolean);
+  const [defaultIncomeTaxOpen] = useState(() => Boolean(rule?.incomeDetails && Object.keys(rule.incomeDetails).length > 0));
+  const [incomeTaxForced, setIncomeTaxForced] = useState(false);
+  const incomeTaxOpen = incomeTaxForced || (storedIncomeTaxOpen ?? defaultIncomeTaxOpen);
+  const handleIncomeTaxOpenChange = (nextOpen: boolean) => {
+    setIncomeTaxForced(false);
+    setStoredIncomeTaxOpen(nextOpen);
+  };
   const [discountExpanded, setDiscountExpanded] = useState(() => Number(form.discountAmount ?? 0) > 0);
   const [pointsExpanded, setPointsExpanded] = useState(() => Number(form.cardPoints ?? 0) > 0);
   const [applyToExistingMonths, setApplyToExistingMonths] = useState(review?.applyToExistingMonths ?? false);
@@ -379,7 +389,7 @@ export const RecurringRuleDialog = ({
     ];
     if (errors.length) {
       if (errors.some(({ field }) => field === 'employment' || field === 'invalidServiceRange' || field.startsWith('detail:'))) {
-        setIncomeTaxOpen(true);
+        setIncomeTaxForced(true);
       }
 
       setInvalid(errors.map(({ field }) => field));
@@ -491,7 +501,7 @@ export const RecurringRuleDialog = ({
                 ownerTaxProfile={ownerTaxProfile}
                 retainedRecordBusinessId={retainedRecordBusinessId}
                 incomeTaxOpen={incomeTaxOpen}
-                onIncomeTaxOpenChange={setIncomeTaxOpen}
+                onIncomeTaxOpenChange={handleIncomeTaxOpenChange}
                 incomeNetTotal={incomeNetTotal}
                 invalid={invalid}
                 lineErrors={incomeLineErrors}

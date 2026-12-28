@@ -37,6 +37,7 @@ export {
   parseIsoDate,
   toPaymentStatusCode,
   toRecordMethodKey,
+  toTaxFactsPayload,
   type AccountBalanceDelta,
   type ExpenseCategorySplit,
   type ExpenseFormContext,

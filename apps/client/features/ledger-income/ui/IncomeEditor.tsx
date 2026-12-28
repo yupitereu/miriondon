@@ -45,7 +45,7 @@ import {
   type IncomeDetails,
   type IncomeLineDraft
 } from '@/features/ledger-budget';
-import { formatSignedWon, formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
+import { formatSignedWon, formatWon, showValidationAlert, useAssistantConfirmation, useStoredJson } from '@/shared/lib';
 import type { CreateIncomeRequest, IncomeDepositAccountDto, IncomeMemberDto, IncomeRelatedAssetDto } from '@/shared/types';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 import { AiChatEntryBanner, BalanceReflectionDialog, type AiChatEntrySource, type BalanceReflectionItem, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
@@ -163,6 +163,9 @@ type PendingBalanceConfirmation =
   | { kind: 'save'; payload: CreateIncomeRequest; options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode } }
   | { kind: 'delete'; draft: IncomeEditorDraft };
 
+const INCOME_TAX_OPEN_KEY = 'miriondon:tax-section-open';
+const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
+
 const getDefaultDepositAccountId = (accounts: readonly IncomeDepositAccountDto[], ownerMemberId: string) =>
   accounts.find(
     (account) =>
@@ -233,13 +236,20 @@ export const IncomeEditor = ({
   const monthManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.month && initialDraft.date && initialDraft.month !== initialDraft.date.slice(0, 7)));
   const attributionManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.date && initialDraft.attributionMonth !== initialDraft.date.slice(0, 7)));
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [taxOpen, setTaxOpen] = useState(
+  const [storedTaxOpen, setStoredTaxOpen] = useStoredJson<boolean | null>(INCOME_TAX_OPEN_KEY, null, parseStoredBoolean);
+  const [taxOpenFallback, setTaxOpenFallback] = useState(
     () =>
       Boolean(initialDraft.details.businessId) ||
       Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.attributionMonth !== initialDraft.month) ||
       Boolean(initialDraft.existing && initialDraft.kind === '근로소득' && initialDraft.details.employment) ||
       INCOME_DETAIL_FIELDS[initialDraft.kind].some(({ key }) => Boolean(initialDraft.details[key]))
   );
+  const [taxOpenForced, setTaxOpenForced] = useState(false);
+  const taxOpen = taxOpenForced || (storedTaxOpen ?? taxOpenFallback);
+  const handleTaxOpenChange = (nextOpen: boolean) => {
+    setTaxOpenForced(false);
+    setStoredTaxOpen(nextOpen);
+  };
   const [paymentsOpen, setPaymentsOpen] = useState(true);
   const [deductionsOpen, setDeductionsOpen] = useState(() => hasPositiveLine(initialDraft.deductions));
   const [draftsByKind, setDraftsByKind] = useState<Partial<Record<IncomeKind, Pick<IncomeEditorDraft, 'payments' | 'deductions' | 'details'>>>>({});
@@ -391,7 +401,7 @@ export const IncomeEditor = ({
     if (errors.length > 0) {
       setShowFieldErrors(true);
       if (fieldErrors.attributionMonth || fieldErrors.employment || fieldErrors.invalidServiceRange || fieldErrors.invalidDetailAmountKeys.size > 0) {
-        setTaxOpen(true);
+        setTaxOpenForced(true);
       }
       if (fieldErrors.paymentNameErrors.size > 0 || fieldErrors.paymentAmountErrors.size > 0 || fieldErrors.paymentTaxErrors.size > 0) {
         setPaymentsOpen(true);
@@ -677,7 +687,7 @@ export const IncomeEditor = ({
                           setDraft((current) => ({ ...current, kind, ...defaults }));
                           setPaymentsOpen(true);
                           setDeductionsOpen(hasPositiveLine(defaults.deductions));
-                          setTaxOpen(INCOME_DETAIL_FIELDS[kind].some(({ key }) => Boolean(defaults.details[key])));
+                          if (storedTaxOpen === null) setTaxOpenFallback(INCOME_DETAIL_FIELDS[kind].some(({ key }) => Boolean(defaults.details[key])));
                         }}
                       >
                         <SelectTrigger id={id} className="w-full">
@@ -880,7 +890,7 @@ export const IncomeEditor = ({
                 details={draft.details}
                 retainedRecordBusinessId={initialDraft.details.businessId}
                 open={taxOpen}
-                onOpenChange={setTaxOpen}
+                onOpenChange={handleTaxOpenChange}
                 onBusinessIdChange={(next) =>
                   setDraft((current) => ({
                     ...current,

@@ -7,7 +7,11 @@ import { useState } from 'react';
 
 import type { ExpenseFormDraft, ExpenseTaxInfo, ExpenseTaxScope, PaymentMethodKind } from '../model/types';
 
+import { useStoredJson } from '@/shared/lib';
 import type { ExpenseMemberOptionDto } from '@/shared/types';
+
+const EXPENSE_TAX_OPEN_KEY = 'miriondon:tax-section-open';
+const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
 
 export const resolveExpenseTaxEligibility = (member: ExpenseMemberOptionDto | undefined, methodKind: PaymentMethodKind, taxInfo?: ExpenseTaxInfo) => {
   const taxProfile = member?.taxProfile;
@@ -67,8 +71,9 @@ export const ExpenseTaxSection = ({
   const hasBusinessValue = Boolean(taxInfo.isBusinessExpense || selectedBusinessId || taxInfo.proofType || (taxInfo.inputVatAmount ?? 0) > 0);
   const hasTaxInfoValue = Boolean((workerTaxActive && hasWorkerDetailValue) || (businessTaxActive && hasBusinessValue));
   const hasTaxInfoError = businessIdInvalid || inputVatInvalid || prepaidReceiptInvalid;
-  const [taxExpanded, setTaxExpanded] = useState(() => hasTaxInfoValue || hasReceipt);
-  const isTaxOpen = taxExpanded || hasTaxInfoError;
+  const [storedTaxExpanded, setStoredTaxExpanded] = useStoredJson<boolean | null>(EXPENSE_TAX_OPEN_KEY, null, parseStoredBoolean);
+  const [defaultTaxExpanded] = useState(() => hasTaxInfoValue || hasReceipt);
+  const isTaxOpen = (storedTaxExpanded ?? defaultTaxExpanded) || hasTaxInfoError;
 
   if (!showTaxSection) return null;
 
@@ -269,7 +274,7 @@ export const ExpenseTaxSection = ({
       <button
         type="button"
         aria-expanded={isTaxOpen}
-        onClick={() => setTaxExpanded((open) => !open)}
+        onClick={() => setStoredTaxExpanded(!isTaxOpen)}
         className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <h3 className="text-sm font-bold text-foreground">

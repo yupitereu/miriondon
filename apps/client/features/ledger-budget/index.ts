@@ -36,6 +36,7 @@ export { RecurringRuleDialog } from './ui/RecurringRuleDialog';
 export {
   countReceivedMonths,
   buildRecurringPayload,
+  toInitialExpenseDetails,
   toInitialIncomeDetails,
   createInitialRecurringRuleForm,
   parseYearMonth,

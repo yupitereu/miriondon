@@ -1,5 +1,6 @@
 import {
   buildRecurringPayload,
+  toInitialExpenseDetails,
   toInitialIncomeDetails,
   createDefaultIncomeLines,
   workAllowanceLabel,
@@ -95,7 +96,9 @@ export const ruleForm = (item: AiDraftItemDto, settings: LedgerSettingsResponseD
           incomeDetails: item.incomeDetails ? toInitialIncomeDetails(item.incomeDetails) : item.incomeType === 'employment' ? base.incomeDetails : {},
           ...incomeLines(item)
         }
-      : {})
+      : item.taxInfo
+        ? { expenseDetails: toInitialExpenseDetails(item.taxInfo as Record<string, unknown>) }
+        : {})
   };
 };
 
