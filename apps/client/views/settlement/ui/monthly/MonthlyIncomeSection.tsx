@@ -436,8 +436,8 @@ export const MonthlyIncomeSection = ({
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="shrink-0 font-semibold text-muted-foreground tabular-nums">{item.dateLabel}</span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-foreground">{item.title}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{item.payer ? `${item.kind} · ${item.payer}` : item.kind}</p>
+                      <p className="truncate font-semibold text-foreground">{item.payer || item.title}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{item.payer && item.title && item.title !== item.payer ? `${item.kind} · ${item.title}` : item.kind}</p>
                     </div>
                   </div>
                   <span className="shrink-0 font-bold text-income/85 tabular-nums">{tableWon(item.net)}</span>
@@ -446,8 +446,8 @@ export const MonthlyIncomeSection = ({
             </ul>
           </ResponsiveOverlayBody>
           <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2">
-            <Button asChild type="button" variant="outline" size="md">
-              <Link href={`/income?month=${periodMonthKey}`} onClick={() => setPendingModalOpen(false)}>
+            <Button asChild variant="outline" size="md">
+              <Link href={`/income?month=${periodMonthKey}`}>
                 수입 내역 보기
               </Link>
             </Button>

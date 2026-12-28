@@ -13,9 +13,9 @@ import {
 } from '@repo/ui-composition';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ProgressBar, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ChevronRight, LayoutGrid, Loader2 } from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronRight, LayoutGrid, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CategoryBudgetItem, SettlementDailyPoint } from '../../model/monthly-settlement-data';
 
@@ -36,6 +36,7 @@ export const MonthlyBudgetSection = ({
   isAllOwners,
   hasSelectedOwners,
   selectedOwnerSummary,
+  selectedOwnerMemberIds,
   filteredPrevExpenseTotal,
   dailyCumulativeCurrent,
   dailyCumulativePrevious,
@@ -52,6 +53,7 @@ export const MonthlyBudgetSection = ({
   isAllOwners: boolean;
   hasSelectedOwners: boolean;
   selectedOwnerSummary: string;
+  selectedOwnerMemberIds: ReadonlySet<string>;
   filteredPrevExpenseTotal: number;
   dailyCumulativeCurrent: SettlementDailyPoint[];
   dailyCumulativePrevious: SettlementDailyPoint[];
@@ -60,12 +62,88 @@ export const MonthlyBudgetSection = ({
 }) => {
   const [plannedModalOpen, setPlannedModalOpen] = useState(false);
   const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
+  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
 
   const needsPlannedQuery = plannedSpent > 0 && isAllOwners;
   const plannedExpensesQuery = useQuery({
     ...monthlyExpensesQueryOptions(ledgerId, periodMonth.year, periodMonth.month),
-    enabled: (plannedModalOpen || needsPlannedQuery) && Boolean(ledgerId)
+    enabled: (plannedModalOpen || categoriesModalOpen || needsPlannedQuery) && Boolean(ledgerId)
   });
+
+  const categoryExpensesById = useMemo(() => {
+    const map = new Map<string, Array<{ id: string; dateLabel: string; merchant: string; memo: string | null; amount: number }>>();
+    const data = plannedExpensesQuery.data;
+    if (!data) return map;
+    for (const item of data.expenses) {
+      if (!isAllOwners && !selectedOwnerMemberIds.has(item.userMemberId)) continue;
+      const dateLabel = item.transactionDate.length >= 10 ? `${item.transactionDate.slice(5, 7)}.${item.transactionDate.slice(8, 10)}` : '—';
+      for (const split of item.splits) {
+        const gross = Number(split.grossAmount) || 0;
+        const discount = Number(split.discountAmount) || 0;
+        const fee = Number(split.feeAmount) || 0;
+        const receivable = Number(split.receivableShare) || 0;
+        const amount = gross - discount + fee - receivable;
+        const bucket = map.get(split.categoryId) ?? [];
+        bucket.push({
+          id: `${item.id}:${split.id}`,
+          dateLabel,
+          merchant: item.merchant || item.memo || '지출',
+          memo: item.memo && item.memo !== item.merchant ? item.memo : null,
+          amount
+        });
+        map.set(split.categoryId, bucket);
+      }
+    }
+    for (const [categoryId, rows] of map.entries()) {
+      map.set(
+        categoryId,
+        rows.sort((a, b) => b.amount - a.amount)
+      );
+    }
+    return map;
+  }, [isAllOwners, plannedExpensesQuery.data, selectedOwnerMemberIds]);
+
+  const toggleCategoryExpand = (categoryId: string) => {
+    setExpandedCategoryId((current) => (current === categoryId ? null : categoryId));
+  };
+
+  const renderCategoryExpenseList = (categoryId: string) => {
+    if (plannedExpensesQuery.isPending) {
+      return (
+        <div className="flex items-center justify-center py-4 text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+        </div>
+      );
+    }
+    if (plannedExpensesQuery.isError) {
+      return <p className="py-3 text-center text-xs text-muted-foreground">지출 내역을 불러오지 못했어요.</p>;
+    }
+    const rows = categoryExpensesById.get(categoryId) ?? [];
+    if (rows.length === 0) {
+      return <p className="py-3 text-center text-xs text-muted-foreground">이 분류에 기록된 지출 내역이 없어요.</p>;
+    }
+    return (
+      <div className="overflow-hidden rounded-lg border border-border/80 bg-background/70">
+        <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+          <span>날짜</span>
+          <span>내용</span>
+          <span className="text-right">금액</span>
+        </div>
+        <ul className="divide-y divide-border/70">
+          {rows.map((row) => (
+            <li key={row.id} className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-xs">
+              <span className="font-semibold text-muted-foreground tabular-nums">{row.dateLabel}</span>
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-foreground">{row.merchant}</p>
+                {row.memo ? <p className="truncate text-[11px] text-muted-foreground">{row.memo}</p> : null}
+              </div>
+              <span className="text-right font-bold text-expense tabular-nums whitespace-nowrap">{tableWon(row.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
 
   const todayKst = getKstDateParts();
   const todayKey = `${todayKst.year}-${String(todayKst.month).padStart(2, '0')}-${String(todayKst.day).padStart(2, '0')}`;
@@ -480,17 +558,17 @@ export const MonthlyBudgetSection = ({
                   </div>
                   <div className="px-2">
                     <dt className="text-[11px] font-medium text-muted-foreground">전월 이월</dt>
-                    <dd data-calculator-value={sectionTotals.carryOver} className="mt-0.5 truncate text-xs font-bold text-foreground sm:text-sm">
+                    <dd data-calculator-value={sectionTotals.carryOver} className={cn('mt-0.5 truncate text-xs font-bold sm:text-sm', sectionTotals.carryOver < 0 ? 'text-destructive' : 'text-foreground')}>
                       {tableWon(sectionTotals.carryOver)}
                     </dd>
                   </div>
                   <div className="px-2">
-                    <dt className="text-[11px] font-medium text-muted-foreground">{sectionRemainingTotal < 0 ? '초과 금액' : '남은 예산'}</dt>
+                    <dt className="text-[11px] font-medium text-muted-foreground">남은 예산</dt>
                     <dd
-                      data-calculator-value={Math.abs(sectionRemainingTotal)}
+                      data-calculator-value={sectionRemainingTotal}
                       className={cn('mt-0.5 truncate text-xs font-extrabold sm:text-sm', sectionRemainingTotal < 0 ? 'text-destructive' : 'text-primary')}
                     >
-                      {tableWon(Math.abs(sectionRemainingTotal))}
+                      {tableWon(sectionRemainingTotal)}
                     </dd>
                   </div>
                 </dl>
@@ -584,7 +662,7 @@ export const MonthlyBudgetSection = ({
                 ...(savingRows.length > 0 ? [{ key: 'saving' as const, label: CATEGORY_NATURE_LABELS.saving_investment, rows: savingRows }] : [])
               ];
               const hasMultipleSections = categorySections.length > 1;
-              const colSpan = 2 + (isAllOwners ? 4 : 0);
+              const colSpan = 3 + (isAllOwners ? 4 : 0);
               const summarizeMonthlyRows = (rows: typeof sortedSectionCategoryBudgets) => {
                 const sectionBudget = rows.reduce((acc, row) => acc + row.budget, 0);
                 const sectionCarryOver = rows.reduce((acc, row) => acc + row.carryOver, 0);
@@ -607,8 +685,8 @@ export const MonthlyBudgetSection = ({
                         {hasMultipleSections ? (
                           <div
                             className={cn(
-                              'flex items-center justify-between gap-2 border-b border-border border-l-4 px-list-x py-2.5 tabular-nums',
-                              isSaving ? 'border-l-income bg-income-tint/45' : 'border-l-expense bg-expense-tint/45'
+                              'flex items-center justify-between gap-2 border-b border-border px-list-x py-2.5 tabular-nums',
+                              isSaving ? 'bg-income-tint/45' : 'bg-expense-tint/45'
                             )}
                           >
                             <div className="flex items-center gap-1.5">
@@ -626,29 +704,39 @@ export const MonthlyBudgetSection = ({
                             const remaining = available - item.spent;
                             const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
                             const isOver = isAllOwners && remaining < 0;
+                            const isExpanded = expandedCategoryId === item.id;
                             const colorValue = getCategoryColorValue(item.color, index);
 
                             return (
                               <div key={item.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                                    <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                                    <span className="truncate">{item.name}</span>
-                                    {!hasMultipleSections && item.nature === 'saving' ? (
-                                      <Badge size="sm" variant="income" className="shrink-0">
-                                        {CATEGORY_NATURE_LABELS.saving_investment}
-                                      </Badge>
-                                    ) : null}
-                                    {isOver ? (
-                                      <Badge size="sm" variant="destructive" className="shrink-0">
-                                        초과
-                                      </Badge>
-                                    ) : null}
-                                  </span>
-                                  <span data-calculator-value={item.filteredSpent} className="shrink-0 text-sm font-bold tabular-nums text-expense">
-                                    {tableWon(item.filteredSpent)}
-                                  </span>
-                                </div>
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => toggleCategoryExpand(item.id)}
+                                  className="flex w-full cursor-pointer flex-col gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                >
+                                  <div className="flex w-full items-center justify-between gap-2">
+                                    <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
+                                      <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                                      <span className="truncate">{item.name}</span>
+                                      {!hasMultipleSections && item.nature === 'saving' ? (
+                                        <Badge size="sm" variant="income" className="shrink-0">
+                                          {CATEGORY_NATURE_LABELS.saving_investment}
+                                        </Badge>
+                                      ) : null}
+                                      {isOver ? (
+                                        <Badge size="sm" variant="destructive" className="shrink-0">
+                                          초과
+                                        </Badge>
+                                      ) : null}
+                                    </span>
+                                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                                      <span data-calculator-value={item.filteredSpent} className="text-sm font-bold tabular-nums text-expense">
+                                        {tableWon(item.filteredSpent)}
+                                      </span>
+                                      <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
+                                    </span>
+                                  </div>
                                 {isAllOwners ? (
                                   <div className="space-y-1">
                                     <div className="flex justify-between gap-2 text-xs text-muted-foreground">
@@ -676,18 +764,20 @@ export const MonthlyBudgetSection = ({
                                     </div>
                                     <div className="min-w-0">
                                       <dt className="text-[10px] font-medium text-muted-foreground">전월 이월</dt>
-                                      <dd data-calculator-value={item.carryOver} className="mt-0.5 truncate text-xs font-semibold text-foreground">
+                                      <dd data-calculator-value={item.carryOver} className={cn('mt-0.5 truncate text-xs font-semibold', item.carryOver < 0 ? 'text-destructive' : 'text-foreground')}>
                                         {tableWon(item.carryOver)}
                                       </dd>
                                     </div>
                                     <div className="min-w-0">
-                                      <dt className={cn('text-[10px] font-medium', isOver ? 'text-destructive' : 'text-muted-foreground')}>{isOver ? '초과 금액' : '남은 예산'}</dt>
-                                      <dd data-calculator-value={Math.abs(remaining)} className={cn('mt-0.5 truncate text-xs font-bold', isOver ? 'text-destructive' : 'text-primary')}>
-                                        {tableWon(Math.abs(remaining))}
+                                      <dt className={cn('text-[10px] font-medium', isOver ? 'text-destructive' : 'text-muted-foreground')}>남은 예산</dt>
+                                      <dd data-calculator-value={remaining} className={cn('mt-0.5 truncate text-xs font-bold', isOver ? 'text-destructive' : 'text-primary')}>
+                                        {tableWon(remaining)}
                                       </dd>
                                     </div>
                                   </dl>
                                 ) : null}
+                                </button>
+                                {isExpanded ? renderCategoryExpenseList(item.id) : null}
                               </div>
                             );
                           })}
@@ -707,6 +797,7 @@ export const MonthlyBudgetSection = ({
                         <th className="px-3 py-2 text-right font-medium whitespace-nowrap">{hasSelectedOwners ? `${selectedOwnerSummary} 지출` : '지출'}</th>
                         {isAllOwners ? <th className="w-36 px-3 py-2 text-left font-medium whitespace-nowrap">소진율</th> : null}
                         {isAllOwners ? <th className="py-2 pl-3 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
+                        <th aria-hidden="true" className="w-7 py-2 pl-2" />
                       </tr>
                     </thead>
                     {categorySections.map((section, sectionIndex) => {
@@ -736,33 +827,46 @@ export const MonthlyBudgetSection = ({
                             const remaining = available - item.spent;
                             const pct = available > 0 ? Math.round((item.spent / available) * 100) : null;
                             const isOver = isAllOwners && remaining < 0;
+                            const isExpanded = expandedCategoryId === item.id;
                             const colorValue = getCategoryColorValue(item.color, index);
 
                             return (
-                              <tr key={item.id} className={cn(isOver && 'bg-destructive-tint/35')}>
-                                <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
-                                  <span className="inline-flex items-center gap-2">
-                                    <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
-                                    <span className="whitespace-nowrap">{item.name}</span>
-                                    {!hasMultipleSections && item.nature === 'saving' ? (
-                                      <Badge size="sm" variant="income" className="shrink-0">
-                                        {CATEGORY_NATURE_LABELS.saving_investment}
-                                      </Badge>
-                                    ) : null}
-                                    {isOver ? (
-                                      <Badge size="sm" variant="destructive" className="shrink-0">
-                                        초과
-                                      </Badge>
-                                    ) : null}
-                                  </span>
-                                </td>
+                              <Fragment key={item.id}>
+                                <tr
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-expanded={isExpanded}
+                                  onClick={() => toggleCategoryExpand(item.id)}
+                                  onKeyDown={(event) => {
+                                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                                    event.preventDefault();
+                                    toggleCategoryExpand(item.id);
+                                  }}
+                                  className={cn('cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary', isOver && 'bg-destructive-tint/35')}
+                                >
+                                  <td className="py-3 pl-2 pr-3 font-semibold text-foreground whitespace-nowrap">
+                                    <span className="inline-flex items-center gap-2">
+                                      <CategoryIconChip name={item.name} iconKey={item.iconKey} color={colorValue} />
+                                      <span className="whitespace-nowrap">{item.name}</span>
+                                      {!hasMultipleSections && item.nature === 'saving' ? (
+                                        <Badge size="sm" variant="income" className="shrink-0">
+                                          {CATEGORY_NATURE_LABELS.saving_investment}
+                                        </Badge>
+                                      ) : null}
+                                      {isOver ? (
+                                        <Badge size="sm" variant="destructive" className="shrink-0">
+                                          초과
+                                        </Badge>
+                                      ) : null}
+                                    </span>
+                                  </td>
                                 {isAllOwners ? (
                                   <td data-calculator-value={item.budget} className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-foreground">
                                     {tableWon(item.budget)}
                                   </td>
                                 ) : null}
                                 {isAllOwners ? (
-                                  <td data-calculator-value={item.carryOver} className="px-3 py-3 text-right font-medium whitespace-nowrap tabular-nums text-foreground">
+                                  <td data-calculator-value={item.carryOver} className={cn('px-3 py-3 text-right font-medium whitespace-nowrap tabular-nums', item.carryOver < 0 ? 'text-destructive' : 'text-foreground')}>
                                     {tableWon(item.carryOver)}
                                   </td>
                                 ) : null}
@@ -791,7 +895,18 @@ export const MonthlyBudgetSection = ({
                                     {tableWon(remaining)}
                                   </td>
                                 ) : null}
+                                <td className="py-3 pl-2 pr-2 text-right">
+                                  <ChevronDown aria-hidden="true" className={cn('inline-block size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
+                                </td>
                               </tr>
+                              {isExpanded ? (
+                                <tr className="bg-muted/20">
+                                  <td colSpan={colSpan} className="px-3 py-2.5">
+                                    {renderCategoryExpenseList(item.id)}
+                                  </td>
+                                </tr>
+                              ) : null}
+                              </Fragment>
                             );
                           })}
                           {hasMultipleSections ? (
@@ -803,7 +918,7 @@ export const MonthlyBudgetSection = ({
                                 <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(sectionSummary.budget)}</td>
                               ) : null}
                               {isAllOwners ? (
-                                <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-foreground">{tableWon(sectionSummary.carryOver)}</td>
+                                <td className={cn('px-3 py-2.5 text-right whitespace-nowrap tabular-nums', sectionSummary.carryOver < 0 ? 'text-destructive' : 'text-foreground')}>{tableWon(sectionSummary.carryOver)}</td>
                               ) : null}
                               <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-expense">{tableWon(sectionSummary.filteredSpent)}</td>
                               {isAllOwners ? (
@@ -816,6 +931,7 @@ export const MonthlyBudgetSection = ({
                                   {tableWon(sectionSummary.remaining)}
                                 </td>
                               ) : null}
+                              <td aria-hidden="true" />
                             </tr>
                           ) : null}
                         </tbody>
@@ -832,7 +948,7 @@ export const MonthlyBudgetSection = ({
                           </td>
                         ) : null}
                         {isAllOwners ? (
-                          <td data-calculator-value={sectionTotals.carryOver} className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-foreground">
+                          <td data-calculator-value={sectionTotals.carryOver} className={cn('px-3 py-3 text-right whitespace-nowrap tabular-nums', sectionTotals.carryOver < 0 ? 'text-destructive' : 'text-foreground')}>
                             {tableWon(sectionTotals.carryOver)}
                           </td>
                         ) : null}
@@ -857,6 +973,7 @@ export const MonthlyBudgetSection = ({
                             {tableWon(sectionRemainingTotal)}
                           </td>
                         ) : null}
+                        <td aria-hidden="true" />
                       </tr>
                     </tfoot>
                   </table>
@@ -865,8 +982,13 @@ export const MonthlyBudgetSection = ({
               );
             })()}
           </ResponsiveOverlayBody>
-          <ResponsiveOverlayFooter>
-            <Button type="button" variant="primary" size="md" className="w-full sm:w-auto" onClick={() => setCategoriesModalOpen(false)}>
+          <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2">
+            <Button asChild variant="outline" size="md">
+              <Link href={`/income/budget?month=${periodMonthKey}`}>
+                월 예산 수정
+              </Link>
+            </Button>
+            <Button type="button" variant="primary" size="md" onClick={() => setCategoriesModalOpen(false)}>
               닫기
             </Button>
           </ResponsiveOverlayFooter>
@@ -919,8 +1041,8 @@ export const MonthlyBudgetSection = ({
             )}
           </ResponsiveOverlayBody>
           <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2">
-            <Button asChild type="button" variant="outline" size="md">
-              <Link href={`/expenses?month=${periodMonthKey}`} onClick={() => setPlannedModalOpen(false)}>
+            <Button asChild variant="outline" size="md">
+              <Link href={`/expenses?month=${periodMonthKey}`}>
                 지출 내역 보기
               </Link>
             </Button>

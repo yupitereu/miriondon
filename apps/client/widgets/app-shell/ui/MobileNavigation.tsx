@@ -188,7 +188,6 @@ export const MobileHeader = ({
               {activeNav !== 'settings' ? (
                 <Link
                   href="/settings/ledger"
-                  onClick={() => setLedgerSheetOpen(false)}
                   className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -529,7 +528,6 @@ export const MobileBottomNav = ({
                         <Link
                           href={item.href}
                           aria-current={active ? 'page' : undefined}
-                          onClick={closeSheet}
                           className={cn(
                             'flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
                             active ? 'bg-primary-tint/45' : 'hover:bg-accent/40'
@@ -566,7 +564,6 @@ export const MobileBottomNav = ({
                                     key={child.href}
                                     href={child.href}
                                     aria-current={childActive ? 'page' : undefined}
-                                    onClick={closeSheet}
                                     className={cn(
                                       'flex min-h-9 items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-primary',
                                       childActive ? 'bg-primary-tint font-bold text-primary' : 'font-medium text-foreground/85 hover:bg-accent/60 hover:text-foreground'
@@ -592,7 +589,6 @@ export const MobileBottomNav = ({
               <div className="divide-y divide-border/60 overflow-hidden rounded-xl bg-muted/35">
                 <Link
                   href="/"
-                  onClick={closeSheet}
                   className="flex min-h-10 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">

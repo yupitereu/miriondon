@@ -43,16 +43,21 @@ const pushOverlayState = (id: number) => {
 const readActiveOverlayId = () =>
   window.history.state && typeof window.history.state === 'object' ? (window.history.state as Record<string, unknown>)[OVERLAY_HISTORY_KEY] : undefined;
 
-const flushPendingNavigation = () => {
+const flushPendingNavigation = (defer = false) => {
   if (!pendingNavigation) return;
   const { href, timer } = pendingNavigation;
   pendingNavigation = null;
   window.clearTimeout(timer);
-  if (overlayNavigator) {
-    overlayNavigator(href);
-  } else {
-    window.location.assign(href);
-  }
+  const navigate = () => {
+    if (overlayNavigator) {
+      overlayNavigator(href);
+    } else {
+      window.location.assign(href);
+    }
+  };
+  // Next.js App Router의 자체 popstate 복원 처리와 겹쳐 router.push가 무시되는 경합을 피한다.
+  if (defer) window.setTimeout(navigate, 0);
+  else navigate();
 };
 
 const clearPendingCleanup = () => {
@@ -67,17 +72,18 @@ const popOverlayState = () => {
   if (pendingCleanup) return;
   pendingCleanup = true;
   if (pendingCleanupTimer !== null) window.clearTimeout(pendingCleanupTimer);
+  // 안드로이드 WebView/저사양 기기에서는 저장 직후 리렌더와 겹쳐 popstate가 180ms보다 늦게 도착할 수 있다.
   pendingCleanupTimer = window.setTimeout(() => {
     clearPendingCleanup();
     flushPendingNavigation();
-  }, 180);
+  }, 600);
   window.history.back();
 };
 
 const handleGlobalPopState = () => {
   if (pendingCleanup) {
     clearPendingCleanup();
-    flushPendingNavigation();
+    flushPendingNavigation(true);
     return;
   }
 
@@ -115,6 +121,7 @@ const handleDocumentClick = (event: MouseEvent) => {
     const href = `${destination.pathname}${destination.search}${destination.hash}`;
     // 임시 오버레이 엔트리를 먼저 history.back()으로 정리한 뒤 라우트를 이동해 스택 잔여 엔트리를 방지한다.
     event.preventDefault();
+    event.stopPropagation();
     if (pendingNavigation) window.clearTimeout(pendingNavigation.timer);
     pendingNavigation = { href, timer: window.setTimeout(flushPendingNavigation, 180) };
     top.closedByPopState = true;
@@ -174,8 +181,15 @@ const useOverlayStackEntry = (active: boolean, requestClose: () => void, isStill
   }, [active]);
 };
 
-/** 모달 자체 닫기 처리로 발생한 임시 히스토리 popstate인지 반환한다. */
-export const isOverlayHistoryCleanup = () => pendingCleanup;
+/** 모달 자체 닫기 처리 또는 열린 오버레이의 뒤로가기 닫기로 발생한 임시 히스토리 이동인지 반환한다. */
+export const isOverlayHistoryCleanup = (event?: { state?: unknown }) => {
+  if (pendingCleanup) return true;
+  if (!event || stack.length === 0) return false;
+  const top = stack[stack.length - 1];
+  if (!top) return false;
+  const nextOverlayId = event.state && typeof event.state === 'object' ? (event.state as Record<string, unknown>)[OVERLAY_HISTORY_KEY] : undefined;
+  return nextOverlayId !== top.id;
+};
 
 /** 오버레이 히스토리 정리 후 SPA 라우트 이동에 사용할 네비게이터를 등록한다. */
 export const setOverlayNavigator = (navigator: ((href: string) => void) | null) => {

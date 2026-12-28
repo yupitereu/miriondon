@@ -59,7 +59,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
     type BrowserNavigateEvent = Event & {
       navigationType?: string;
       canIntercept?: boolean;
-      destination?: { index: number };
+      destination?: { index: number; getState?: () => unknown };
     };
 
     const navigation = (window as Window & { navigation?: BrowserNavigation }).navigation;
@@ -107,6 +107,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
         const from = navigation.currentEntry?.index;
         const to = event.destination?.index;
         if (event.navigationType !== 'traverse' || from === undefined || from === null || to === undefined || to === from) return;
+        if (isOverlayHistoryCleanup({ state: event.destination?.getState?.() })) return;
         if (allowedIndex === to) {
           allowedIndex = null;
           pendingIndex = null;
@@ -164,7 +165,7 @@ export const UnsavedChangesProvider = ({ children }: { children: ReactNode }) =>
     };
 
     const handlePopState = (event: PopStateEvent) => {
-      if (isOverlayHistoryCleanup()) {
+      if (isOverlayHistoryCleanup(event)) {
         currentIndex = readHistoryIndex(event.state) ?? currentIndex;
         return;
       }

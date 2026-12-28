@@ -324,6 +324,7 @@ export const MonthlySettlementView = ({
               isAllOwners={isAllOwners}
               hasSelectedOwners={hasSelectedOwners}
               selectedOwnerSummary={selectedOwnerSummary}
+              selectedOwnerMemberIds={selectedOwnerMemberIds}
               filteredPrevExpenseTotal={filteredPrevExpenseTotal}
               dailyCumulativeCurrent={dailyCumulativeCurrent}
               dailyCumulativePrevious={dailyCumulativePrevious}

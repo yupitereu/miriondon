@@ -552,6 +552,7 @@ export const AnnualSettlementView = ({
           expenseTotal={expenseTotal}
           comparableExpenses={comparableExpenses}
           prevAllMonthExpenses={prevAllMonthExpenses}
+          budgets={data.budgets}
           categoryRows={categoryRows}
         />
 

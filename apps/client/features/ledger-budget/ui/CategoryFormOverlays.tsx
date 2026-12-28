@@ -474,7 +474,7 @@ export const CategoryBlockingOverlay = ({ category, recurringRules, onClose }: {
                   </Badge>
                 </div>
                 <Button variant="ghost" size="sm" className="-mr-2 h-7 gap-1 px-2 text-xs text-primary" asChild>
-                  <Link href={section.href} onClick={onClose}>
+                  <Link href={section.href}>
                     {section.actionLabel} <ArrowRight className="size-3.5" />
                   </Link>
                 </Button>

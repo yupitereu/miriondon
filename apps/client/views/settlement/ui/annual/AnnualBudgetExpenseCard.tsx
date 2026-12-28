@@ -11,11 +11,11 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ProgressBar, Switch, cn } from '@repo/ui-core';
-import { CalendarClock, ChevronRight, LayoutGrid, RotateCcw } from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronRight, LayoutGrid, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 
-import type { AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
+import type { AnnualSettlementBudgetItem, AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
 
 import { CategoryIconChip } from '@/features/ledger-budget';
 import { formatChartWon, formatSignedWon, formatWon } from '@/shared/lib';
@@ -60,6 +60,7 @@ export const AnnualBudgetExpenseCard = ({
   expenseTotal,
   comparableExpenses,
   prevAllMonthExpenses,
+  budgets = [],
   categoryRows,
   fixedExpenseRules = []
 }: {
@@ -76,12 +77,101 @@ export const AnnualBudgetExpenseCard = ({
   expenseTotal: number | null;
   comparableExpenses: AnnualSettlementExpenseItem[];
   prevAllMonthExpenses: AnnualSettlementExpenseItem[];
+  budgets?: AnnualSettlementBudgetItem[];
   categoryRows: AnnualBudgetCategoryRow[];
   fixedExpenseRules?: AnnualFixedExpenseRule[];
 }) => {
   const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
+  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
   const [fixedSimModalOpen, setFixedSimModalOpen] = useState(false);
   const [disabledRuleIds, setDisabledRuleIds] = useState<Set<string>>(() => new Set());
+
+  const monthlyBreakdownByCategoryId = useMemo(() => {
+    const sortedMonths = [...new Set(createdMonths)].sort((a, b) => a - b);
+    const spentMap = new Map<string, Map<number, number>>();
+    for (const item of comparableExpenses) {
+      let byMonth = spentMap.get(item.categoryId);
+      if (!byMonth) {
+        byMonth = new Map<number, number>();
+        spentMap.set(item.categoryId, byMonth);
+      }
+      byMonth.set(item.month, (byMonth.get(item.month) ?? 0) + item.amount);
+    }
+    const budgetMap = new Map<string, Map<number, number>>();
+    for (const budget of budgets) {
+      let byMonth = budgetMap.get(budget.categoryId);
+      if (!byMonth) {
+        byMonth = new Map<number, number>();
+        budgetMap.set(budget.categoryId, byMonth);
+      }
+      byMonth.set(budget.month, (byMonth.get(budget.month) ?? 0) + budget.amount + budget.initialCarry);
+    }
+    const result = new Map<string, Array<{ month: number; spent: number; budget: number | null; remaining: number | null }>>();
+    for (const row of categoryRows) {
+      const catSpent = spentMap.get(row.id);
+      const catBudget = budgetMap.get(row.id);
+      const entries = sortedMonths
+        .map((month) => {
+          const spent = catSpent?.get(month) ?? 0;
+          const budget = isAll && catBudget?.has(month) ? (catBudget.get(month) ?? 0) : null;
+          return { month, spent, budget, remaining: budget !== null ? budget - spent : null };
+        })
+        .filter((entry) => entry.spent > 0 || (entry.budget !== null && entry.budget > 0));
+      result.set(row.id, entries);
+    }
+    return result;
+  }, [budgets, categoryRows, comparableExpenses, createdMonths, isAll]);
+
+  const toggleCategoryExpand = (categoryId: string) => {
+    setExpandedCategoryId((current) => (current === categoryId ? null : categoryId));
+  };
+
+  const renderMonthlyBreakdown = (categoryId: string) => {
+    const entries = monthlyBreakdownByCategoryId.get(categoryId) ?? [];
+    if (entries.length === 0) {
+      return <p className="py-3 text-center text-xs text-muted-foreground">표시할 월별 합산 내역이 없어요.</p>;
+    }
+    const showBudgetCols = isAll && entries.some((entry) => entry.budget !== null);
+    const gridClass = showBudgetCols
+      ? 'grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_1rem] sm:grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]'
+      : 'grid-cols-[2.75rem_minmax(0,1fr)_1rem]';
+
+    return (
+      <div className="overflow-hidden rounded-lg border border-border/80 bg-background/70">
+        <div className={cn('grid items-center gap-2 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground', gridClass)}>
+          <span>월</span>
+          {showBudgetCols ? <span className="hidden text-right sm:block">예산</span> : null}
+          <span className="text-right">지출</span>
+          {showBudgetCols ? <span className="text-right">남은 예산</span> : null}
+          <span aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-border/70">
+          {entries.map((entry) => {
+            const monthKey = `${year}-${String(entry.month).padStart(2, '0')}`;
+            const isOver = entry.remaining !== null && entry.remaining < 0;
+            return (
+              <li key={entry.month}>
+              <Link
+                href={`/settlement/monthly?month=${monthKey}`}
+                className={cn('grid items-center gap-2 px-3 py-2 text-xs tabular-nums transition-colors hover:bg-muted/40', gridClass)}
+              >
+                  <span className="font-bold text-foreground">{entry.month}월</span>
+                  {showBudgetCols ? <span className="hidden text-right text-foreground sm:block">{entry.budget !== null ? formatWon(entry.budget) : '—'}</span> : null}
+                  <span className="text-right font-bold text-expense">{formatWon(entry.spent)}</span>
+                  {showBudgetCols ? (
+                    <span className={cn('text-right font-semibold', entry.remaining === null ? 'text-muted-foreground' : isOver ? 'text-destructive' : 'text-primary')}>
+                      {entry.remaining !== null ? formatWon(entry.remaining) : '—'}
+                    </span>
+                  ) : null}
+                  <ChevronRight aria-hidden="true" className="size-3.5 justify-self-end text-muted-foreground" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
 
   const fixedMonthlyTotal = fixedExpenseRules.reduce((sumVal, rule) => sumVal + rule.monthlyAmount, 0);
   const fixedAnnualTotal = fixedMonthlyTotal * 12;
@@ -325,9 +415,9 @@ export const AnnualBudgetExpenseCard = ({
                       <dd className="mt-0.5 truncate text-xs font-bold text-foreground sm:text-sm">{formatWon(totalBudget)}</dd>
                     </div>
                     <div className="px-2">
-                      <dt className="text-[11px] font-medium text-muted-foreground">{totalRemaining !== null && totalRemaining < 0 ? '초과 금액' : '남은 예산'}</dt>
+                      <dt className="text-[11px] font-medium text-muted-foreground">남은 예산</dt>
                       <dd className={cn('mt-0.5 truncate text-xs font-extrabold sm:text-sm', totalRemaining !== null && totalRemaining < 0 ? 'text-destructive' : 'text-primary')}>
-                        {totalRemaining !== null ? formatWon(Math.abs(totalRemaining)) : '—'}
+                        {totalRemaining !== null ? formatWon(totalRemaining) : '—'}
                       </dd>
                     </div>
                   </dl>
@@ -449,8 +539,8 @@ export const AnnualBudgetExpenseCard = ({
             </ul>
           </ResponsiveOverlayBody>
           <ResponsiveOverlayFooter className="grid grid-cols-2 gap-2">
-            <Button asChild type="button" variant="outline" size="md">
-              <Link href="/expenses/fixed" onClick={() => setFixedSimModalOpen(false)}>
+            <Button asChild variant="outline" size="md">
+              <Link href="/expenses/fixed">
                 고정 지출 설정
               </Link>
             </Button>
@@ -479,8 +569,8 @@ export const AnnualBudgetExpenseCard = ({
                     {hasMultipleSections ? (
                       <div
                         className={cn(
-                          'flex items-center justify-between gap-2 border-b border-border border-l-4 px-list-x py-2.5 tabular-nums',
-                          isSaving ? 'border-l-income bg-income-tint/45' : 'border-l-expense bg-expense-tint/45'
+                          'flex items-center justify-between gap-2 border-b border-border px-list-x py-2.5 tabular-nums',
+                          isSaving ? 'bg-income-tint/45' : 'bg-expense-tint/45'
                         )}
                       >
                         <div className="flex items-center gap-1.5">
@@ -495,24 +585,34 @@ export const AnnualBudgetExpenseCard = ({
                     <div className="flex flex-col divide-y divide-border">
                       {section.rows.map((row) => {
                         const isOver = isAll && row.budget !== null && row.spent > row.budget;
+                        const isExpanded = expandedCategoryId === row.id;
                         const showBudget = isAll && row.budget !== null;
                         const remaining = showBudget && row.budget !== null ? row.budget - row.spent : null;
                         const showYoy = row.yoyDiff !== null;
                         const metricCount = 1 + (showBudget ? 2 : 0) + (showYoy ? 1 : 0);
                         return (
                           <div key={row.id} className={cn('flex flex-col gap-3 px-list-x py-3.5', isOver && 'bg-destructive-tint/45')}>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
-                                <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
-                                <span className="truncate">{row.name}</span>
-                                {isOver ? (
-                                  <Badge size="sm" variant="destructive" className="shrink-0">
-                                    초과
-                                  </Badge>
-                                ) : null}
-                              </span>
-                              <span className="shrink-0 text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
-                            </div>
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleCategoryExpand(row.id)}
+                              className="flex w-full cursor-pointer flex-col gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
+                                  <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
+                                  <span className="truncate">{row.name}</span>
+                                  {isOver ? (
+                                    <Badge size="sm" variant="destructive" className="shrink-0">
+                                      초과
+                                    </Badge>
+                                  ) : null}
+                                </span>
+                                <span className="inline-flex shrink-0 items-center gap-1.5">
+                                  <span className="text-sm font-bold text-expense tabular-nums">{formatWon(row.spent)}</span>
+                                  <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
+                                </span>
+                              </div>
                             {row.pct !== null ? (
                               <div className="space-y-1">
                                 <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
@@ -543,8 +643,8 @@ export const AnnualBudgetExpenseCard = ({
                                 ) : null}
                                 {remaining !== null ? (
                                   <div className="min-w-0">
-                                    <dt className={cn('text-[10px] font-medium', isOver ? 'text-destructive' : 'text-muted-foreground')}>{isOver ? '초과 금액' : '남은 예산'}</dt>
-                                    <dd className={cn('mt-0.5 truncate text-xs font-bold', isOver ? 'text-destructive' : 'text-primary')}>{formatWon(Math.abs(remaining))}</dd>
+                                    <dt className={cn('text-[10px] font-medium', isOver ? 'text-destructive' : 'text-muted-foreground')}>남은 예산</dt>
+                                    <dd className={cn('mt-0.5 truncate text-xs font-bold', isOver ? 'text-destructive' : 'text-primary')}>{formatWon(remaining)}</dd>
                                   </div>
                                 ) : null}
                                 <div className="min-w-0">
@@ -561,6 +661,8 @@ export const AnnualBudgetExpenseCard = ({
                                 ) : null}
                               </dl>
                             )}
+                            </button>
+                            {isExpanded ? renderMonthlyBreakdown(row.id) : null}
                           </div>
                         );
                       })}
@@ -581,12 +683,13 @@ export const AnnualBudgetExpenseCard = ({
                     {isAll ? <th className="w-36 px-3 py-2 text-left font-medium whitespace-nowrap">소진율</th> : null}
                     {isAll ? <th className="px-3 py-2 text-right font-medium whitespace-nowrap">남은 예산</th> : null}
                     {hasPrevYearData ? <th className="py-2 pl-3 text-right font-medium whitespace-nowrap">전년 대비</th> : null}
+                    <th aria-hidden="true" className="w-7 py-2 pl-2" />
                   </tr>
                 </thead>
                 {categorySections.map((section, sectionIndex) => {
                   const sectionSummary = summarizeRows(section.rows);
                   const isSaving = section.key === 'saving';
-                  const colSpan = 3 + (isAll ? 3 : 0) + (hasPrevYearData ? 1 : 0);
+                  const colSpan = 4 + (isAll ? 3 : 0) + (hasPrevYearData ? 1 : 0);
                   return (
                     <tbody key={section.key} className="divide-y divide-border">
                       {hasMultipleSections && sectionIndex > 0 ? (
@@ -608,20 +711,33 @@ export const AnnualBudgetExpenseCard = ({
                       ) : null}
                       {section.rows.map((row) => {
                         const isOver = isAll && row.budget !== null && row.spent > row.budget;
+                        const isExpanded = expandedCategoryId === row.id;
                         const remaining = isAll && row.budget !== null ? row.budget - row.spent : null;
                         return (
-                          <tr key={row.id} className={cn(isOver && 'bg-destructive-tint/35')}>
-                            <td className="py-3 pr-3 font-semibold text-foreground whitespace-nowrap">
-                              <span className="inline-flex items-center gap-2">
-                                <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
-                                <span>{row.name}</span>
-                                {isOver ? (
-                                  <Badge size="sm" variant="destructive" className="shrink-0">
-                                    초과
-                                  </Badge>
-                                ) : null}
-                              </span>
-                            </td>
+                          <Fragment key={row.id}>
+                            <tr
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleCategoryExpand(row.id)}
+                              onKeyDown={(event) => {
+                                if (event.key !== 'Enter' && event.key !== ' ') return;
+                                event.preventDefault();
+                                toggleCategoryExpand(row.id);
+                              }}
+                              className={cn('cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary', isOver && 'bg-destructive-tint/35')}
+                            >
+                              <td className="py-3 pl-2 pr-3 font-semibold text-foreground whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <CategoryIconChip name={row.name} iconKey={row.iconKey} color={row.color} />
+                                  <span>{row.name}</span>
+                                  {isOver ? (
+                                    <Badge size="sm" variant="destructive" className="shrink-0">
+                                      초과
+                                    </Badge>
+                                  ) : null}
+                                </span>
+                              </td>
                             {isAll ? <td className="px-3 py-3 text-right whitespace-nowrap text-foreground">{amountText(row.budget)}</td> : null}
                             <td className="px-3 py-3 text-right font-semibold whitespace-nowrap text-expense">{amountText(row.spent)}</td>
                             <td className="px-3 py-3 text-right whitespace-nowrap text-muted-foreground">{amountText(row.avg)}</td>
@@ -657,7 +773,18 @@ export const AnnualBudgetExpenseCard = ({
                                 {row.yoyDiff === null ? '—' : row.yoyDiff === 0 ? '동일' : formatSignedWon(row.yoyDiff)}
                               </td>
                             ) : null}
+                            <td className="py-3 pl-2 pr-2 text-right">
+                              <ChevronDown aria-hidden="true" className={cn('inline-block size-4 text-muted-foreground transition-transform', isExpanded && 'rotate-180')} />
+                            </td>
                           </tr>
+                          {isExpanded ? (
+                            <tr className="bg-muted/20">
+                              <td colSpan={colSpan} className="px-3 py-2.5">
+                                {renderMonthlyBreakdown(row.id)}
+                              </td>
+                            </tr>
+                          ) : null}
+                          </Fragment>
                         );
                       })}
                       {hasMultipleSections ? (
@@ -693,6 +820,7 @@ export const AnnualBudgetExpenseCard = ({
                               {sectionSummary.yoy === null ? '—' : sectionSummary.yoy === 0 ? '동일' : formatSignedWon(sectionSummary.yoy)}
                             </td>
                           ) : null}
+                          <td aria-hidden="true" />
                         </tr>
                       ) : null}
                     </tbody>
@@ -726,6 +854,7 @@ export const AnnualBudgetExpenseCard = ({
                         {yoyExpenseDiff === null ? '—' : yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
                       </td>
                     ) : null}
+                    <td aria-hidden="true" />
                   </tr>
                 </tfoot>
               </table>

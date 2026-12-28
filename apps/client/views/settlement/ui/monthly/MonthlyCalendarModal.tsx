@@ -29,8 +29,8 @@ import { useIncomeEditorController } from '@/widgets/income-editor';
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 type DayEntry =
-  | { id: string; kind: 'income'; record: IncomeRecordDto; title: string; subtitle: string; amount: number; statusLabel: string }
-  | { id: string; kind: 'expense'; record: ExpenseOccurrenceRecordDto; title: string; subtitle: string; amount: number; statusLabel: string };
+  | { id: string; kind: 'income'; record: IncomeRecordDto; title: string; subtitle: string | null; amount: number }
+  | { id: string; kind: 'expense'; record: ExpenseOccurrenceRecordDto; title: string; subtitle: string | null; amount: number };
 
 const formatCompactAmount = (amount: number): string => {
   const abs = Math.abs(amount);
@@ -47,9 +47,6 @@ const expenseNetAmount = (record: ExpenseOccurrenceRecordDto): number => {
   const receivable = record.splits.reduce((sum, split) => sum + (Number(split.receivableShare) || 0), 0);
   return Math.max(0, gross - discount + fee - receivable);
 };
-
-const incomeStatusLabel = (status: IncomeRecordDto['status']) => (status === 'received' ? '입금 완료' : '입금 예정');
-const expenseStatusLabel = (status: ExpenseOccurrenceRecordDto['status']) => (status === 'paid' ? '납부 완료' : status === 'pending' ? '납부 대기' : '납부 준비');
 
 type CalendarProps = { ledgerId: string; periodMonth: PeriodMonthValue; selectedOwnerMemberIds: ReadonlySet<string> | null };
 
@@ -147,10 +144,9 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
         id: `income-${record.id}`,
         kind: 'income',
         record,
-        title: record.title || record.payer || '수입',
-        subtitle: record.payer && record.payer !== record.title ? record.payer : incomeStatusLabel(record.status),
-        amount,
-        statusLabel: incomeStatusLabel(record.status)
+        title: record.payer || record.title || '수입',
+        subtitle: record.payer && record.title && record.title !== record.payer ? record.title : null,
+        amount
       });
       if (day > latestDay) latestDay = day;
     }
@@ -169,9 +165,8 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
         kind: 'expense',
         record,
         title: record.merchant || record.memo || '지출',
-        subtitle: record.memo && record.memo !== record.merchant ? record.memo : expenseStatusLabel(record.status),
-        amount,
-        statusLabel: expenseStatusLabel(record.status)
+        subtitle: record.memo && record.memo !== record.merchant ? record.memo : null,
+        amount
       });
       if (day > latestDay) latestDay = day;
     }
@@ -332,10 +327,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                                 <span className="truncate">{entry.title}</span>
                                 <span className={cn('shrink-0 font-bold tabular-nums', isIncome ? 'text-income' : 'text-expense')}>{formatSignedWon(isIncome ? entry.amount : -entry.amount)}</span>
                               </span>
-                              <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                                {entry.statusLabel}
-                                {entry.subtitle !== entry.statusLabel && ` · ${entry.subtitle}`}
-                              </span>
+                              {entry.subtitle ? <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{entry.subtitle}</span> : null}
                             </span>
                             {editorLoading ? (
                               <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
