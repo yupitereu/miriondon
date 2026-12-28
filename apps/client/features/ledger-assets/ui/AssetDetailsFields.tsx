@@ -101,6 +101,14 @@ export const AssetDetailsFields = ({
 
   return (
     <div className="flex flex-col gap-3">
+      {!metal && nameInlineSlot ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {nameField}
+          {nameInlineSlot}
+        </div>
+      ) : (
+        nameField
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsSelectField
           label="자산 구분"
@@ -152,25 +160,15 @@ export const AssetDetailsFields = ({
         </FormField>
       ) : null}
       {metal ? (
-        <>
-          {nameField}
-          {nameInlineSlot ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {metalField}
-              {nameInlineSlot}
-            </div>
-          ) : (
-            metalField
-          )}
-        </>
-      ) : nameInlineSlot ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {nameField}
-          {nameInlineSlot}
-        </div>
-      ) : (
-        nameField
-      )}
+        nameInlineSlot ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {metalField}
+            {nameInlineSlot}
+          </div>
+        ) : (
+          metalField
+        )
+      ) : null}
       {valuationSlot}
       {showInstitution ? (
         value.kind === 'cash_account' || value.kind === 'savings_deposit' || value.kind === 'investment' ? (
