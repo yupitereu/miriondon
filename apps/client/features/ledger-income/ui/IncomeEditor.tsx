@@ -31,7 +31,7 @@ import {
 import { IncomeKindIcon } from './IncomeKindIcon';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
-import { MemberAvatar, MemberSelect, PaymentMethodIcon, hasMultipleLedgerMembers, shouldShowLedgerMember, type MemberTaxProfile } from '@/entities/ledger';
+import { MemberAvatar, MemberSelect, PaymentMethodIcon, RecurringEditScopeDialog, hasMultipleLedgerMembers, shouldShowLedgerMember, type MemberTaxProfile, type RecurringEditScope } from '@/entities/ledger';
 import {
   EMPLOYMENT_OPTIONS,
   IncomeLineItemsEditor,
@@ -131,6 +131,7 @@ export type IncomeEditorProps = {
   assetStates: AssetStates;
   relatedAssets?: readonly IncomeRelatedAssetDto[];
   recurringIncome?: boolean;
+  linkedRecurringRuleId?: string | null;
   fixedIncomeRules?: readonly LedgerSettingsResponseDto['recurringRules'][number][];
   appliedFixedIncomeRuleIds?: readonly string[];
   createdMonthKeys?: ReadonlySet<string>;
@@ -147,6 +148,7 @@ export type IncomeEditorProps = {
       reflectAccountBalance?: boolean;
       balanceAccountVersion?: string;
       previousBalanceAccountVersion?: string;
+      syncToRecurringRule?: boolean;
     },
     draft?: IncomeEditorDraft
   ) => Promise<void>;
@@ -159,8 +161,27 @@ export type IncomeEditorProps = {
 };
 
 type PendingBalanceConfirmation =
-  | { kind: 'save'; payload: CreateIncomeRequest; options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode } }
+  | {
+      kind: 'save';
+      payload: CreateIncomeRequest;
+      options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode; syncToRecurringRule?: boolean };
+    }
   | { kind: 'delete'; draft: IncomeEditorDraft };
+
+/** 고정 수입 설정에 해당하는 공통 필드만 직렬화한다. 입금일·예정일·귀속월·예산 반영월·상태는 제외한다. */
+const serializeRecurringRelevantIncomeDraft = (draft: IncomeEditorDraft) => {
+  const { serviceStart: _serviceStart, serviceEnd: _serviceEnd, ...details } = draft.details ?? {};
+  return JSON.stringify({
+    title: draft.title.trim(),
+    payer: draft.payer.trim(),
+    kind: draft.kind,
+    accountId: draft.accountId,
+    ownerMemberId: draft.ownerMemberId,
+    payments: draft.payments.map((row) => ({ itemType: row.itemType, label: row.label.trim(), amount: row.amount, taxClass: row.taxClass, templateCode: row.templateCode })),
+    deductions: draft.deductions.map((row) => ({ itemType: row.itemType, label: row.label.trim(), amount: row.amount, taxClass: row.taxClass, templateCode: row.templateCode })),
+    details
+  });
+};
 
 const INCOME_TAX_OPEN_KEY = 'miriondon:tax-section-open';
 const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
@@ -186,6 +207,7 @@ export const IncomeEditor = ({
   assetStates,
   relatedAssets = [],
   recurringIncome = false,
+  linkedRecurringRuleId = null,
   fixedIncomeRules = [],
   appliedFixedIncomeRuleIds = [],
   createdMonthKeys,
@@ -235,6 +257,12 @@ export const IncomeEditor = ({
   const monthManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.month && initialDraft.date && initialDraft.month !== initialDraft.date.slice(0, 7)));
   const attributionManuallyChanged = useRef(Boolean(initialDraft.existing && initialDraft.attributionMonth && initialDraft.date && initialDraft.attributionMonth !== initialDraft.date.slice(0, 7)));
   const [showFieldErrors, setShowFieldErrors] = useState(false);
+  const [pendingRecurringSave, setPendingRecurringSave] = useState<{
+    payload: CreateIncomeRequest;
+    options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode };
+    finalStatus: IncomeStatusCode;
+  } | null>(null);
+  const [initialRecurringSnapshot] = useState(() => serializeRecurringRelevantIncomeDraft(initialDraft));
   const [storedTaxOpen, setStoredTaxOpen] = useStoredJson<boolean | null>(INCOME_TAX_OPEN_KEY, null, parseStoredBoolean);
   const [taxOpenForced, setTaxOpenForced] = useState(false);
   const taxOpen = taxOpenForced || (storedTaxOpen ?? false);
@@ -443,6 +471,22 @@ export const IncomeEditor = ({
       await onSave(payload, options, { ...draft, status: finalStatus });
       return;
     }
+
+    const linkedRule = linkedRecurringRuleId ? fixedIncomeRules.find((rule) => rule.id === linkedRecurringRuleId && rule.status !== 'deleted') : undefined;
+    const hasRecurringRelevantChanges = serializeRecurringRelevantIncomeDraft(draft) !== initialRecurringSnapshot;
+    if (draft.existing && linkedRule && hasRecurringRelevantChanges) {
+      setPendingRecurringSave({ payload, options, finalStatus });
+      return;
+    }
+
+    await proceedWithIncomeSave(payload, options, finalStatus);
+  };
+
+  const proceedWithIncomeSave = async (
+    payload: CreateIncomeRequest,
+    options: { existing: boolean; id: string | null; version: string | null; previousStatus: IncomeStatusCode; syncToRecurringRule?: boolean },
+    finalStatus: IncomeStatusCode
+  ) => {
     const previousTakeHome = sumIncomeLines(initialDraft.payments) - sumIncomeLines(initialDraft.deductions);
     const nextTakeHome = sumIncomeLines(draft.payments) - sumIncomeLines(draft.deductions);
     const receivedAccountChanged = draft.existing && draft.existingStatus === 'received' && finalStatus === 'received' && draft.accountId !== initialDraft.accountId;
@@ -456,6 +500,17 @@ export const IncomeEditor = ({
 
     if (fromAssistant) await onSave(payload, options, draft);
     else await onSave(payload, options);
+  };
+
+  const handleSelectRecurringIncomeScope = async (scope: RecurringEditScope) => {
+    if (!pendingRecurringSave) return;
+    const pending = pendingRecurringSave;
+    setPendingRecurringSave(null);
+    await proceedWithIncomeSave(
+      pending.payload,
+      scope === 'include_recurring' ? { ...pending.options, syncToRecurringRule: true } : pending.options,
+      pending.finalStatus
+    );
   };
 
   const title = draft.existing ? '수입 수정' : '수입 추가';
@@ -529,7 +584,8 @@ export const IncomeEditor = ({
   };
 
   return (
-    <ResponsiveOverlay
+    <>
+      <ResponsiveOverlay
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) finishWithExit(onClose);
@@ -1074,5 +1130,13 @@ export const IncomeEditor = ({
         ) : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
+    <RecurringEditScopeDialog
+      open={Boolean(pendingRecurringSave)}
+      kind="income"
+      saving={saving}
+      onSelect={(scope) => void handleSelectRecurringIncomeScope(scope)}
+      onClose={() => setPendingRecurringSave(null)}
+    />
+  </>
   );
 };

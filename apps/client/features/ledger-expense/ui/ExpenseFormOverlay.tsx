@@ -20,7 +20,7 @@ import { ExpenseFormFields } from './ExpenseFormFields';
 import { resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 import { FixedExpenseImportSection } from './FixedExpenseImportDialog';
 
-import { hasMultipleLedgerMembers } from '@/entities/ledger';
+import { RecurringEditScopeDialog, hasMultipleLedgerMembers, type RecurringEditScope } from '@/entities/ledger';
 import { showValidationAlert } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
@@ -44,7 +44,7 @@ export type ExpenseFormOverlayProps = {
   appliedFixedExpenseRuleIds?: readonly string[];
   createdMonthKeys?: ReadonlySet<string>;
   saving?: boolean;
-  onSave: (draft: ExpenseFormDraft) => Promise<void>;
+  onSave: (draft: ExpenseFormDraft, options?: { syncToRecurringRule?: boolean }) => Promise<void>;
   onDelete?: (draft: ExpenseFormDraft) => Promise<void>;
   onApplyFixedExpenses?: (rules: readonly FixedExpenseRule[]) => Promise<void>;
   onOpenAssistant?: (source?: AiChatEntrySource) => void;
@@ -53,10 +53,21 @@ export type ExpenseFormOverlayProps = {
   reviewContent?: ReactNode;
 };
 
-/** 고정 지출 설정에 해당하는 필드만 비교하기 위해 이번 달 납부·회수 실행 필드를 제외한다. */
+/** 고정 지출 설정에 해당하는 공통 필드만 직렬화한다. 거래일·예정일·납부 상태·할부·선불금·회수 등은 제외한다. */
 const serializeRecurringRelevantDraft = (draft: ExpenseFormDraft) => {
-  const { paymentStatus: _status, paymentStatusManuallySet: _statusManual, fundingAssetId: _fundingAssetId, recoveries: _recoveries, ...rest } = draft;
-  return JSON.stringify(rest);
+  const firstSplit = draft.splits[0];
+  return JSON.stringify({
+    merchant: draft.merchant.trim(),
+    paymentMethodKey: draft.paymentMethodKey,
+    userMemberId: draft.userMemberId,
+    categoryId: firstSplit?.categoryId ?? null,
+    amount: firstSplit?.amount ?? null,
+    cardDiscount: draft.cardDiscount ?? null,
+    discountPerformanceRule: draft.discountPerformanceRule ?? null,
+    cardPoints: draft.cardPoints ?? null,
+    includeInCardPerformance: draft.includeInCardPerformance,
+    taxInfo: draft.taxInfo ?? null
+  });
 };
 
 /** 단건 지출 추가/수정 및 고정 지출 불러오기를 담당하는 오버레이. */
@@ -89,6 +100,7 @@ export const ExpenseFormOverlay = ({
   const [entryMode, setEntryMode] = useState<'manual' | 'fixed'>('manual');
   const [selectedFixedIds, setSelectedFixedIds] = useState<Set<string>>(() => new Set());
   const [showFieldErrors, setShowFieldErrors] = useState(false);
+  const [recurringScopeOpen, setRecurringScopeOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [baselineSession, setBaselineSession] = useState<{ key: string; json: string; recurringJson: string } | null>(null);
 
@@ -169,6 +181,14 @@ export const ExpenseFormOverlay = ({
   const appliedFixedSet = new Set(appliedFixedExpenseRuleIds);
   const selectedFixedRules = fixedExpenseRules.filter((rule) => rule.status === 'active' && (rule.cardId || rule.assetId) && !appliedFixedSet.has(rule.id) && selectedFixedIds.has(rule.id));
 
+  const linkedExpenseRule = draft.sourceRuleId ? fixedExpenseRules.find((rule) => rule.id === draft.sourceRuleId && rule.status !== 'deleted') : undefined;
+  const canSyncRecurringRule = Boolean(linkedExpenseRule && draft.paymentPlan === 'lump-sum' && draft.splits.length <= 1);
+
+  const handleSelectRecurringScope = async (scope: RecurringEditScope) => {
+    setRecurringScopeOpen(false);
+    await onSave(draft, scope === 'include_recurring' ? { syncToRecurringRule: true } : undefined);
+  };
+
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving || disableUnchangedEdit) return;
@@ -191,6 +211,10 @@ export const ExpenseFormOverlay = ({
 
     setShowFieldErrors(false);
     if (draft.mode === 'edit' && draft.isFixedExpenseGenerated && hasRecurringRelevantChanges) {
+      if (canSyncRecurringRule) {
+        setRecurringScopeOpen(true);
+        return;
+      }
       const confirmed = await dialog.confirm({
         title: '이 달 내역만 수정할까요?',
         description: '변경 사항은 이 달 내역에만 반영되고 고정 지출 설정은 바뀌지 않아요.',
@@ -205,7 +229,8 @@ export const ExpenseFormOverlay = ({
   const showCreateExtras = draft.mode === 'create';
 
   return (
-    <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
+    <>
+      <ResponsiveOverlay open={open} onOpenChange={handleOpenChange}>
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <form ref={formRef} onSubmit={(event) => void handleSubmit(event)} className={cn('flex min-h-0 flex-col gap-3', isMobile && 'flex-1')}>
           <ResponsiveOverlayHeader>
@@ -280,5 +305,13 @@ export const ExpenseFormOverlay = ({
         </form>
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
+      <RecurringEditScopeDialog
+        open={recurringScopeOpen}
+        kind="expense"
+        saving={saving}
+        onSelect={(scope) => void handleSelectRecurringScope(scope)}
+        onClose={() => setRecurringScopeOpen(false)}
+      />
+    </>
   );
 };

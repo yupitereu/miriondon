@@ -13,6 +13,7 @@ import { prepareExpenseSaveReflectionPlan, type ExpenseSaveAdjustmentItem, type 
 import { formatMonthKey, type ExpenseFormDraft } from './types';
 
 import { assetStatesQueryKey, updateAssetState, type AssetStates } from '@/entities/asset';
+import { apiClient } from '@/shared/api';
 import type { CreateExpenseRequest, ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerSettingsResponseDto, UpdateExpenseRequest } from '@/shared/types';
 import { BalanceReflectionDialog, type BalanceReflectionItem } from '@/shared/ui';
 
@@ -187,7 +188,7 @@ export const useExpenseEditorController = ({
     setFormOpen(true);
   };
 
-  const handleSaveExpense = async (savedDraft: ExpenseFormDraft) => {
+  const handleSaveExpense = async (savedDraft: ExpenseFormDraft, saveOptions?: { syncToRecurringRule?: boolean }) => {
     if (!assetStates) return;
     const methods = buildPaymentMethodOptions(cards, accounts, memberNamesById);
     const isEdit = savedDraft.mode === 'edit' && Boolean(savedDraft.id);
@@ -229,6 +230,66 @@ export const useExpenseEditorController = ({
       occurrenceId: isEdit ? savedDraft.id : undefined,
       payload
     });
+
+    if (isEdit && saveOptions?.syncToRecurringRule && savedDraft.sourceRuleId) {
+      const rule = fixedExpenseRules.find((item) => item.id === savedDraft.sourceRuleId && item.status !== 'deleted');
+      if (rule) {
+        const firstSplit = savedDraft.splits[0];
+        const cardId = savedDraft.paymentMethodKey.startsWith('card:') ? savedDraft.paymentMethodKey.slice('card:'.length) : null;
+        const assetId = savedDraft.paymentMethodKey.startsWith('asset:') ? savedDraft.paymentMethodKey.slice('asset:'.length) : null;
+        const methodOwnerId =
+          (cardId ? expenseMeta?.cards.find((c) => c.id === cardId)?.ownerMemberId : assetId ? expenseMeta?.accounts.find((a) => a.id === assetId)?.ownerMemberId : undefined) ??
+          rule.ownerMemberId;
+        const discountVal = savedDraft.cardDiscount !== null && savedDraft.cardDiscount > 0 ? String(savedDraft.cardDiscount) : null;
+        const pointsVal = savedDraft.cardPoints !== null && savedDraft.cardPoints > 0 ? String(savedDraft.cardPoints) : null;
+        const tax = savedDraft.taxInfo;
+        const expenseDetails = tax
+          ? {
+              ...(tax.taxScope ? { taxScope: tax.taxScope } : {}),
+              ...(tax.yearEndTaxType ? { yearEndTaxType: tax.yearEndTaxType } : {}),
+              ...(tax.cashReceiptType ? { cashReceiptType: tax.cashReceiptType } : {}),
+              ...(typeof tax.isBusinessExpense === 'boolean' ? { isBusinessExpense: tax.isBusinessExpense } : {}),
+              ...(tax.businessId ? { businessId: tax.businessId } : {}),
+              ...(tax.proofType ? { proofType: tax.proofType } : {}),
+              ...(tax.inputVatAmount !== null && tax.inputVatAmount !== undefined && Number.isInteger(tax.inputVatAmount) && tax.inputVatAmount >= 0
+                ? { inputVatAmount: String(tax.inputVatAmount) }
+                : {})
+            }
+          : null;
+        try {
+          await apiClient.patch(`/ledgers/${activeLedgerId}/recurring-rules/${encodeURIComponent(rule.id)}`, {
+            title: savedDraft.merchant.trim(),
+            payer: rule.payer,
+            amount: firstSplit?.amount !== null && firstSplit?.amount !== undefined ? String(firstSplit.amount) : null,
+            ownerMemberId: methodOwnerId,
+            personId: savedDraft.userMemberId && savedDraft.userMemberId !== methodOwnerId ? savedDraft.userMemberId : null,
+            assetId,
+            fundingAssetId: assetId ? (rule.fundingAssetId ?? null) : null,
+            cardId,
+            categoryId: firstSplit?.categoryId || null,
+            incomeType: null,
+            day: rule.day,
+            holidayAdjustment: rule.holidayAdjustment ?? 'none',
+            monthOffset: rule.monthOffset,
+            discountAmount: discountVal,
+            cardPoints: pointsVal,
+            performanceIncluded: cardId ? savedDraft.includeInCardPerformance : null,
+            discountPerformanceRule: cardId && savedDraft.includeInCardPerformance && discountVal ? (savedDraft.discountPerformanceRule ?? null) : null,
+            expenseDetails: expenseMeta?.taxRecordingEnabled && expenseDetails && Object.keys(expenseDetails).length > 0 ? expenseDetails : null,
+            status: rule.status,
+            version: rule.version
+          });
+          await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+          toast({ title: '고정 지출 설정에도 반영했어요' });
+        } catch {
+          toast({
+            title: '고정 지출 설정을 업데이트하지 못했어요',
+            description: '이 달 내역은 저장됐어요. 고정 지출 화면에서 직접 확인해 주세요.',
+            variant: 'destructive'
+          });
+        }
+      }
+    }
   };
 
   const handleDeleteExpense = async (targetDraft: ExpenseFormDraft) => {

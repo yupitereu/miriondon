@@ -500,6 +500,7 @@ export const useIncomeEditorController = ({
           assetStates={assetStates}
           relatedAssets={data.relatedAssets}
           recurringIncome={Boolean(data.incomes.find((income) => income.id === editingDraft.id)?.recurring)}
+          linkedRecurringRuleId={data.incomes.find((income) => income.id === editingDraft.id)?.sourceRuleId ?? null}
           fixedIncomeRules={fixedIncomeRules}
           appliedFixedIncomeRuleIds={data.incomes.flatMap((income) => (income.sourceRuleId ? [income.sourceRuleId] : []))}
           createdMonthKeys={createdMonthKeys}
@@ -511,6 +512,55 @@ export const useIncomeEditorController = ({
           }}
           onSave={async (payload, options) => {
             await saveIncomeMutation.mutateAsync({ ledgerId: activeLedgerId, payload, options });
+            if (options.existing && options.syncToRecurringRule && options.id) {
+              const sourceRuleId = data.incomes.find((income) => income.id === options.id)?.sourceRuleId;
+              const rule = sourceRuleId ? fixedIncomeRules?.find((item) => item.id === sourceRuleId && item.status !== 'deleted') : undefined;
+              if (rule) {
+                const items = (payload.items ?? [])
+                  .filter((item): item is Record<string, unknown> & { label: string } => typeof item.label === 'string' && item.label.trim().length > 0)
+                  .map((item) => ({
+                    itemType: item.itemType,
+                    label: item.label.trim(),
+                    amount: item.amount !== null && item.amount !== undefined ? String(item.amount) : null,
+                    taxClass: item.taxClass ?? null,
+                    templateCode: item.templateCode ?? null
+                  }));
+                const details = payload.details ? { ...payload.details } : null;
+                if (details) {
+                  delete details.serviceStart;
+                  delete details.serviceEnd;
+                }
+                try {
+                  await apiClient.patch(`/ledgers/${activeLedgerId}/recurring-rules/${encodeURIComponent(rule.id)}`, {
+                    title: payload.title.trim(),
+                    payer: payload.payer?.trim() || null,
+                    amount: null,
+                    ownerMemberId: payload.ownerMemberId,
+                    personId: null,
+                    assetId: payload.assetId ?? null,
+                    fundingAssetId: null,
+                    cardId: null,
+                    categoryId: null,
+                    incomeType: payload.incomeType,
+                    day: rule.day,
+                    holidayAdjustment: rule.holidayAdjustment ?? 'none',
+                    monthOffset: rule.monthOffset,
+                    incomeDetails: data.taxRecordingEnabled && details && Object.keys(details).length > 0 ? details : null,
+                    items,
+                    status: rule.status,
+                    version: rule.version
+                  });
+                  await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+                  toast({ title: '고정 수입 설정에도 반영했어요' });
+                } catch {
+                  toast({
+                    title: '고정 수입 설정을 업데이트하지 못했어요',
+                    description: '이 달 내역은 저장됐어요. 고정 수입 화면에서 직접 확인해 주세요.',
+                    variant: 'destructive'
+                  });
+                }
+              }
+            }
           }}
           onDelete={handleDeleteIncome}
           onApplyFixedIncomes={handleApplyFixedIncomes}

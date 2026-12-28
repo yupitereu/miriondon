@@ -33,6 +33,7 @@ export { MemberAvatar, type MemberAvatarSize, type MemberAvatarVariant } from '.
 export { FundingAccountSelect } from './ui/FundingAccountSelect';
 export { InstitutionLogo, resolveInstitutionLogoCode, type InstitutionLogoSize } from './ui/InstitutionLogo';
 export { MemberSelect } from './ui/MemberSelect';
+export { RecurringEditScopeDialog, type RecurringEditScope, type RecurringEditScopeDialogProps } from './ui/RecurringEditScopeDialog';
 export {
   ExpenseTaxSection,
   type ExpenseTaxSectionBusinessItem,
