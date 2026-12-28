@@ -1,6 +1,8 @@
 import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
 import { cn } from '@repo/ui-core';
 
+import { InstitutionLogo, resolveInstitutionLogoCode } from '@/entities/ledger';
+
 type PlateStyle = {
   gradientClass: string;
   brandShort: string;
@@ -140,6 +142,7 @@ export const MiniCardPlate = ({
   const isHorizontal = orientation === 'horizontal';
   const isLg = size === 'lg';
   const isSm = size === 'sm';
+  const hasIssuerLogo = Boolean(resolveInstitutionLogoCode(issuer));
 
   return (
     <span
@@ -155,13 +158,24 @@ export const MiniCardPlate = ({
     >
       <span className={cn('pointer-events-none absolute -top-3 -right-3 rounded-full blur-[3px]', isLg ? 'size-14' : 'size-8', isLight ? 'bg-white/55' : 'bg-white/16')} />
       <span className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t', isLight ? 'from-slate-900/5 to-transparent' : 'from-black/18 to-transparent')} />
+      {hasIssuerLogo && isHorizontal ? (
+        <InstitutionLogo
+          name={issuer}
+          showFallback={false}
+          className={cn(
+            'pointer-events-none absolute z-10',
+            isLg ? 'top-1.5 right-1.5 size-[8px]' : isSm ? 'top-[2px] right-[2px] size-[4px]' : 'top-[3px] right-[3px] size-[4.5px]'
+          )}
+        />
+      ) : null}
       {isHorizontal ? (
         <>
           <span
             className={cn(
               'relative flex w-full min-w-0 flex-col self-start text-left leading-[1.15] font-extrabold tracking-tight',
               isLight ? 'text-slate-900/80' : 'text-white/90',
-              isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]'
+              isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]',
+              hasIssuerLogo && (isLg ? 'pr-[13px]' : isSm ? 'pr-[7px]' : 'pr-[8px]')
             )}
           >
             {labelLines.map((line, index) => (
@@ -203,10 +217,25 @@ export const MiniCardPlate = ({
           </span>
         </span>
       )}
-      <span className={cn('relative flex shrink-0', isHorizontal ? 'items-end justify-between gap-1' : 'flex-col items-end gap-0.5')}>
+      <span className={cn('relative flex shrink-0', isHorizontal ? 'items-end justify-between gap-1' : 'flex-col items-end gap-[1px]')}>
         {isLg && kind === 'debit' ? <span className={cn('leading-none font-bold tracking-wider uppercase', isLight ? 'text-slate-700/70' : 'text-white/65', 'text-[6px]')}>CHECK</span> : null}
-        {last4 ? (
-          <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[9px]' : isSm ? 'text-[5px]' : 'text-[6px]')}>
+        {!isHorizontal && hasIssuerLogo ? (
+          <span className="flex items-center gap-[2px]">
+            {last4 ? (
+              <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]')}>
+                {last4}
+              </span>
+            ) : null}
+            <InstitutionLogo
+              name={issuer}
+              showFallback={false}
+              className={cn(
+                isLg ? 'size-[8px]' : isSm ? 'size-[4px]' : 'size-[4.5px]'
+              )}
+            />
+          </span>
+        ) : last4 ? (
+          <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]')}>
             {last4}
           </span>
         ) : null}

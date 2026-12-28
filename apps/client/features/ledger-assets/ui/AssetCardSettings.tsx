@@ -24,9 +24,11 @@ import {
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, Building2, ChevronRight, CreditCard, Gem, Handshake, Landmark, PiggyBank, Plus, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, CreditCard, Plus, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+
+import { ASSET_KIND_ICON_META, type AssetIconComponent } from '../model/asset-icons';
 
 import { CardPlate, OwnerName } from './AssetCardListParts';
 import { CardRegistrationDialog } from './CardRegistrationDialog';
@@ -34,22 +36,22 @@ import { SameGroupReorderList, resolveGroupedOrderDraft, type ReorderGroup } fro
 import { getCardBillingPeriod } from './cardPaymentDayOptions';
 
 import { CardConditionText } from '@/entities/card';
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { InstitutionLogo, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { useAssistantReview } from '@/shared/lib';
+import { SAVED_ROW_HIGHLIGHT_CLASS, useAssistantReview } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 type Owner = { id: string; name: string; pending: boolean };
 
-const ASSET_GROUP_STYLES: Record<AssetKind, { icon: LucideIcon; tint: string; iconColor: string }> = {
-  cash_account: { icon: Wallet, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
-  savings_deposit: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
-  investment: { icon: TrendingUp, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
-  real_estate: { icon: Building2, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
-  other_asset: { icon: Gem, tint: 'bg-brand-secondary/8', iconColor: 'bg-brand-secondary/15 text-brand-secondary' },
-  receivable_deposit: { icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
-  liability: { icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
+const ASSET_GROUP_STYLES: Record<AssetKind, { icon: AssetIconComponent; tint: string; iconColor: string }> = {
+  cash_account: { icon: ASSET_KIND_ICON_META.cash_account.icon, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  savings_deposit: { icon: ASSET_KIND_ICON_META.savings_deposit.icon, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
+  investment: { icon: ASSET_KIND_ICON_META.investment.icon, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
+  real_estate: { icon: ASSET_KIND_ICON_META.real_estate.icon, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
+  other_asset: { icon: ASSET_KIND_ICON_META.other_asset.icon, tint: 'bg-brand-secondary/8', iconColor: 'bg-brand-secondary/15 text-brand-secondary' },
+  receivable_deposit: { icon: ASSET_KIND_ICON_META.receivable_deposit.icon, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
+  liability: { icon: ASSET_KIND_ICON_META.liability.icon, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
 };
 
 const CARD_GROUP_STYLES: Record<CardType, { icon: LucideIcon; tint: string; iconColor: string }> = {
@@ -148,11 +150,13 @@ const extractPerformanceBasis = (text: string | null | undefined): string | null
 export const AssetCardSettings = ({
   settings,
   selectedOwners,
-  onEditCard
+  onEditCard,
+  highlightedCardId
 }: {
   settings: LedgerSettingsResponseDto;
   selectedOwners: Set<string>;
   onEditCard: (card: LedgerCard) => void;
+  highlightedCardId?: string | null;
 }) => {
   const queryClient = useQueryClient();
   const memberProfiles = useLedgerMemberProfiles(settings.ledger.id);
@@ -188,7 +192,7 @@ export const AssetCardSettings = ({
     }
   });
 
-  const canReorderCards = settings.ledger.role !== 'member' && CARD_GROUPS.some((group) => filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value).length > 1);
+  const canReorderCards = settings.ledger.role !== 'member' && selected.size === 0 && CARD_GROUPS.some((group) => filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value).length > 1);
 
   const cardReorderGroups: ReorderGroup[] = CARD_GROUPS.map((group) => {
     const groupCards = filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value);
@@ -202,7 +206,7 @@ export const AssetCardSettings = ({
       items: groupCards.map((item) => ({
         id: item.id,
         name: item.name,
-        subLabel: `${item.issuer} · ${item.lastFour}`,
+        subLabel: item.lastFour ? `${item.issuer} · ${item.lastFour}` : item.issuer,
         inactive: item.status === 'inactive'
       }))
     };
@@ -280,7 +284,7 @@ export const AssetCardSettings = ({
               {canReorderCards ? (
                 <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={() => startCardReorder()}>
                   <ArrowUpDown className="size-3.5" />
-                  <span className="hidden sm:inline">순서 변경</span>
+                  <span>순서 변경</span>
                 </Button>
               ) : null}
               <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setRegistering(true)}>
@@ -332,8 +336,9 @@ export const AssetCardSettings = ({
                         <li
                           key={item.id}
                           className={cn(
-                            'relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/25',
-                            item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                            'relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors duration-500 hover:bg-muted/25',
+                            item.status === 'inactive' && 'bg-muted/25 opacity-75',
+                            item.id === highlightedCardId && SAVED_ROW_HIGHLIGHT_CLASS
                           )}
                         >
                           <button
@@ -402,8 +407,9 @@ export const AssetCardSettings = ({
                               setCardId(item.id);
                             }}
                             className={cn(
-                              'cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-                              item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                              'cursor-pointer transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                              item.status === 'inactive' && 'bg-muted/25 opacity-75',
+                              item.id === highlightedCardId && SAVED_ROW_HIGHLIGHT_CLASS
                             )}
                           >
                             <td className="py-2.5 pl-4 pr-2">
@@ -475,8 +481,7 @@ export const AssetCardSettings = ({
                 <div className="min-w-0">
                   <ResponsiveOverlayTitle className="truncate">{card.name} 카드 정보</ResponsiveOverlayTitle>
                   <ResponsiveOverlayDescription className="mt-0.5 truncate">
-                    {card.issuer} · {cardKind(card)}
-                    {owners.has(card.ownerMemberId) ? ` · ${owners.get(card.ownerMemberId)?.name}` : ''}
+                    <OwnerName ledgerId={settings.ledger.id} owner={owners.get(card.ownerMemberId)} />
                   </ResponsiveOverlayDescription>
                 </div>
               </div>
@@ -486,10 +491,20 @@ export const AssetCardSettings = ({
                 <h3 className="text-sm font-bold">카드 정보</h3>
                 <div className="rounded-xl border border-border p-3.5 sm:p-4">
                   <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-xs text-muted-foreground">카드사</dt>
+                      <dd className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                        <InstitutionLogo name={card.issuer} size="xs" />
+                        <span className="truncate">{card.issuer}</span>
+                      </dd>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-xs text-muted-foreground">카드 상품명</dt>
+                      <dd className="font-medium break-words text-foreground">{card.productName ?? card.name}</dd>
+                    </div>
                     {[
-                      ['카드 상품명', card.productName ?? card.name],
-                      ['소유자', owners.get(card.ownerMemberId)?.name ?? '소유자 확인 필요'],
-                      ['마지막 4자리', card.lastFour],
+                      ['카드 종류', cardKind(card)],
+                      ['마지막 4자리', card.lastFour || '미입력'],
                       ...(card.performanceRules.some((rule) => rule.anchorType === 'annual_fee_month') ? [['연회비 결제월', card.annualFeeMonth ? `${card.annualFeeMonth}월` : '모름']] : []),
                       ...(card.cardType === 'credit' ? [['할부 이용 실적', CARD_INSTALLMENT_RULE_OPTIONS.find((rule) => rule.value === card.installmentRule)?.label ?? '승인월 전액 반영']] : []),
                       ...(card.cardType !== 'debit'
@@ -500,7 +515,7 @@ export const AssetCardSettings = ({
                         : []),
                       [card.cardType === 'debit' ? '출금 계좌' : '결제 계좌', settings.assets.find((asset) => asset.id === card.paymentAssetId)?.name ?? '계좌 확인 필요']
                     ].map(([label, value]) => (
-                      <div key={label} className={label === '카드 상품명' || label === '소유자' ? 'flex flex-col gap-0.5 sm:col-span-2' : 'flex flex-col gap-0.5'}>
+                      <div key={label} className="flex flex-col gap-0.5">
                         <dt className="text-xs text-muted-foreground">{label}</dt>
                         <dd className="font-medium break-words tabular-nums text-foreground">{value}</dd>
                       </div>

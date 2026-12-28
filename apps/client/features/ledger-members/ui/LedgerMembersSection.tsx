@@ -300,7 +300,7 @@ export const LedgerMembersSection = ({
               {canReorderParticipants ? (
                 <Button type="button" variant="outline" size="sm" aria-label="참여 구성원 순서 변경" onClick={() => startReorder('participants')}>
                   <ArrowUpDown aria-hidden="true" className="size-3.5" />
-                  <span className="hidden sm:inline">순서 변경</span>
+                  <span>순서 변경</span>
                 </Button>
               ) : null}
               {canManageSettings && onOpenInvite ? (
@@ -423,7 +423,7 @@ export const LedgerMembersSection = ({
               {canReorderOutsiders ? (
                 <Button type="button" variant="outline" size="sm" aria-label="미참여 구성원 순서 변경" onClick={() => startReorder('outsiders')}>
                   <ArrowUpDown aria-hidden="true" className="size-3.5" />
-                  <span className="hidden sm:inline">순서 변경</span>
+                  <span>순서 변경</span>
                 </Button>
               ) : null}
               {canManageSettings ? (

@@ -27,6 +27,7 @@ export const AssetEditDialog = ({
   asset,
   assetState,
   settings,
+  onSaved,
   onClose
 }: {
   confirmDeleteOnOpen?: boolean;
@@ -34,6 +35,7 @@ export const AssetEditDialog = ({
   asset: Asset;
   assetState: AssetStateDto;
   settings: LedgerSettingsResponseDto;
+  onSaved?: (info: { id: string; label: string; isLiability: boolean }) => void;
   onClose: () => void;
 }) => {
   const ledgerId = settings.ledger.id;
@@ -97,7 +99,8 @@ export const AssetEditDialog = ({
       }),
     onSuccess: async ({ data }) => {
       await applyAssetSettings(data.version);
-      toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
+      if (onSaved) onSaved({ id: asset.id, label: name.trim() || asset.name, isLiability: kind === 'liability' });
+      else toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;

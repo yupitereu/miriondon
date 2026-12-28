@@ -7,6 +7,7 @@ import { useState, type SubmitEvent } from 'react';
 
 import { useOnboardingDraft } from '../model/useOnboardingDraftStore';
 
+import { InstitutionLogo } from '@/entities/ledger';
 import { InstitutionComboboxField } from '@/features/ledger-assets';
 import { formatWon, showValidationAlert } from '@/shared/lib';
 
@@ -188,7 +189,10 @@ export const OnboardingAssetsView = () => {
                     {item.institution ? (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>{item.institution}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <InstitutionLogo name={item.institution} size="xs" showFallback={false} />
+                          <span>{item.institution}</span>
+                        </span>
                       </>
                     ) : null}
                   </div>

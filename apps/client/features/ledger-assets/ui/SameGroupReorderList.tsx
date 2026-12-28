@@ -1,7 +1,9 @@
 'use client';
 
 import { Badge, Button, cn } from '@repo/ui-core';
-import { ArrowDown, ArrowUp, GripVertical, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+
+import type { AssetIconComponent } from '../model/asset-icons';
 
 import { getReorderShiftY, usePointerReorder } from '@/shared/lib';
 
@@ -15,7 +17,7 @@ export type ReorderGroupItem = {
 export type ReorderGroup = {
   key: string;
   label: string;
-  icon: LucideIcon;
+  icon: AssetIconComponent;
   tint: string;
   iconColor: string;
   unitLabel: string;

@@ -2,6 +2,15 @@
 
 import { metalCentigrams, metalValue, supportsAssetPrincipal, METAL_UNIT_VALUES, type MetalUnit } from '@repo/domain';
 import {
+  ResponsiveOverlay,
+  ResponsiveOverlayBody,
+  ResponsiveOverlayContent,
+  ResponsiveOverlayDescription,
+  ResponsiveOverlayFooter,
+  ResponsiveOverlayHeader,
+  ResponsiveOverlayTitle
+} from '@repo/ui-composition';
+import {
   Badge,
   Button,
   Dialog,
@@ -36,7 +45,7 @@ import {
   groupAssetExpectedFlows
 } from '../model/assets-data';
 
-import { MemberAvatar, useLedgerMemberProfile } from '@/entities/ledger';
+import { InstitutionLogo, MemberAvatar, useLedgerMemberProfile } from '@/entities/ledger';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { AssetOverviewItemDto, GoldReferenceRateDto, LedgerMemberProfileDto } from '@/shared/types';
 import { useUnsavedChanges } from '@/shared/ui';
@@ -231,27 +240,17 @@ export const AssetDetailDialog = ({
   const hasMetaItems = Boolean(ownerMember || asset.institution || counterpartyName || asset.currency || updatedAtLabel || asset.memo);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" preventOutsideDismiss={hasChanges}>
-        <DialogHeader className={cn(onEditInfo && 'pr-9')}>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <DialogTitle className="break-keep">{asset.name}</DialogTitle>
-              <DialogDescription>
-                {groupLabel} · {subtypeLabel}
-              </DialogDescription>
-            </div>
-            {onEditInfo ? (
-              <Button type="button" variant="outline" size="sm" onClick={onEditInfo} className="shrink-0 gap-1">
-                <Pencil aria-hidden="true" className="size-3.5" />
-                <span>정보 수정</span>
-              </Button>
-            ) : null}
-          </div>
-        </DialogHeader>
+    <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
+      <ResponsiveOverlayContent size="md" preventOutsideDismiss={hasChanges}>
+        <ResponsiveOverlayHeader>
+          <ResponsiveOverlayTitle className="break-keep">{asset.name}</ResponsiveOverlayTitle>
+          <ResponsiveOverlayDescription>
+            {groupLabel} · {subtypeLabel}
+          </ResponsiveOverlayDescription>
+        </ResponsiveOverlayHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col">
-          <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto py-3">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <ResponsiveOverlayBody sheetClassName="max-h-[70dvh] gap-4 pb-1" dialogClassName="max-h-[75vh] gap-4 overflow-y-auto py-3">
             {hasMetaItems ? (
               <div className="flex flex-col gap-3 rounded-xl bg-muted/40 p-3.5 text-xs">
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
@@ -264,7 +263,10 @@ export const AssetDetailDialog = ({
                   {asset.institution ? (
                     <div className="flex flex-col gap-0.5">
                       <span className="text-[11px] text-muted-foreground">금융기관</span>
-                      <span className="font-semibold text-foreground">{asset.institution}</span>
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                        <InstitutionLogo name={asset.institution} size="xs" showFallback={false} />
+                        <span className="truncate">{asset.institution}</span>
+                      </span>
                     </div>
                   ) : null}
                   {counterpartyName ? (
@@ -584,27 +586,33 @@ export const AssetDetailDialog = ({
                 {errorMessage}
               </p>
             ) : null}
-          </DialogBody>
+          </ResponsiveOverlayBody>
 
-          <DialogFooter>
-            {asset.canEdit ? (
-              <>
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
-                  {hasChanges ? '취소' : '닫기'}
+          {onEditInfo || asset.canEdit ? (
+            <ResponsiveOverlayFooter>
+              {onEditInfo ? (
+                <Button type="button" variant="outline" onClick={onEditInfo} className="w-full gap-1 sm:mr-auto sm:w-auto">
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  <span>정보 수정</span>
                 </Button>
-                <Button type="submit" variant="primary" disabled={isSaving || !hasChanges}>
-                  {isSaving ? '저장 중…' : '저장'}
-                </Button>
-              </>
-            ) : (
-              <Button type="button" variant="primary" onClick={() => onOpenChange(false)}>
-                닫기
-              </Button>
-            )}
-          </DialogFooter>
+              ) : null}
+              {asset.canEdit ? (
+                <>
+                  {hasChanges ? (
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving} className="w-full sm:w-auto">
+                      취소
+                    </Button>
+                  ) : null}
+                  <Button type="submit" variant="primary" disabled={isSaving || !hasChanges} className="w-full sm:w-auto">
+                    {isSaving ? '저장 중…' : '저장'}
+                  </Button>
+                </>
+              ) : null}
+            </ResponsiveOverlayFooter>
+          ) : null}
         </form>
-      </DialogContent>
-    </Dialog>
+      </ResponsiveOverlayContent>
+    </ResponsiveOverlay>
   );
 };
 

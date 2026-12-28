@@ -149,24 +149,11 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                       size="sm"
                     />
                   ) : null}
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-2 pr-6">
-                      <ResponsiveOverlayTitle className="min-w-0 truncate">{card.name}</ResponsiveOverlayTitle>
-                      {onEditCard ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 shrink-0 px-2.5 text-xs"
-                          onClick={() => {
-                            setBenefitOpen(false);
-                            onEditCard();
-                          }}
-                        >
-                          정보 수정
-                        </Button>
-                      ) : null}
-                    </div>
+                  <div className="min-w-0 flex-1 space-y-0.5 pr-14">
+                    <ResponsiveOverlayTitle className="flex min-w-0 items-baseline gap-0.5">
+                      <span className="min-w-0 truncate">{card.name}</span>
+                      {card.last4 ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">({card.last4})</span> : null}
+                    </ResponsiveOverlayTitle>
                     {card.meta ? <ResponsiveOverlayDescription className="truncate">{card.meta}</ResponsiveOverlayDescription> : null}
                   </div>
                 </div>
@@ -261,11 +248,22 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                 {performanceDetails}
                 <CardBenefitGuide guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
               </ResponsiveOverlayBody>
-              <ResponsiveOverlayFooter>
-                <Button type="button" variant="primary" size="md" className="w-full sm:w-auto" onClick={() => setBenefitOpen(false)}>
-                  닫기
-                </Button>
-              </ResponsiveOverlayFooter>
+              {onEditCard ? (
+                <ResponsiveOverlayFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    className="w-full sm:w-auto"
+                    onClick={() => {
+                      setBenefitOpen(false);
+                      onEditCard();
+                    }}
+                  >
+                    정보 수정
+                  </Button>
+                </ResponsiveOverlayFooter>
+              ) : null}
             </ResponsiveOverlayContent>
           </ResponsiveOverlay>
         </>
@@ -287,7 +285,10 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
             />
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h3 className="text-sm font-bold leading-snug text-foreground break-keep sm:text-base">{card.name}</h3>
+            <h3 className="flex min-w-0 flex-wrap items-baseline gap-x-0.5 text-sm font-bold leading-snug text-foreground break-keep sm:text-base">
+              <span>{card.name}</span>
+              {card.last4 ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">({card.last4})</span> : null}
+            </h3>
             <p className={cn('text-xs break-keep', card.needsReview && !hasSheetTrigger ? 'font-medium text-warning' : 'text-muted-foreground')}>{card.meta}</p>
           </div>
         </div>

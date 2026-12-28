@@ -27,5 +27,6 @@ export { LedgerIcon } from './ui/LedgerIcon';
 export { LedgerIconPicker } from './ui/LedgerIconPicker';
 export { MemberAvatar, type MemberAvatarSize, type MemberAvatarVariant } from './ui/MemberAvatar';
 export { FundingAccountSelect } from './ui/FundingAccountSelect';
+export { InstitutionLogo, resolveInstitutionLogoCode, type InstitutionLogoSize } from './ui/InstitutionLogo';
 export { MemberSelect } from './ui/MemberSelect';
 export { PaymentMethodIcon, PaymentMethodSelect, type PaymentMethodSelectOption, type PaymentMethodVisual } from './ui/PaymentMethodSelect';

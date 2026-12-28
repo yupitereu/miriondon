@@ -87,7 +87,8 @@ export const CardDetailsFields = ({
       </FormField>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsTextField
-          label="마지막 4자리"
+          label="마지막 4자리 (선택)"
+          placeholder="숫자 4자리"
           inputMode="numeric"
           maxLength={4}
           value={value.lastFour}

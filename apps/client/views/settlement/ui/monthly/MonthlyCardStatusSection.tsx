@@ -215,12 +215,7 @@ export const MonthlyCardStatusSection = ({
           needsReview: card.needsReview,
           benefitDescription: card.benefitDescription,
           officialUrl: card.officialUrl,
-          meta: (
-            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-              <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />
-              <span>{card.lastFour}</span>
-            </span>
-          ),
+          meta: <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />,
           totalAmount: card.currentPerformance
         }}
         paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}

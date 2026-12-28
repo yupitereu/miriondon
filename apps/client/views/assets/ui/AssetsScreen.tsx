@@ -1,7 +1,7 @@
 'use client';
 
-import { dialog } from '@repo/ui-composition';
-import { Button, Card, CardContent } from '@repo/ui-core';
+import { dialog, toast } from '@repo/ui-composition';
+import { Button, Card, CardContent, ToastAction } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useCallback, useMemo, useState } from 'react';
@@ -16,7 +16,7 @@ import { ledgerSettingsQueryOptions, useLedgerSelection, LEDGER_ICON_OPTIONS, us
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { ASSET_GROUPS, ASSET_SUBTYPES, AssetEditDialog, AssetRegistrationDialog, resolveGroupedOrderDraft, type ReorderGroup } from '@/features/ledger-assets';
 import { apiClient } from '@/shared/api';
-import { useAssistantReview } from '@/shared/lib';
+import { SAVED_FEEDBACK_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
 import type { AiActionReviewDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell';
 
@@ -27,6 +27,8 @@ export const AssetsScreen = () => {
   const queryClient = useQueryClient();
   const openAssistant = useOpenAssistant();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
+  const { highlightedId: highlightedAssetId, highlight: highlightAsset } = useRowHighlight();
+  const [reopenDetail, setReopenDetail] = useState<{ assetId: string; nonce: number } | null>(null);
 
   const [registration, setRegistration] = useState<AiActionReviewDto | 'manual' | null>(null);
   const [editingAsset, setEditingAsset] = useState<LedgerSettingsResponseDto['assets'][number] | null>(null);
@@ -58,6 +60,19 @@ export const AssetsScreen = () => {
     mutationFn: ({ ledgerId, assetId, ...payload }: AssetBalanceEditSubmitPayload & { ledgerId: string }) => patchAssetBalance(ledgerId, assetId, payload),
     onSuccess: async ({ id, version, balance, principal, quantity, quantityUnit }, { ledgerId }) => {
       await updateAssetState(queryClient, ledgerId, { id, version, balance, principal, quantity, quantityUnit });
+      highlightAsset(id);
+      const assetMeta = queryClient.getQueryData<LedgerSettingsResponseDto>(['ledger-settings', ledgerId])?.assets.find((item) => item.id === id);
+      const title = quantity != null ? '보유량을 저장했어요' : assetMeta?.kind === 'liability' ? '부채 잔액을 저장했어요' : '잔액을 저장했어요';
+      toast({
+        title,
+        description: assetMeta?.name,
+        duration: SAVED_FEEDBACK_DURATION_MS,
+        action: (
+          <ToastAction altText="방금 저장한 자산 보기" onClick={() => setReopenDetail((prev) => ({ assetId: id, nonce: (prev?.nonce ?? 0) + 1 }))}>
+            보기
+          </ToastAction>
+        )
+      });
     },
     onError: (error, { ledgerId }) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -279,6 +294,8 @@ export const AssetsScreen = () => {
           setProposal(undefined);
           void openAssetEdit(asset);
         }}
+        highlightedAssetId={highlightedAssetId}
+        reopenDetailRequest={reopenDetail}
         canReorderAssets={canReorderAssets}
         isReordering={isReordering}
         reorderGroups={reorderGroups}
@@ -307,6 +324,29 @@ export const AssetsScreen = () => {
           asset={editingAsset}
           assetState={editingState}
           settings={settings}
+          onSaved={({ id, label, isLiability }) => {
+            highlightAsset(id);
+            toast({
+              title: isLiability ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요',
+              description: label,
+              duration: SAVED_FEEDBACK_DURATION_MS,
+              action: (
+                <ToastAction
+                  altText="방금 저장한 자산 보기"
+                  onClick={() => {
+                    const latest = queryClient.getQueryData<LedgerSettingsResponseDto>(['ledger-settings', activeLedgerId]) ?? settings;
+                    const target = latest.assets.find((item) => item.id === id);
+                    if (target) {
+                      setProposal(undefined);
+                      void openAssetEdit(target);
+                    }
+                  }}
+                >
+                  보기
+                </ToastAction>
+              )
+            });
+          }}
           onClose={() => setEditingAsset(null)}
         />
       ) : null}

@@ -9,6 +9,7 @@ import { CARD_RULE_PERIOD_OPTIONS, type CardRulePeriod, type DraftPerformanceRul
 
 import { CardPerformanceRulesEditor } from './CardPerformanceRulesEditor';
 
+import { InstitutionLogo } from '@/entities/ledger';
 import { MAX_UPLOAD_TOTAL_BYTES, optimizeUploadImage, showValidationAlert } from '@/shared/lib';
 import type { ManualCardAnalysisDto } from '@/shared/types';
 
@@ -233,7 +234,10 @@ export const ManualCardRegistrationStep = ({
             <SelectContent>
               {ISSUER_OPTIONS.map((issuerName) => (
                 <SelectItem key={issuerName} value={issuerName}>
-                  {issuerName}
+                  <span className="inline-flex items-center gap-2">
+                    <InstitutionLogo name={issuerName === '기타' ? null : issuerName} size="xs" showFallback={false} />
+                    <span>{issuerName}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

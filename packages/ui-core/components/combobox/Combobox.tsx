@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
 import { Input } from '../input/Input';
@@ -21,6 +21,8 @@ export type ComboboxProps = {
   listLabel?: string;
   clearLabel?: string;
   toggleLabel?: string;
+  renderOption?: (option: string) => ReactNode;
+  leading?: ReactNode;
   className?: string;
 };
 
@@ -37,6 +39,8 @@ export const Combobox = ({
   listLabel = '추천 목록',
   clearLabel = '입력 지우기',
   toggleLabel = '목록 열기',
+  renderOption,
+  leading,
   className
 }: ComboboxProps) => {
   const [open, setOpen] = useState(false);
@@ -88,6 +92,7 @@ export const Combobox = ({
             invalid={invalid}
             maxLength={maxLength}
             placeholder={placeholder}
+            prefix={leading}
             value={value}
             className={cn(value && !disabled ? 'pr-14' : 'pr-9')}
             onFocus={() => {
@@ -202,7 +207,7 @@ export const Combobox = ({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => handleSelect(item)}
               >
-                <span className="truncate">{item}</span>
+                <span className="min-w-0 truncate">{renderOption ? renderOption(item) : item}</span>
                 {selected ? <Check aria-hidden="true" className="size-4 shrink-0 text-primary" /> : null}
               </button>
             );

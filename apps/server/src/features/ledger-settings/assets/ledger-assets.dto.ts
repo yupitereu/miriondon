@@ -88,7 +88,7 @@ export const cardSettingsSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     ownerMemberId: z.uuid().optional(),
-    lastFour: z.string().regex(/^\d{4}$/),
+    lastFour: z.string().regex(/^(?:\d{4})?$/),
     paymentAssetId: z.uuid(),
     fundingAssetId: z.uuid(),
     annualFeeMonth: z.number().int().min(1).max(12).nullable().optional(),
