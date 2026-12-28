@@ -4,6 +4,8 @@ import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn } from '@rep
 import { Building2, Check, CircleHelp, Plus } from 'lucide-react';
 import { useId } from 'react';
 
+import { toast } from '../common-toast/common-toast-store';
+
 export type MemberTaxStatusValue = 'none' | 'worker' | 'dependent';
 
 export type MemberTaxBusinessItem = {
@@ -41,29 +43,42 @@ export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>(
       key: 'worker' as const,
       label: '근로자',
       checked: taxStatus === 'worker',
+      blocked: false,
       onToggle: () => onTaxStatusChange(taxStatus === 'worker' ? 'none' : 'worker')
     },
-    ...(!hasActiveBusiness
-      ? [
-          {
-            key: 'dependent' as const,
-            label: '근로자의 부양가족',
-            checked: taxStatus === 'dependent',
-            onToggle: () => onTaxStatusChange(taxStatus === 'dependent' ? 'none' : 'dependent')
-          }
-        ]
-      : [])
+    {
+      key: 'dependent' as const,
+      label: '근로자의 부양가족',
+      checked: taxStatus === 'dependent',
+      blocked: hasActiveBusiness,
+      onToggle: () => {
+        if (hasActiveBusiness) {
+          toast({
+            title: '근로자의 부양가족을 선택할 수 없어요',
+            description: '사업자가 있으면 부양가족으로 설정할 수 없어요.',
+            variant: 'destructive'
+          });
+          return;
+        }
+        onTaxStatusChange(taxStatus === 'dependent' ? 'none' : 'dependent');
+      }
+    }
   ];
-  const renderCheckboxOption = (option: { key: string; label: string; checked: boolean; onToggle: () => void }) => (
+  const renderCheckboxOption = (option: { key: string; label: string; checked: boolean; blocked?: boolean; onToggle: () => void }) => (
     <button
       key={option.key}
       type="button"
       role="checkbox"
       aria-checked={option.checked}
+      aria-disabled={option.blocked || undefined}
       onClick={option.onToggle}
       className={cn(
         'flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-        option.checked ? 'border-primary bg-primary-tint/45' : 'border-border bg-card hover:bg-accent/50'
+        option.blocked
+          ? 'border-border bg-muted/40 opacity-60 hover:bg-muted/60'
+          : option.checked
+            ? 'border-primary bg-primary-tint/45'
+            : 'border-border bg-card hover:bg-accent/50'
       )}
     >
       <span className="flex min-w-0 items-center gap-2.5">
