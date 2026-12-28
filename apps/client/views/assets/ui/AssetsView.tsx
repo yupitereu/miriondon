@@ -22,7 +22,7 @@ import {
 } from '@repo/ui-core';
 import { ArrowUpDown, Calculator, ChevronDown, ChevronRight, CreditCard, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   ASSET_GROUP_ORDER,
@@ -166,7 +166,8 @@ export const AssetsView = ({
   onStartReorder,
   onCancelReorder,
   onSaveReorder,
-  onMoveReorderItem
+  onMoveReorderItem,
+  overlays
 }: {
   data: AssetsOverviewResponseDto;
   memberProfiles: readonly LedgerMemberProfileDto[];
@@ -190,6 +191,7 @@ export const AssetsView = ({
   onCancelReorder?: () => void;
   onSaveReorder?: () => void;
   onMoveReorderItem?: (groupKey: string, fromIndex: number, toIndex: number) => void;
+  overlays?: ReactNode;
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
@@ -438,6 +440,7 @@ export const AssetsView = ({
       topNotice={isReordering ? null : topNotice}
       mobileActions={renderHeaderActions('sm')}
       desktopActions={renderHeaderActions('md')}
+      overlays={overlays}
     >
       {isReordering && onMoveReorderItem ? (
         <SameGroupReorderList groups={reorderGroups} orderDraftByGroup={orderDraftByGroup} onMove={onMoveReorderItem} />
@@ -703,7 +706,7 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
@@ -797,7 +800,7 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
@@ -898,7 +901,7 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
@@ -991,7 +994,7 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
@@ -1169,6 +1172,7 @@ export const AssetsView = ({
             })
           }}
           ownerMember={memberById.get(detailAsset.ownerMemberId)}
+          showOwner={ownerOptions.length > 1}
           metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
           onSave={(payload) => onSaveBalance(payload, () => setDetailAssetState((prev) => ({ ...prev, open: false })))}

@@ -5,7 +5,6 @@ import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
   ResponsiveOverlayContent,
-  ResponsiveOverlayDescription,
   ResponsiveOverlayFooter,
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle,
@@ -21,7 +20,7 @@ import { ASSET_GROUPS, ASSET_SUBTYPES } from './AssetCardSettings';
 import { AssetDetailsFields } from './AssetDetailsFields';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey } from '@/entities/asset';
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { hasLedgerSettingsMultipleParticipants, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import { showValidationAlert } from '@/shared/lib';
 import type { AiActionReviewDto, LedgerSettingsResponseDto, MarketPriceDto } from '@/shared/types';
@@ -225,15 +224,14 @@ export const AssetRegistrationDialog = ({
         if (!open && !save.isPending) onClose();
       }}
     >
-      <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
+      <ResponsiveOverlayContent size="lg" preventOutsideDismiss aria-describedby={undefined}>
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
           <ResponsiveOverlayHeader>
             <ResponsiveOverlayTitle>자산 등록</ResponsiveOverlayTitle>
-            <ResponsiveOverlayDescription>새 자산·계좌·부채를 등록해요.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="gap-3.5 max-h-[min(36rem,calc(100dvh-10rem))]">
             {openAssistant ? (
-              <AiChatEntryBanner source="asset" prompt="잔액 캡처·글로 여러 자산을 빠르게 등록할까요?" isDirty={isAssetDirty} onBeforeNavigate={onClose} onOpenAssistant={openAssistant} />
+              <AiChatEntryBanner source="asset" prompt="은행 앱 계좌 목록 캡처나 채팅 한 줄로 자산을 채워요" isDirty={isAssetDirty} onBeforeNavigate={onClose} onOpenAssistant={openAssistant} />
             ) : null}
             <AssetDetailsFields
               ledgerId={settings.ledger.id}
@@ -355,7 +353,7 @@ export const AssetRegistrationDialog = ({
               onChangeInstitution={(institution) => change('institution', institution)}
               onChangeMemo={(memo) => change('memo', memo)}
             />
-            {form.ownerMemberId === memberId ? (
+            {hasLedgerSettingsMultipleParticipants(settings) && form.ownerMemberId === memberId ? (
               <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
                 <Checkbox
                   label="비공개 자산"

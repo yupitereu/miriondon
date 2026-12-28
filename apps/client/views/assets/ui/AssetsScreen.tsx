@@ -4,7 +4,7 @@ import { dialog, toast } from '@repo/ui-composition';
 import { Button, Card, CardContent, ToastAction } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps } from 'react';
 
 import { applyAssetStatesToOverview, fetchAssetsOverview } from '../model/assets-data';
 
@@ -23,9 +23,13 @@ import { AppShell, AppShellSpinner, useOpenAssistant } from '@/widgets/app-shell
 const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const getSubtypeName = (asset: LedgerSettingsResponseDto['assets'][number]) => ASSET_SUBTYPES[asset.kind]?.find(({ value }) => value === asset.subtype)?.label ?? '유형 확인 필요';
 
+const AssetRegistrationWithAssistant = (props: ComponentProps<typeof AssetRegistrationDialog>) => {
+  const openAssistant = useOpenAssistant();
+  return <AssetRegistrationDialog {...props} onOpenAssistant={openAssistant} />;
+};
+
 export const AssetsScreen = () => {
   const queryClient = useQueryClient();
-  const openAssistant = useOpenAssistant();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const { highlightedId: highlightedAssetId, highlight: highlightAsset } = useRowHighlight();
   const [reopenDetail, setReopenDetail] = useState<{ assetId: string; nonce: number } | null>(null);
@@ -308,15 +312,8 @@ export const AssetsScreen = () => {
         }}
         onSaveReorder={saveReorder}
         onMoveReorderItem={moveReorderItem}
+        overlays={registration ? <AssetRegistrationWithAssistant initialAsset={registration === 'manual' ? undefined : registration} settings={settings} onClose={() => setRegistration(null)} /> : null}
       />
-      {registration ? (
-        <AssetRegistrationDialog
-          initialAsset={registration === 'manual' ? undefined : registration}
-          settings={settings}
-          onClose={() => setRegistration(null)}
-          onOpenAssistant={openAssistant}
-        />
-      ) : null}
       {editingAsset && editingState ? (
         <AssetEditDialog
           confirmDeleteOnOpen={proposal === 'delete'}

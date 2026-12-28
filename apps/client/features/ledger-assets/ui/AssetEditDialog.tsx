@@ -13,7 +13,7 @@ import { AssetDeactivationBlockDialog } from './AssetDeactivationBlockDialog';
 import { AssetDetailsFields } from './AssetDetailsFields';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, getAssetBalance, updateAssetState } from '@/entities/asset';
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { hasLedgerSettingsMultipleParticipants, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import { useAssistantConfirmation } from '@/shared/lib';
 import type { AssetStateDto, LedgerAssetUpdatedDto, LedgerSettingsResponseDto } from '@/shared/types';
@@ -52,7 +52,8 @@ export const AssetEditDialog = ({
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const canTogglePrivate = asset.ownerMemberId === settings.ledger.memberId && ownerMemberId === settings.ledger.memberId;
+  const canTogglePrivate =
+    (hasLedgerSettingsMultipleParticipants(settings) || Boolean(asset.isPrivate)) && asset.ownerMemberId === settings.ledger.memberId && ownerMemberId === settings.ledger.memberId;
   const canChangeOwner = settings.ledger.role !== 'member' && !asset.isPrivate && !isPrivate && [...settings.members, ...settings.outsiders].length > 1;
   const hasChanges =
     kind !== asset.kind ||

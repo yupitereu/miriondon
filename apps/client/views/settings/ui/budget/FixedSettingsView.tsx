@@ -9,7 +9,7 @@ import { useSettingsData } from '../shared/SettingsFrame';
 
 import { FixedRuleSection } from './FixedRuleSection';
 
-import { useLedgerMemberProfiles, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
+import { hasLedgerSettingsMultiplePeople, useLedgerMemberProfiles, type CategoryIconKey, type PaymentMethodVisual } from '@/entities/ledger';
 import { RecurringRuleDialog, resolveIncomeKind } from '@/features/ledger-budget';
 import { SAVED_TOAST_DURATION_MS, useAssistantReview, useRowHighlight } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -122,6 +122,7 @@ export const FixedSettingsView = ({ section }: { section: 'income' | 'expense' }
             onAdd={() => setEditor({ kind: 'income' })}
             onEdit={(rule) => setEditor({ kind: 'income', rule })}
             highlightedRuleId={highlightedRuleId}
+            showMember={hasLedgerSettingsMultiplePeople(settings)}
           />
         ) : (
           <FixedRuleSection
@@ -137,6 +138,7 @@ export const FixedSettingsView = ({ section }: { section: 'income' | 'expense' }
             onAdd={() => setEditor({ kind: 'expense' })}
             onEdit={(rule) => setEditor({ kind: 'expense', rule })}
             highlightedRuleId={highlightedRuleId}
+            showMember={hasLedgerSettingsMultiplePeople(settings)}
           />
         )}
       </div>

@@ -110,6 +110,7 @@ export const AssetDetailDialog = ({
   onOpenChange,
   asset,
   ownerMember,
+  showOwner = true,
   metalReferenceRate,
   isSaving,
   onSave,
@@ -120,6 +121,7 @@ export const AssetDetailDialog = ({
   onOpenChange: (open: boolean) => void;
   asset: AssetOverviewItemDto;
   ownerMember?: LedgerMemberProfileDto;
+  showOwner?: boolean;
   metalReferenceRate: GoldReferenceRateDto | null;
   isSaving: boolean;
   onSave: (payload: AssetBalanceEditSubmitPayload) => void;
@@ -237,7 +239,14 @@ export const AssetDetailDialog = ({
   const displayFlows = groupAssetExpectedFlows(asset.expectedFlows);
   const hasExpectedFlows = displayFlows.length > 0;
 
-  const hasMetaItems = Boolean(ownerMember || asset.institution || counterpartyName || asset.currency || updatedAtLabel || asset.memo);
+  const visibleOwnerMember = showOwner ? ownerMember : undefined;
+  const metaItemCount =
+    Number(Boolean(asset.institution)) +
+    Number(Boolean(visibleOwnerMember)) +
+    Number(Boolean(counterpartyName)) +
+    Number(Boolean(asset.currency)) +
+    Number(Boolean(updatedAtLabel));
+  const hasMetaItems = Boolean(metaItemCount > 0 || asset.memo);
 
   return (
     <ResponsiveOverlay open={open} onOpenChange={onOpenChange}>
@@ -254,19 +263,19 @@ export const AssetDetailDialog = ({
             {hasMetaItems ? (
               <div className="flex flex-col gap-3 rounded-xl bg-muted/40 p-3.5 text-xs">
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
-                  {ownerMember ? (
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-muted-foreground">소유자</span>
-                      <MemberAvatar ledgerId={ledgerId} memberId={ownerMember.id} size="xs" variant="compact" />
-                    </div>
-                  ) : null}
                   {asset.institution ? (
-                    <div className="flex flex-col gap-0.5">
+                    <div className={cn('flex flex-col gap-0.5', metaItemCount % 2 === 1 && 'col-span-2')}>
                       <span className="text-[11px] text-muted-foreground">금융기관</span>
                       <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
                         <InstitutionLogo name={asset.institution} size="xs" showFallback={false} />
                         <span className="truncate">{asset.institution}</span>
                       </span>
+                    </div>
+                  ) : null}
+                  {visibleOwnerMember ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[11px] text-muted-foreground">소유자</span>
+                      <MemberAvatar ledgerId={ledgerId} memberId={visibleOwnerMember.id} size="xs" variant="compact" />
                     </div>
                   ) : null}
                   {counterpartyName ? (

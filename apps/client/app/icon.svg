@@ -15,6 +15,7 @@
       }
     }
   </style>
+  <circle cx="24" cy="24" r="24" fill="var(--logo-card)" />
   <rect
     x="21"
     y="10"

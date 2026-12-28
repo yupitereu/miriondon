@@ -18,9 +18,9 @@ import {
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Lock, Plus, Repeat, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, shouldShowLedgerMember, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
@@ -103,6 +103,56 @@ export type ExpensesViewProps = {
 };
 
 /** 월별 지출 요약, 3종 관리 이동 카드, 다중 필터 및 지출 목록을 렌더링한다. */
+const UpcomingAccordion = ({ open, children }: { open: boolean; children: ReactNode }) => {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const prevOpenRef = useRef(open);
+  const [initialStyle] = useState(() => ({ height: open ? 'auto' : '0px' }));
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    const inner = innerRef.current;
+    if (!outer || !inner) return;
+    if (prevOpenRef.current === open) return;
+    prevOpenRef.current = open;
+
+    if (open) {
+      outer.style.height = '0px';
+      void outer.offsetHeight;
+      const targetHeight = `${inner.scrollHeight}px`;
+      const raf = requestAnimationFrame(() => {
+        outer.style.height = targetHeight;
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    outer.style.height = `${inner.scrollHeight}px`;
+    void outer.offsetHeight;
+    const raf = requestAnimationFrame(() => {
+      outer.style.height = '0px';
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  return (
+    <div
+      ref={outerRef}
+      aria-hidden={!open}
+      style={initialStyle}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'height' && open && outerRef.current) {
+          outerRef.current.style.height = 'auto';
+        }
+      }}
+      className={cn('overflow-hidden transition-[height,opacity] duration-200 ease-out motion-reduce:transition-none', open ? 'opacity-100' : 'opacity-0')}
+    >
+      <div ref={innerRef} inert={!open || undefined}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
 export const ExpensesView = ({
   data,
   memberProfiles,
@@ -345,13 +395,16 @@ export const ExpensesView = ({
     );
   };
 
+  const activeMemberIds = useMemo(() => (memberProfiles.length > 0 ? memberProfiles : data.members).map((member) => member.id), [data.members, memberProfiles]);
+  const showMemberColumn = memberProfiles.length > 1 || data.members.length > 1 || rows.some((item) => shouldShowLedgerMember(activeMemberIds, item.userMemberId));
+
   const filterGroups = [
     { key: 'kind', label: '구분', options: KIND_FILTER_OPTIONS, selected: selectedKinds, onChange: setSelectedKinds },
     { key: 'category', label: '지출 분류', options: categoryOptions, selected: selectedCategories, onChange: setSelectedCategories, renderOption: renderCategoryOption },
     { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods, renderOption: renderMethodOption },
-    { key: 'user', label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption },
+    ...(showMemberColumn ? [{ key: 'user' as const, label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption }] : []),
     { key: 'status', label: '납부 상태', options: EXPENSE_PAYMENT_STATUS_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses, renderOption: renderStatusOption }
-  ] as const;
+  ];
 
   const handleResetDetailFilters = () => {
     setSelectedKinds(new Set());
@@ -383,7 +436,6 @@ export const ExpensesView = ({
 
   const todayKst = getKstDateParts();
   const todayKey = `${todayKst.year}-${String(todayKst.month).padStart(2, '0')}-${String(todayKst.day).padStart(2, '0')}`;
-  const showMemberColumn = memberProfiles.length > 1 || data.members.length > 1;
   const upcomingExpenses = useMemo(
     () => filteredExpenses.filter((item) => item.record.transactionDate > todayKey).sort((a, b) => a.record.transactionDate.localeCompare(b.record.transactionDate)),
     [filteredExpenses, todayKey]
@@ -648,15 +700,7 @@ export const ExpensesView = ({
                     </div>
                   </button>
 
-                  <div
-                    aria-hidden={!isUpcomingOpen}
-                    style={{ gridTemplateRows: isUpcomingOpen ? '1fr' : '0fr' }}
-                    className={cn(
-                      'grid transition-[grid-template-rows,opacity] duration-200 ease-out will-change-[grid-template-rows,opacity] motion-reduce:transition-none',
-                      isUpcomingOpen ? 'opacity-100' : 'opacity-0'
-                    )}
-                  >
-                    <div className="min-h-0 overflow-hidden" inert={!isUpcomingOpen || undefined}>
+                  <UpcomingAccordion open={isUpcomingOpen}>
                       {Array.from(
                         upcomingExpenses.reduce((groups, item) => {
                           const list = groups.get(item.dateLabel) ?? [];
@@ -690,7 +734,7 @@ export const ExpensesView = ({
                                   </div>
                                   {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground/85">{item.record.memo}</span> : null}
                                   <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground/85">
-                                    <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                                    {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" /> : null}
                                     <span className="truncate">{item.paymentMethodLabel}</span>
                                   </div>
                                 </div>
@@ -704,8 +748,7 @@ export const ExpensesView = ({
                           </div>
                         </section>
                       ))}
-                    </div>
-                  </div>
+                  </UpcomingAccordion>
                 </section>
               ) : null}
 
@@ -739,7 +782,7 @@ export const ExpensesView = ({
                           </div>
                           {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{item.record.memo}</span> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                            {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" /> : null}
                             <span className="truncate">{item.paymentMethodLabel}</span>
                           </div>
                         </div>
@@ -941,7 +984,7 @@ export const ExpensesView = ({
         <SheetContent side="bottom">
           <SheetHeader>
             <SheetTitle>상세 검색</SheetTitle>
-            <SheetDescription>분류·결제 수단·실사용자·납부 상태를 선택해 좁혀 볼 수 있어요.</SheetDescription>
+            <SheetDescription>{showMemberColumn ? '분류·결제 수단·실사용자·납부 상태를 선택해 좁혀 볼 수 있어요.' : '분류·결제 수단·납부 상태를 선택해 좁혀 볼 수 있어요.'}</SheetDescription>
           </SheetHeader>
           <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
             {filterGroups.map((group) => (

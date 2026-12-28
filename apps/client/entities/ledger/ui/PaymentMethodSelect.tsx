@@ -158,7 +158,7 @@ export const PaymentMethodSelect = ({
     }
     return 0;
   });
-  const shouldGroupByOwner = orderedGroups.length > 1;
+  const shouldGroupByOwner = orderedGroups.filter(([ownerKey]) => Boolean(ownerKey)).length > 1;
 
   const renderItem = (option: PaymentMethodSelectOption, list: readonly PaymentMethodSelectOption[], groupedMode: boolean) => {
     const hasDuplicateLabel = !groupedMode && list.some((other) => other.value !== option.value && other.label === option.label);

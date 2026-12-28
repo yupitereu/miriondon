@@ -101,7 +101,7 @@ export const BudgetSettingsView = () => {
       setInvalidBudgetIds(new Set());
       void dialog.alert({
         title: '기본 예산을 저장했어요',
-        description: '신규 생성 월에만 적용되며, 이미 생성된 월의 예산은 바뀌지 않아요.'
+        description: '신규 생성 월에만 적용되며, 이미 생성된 월 예산은 바뀌지 않아요.'
       });
     },
     onError: (error) => handleMutationError(error, '기본 예산을 저장하지 못했어요')

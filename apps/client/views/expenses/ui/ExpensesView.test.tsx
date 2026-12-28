@@ -25,11 +25,15 @@ vi.mock('@/widgets/app-shell', () => ({
   )
 }));
 
-vi.mock('@/entities/ledger', () => ({
-  CategoryIcon: () => null,
-  PaymentMethodIcon: () => null,
-  MemberAvatar: ({ memberId }: { memberId: string }) => <span>{memberId === 'm-2' ? '영숙' : '영수'}</span>
-}));
+vi.mock('@/entities/ledger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/entities/ledger')>();
+  return {
+    ...actual,
+    CategoryIcon: () => null,
+    PaymentMethodIcon: () => null,
+    MemberAvatar: ({ memberId }: { memberId: string }) => <span>{memberId === 'm-2' ? '영숙' : '영수'}</span>
+  };
+});
 
 beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -320,5 +324,46 @@ describe('ExpensesView', () => {
     );
 
     expect(screen.getByText('이번 달 지출 내역이 없어요. 지출을 추가하거나 꿀이에게 카드 내역을 첨부해 보세요.')).toBeTruthy();
+  });
+
+  it('hides member filter, column, and avatars for a single-member ledger unless a legacy other-member record exists', () => {
+    const soleProfiles = [memberProfiles[0]!];
+    const baseData = makeData();
+    const soleExpense = { ...baseData.expenses[0]!, userMemberId: 'm-1' };
+
+    const { rerender } = render(
+      <ExpensesView
+        data={makeData({ members: [{ id: 'm-1', taxProfile: null }], expenses: [soleExpense] })}
+        memberProfiles={soleProfiles}
+        periodMonth={{ year: 2026, month: 11 }}
+        onChangePeriodMonth={vi.fn()}
+        ledgers={[{ id: 'ledger-1', name: '혼자 가계부', iconKey: 'home', role: '소유자' }]}
+        activeLedgerId="ledger-1"
+        onLedgerChange={vi.fn()}
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('columnheader', { name: '실사용자' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /실사용자/ })).toBeNull();
+    expect(screen.queryByText('영수')).toBeNull();
+
+    rerender(
+      <ExpensesView
+        data={makeData({ members: [{ id: 'm-1', taxProfile: null }], expenses: [{ ...soleExpense, userMemberId: 'm-2' }] })}
+        memberProfiles={soleProfiles}
+        periodMonth={{ year: 2026, month: 11 }}
+        onChangePeriodMonth={vi.fn()}
+        ledgers={[{ id: 'ledger-1', name: '혼자 가계부', iconKey: 'home', role: '소유자' }]}
+        activeLedgerId="ledger-1"
+        onLedgerChange={vi.fn()}
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('columnheader', { name: '실사용자' })).toBeTruthy();
+    expect(screen.getAllByText('영숙').length).toBeGreaterThan(0);
   });
 });

@@ -18,7 +18,7 @@ import { ChevronRight, PieChart, Plus, Repeat, SlidersHorizontal, Tags } from 'l
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, PaymentMethodIcon, type LedgerSummary } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, shouldShowLedgerMember, type LedgerSummary } from '@/entities/ledger';
 import { INCOME_STATUS_LABELS, INCOME_STATUS_OPTIONS, IncomeKindIcon, getIncomeKindLabel, netIncomeRecord, sumIncomeItemDtos } from '@/features/ledger-income';
 import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
@@ -91,9 +91,13 @@ export const IncomeView = ({
     </span>
   );
 
+  const activeMemberIds = useMemo(() => memberProfiles.map((member) => member.id), [memberProfiles]);
+  const monthIncomes = data.incomes;
+  const showMemberColumn = memberProfiles.length > 1 || monthIncomes.some((record) => shouldShowLedgerMember(activeMemberIds, record.ownerMemberId));
+
   const filters = [
     { label: '분류', options: INCOME_KINDS, selected: kinds, onChange: setKinds, renderOption: renderKindOption },
-    { label: '구성원', options: ownerOptions, selected: owners, onChange: setOwners, renderOption: renderOwnerOption },
+    ...(showMemberColumn ? [{ label: '구성원', options: ownerOptions, selected: owners, onChange: setOwners, renderOption: renderOwnerOption }] : []),
     { label: '입금 상태', options: INCOME_STATUS_OPTIONS, selected: statuses, onChange: setStatuses, renderOption: renderStatusOption }
   ];
 
@@ -101,7 +105,6 @@ export const IncomeView = ({
   const query = search.trim().toLowerCase();
   const activeFilters = Boolean(query || filterCount);
 
-  const monthIncomes = data.incomes;
   const visibleIncomes = useMemo(
     () =>
       monthIncomes
@@ -149,7 +152,6 @@ export const IncomeView = ({
     resetFilters();
   };
 
-  const showMemberColumn = memberProfiles.length > 1;
   return (
     <AppShell
       activeNav="income"
@@ -329,7 +331,9 @@ export const IncomeView = ({
                               <span className="truncate text-sm font-bold text-foreground">{record.payer || record.title}</span>
                               {record.payer && record.title && record.title !== record.payer ? <span className="truncate text-xs leading-snug text-muted-foreground">{record.title}</span> : null}
                               <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                                {owner ? <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" /> : null}
+                                {owner && shouldShowLedgerMember(activeMemberIds, record.ownerMemberId) ? (
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
+                                ) : null}
                                 <span className="truncate">{depositAccountName ?? '—'}</span>
                               </div>
                             </div>

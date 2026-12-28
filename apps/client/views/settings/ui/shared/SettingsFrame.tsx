@@ -42,7 +42,7 @@ const SETTING_TAB_TITLES: Record<SettingsTab, string> = {
   ledger: '가계부 설정',
   members: '구성원',
   plan: '플랜',
-  cards: '카드',
+  cards: '카드 관리',
   'fixed-income': '고정 수입',
   'fixed-expense': '고정 지출',
   budget: '분류 관리'

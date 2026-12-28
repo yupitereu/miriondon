@@ -11,7 +11,7 @@ import type { SettlementCardItem } from '../../model/monthly-settlement-data';
 import { MonthlyCardPayments } from './MonthlyCardPayments';
 
 import { CardPerformanceCard } from '@/entities/card';
-import { ledgerSettingsQueryOptions, MemberAvatar } from '@/entities/ledger';
+import { hasMultipleLedgerMembers, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles } from '@/entities/ledger';
 import { CardEditDialog } from '@/features/ledger-assets';
 import { formatWon, useStoredJson } from '@/shared/lib';
 
@@ -187,6 +187,8 @@ export const MonthlyCardStatusSection = ({
 }) => {
   const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const showCardOwner = hasMultipleLedgerMembers(memberProfiles.data?.profiles ?? []);
   const settingsQuery = useQuery({
     ...ledgerSettingsQueryOptions(ledgerId),
     enabled: Boolean(ledgerId && editingCardId)
@@ -215,7 +217,7 @@ export const MonthlyCardStatusSection = ({
           needsReview: card.needsReview,
           benefitDescription: card.benefitDescription,
           officialUrl: card.officialUrl,
-          meta: <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />,
+          meta: showCardOwner ? <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" /> : undefined,
           totalAmount: card.currentPerformance
         }}
         paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}

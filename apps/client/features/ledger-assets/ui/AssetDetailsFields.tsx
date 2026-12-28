@@ -135,20 +135,22 @@ export const AssetDetailsFields = ({
           }}
         />
       </div>
-      <FormField label="소유자">
-        {(id) => (
-          <MemberSelect
-            id={id}
-            ledgerId={ledgerId}
-            label="소유자"
-            value={value.ownerMemberId}
-            options={ownerOptions.map(({ value: id }) => ({ id }))}
-            invalid={ownerInvalid}
-            disabled={ownerDisabled}
-            onChange={onChangeOwner}
-          />
-        )}
-      </FormField>
+      {ownerOptions.length > 1 || (Boolean(value.ownerMemberId) && ownerOptions.length === 1 && ownerOptions[0]?.value !== value.ownerMemberId) ? (
+        <FormField label="소유자">
+          {(id) => (
+            <MemberSelect
+              id={id}
+              ledgerId={ledgerId}
+              label="소유자"
+              value={value.ownerMemberId}
+              options={ownerOptions.map(({ value: id }) => ({ id }))}
+              invalid={ownerInvalid}
+              disabled={ownerDisabled}
+              onChange={onChangeOwner}
+            />
+          )}
+        </FormField>
+      ) : null}
       {metal ? (
         <>
           {nameField}
