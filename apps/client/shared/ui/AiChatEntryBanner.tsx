@@ -40,7 +40,7 @@ export const AiChatEntryBanner = ({ source, prompt, isDirty, onBeforeNavigate, o
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-        <span className="text-sm font-semibold text-foreground break-keep">{prompt}</span>
+        <span className="text-xs font-semibold text-foreground break-keep sm:text-sm">{prompt}</span>
       </span>
       <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-primary">
         꿀이에게 요청

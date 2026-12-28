@@ -539,7 +539,7 @@ export const IncomeEditor = ({
           {reviewContent}
           {!draft.existing && onOpenAssistant ? (
             <div className="mt-1">
-              <AiChatEntryBanner source="income" prompt="명세서 한 장이나 채팅 한 줄로 수입을 채워요" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
+              <AiChatEntryBanner source="income" prompt="급여명세서 캡처나 채팅 한 줄로 입력해요" isDirty={isDirty} onBeforeNavigate={() => finishWithExit(onClose)} onOpenAssistant={onOpenAssistant} />
             </div>
           ) : null}
 

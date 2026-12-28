@@ -231,7 +231,7 @@ export const AssetRegistrationDialog = ({
           </ResponsiveOverlayHeader>
           <ResponsiveOverlayBody sheetClassName="gap-3.5" dialogClassName="gap-3.5 max-h-[min(36rem,calc(100dvh-10rem))]">
             {openAssistant ? (
-              <AiChatEntryBanner source="asset" prompt="은행 앱 계좌 목록 캡처나 채팅 한 줄로 자산을 채워요" isDirty={isAssetDirty} onBeforeNavigate={onClose} onOpenAssistant={openAssistant} />
+              <AiChatEntryBanner source="asset" prompt="은행 앱 계좌 목록 캡처나 채팅 한 줄로 입력해요" isDirty={isAssetDirty} onBeforeNavigate={onClose} onOpenAssistant={openAssistant} />
             ) : null}
             <AssetDetailsFields
               ledgerId={settings.ledger.id}

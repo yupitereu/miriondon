@@ -216,7 +216,7 @@ export const ExpenseFormOverlay = ({
           <ResponsiveOverlayBody className="gap-3" sheetClassName="pr-0.5" dialogClassName="pr-1">
             {reviewContent}
             {showCreateExtras && onOpenAssistant ? (
-              <AiChatEntryBanner source="expense" prompt="카드 이용내역 캡처나 채팅 한 줄로 지출을 채워요" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
+              <AiChatEntryBanner source="expense" prompt="카드 이용내역 캡처나 채팅 한 줄로 입력해요" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
             ) : null}
 
             {showCreateExtras && onApplyFixedExpenses ? (
