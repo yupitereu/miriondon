@@ -36,14 +36,14 @@ export const AiChatEntryBanner = ({ source, prompt, isDirty, onBeforeNavigate, o
     <button
       type="button"
       onClick={() => void handleClick()}
-      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-tint px-3 py-2 text-left transition-colors hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary-tint px-3 py-2 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <Sparkles aria-hidden="true" className="size-4 shrink-0 text-primary" />
-        <span className="truncate text-xs font-semibold text-foreground sm:text-sm">{prompt}</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+        <span className="text-sm font-semibold text-foreground break-keep">{prompt}</span>
       </span>
       <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-primary">
-        AI 비서
+        꿀이에게 요청
         <ChevronRight aria-hidden="true" className="size-3.5" />
       </span>
     </button>

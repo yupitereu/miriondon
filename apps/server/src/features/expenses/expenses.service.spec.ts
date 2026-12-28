@@ -7,6 +7,7 @@ import {
   cards,
   categories,
   expenseOccurrences,
+  expenseSplits,
   expenses,
   fundAdjustments,
   installments,
@@ -601,6 +602,9 @@ describe('ExpensesService', () => {
     const tx = {
       select: jest.fn().mockReturnValue({
         from: jest.fn((table: unknown) => {
+          if (table === expenseSplits) {
+            return { where: jest.fn().mockResolvedValue([{ id: 'split-1', categoryId: 'cat-1', grossCipher: Buffer.from(currentOcc.principal) }]) };
+          }
           if (table === installments) {
             return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ totalCount, initialNo, kind: 'interest_free' }]) }) };
           }
@@ -657,6 +661,7 @@ describe('ExpensesService', () => {
                       status: currentOcc.status,
                       budgetMonth: currentOcc.budgetMonth,
                       scheduledOn: '2026-12-13',
+                      performanceState: 'included',
                       version: 1n
                     }
                   ])
@@ -747,6 +752,47 @@ describe('ExpensesService', () => {
     expect(test.updatedMonths.sort()).toEqual(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01']);
     expect(test.updatedPrincipals.map((row) => row.principal)).toEqual(['100000']);
     expect(test.totals.markExpenseMonthsDirty).toHaveBeenCalledWith(test.tx, 'ledger-1', expect.arrayContaining(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']));
+  });
+
+
+  it('메모만 수정하면 개별 조정한 후속 할부 회차의 원금과 분류를 다시 저장하지 않는다', async () => {
+    const test = setupUpdate(1, 3, 1, [
+      { id: 'occ-1', installmentNo: 1, status: 'needs_preparation', principal: '100000', budgetMonth: '2026-12-01' },
+      { id: 'occ-2', installmentNo: 2, status: 'needs_preparation', principal: '80000', budgetMonth: '2027-01-01' },
+      { id: 'occ-3', installmentNo: 3, status: 'needs_preparation', principal: '120000', budgetMonth: '2027-02-01' }
+    ]);
+
+    await test.service.updateExpense(
+      auth,
+      'ledger-1',
+      'occ-1',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '할부 거래',
+        memo: '메모 수정',
+        approvedAmount: '300000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 3,
+        installmentRound: 1,
+        installmentPrincipal: '100000',
+        installmentFee: '0',
+        status: 'needs_preparation',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '100000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: [],
+        version: '1'
+      },
+      'secret'
+    );
+
+    expect(test.updatedPrincipals.map((row) => row.principal)).toEqual(['100000']);
+    expect(test.tx.delete.mock.calls.filter(([table]) => table === expenseSplits)).toHaveLength(1);
   });
 
   it('converts a plan to one payment, extends it and rejects a locked sibling (S22, S31)', async () => {

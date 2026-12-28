@@ -58,6 +58,7 @@ export {
   EXPENSE_SOURCE_KINDS,
   EXPENSE_YEAR_END_TAX_OPTIONS,
   INSTALLMENT_KIND_CODES,
+  distributeSplitAdjustmentByWeights,
   type ExpenseCashReceiptType,
   type ExpensePaymentStatusCode,
   type ExpensePaymentStatusLabel,

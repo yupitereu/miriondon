@@ -14,12 +14,14 @@ export const FixedExpenseImportSection = ({
   rules,
   appliedRuleIds,
   selectedIds,
+  showMember = true,
   onSelectedIdsChange
 }: {
   ledgerId: string;
   rules: readonly FixedExpenseRule[];
   appliedRuleIds: readonly string[];
   selectedIds: ReadonlySet<string>;
+  showMember?: boolean;
   onSelectedIdsChange: (next: Set<string>) => void;
 }) => {
   const appliedSet = new Set(appliedRuleIds);
@@ -62,9 +64,9 @@ export const FixedExpenseImportSection = ({
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-semibold text-foreground">{rule.payer || rule.title || '고정 지출'}</span>
                   <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar ledgerId={ledgerId} memberId={rule.personId ?? rule.ownerMemberId} size="xs" variant="description" />
+                    {showMember ? <MemberAvatar ledgerId={ledgerId} memberId={rule.personId ?? rule.ownerMemberId} size="xs" variant="description" /> : null}
                     <span className="min-w-0 truncate">
-                      · 매월 {rule.day}일
+                      {showMember ? '· ' : ''}매월 {rule.day}일
                       {rule.payer && rule.title && rule.title !== rule.payer ? ` · ${rule.title}` : ''}
                     </span>
                   </span>

@@ -20,6 +20,7 @@ import { ExpenseFormFields } from './ExpenseFormFields';
 import { resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 import { FixedExpenseImportSection } from './FixedExpenseImportDialog';
 
+import { hasMultipleLedgerMembers } from '@/entities/ledger';
 import { showValidationAlert } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCardOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
@@ -212,28 +213,22 @@ export const ExpenseFormOverlay = ({
             <ResponsiveOverlayDescription className="sr-only">지출 금액, 분류 분할, 납부 방식과 1/N 정산 금액을 입력합니다.</ResponsiveOverlayDescription>
           </ResponsiveOverlayHeader>
 
-          <ResponsiveOverlayBody className="gap-3.5" sheetClassName="pr-0.5" dialogClassName="pr-1">
+          <ResponsiveOverlayBody className="gap-3" sheetClassName="pr-0.5" dialogClassName="pr-1">
             {reviewContent}
             {showCreateExtras && onOpenAssistant ? (
-              <div className="mt-1">
-                <AiChatEntryBanner source="expense" prompt="영수증·캡처·글로 빠르게 입력할까요?" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
-              </div>
+              <AiChatEntryBanner source="expense" prompt="카드 이용내역 캡처나 채팅 한 줄로 지출을 채워요" isDirty={isDirty} onBeforeNavigate={() => handleOpenChange(false)} onOpenAssistant={onOpenAssistant} />
             ) : null}
 
             {showCreateExtras && onApplyFixedExpenses ? (
-              <Tabs variant="segment" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
-                <TabsList aria-label="지출 입력 방식" indicatorClassName="rounded-lg shadow-sm" className="grid min-h-0 grid-cols-2 gap-0 rounded-xl bg-muted p-1">
+              <Tabs variant="underline" value={entryMode} onValueChange={(value) => setEntryMode(value as typeof entryMode)}>
+                <TabsList aria-label="지출 입력 방식" className="grid w-full grid-cols-2 border-b border-border">
                   {(
                     [
                       ['manual', '직접 입력'],
                       ['fixed', '고정 지출 적용']
                     ] as const
                   ).map(([mode, label]) => (
-                    <TabsTrigger
-                      key={mode}
-                      value={mode}
-                      className="min-h-9 rounded-lg px-2 text-sm font-semibold text-muted-foreground data-[state=active]:text-primary data-[state=active]:shadow-sm"
-                    >
+                    <TabsTrigger key={mode} value={mode} className="min-h-9 px-2 text-sm font-semibold">
                       {label}
                     </TabsTrigger>
                   ))}
@@ -247,6 +242,7 @@ export const ExpenseFormOverlay = ({
                 rules={fixedExpenseRules}
                 appliedRuleIds={appliedFixedExpenseRuleIds}
                 selectedIds={selectedFixedIds}
+                showMember={hasMultipleLedgerMembers(members)}
                 onSelectedIdsChange={setSelectedFixedIds}
               />
             ) : (
