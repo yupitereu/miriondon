@@ -1,8 +1,8 @@
 'use client';
 
 import { Button, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
-import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Scaling, Trash2, X } from 'lucide-react';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Trash2, X } from 'lucide-react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { startAmountPicker } from '../model/amount-picker';
@@ -60,9 +60,6 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v,
 
 export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger: RefObject<(() => void) | null> }) {
   const [preferredWidth, setSize] = useState(readSize);
-  const [sizeMenu, setSizeMenu] = useState<Point | null>(null);
-  const sizeButton = useRef<HTMLButtonElement>(null);
-  const sizePanel = useRef<HTMLDivElement>(null);
   const storageKey = scope ? 'miriondon:calculator:history:' + scope : null;
   const [state, setState] = useState<Session>(() => {
     if (scope && last?.scope === scope) return last.session;
@@ -101,7 +98,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
     const previous = prevHost.current;
     prevHost.current = host;
     if (!previous || !host || previous === host || host === document.body || mode === 'closed') return;
-    setSizeMenu(null);
     setPicked(null);
     setPast(false);
     setMessage('');
@@ -130,7 +126,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       const y = rect.height ? rect.top : Number.parseFloat(panel.current.style.top);
       if (Number.isFinite(x) && Number.isFinite(y)) patch({ position: { x, y } });
     }
-    setSizeMenu(null);
     setPicked(null);
     setPast(false);
     setMessage('');
@@ -195,10 +190,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   const height = picking ? Math.min(52, Math.max(44, available)) : mini ? 44 : Math.max(44, Math.min(heightFor(size), available));
   const visible = mode !== 'closed' && !surface?.suppressed && available >= height;
   useOverlayBackButtonCallback(visible, () => {
-    if (sizeMenu) {
-      setSizeMenu(null);
-      return;
-    }
     if (picking) {
       changeMode('full');
       return;
@@ -236,36 +227,10 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       if (node.isConnected) node.hidePopover?.();
     };
   }, [host, visible]);
-  // 슬라이더는 별도 레이어에 고정해 계산기가 커져도 손가락 아래 트랙이 움직이지 않게 한다.
-  useLayoutEffect(() => {
-    const node = sizePanel.current;
-    if (!node || !sizeMenu) return;
-    node.showPopover?.();
-    node.querySelector('input')?.focus({ preventScroll: true });
-    const dismiss = (e: Event) => {
-      if (e.target instanceof Node && !node.contains(e.target) && !sizeButton.current?.contains(e.target)) setSizeMenu(null);
-    };
-    document.addEventListener('pointerdown', dismiss, true);
-    document.addEventListener('focusin', dismiss, true);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss, true);
-      document.removeEventListener('focusin', dismiss, true);
-      if (node.isConnected) node.hidePopover?.();
-    };
-  }, [sizeMenu, host, mini, visible]);
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-      if (sizeMenu) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          setSizeMenu(null);
-          sizeButton.current?.focus();
-        }
-        return;
-      }
       if (e.target !== formula.current && e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable=true]')) return;
       if (e.key === 'Escape') {
         if (mini && !panel.current?.contains(document.activeElement)) return;
@@ -316,21 +281,15 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       // 저장이 차단된 환경에서도 크기 조절은 허용한다.
     }
   };
-  const sizePercent = Math.round((size / defaultWidth) * 100);
-  const sliderPct = limit > minWidth ? Math.round(((size - minWidth) / (limit - minWidth)) * 100) : 0;
-  const sizeMenuWidth = 232;
-  const sizeMenuHeight = 88;
   const headerDrag = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target instanceof Node && sizePanel.current?.contains(e.target)) return;
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (button && !button.hasAttribute('data-calculator-restore')) return;
       dragCleanup.current?.();
       suppressClick.current = false;
       const current = { offsetX: e.clientX - left, offsetY: e.clientY - top, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, moved: false };
       drag.current = current;
-      if (!button) setSizeMenu(null);
       const isPicking = picking;
       const stop = () => {
         window.removeEventListener('pointermove', onMove);
@@ -345,7 +304,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
           if (Math.hypot(move.clientX - current.startX, move.clientY - current.startY) < 5) return;
           current.moved = true;
           suppressClick.current = true;
-          setSizeMenu(null);
         }
         const point = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
         if (isPicking) setPickerPosition(point);
@@ -454,64 +412,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
                     <strong className={cn('flex-1 whitespace-nowrap pl-1 text-sm font-semibold text-foreground', size < defaultWidth && 'text-xs')}>
                       {past ? (size < defaultWidth ? '기록' : '계산 기록') : '계산기'}
                     </strong>
-                    <button
-                      type="button"
-                      ref={sizeButton}
-                      aria-label="계산기 크기 조절"
-                      aria-expanded={!!sizeMenu}
-                      className={cn(icon, sizeMenu && 'bg-primary/10 text-primary')}
-                      onClick={() => {
-                        if (sizeMenu) {
-                          setSizeMenu(null);
-                          return;
-                        }
-                        const openBelow = top + 42 + sizeMenuHeight <= surface.bottom;
-                        setSizeMenu({
-                          x: left + width - sizeMenuWidth,
-                          y: openBelow ? top + 42 : top - sizeMenuHeight - 6
-                        });
-                      }}
-                    >
-                      <Scaling className="size-4" />
-                    </button>
-                    {sizeMenu && (
-                      <div
-                        ref={sizePanel}
-                        data-calculator=""
-                        popover={typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined}
-                        style={{
-                          left: clamp(sizeMenu.x, surface.left, surface.right - sizeMenuWidth),
-                          top: clamp(sizeMenu.y, surface.top, surface.bottom - sizeMenuHeight)
-                        }}
-                        className="pointer-events-auto fixed inset-auto z-[61] m-0 w-[232px] rounded-xl border border-border-strong bg-surface-elevated px-3.5 py-2.5 text-xs text-foreground shadow-lg"
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <strong>크기 조절</strong>
-                          <button
-                            type="button"
-                            disabled={size === Math.min(defaultWidth, limit)}
-                            className="h-6 cursor-pointer rounded-md px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-ring"
-                            onClick={() => resize(Math.min(defaultWidth, limit))}
-                          >
-                            기본 크기
-                          </button>
-                        </div>
-                        <input
-                          type="range"
-                          aria-label="계산기 너비"
-                          aria-valuetext={`${sizePercent}% (${size}픽셀)`}
-                          min={minWidth}
-                          max={limit}
-                          step={1}
-                          value={size}
-                          disabled={limit === minWidth}
-                          onChange={(e) => resize(e.target.valueAsNumber)}
-                          style={{ '--calc-size-pct': `${sliderPct}%` } as CSSProperties}
-                          className="calc-size-slider block h-8 w-full cursor-pointer touch-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        />
-                        {limit === minWidth && <p className="mt-0.5 text-[11px] text-muted-foreground">현재 화면에서는 더 크게 조절할 수 없어요.</p>}
-                      </div>
-                    )}
                     <button type="button" aria-label="계산 기록" aria-pressed={past} className={icon} onClick={() => setPast(!past)}>
                       <History className="size-4" />
                     </button>
@@ -674,12 +574,11 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
                     role="presentation"
                     aria-hidden="true"
                     title="드래그하여 크기 조절"
-                    className="absolute right-0.5 bottom-0.5 flex size-4 cursor-nwse-resize touch-none items-end justify-end p-0.5 text-muted-foreground/50 transition-colors hover:text-primary"
+                    className="absolute right-0 bottom-0 flex size-6 cursor-nwse-resize touch-none items-end justify-end p-1 text-muted-foreground/50 transition-colors hover:text-primary"
                     onPointerDown={(e) => {
                       if (e.button !== 0) return;
                       e.preventDefault();
                       e.stopPropagation();
-                      setSizeMenu(null);
                       setResizing(true);
                       cornerResize.current = { startX: e.clientX, startY: e.clientY, startWidth: size };
                       e.currentTarget.setPointerCapture?.(e.pointerId);
