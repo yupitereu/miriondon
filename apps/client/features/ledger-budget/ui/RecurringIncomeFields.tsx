@@ -5,7 +5,7 @@ import { CircleHelp } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { EMPLOYMENT_OPTIONS, INCOME_KINDS, INCOME_KIND_DESCRIPTIONS, createDefaultIncomeLines, resolveIncomeKind, type IncomeDetailKey } from '../model/income-templates';
-import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
+import { DAY_OF_MONTH_OPTIONS, HOLIDAY_ADJUSTMENT_OPTIONS, type HolidayAdjustment, type RecurringRuleFormState } from '../model/recurring-rule';
 
 import { IncomeLineItemsEditor } from './IncomeLineItemsEditor';
 import { IncomeTaxSection, getEligibleRelatedAssets } from './IncomeTaxSection';
@@ -185,7 +185,49 @@ export const RecurringIncomeFields = ({
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-1.5 min-[360px]:col-span-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
+            매월 예정일
+          </label>
+          <Select
+            value={form.day !== null ? String(form.day) : ''}
+            onValueChange={(value) => {
+              setForm((prev) => ({ ...prev, day: Number(value) }));
+              clearInvalid('day');
+            }}
+          >
+            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full">
+              <SelectValue placeholder="예정일 선택" />
+            </SelectTrigger>
+            <SelectContent>
+              {DAY_OF_MONTH_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="recurring-holiday-adjustment" className="text-xs font-semibold text-foreground">
+            주말·공휴일 조정
+          </label>
+          <Select value={form.holidayAdjustment} onValueChange={(value) => setForm((prev) => ({ ...prev, holidayAdjustment: value as HolidayAdjustment }))}>
+            <SelectTrigger id="recurring-holiday-adjustment" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {HOLIDAY_ADJUSTMENT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label className="text-xs font-semibold text-foreground">입금 계좌</label>
           <Select
             value={form.paymentMethod === 'none' ? '' : form.paymentMethod}
@@ -216,31 +258,7 @@ export const RecurringIncomeFields = ({
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
-            입금 예정일
-          </label>
-          <Select
-            value={form.day !== null ? String(form.day) : ''}
-            onValueChange={(value) => {
-              setForm((prev) => ({ ...prev, day: Number(value) }));
-              clearInvalid('day');
-            }}
-          >
-            <SelectTrigger id="recurring-day" invalid={invalid.includes('day')} className="w-full">
-              <SelectValue placeholder="예정일 선택" />
-            </SelectTrigger>
-            <SelectContent>
-              {DAY_OF_MONTH_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label className="text-xs font-semibold text-foreground">예산 반영 방식</label>
           <Select value={String(form.monthOffset)} onValueChange={(value) => setForm((prev) => ({ ...prev, monthOffset: Number(value) }))}>
             <SelectTrigger className="w-full">

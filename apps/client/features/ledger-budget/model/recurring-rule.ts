@@ -17,6 +17,14 @@ export const DAY_OF_MONTH_OPTIONS = Array.from({ length: 31 }, (_, index) => {
   };
 });
 
+export type HolidayAdjustment = 'none' | 'previous_business_day' | 'next_business_day';
+
+export const HOLIDAY_ADJUSTMENT_OPTIONS: readonly { value: HolidayAdjustment; label: string }[] = [
+  { value: 'none', label: '조정 안 함' },
+  { value: 'previous_business_day', label: '직전 영업일' },
+  { value: 'next_business_day', label: '다음 영업일' }
+];
+
 export type RecurringRuleFormState = {
   title: string;
   payer: string;
@@ -27,6 +35,7 @@ export type RecurringRuleFormState = {
   fundingAssetId: string | null;
   categoryId: string;
   day: number | null;
+  holidayAdjustment: HolidayAdjustment;
   monthOffset: number;
   status: string;
   incomeType: IncomeKind;
@@ -97,7 +106,7 @@ export const sanitizeIncomeDetails = (details: IncomeDetails): IncomeDetails | n
 export const toInitialExpenseDetails = (raw?: Record<string, unknown> | null): ExpenseTaxInfo | undefined => {
   if (!raw) return undefined;
   const next: ExpenseTaxInfo = {};
-  if (raw.taxScope === 'worker' || raw.taxScope === 'business') next.taxScope = raw.taxScope;
+  if (raw.taxScope === 'worker' || raw.taxScope === 'freelancer' || raw.taxScope === 'business') next.taxScope = raw.taxScope;
   if (typeof raw.yearEndTaxType === 'string' && raw.yearEndTaxType) next.yearEndTaxType = raw.yearEndTaxType as ExpenseTaxInfo['yearEndTaxType'];
   if (typeof raw.cashReceiptType === 'string' && raw.cashReceiptType) next.cashReceiptType = raw.cashReceiptType as ExpenseTaxInfo['cashReceiptType'];
   if (typeof raw.isBusinessExpense === 'boolean') next.isBusinessExpense = raw.isBusinessExpense;
@@ -138,6 +147,7 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     fundingAssetId: rule?.fundingAssetId ?? null,
     categoryId: rule?.categoryId ?? 'none',
     day: rule ? rule.day : 25,
+    holidayAdjustment: rule?.holidayAdjustment ?? 'none',
     monthOffset: rule?.monthOffset ?? 0,
     status: rule?.status ?? 'active',
     incomeType: initialKind,
@@ -198,6 +208,7 @@ export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind:
     categoryId: kind === 'expense' && form.categoryId !== 'none' ? form.categoryId : null,
     incomeType: kind === 'income' ? form.incomeType : null,
     day: form.day ?? 25,
+    holidayAdjustment: form.holidayAdjustment,
     monthOffset: form.monthOffset,
 
     ...(kind === 'income'

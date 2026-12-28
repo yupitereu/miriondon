@@ -7,7 +7,7 @@ import type { Dispatch, SetStateAction } from 'react';
 
 import { getCategoryColorValue } from '../model/category-budget';
 import type { ExpenseMethodKind, resolveExpenseTaxMeta } from '../model/expense-tax';
-import { DAY_OF_MONTH_OPTIONS, type RecurringRuleFormState } from '../model/recurring-rule';
+import { DAY_OF_MONTH_OPTIONS, HOLIDAY_ADJUSTMENT_OPTIONS, type HolidayAdjustment, type RecurringRuleFormState } from '../model/recurring-rule';
 
 import { CategoryIconChip } from './CategoryIconChip';
 import { ExpenseTaxSection } from './ExpenseTaxSection';
@@ -78,8 +78,8 @@ export const RecurringExpenseFields = ({
   <>
     <section className="flex min-w-0 flex-col gap-3">
       <h3 className="text-sm font-bold text-foreground">지출 정보</h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5 min-[360px]:col-span-2">
           <label htmlFor="recurring-payer" className="text-xs font-semibold text-foreground">
             사용처
           </label>
@@ -96,7 +96,7 @@ export const RecurringExpenseFields = ({
           />
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5 min-[360px]:col-span-2">
           <label htmlFor="recurring-title" className="text-xs font-semibold text-foreground">
             상세내역 <span className="text-[11px] font-normal text-muted-foreground">(선택)</span>
           </label>
@@ -111,39 +111,7 @@ export const RecurringExpenseFields = ({
           />
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">분류</label>
-          <Select
-            value={form.categoryId}
-            onValueChange={(value) => {
-              setForm((prev) => ({ ...prev, categoryId: value }));
-              clearInvalid('categoryId');
-            }}
-          >
-            <SelectTrigger invalid={invalid.includes('categoryId')}>
-              <SelectValue placeholder="분류 선택" />
-            </SelectTrigger>
-            <SelectContent>
-              {activeCategories.map((category) => (
-                <SelectItem key={category.id} value={category.id}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CategoryIconChip name={category.name} iconKey={category.iconKey} color={getCategoryColorValue(category.color)} />
-                    <span>{category.name}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {owners.length > 1 ? (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-foreground">실사용자</label>
-            <MemberSelect ledgerId={ledgerId} label="실사용자" value={form.ownerMemberId} options={owners} onChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))} />
-          </div>
-        ) : null}
-
-        <div className={owners.length > 1 ? 'flex min-w-0 flex-col gap-1.5 sm:col-span-2' : 'flex min-w-0 flex-col gap-1.5'}>
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor="recurring-day" className="text-xs font-semibold text-foreground">
             매월 예정일
           </label>
@@ -166,12 +134,61 @@ export const RecurringExpenseFields = ({
             </SelectContent>
           </Select>
         </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="recurring-holiday-adjustment" className="text-xs font-semibold text-foreground">
+            주말·공휴일 조정
+          </label>
+          <Select value={form.holidayAdjustment} onValueChange={(value) => setForm((prev) => ({ ...prev, holidayAdjustment: value as HolidayAdjustment }))}>
+            <SelectTrigger id="recurring-holiday-adjustment" className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {HOLIDAY_ADJUSTMENT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {owners.length > 1 ? (
+          <div className="flex min-w-0 flex-col gap-1.5 min-[360px]:col-span-2">
+            <label className="text-xs font-semibold text-foreground">실사용자</label>
+            <MemberSelect ledgerId={ledgerId} label="실사용자" value={form.ownerMemberId} options={owners} onChange={(value) => setForm((prev) => ({ ...prev, ownerMemberId: value }))} />
+          </div>
+        ) : null}
       </div>
     </section>
 
     <section className="flex flex-col gap-3 border-t border-border pt-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-foreground">결제 정보</h3>
+        {!discountVisible || !pointsVisible ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {!discountVisible ? (
+              <button
+                type="button"
+                onClick={onExpandDiscount}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+              >
+                <Plus aria-hidden="true" className="size-3" />
+                <span>할인</span>
+              </button>
+            ) : null}
+            {!pointsVisible ? (
+              <button
+                type="button"
+                onClick={onExpandPoints}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
+              >
+                <Plus aria-hidden="true" className="size-3" />
+                <span>적립</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-col gap-1.5">
@@ -283,48 +300,49 @@ export const RecurringExpenseFields = ({
             onChange={(fundingAssetId) => setForm((prev) => ({ ...prev, fundingAssetId }))}
           />
         ) : null}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="recurring-amount" className="text-xs font-semibold text-foreground">
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label className="flex min-h-5 items-center text-xs font-semibold text-foreground">분류</label>
+            <Select
+              value={form.categoryId}
+              onValueChange={(value) => {
+                setForm((prev) => ({ ...prev, categoryId: value }));
+                clearInvalid('categoryId');
+              }}
+            >
+              <SelectTrigger invalid={invalid.includes('categoryId')} className="w-full min-w-0">
+                <SelectValue placeholder="분류 선택" />
+              </SelectTrigger>
+              <SelectContent>
+                {activeCategories.map((category) => (
+                  <SelectItem key={category.id} value={category.id}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <CategoryIconChip name={category.name} iconKey={category.iconKey} color={getCategoryColorValue(category.color)} />
+                      <span>{category.name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="recurring-amount" className="flex min-h-5 items-center text-xs font-semibold text-foreground">
               {discountVisible ? '결제 금액 (할인 전)' : '결제 금액'}
             </label>
-            {!discountVisible || !pointsVisible ? (
-              <div className="flex shrink-0 items-center gap-1">
-                {!discountVisible ? (
-                  <button
-                    type="button"
-                    onClick={onExpandDiscount}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
-                  >
-                    <Plus aria-hidden="true" className="size-3" />
-                    <span>할인</span>
-                  </button>
-                ) : null}
-                {!pointsVisible ? (
-                  <button
-                    type="button"
-                    onClick={onExpandPoints}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-tint"
-                  >
-                    <Plus aria-hidden="true" className="size-3" />
-                    <span>적립</span>
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            <NumberInput
+              id="recurring-amount"
+              value={form.amount}
+              placeholder="금액 입력 (선택)"
+              suffix="원"
+              allowNegative={false}
+              invalid={invalid.includes('amount')}
+              onValueChange={(value) => {
+                setForm((prev) => ({ ...prev, amount: value }));
+                clearInvalid('amount');
+              }}
+            />
           </div>
-          <NumberInput
-            id="recurring-amount"
-            value={form.amount}
-            placeholder="금액 입력 (선택)"
-            suffix="원"
-            allowNegative={false}
-            invalid={invalid.includes('amount')}
-            onValueChange={(value) => {
-              setForm((prev) => ({ ...prev, amount: value }));
-              clearInvalid('amount');
-            }}
-          />
         </div>
 
         {discountVisible || pointsVisible ? (

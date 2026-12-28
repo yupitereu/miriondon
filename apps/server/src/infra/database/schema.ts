@@ -1195,6 +1195,8 @@ export const recurringRules = app.table(
     categoryId: uuid('category_id'),
     /** 매월 예정일의 일 숫자 */
     dayOfMonth: smallint('day_of_month').notNull(),
+    /** 주말·공휴일 발생 시 반영일 보정 방식: none | previous_business_day | next_business_day */
+    holidayAdjustment: text('holiday_adjustment').notNull().default('none'),
     /** 고정수입 입금월 대비 예산 반영월 차이 (expense는 NULL) */
     incomeMonthOffset: smallint('income_month_offset'),
     /** 수입 또는 반복 거래 내용 암호문 */

@@ -1,11 +1,10 @@
-import * as holidays from '@hyunbinseo/holidays-kr/all';
-
 import { shiftMonth } from '../ledger-months/month-date';
+
+import { adjustBusinessDay } from './business-day';
 
 type Cycle = { startMonthOffset: number; startDay: number; endMonthOffset: number; endDay: number };
 type Month = { year: number; month: number };
 
-const closedDates = new Set(Object.values(holidays).flatMap((year) => Object.keys(year)));
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 const monthDay = (date: string) => date.slice(5, 10).replace('-', '.');
 
@@ -23,13 +22,8 @@ const usageWindow = ({ year, month }: Month, cycle: Cycle) => {
 
 const paymentDates = ({ year, month }: Month, paymentDay: number) => {
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const date = new Date(Date.UTC(year, month - 1, Math.min(paymentDay, lastDay)));
-  const scheduled = iso(date);
-
-  while (date.getUTCDay() === 0 || date.getUTCDay() === 6 || closedDates.has(iso(date)) || iso(date).endsWith('-05-01')) {
-    date.setUTCDate(date.getUTCDate() + 1);
-  }
-  return { scheduled, withdrawal: iso(date) };
+  const scheduled = iso(new Date(Date.UTC(year, month - 1, Math.min(paymentDay, lastDay))));
+  return { scheduled, withdrawal: adjustBusinessDay(scheduled, 'next_business_day') };
 };
 
 export const cycleKey = (issuer: string, day: number) =>

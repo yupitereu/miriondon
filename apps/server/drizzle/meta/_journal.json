@@ -575,6 +575,13 @@
       "when": 1798444320000,
       "tag": "0081_drop_recurring_rules_start_month",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798486680000,
+      "tag": "0082_add_recurring_rules_holiday_adjustment",
+      "breakpoints": true
     }
   ]
 }

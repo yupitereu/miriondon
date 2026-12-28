@@ -8,6 +8,7 @@ import type { CryptoService } from '../../infra/crypto/crypto.service';
 import type { DatabaseService } from '../../infra/database/database.service';
 import { expenseOccurrences, expenses, expenseSplits, incomeDetails, incomeItems, incomes, recurringIncomeItems, recurringRules } from '../../infra/database/schema';
 import { computeRoundPerformanceAmount, resolvePaymentMethod } from '../expenses/expense-payment';
+import { adjustBusinessDay, type HolidayAdjustment } from '../settlement/business-day';
 
 import { shiftMonth } from './month-date';
 
@@ -77,7 +78,8 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       if (!rule.assetId || !rule.incomeType) throw new ConflictException('고정 수입의 계좌와 종류를 확인해 주세요.');
       const incomeId = randomUUID();
       const enc = writer('incomes', incomeId);
-      const paymentDate = scheduledDate(month, rule.dayOfMonth, rule.incomeMonthOffset ?? 0);
+      const rawPaymentDate = scheduledDate(month, rule.dayOfMonth, rule.incomeMonthOffset ?? 0);
+      const paymentDate = adjustBusinessDay(rawPaymentDate, (rule.holidayAdjustment as HolidayAdjustment | undefined) ?? 'none');
       const details = JSON.parse(read('income_details', rule.incomeDetailsCipher) ?? '{}') as Record<string, string>;
       const { attributionMonthRule, employment, relatedAssetId, ...facts } = details;
       const incomeType = INCOME_TYPE_CODES.find((code) => code === rule.incomeType || INCOME_TYPE_LABELS[code] === rule.incomeType) ?? 'other_receipt';
@@ -135,7 +137,8 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
     const enc = writer('expenses', expenseId),
       occ = writer('expense_occurrences', occurrenceId),
       split = writer('expense_splits', splitId);
-    const transactionDate = scheduledDate(month, rule.dayOfMonth);
+    const rawTransactionDate = scheduledDate(month, rule.dayOfMonth);
+    const transactionDate = adjustBusinessDay(rawTransactionDate, (rule.holidayAdjustment as HolidayAdjustment | undefined) ?? 'none');
     const approved = Number(read('expense_amount', rule.expenseAmountCipher));
     const discount = method.kind === 'card' ? Number(read('discount_amount', rule.discountAmountCipher)) : 0;
     const payable = approved - discount;

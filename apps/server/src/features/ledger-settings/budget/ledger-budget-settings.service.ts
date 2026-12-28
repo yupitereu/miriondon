@@ -681,6 +681,7 @@ export class LedgerBudgetSettingsService {
             categoryId: input.categoryId,
             incomeType,
             dayOfMonth: input.day,
+            holidayAdjustment: input.holidayAdjustment ?? rule.holidayAdjustment ?? 'none',
             incomeMonthOffset: rule.kind === 'income' ? input.monthOffset : null,
             status: input.status,
             incomeDetailsCipher:
@@ -790,6 +791,7 @@ export class LedgerBudgetSettingsService {
           fundingAssetId: input.kind === 'expense' ? (input.fundingAssetId ?? null) : null,
           categoryId: input.categoryId,
           dayOfMonth: input.day,
+          holidayAdjustment: input.holidayAdjustment ?? 'none',
           incomeMonthOffset: input.kind === 'income' ? input.monthOffset : null,
           titleCipher: enc('title', input.title)!,
           payerCipher: enc('payer', input.payer),

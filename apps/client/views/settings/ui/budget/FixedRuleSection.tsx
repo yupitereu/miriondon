@@ -294,7 +294,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
     let inactiveCount = 0;
     let monthlyTotal = 0;
     let monthlyDiscount = 0;
-    for (const rule of rules) {
+    for (const { rule } of filteredRules) {
       if (rule.status === 'active') {
         activeCount += 1;
         const { net, discount } = getRuleDisplayAmount(kind, rule);
@@ -305,7 +305,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
       }
     }
     return { activeCount, inactiveCount, monthlyTotal, annualTotal: monthlyTotal * 12, monthlyDiscount };
-  }, [kind, rules]);
+  }, [filteredRules, kind]);
 
   return (
     <div className="flex flex-col gap-stack-mobile lg:gap-stack-desktop">
@@ -313,7 +313,20 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
         variant={kind === 'income' ? 'hero-income' : 'hero-expense'}
         title={kind === 'income' ? '월 고정 수입 합계' : '월 고정 지출 합계'}
         value={heroStats.activeCount > 0 ? formatWon(heroStats.monthlyTotal) : '0원'}
-        aria-label={kind === 'income' ? '월 고정 수입 요약' : '월 고정 지출 요약'}
+        aria-label={
+          hasActiveFilters
+            ? kind === 'income'
+              ? '검색 결과 고정 수입 요약'
+              : '검색 결과 고정 지출 요약'
+            : kind === 'income'
+              ? '월 고정 수입 요약'
+              : '월 고정 지출 요약'
+        }
+        action={
+          hasActiveFilters ? (
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span>
+          ) : null
+        }
         helpLabel={kind === 'income' ? '월 고정 수입 합계 안내' : '월 고정 지출 합계 안내'}
         helpText={kind === 'income' ? '활성 상태인 고정 수입의 월 합계예요.' : '활성 상태인 고정 지출의 할인 반영 월 합계예요.'}
         mobileSummary={[

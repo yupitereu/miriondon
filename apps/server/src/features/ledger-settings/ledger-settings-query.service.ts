@@ -398,6 +398,7 @@ export class LedgerSettingsQueryService {
           fundingAssetId: rule.fundingAssetId,
           categoryId: rule.categoryId,
           day: rule.dayOfMonth,
+          holidayAdjustment: (rule.holidayAdjustment as 'none' | 'previous_business_day' | 'next_business_day') ?? 'none',
           monthOffset: rule.incomeMonthOffset ?? 0,
           incomeType: rule.incomeType,
           incomeDetails,
