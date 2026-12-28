@@ -16,7 +16,7 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Plus, Repeat, SlidersHorizontal, WalletCards } from 'lucide-react';
+import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Lock, Plus, Repeat, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -142,8 +142,9 @@ export const ExpensesView = ({
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
       const asset = record.assetId ? accountById.get(record.assetId) : undefined;
-      const paymentMethodKey = card ? `card:${card.id}` : asset ? `account:${asset.id}` : 'unknown';
-      const paymentMethodLabel = card ? card.displayName : (asset?.name ?? '결제 수단');
+      const isPrivateAsset = !card && Boolean(record.assetId) && !asset;
+      const paymentMethodKey = card ? `card:${card.id}` : asset ? `account:${asset.id}` : isPrivateAsset ? 'private-asset' : 'unknown';
+      const paymentMethodLabel = card ? card.displayName : asset ? asset.name : isPrivateAsset ? '비공개 자산' : '결제 수단';
       const userName = memberById.get(record.userMemberId)?.name ?? '구성원';
       const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[record.status];
 
@@ -242,7 +243,7 @@ export const ExpensesView = ({
   const duplicateMethodLabels = useMemo(() => {
     const counts = new Map<string, number>();
     for (const key of methodOptions) {
-      const label = methodMetaByKey.get(key)?.label ?? (key === 'unknown' ? '결제 수단' : key);
+      const label = methodMetaByKey.get(key)?.label ?? (key === 'private-asset' ? '비공개 자산' : key === 'unknown' ? '결제 수단' : key);
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     const dups = new Set<string>();
@@ -314,6 +315,14 @@ export const ExpensesView = ({
   };
 
   const renderMethodOption = (option: string): ReactNode => {
+    if (option === 'private-asset') {
+      return (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="truncate">비공개 자산</span>
+        </span>
+      );
+    }
     const meta = methodMetaByKey.get(option);
     const label = meta?.label ?? (option === 'unknown' ? '결제 수단' : option);
     const showOwner = duplicateMethodLabels.has(label) && Boolean(meta?.ownerMemberId);
@@ -832,7 +841,9 @@ export const ExpensesView = ({
                           </td>
                           <td className="min-w-0 px-3 py-3.5">
                             <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground/70">
-                              {(() => {
+                              {item.paymentMethodKey === 'private-asset' ? (
+                                <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                              ) : (() => {
                                 const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
                                 return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                               })()}
