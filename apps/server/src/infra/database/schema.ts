@@ -344,7 +344,7 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예비자금, investment: 투자·연금·보험, real_estate: 부동산, other_asset: 실물·기타 자산, receivable_deposit: 대여·임차보증금, liability: 부채·임대보증금) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예비 자금, investment: 투자·연금·보험, real_estate: 부동산, other_asset: 실물·기타 자산, receivable_deposit: 대여·임차보증금, liability: 부채·임대보증금) */
     kind: text('kind').notNull(),
     /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension, insurance 등) */
     subtype: text('subtype').notNull(),
@@ -368,7 +368,7 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
-    /** 암호화된 투자·매입 원금(원화 정수, 저축·예비자금 중 입출금 계좌·현금 제외·투자·연금·보험·부동산 선택 입력) */
+    /** 암호화된 투자·매입 원금(원화 정수, 저축·예비 자금 중 입출금 계좌·현금 제외·투자·연금·보험·부동산 선택 입력) */
     principalCipher: bytea('principal_cipher'),
     /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),

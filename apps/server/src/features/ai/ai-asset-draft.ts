@@ -63,7 +63,7 @@ export const prepareAssetCreation = (item: ActionInput, ownerMemberId: string) =
   if (!draft || !subtype) return [...missing, '자산 구분과 세부 유형을 알려 주세요.'].join(', ');
   const kinds = ASSET_KIND_VALUES.filter((kind) => ASSET_SUBTYPE_CODES_BY_KIND[kind].includes(subtype));
   if (kinds.length === 1) draft.kind = kinds[0]!;
-  if (!draft.kind || !kinds.includes(draft.kind)) missing.push('자산 용도(생활 자금 또는 저축·예비자금)');
+  if (!draft.kind || !kinds.includes(draft.kind)) missing.push('자산 용도(생활 자금 또는 저축·예비 자금)');
   const metal = metalForSubtype(subtype);
   const foreign = subtype === 'foreign_cash' || subtype === 'foreign_currency_account';
   if (metal || foreign) {

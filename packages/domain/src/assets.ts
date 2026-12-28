@@ -10,7 +10,7 @@ export type AssetKindOption = {
 
 export const ASSET_KIND_OPTIONS: readonly AssetKindOption[] = [
   { value: 'cash_account', label: '생활 자금', counterpartyColumn: '연결 항목' },
-  { value: 'savings_deposit', label: '저축·예비자금', counterpartyColumn: '금융기관' },
+  { value: 'savings_deposit', label: '저축·예비 자금', counterpartyColumn: '금융기관' },
   { value: 'investment', label: '투자·연금·보험', counterpartyColumn: '금융기관' },
   { value: 'real_estate', label: '부동산', counterpartyColumn: '소재지/메모' },
   { value: 'other_asset', label: '실물·기타 자산', counterpartyColumn: '보관/메모' },
@@ -107,7 +107,7 @@ export const ASSET_SUBTYPE_CODES_BY_KIND: Record<AssetKind, readonly AssetSubtyp
   liability: ASSET_SUBTYPES_BY_KIND.liability.map(({ value }) => value)
 };
 
-/** 저축·예비자금(입출금 계좌·현금 제외), 투자·연금·보험, 부동산, 실물·기타 자산에만 선택적으로 투자·매입 원금을 입력할 수 있다. */
+/** 저축·예비 자금(입출금 계좌·현금 제외), 투자·연금·보험, 부동산, 실물·기타 자산에만 선택적으로 투자·매입 원금을 입력할 수 있다. */
 export const supportsAssetPrincipal = (kind: string, subtype: string): boolean =>
   (kind === 'savings_deposit' && subtype !== 'bank_account' && subtype !== 'cash') || kind === 'investment' || kind === 'real_estate' || kind === 'other_asset';
 
