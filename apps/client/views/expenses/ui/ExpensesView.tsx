@@ -648,8 +648,15 @@ export const ExpensesView = ({
                     </div>
                   </button>
 
-                  {isUpcomingOpen
-                    ? Array.from(
+                  <div
+                    aria-hidden={!isUpcomingOpen}
+                    className={cn(
+                      'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                      isUpcomingOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    )}
+                  >
+                    <div className="min-h-0 overflow-hidden" inert={!isUpcomingOpen || undefined}>
+                      {Array.from(
                         upcomingExpenses.reduce((groups, item) => {
                           const list = groups.get(item.dateLabel) ?? [];
                           list.push(item);
@@ -695,8 +702,9 @@ export const ExpensesView = ({
                             ))}
                           </div>
                         </section>
-                      ))
-                    : null}
+                      ))}
+                    </div>
+                  </div>
                 </section>
               ) : null}
 
@@ -812,7 +820,7 @@ export const ExpensesView = ({
                           onClick={() => onEditExpense(item.record)}
                           data-highlighted={item.record.id === highlightedExpenseId || undefined}
                           className={cn(
-                            'cursor-pointer transition-colors duration-500 hover:bg-muted/40',
+                            'cursor-pointer transition-colors duration-500 hover:bg-muted/40 animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none',
                             item.record.id === highlightedExpenseId ? 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25' : 'bg-muted/20'
                           )}
                         >
