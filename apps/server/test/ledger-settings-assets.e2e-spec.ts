@@ -174,28 +174,28 @@ describe('ledger asset and basic settings HTTP', () => {
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, kind: 'investment', subtype: 'foreign_cash', currency: 'KRW' })
+      .send({ ...asset, kind: 'other_asset', subtype: 'foreign_cash', currency: 'KRW' })
       .expect(400);
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, kind: 'investment', subtype: 'foreign_cash', currency: 'USD', quantity: '12.345600' })
+      .send({ ...asset, kind: 'other_asset', subtype: 'foreign_cash', currency: 'USD', quantity: '12.345600' })
       .expect(201);
     expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ quantity: '12.345600' }), 'secret');
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, kind: 'investment', subtype: 'foreign_cash', currency: 'USD' })
+      .send({ ...asset, kind: 'other_asset', subtype: 'foreign_cash', currency: 'USD' })
       .expect(400);
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, kind: 'investment', subtype: 'foreign_cash', currency: 'USD', quantity: '-1' })
+      .send({ ...asset, kind: 'other_asset', subtype: 'foreign_cash', currency: 'USD', quantity: '-1' })
       .expect(400);
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...asset, kind: 'investment', subtype: 'foreign_cash', currency: 'USD', quantity: '0.0000001' })
+      .send({ ...asset, kind: 'other_asset', subtype: 'foreign_cash', currency: 'USD', quantity: '0.0000001' })
       .expect(400);
     await request(app.getHttpServer()).get(`/ledgers/${ledgerId}/assets/exchange-rates/JPY`).set('Origin', 'https://client.example').expect(200);
     expect(assetSettings.getExchangeRate).toHaveBeenCalledWith(expect.anything(), ledgerId, 'JPY', 'secret');
@@ -203,20 +203,25 @@ describe('ledger asset and basic settings HTTP', () => {
 
   it('accepts gold quantities with a supported unit and rejects incomplete or invalid input', async () => {
     const endpoint = `/ledgers/${ledgerId}/assets`;
-    for (const subtype of ['physical_silver', 'silver_account', 'gold_account', 'physical_gold']) {
+    for (const [kind, subtype] of [
+      ['other_asset', 'physical_silver'],
+      ['investment', 'silver_account'],
+      ['investment', 'gold_account'],
+      ['other_asset', 'physical_gold']
+    ] as const) {
       for (const quantityUnit of ['g', '돈', 'kg'])
         await request(app.getHttpServer())
           .post(endpoint)
           .set('Origin', 'https://client.example')
-          .send({ ...asset, kind: 'investment', subtype, quantityUnit, quantity: '0.012345' })
+          .send({ ...asset, kind, subtype, quantityUnit, quantity: '0.012345' })
           .expect(201);
     }
-    const gold = { ...asset, kind: 'investment', subtype: 'physical_gold', quantity: '1.250000', quantityUnit: '돈' };
+    const gold = { ...asset, kind: 'other_asset', subtype: 'physical_gold', quantity: '1.250000', quantityUnit: '돈' };
     await request(app.getHttpServer()).post(endpoint).set('Origin', 'https://client.example').send(gold).expect(201);
     await request(app.getHttpServer())
       .post(endpoint)
       .set('Origin', 'https://client.example')
-      .send({ ...gold, subtype: 'gold_account', quantityUnit: 'g' })
+      .send({ ...gold, kind: 'investment', subtype: 'gold_account', quantityUnit: 'g' })
       .expect(201);
     expect(assetSettings.createAsset).toHaveBeenCalledWith(expect.anything(), ledgerId, expect.objectContaining({ quantity: '1.250000', quantityUnit: 'g', currency: 'KRW' }), 'secret');
     await request(app.getHttpServer())

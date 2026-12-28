@@ -205,14 +205,14 @@ describe('꿀이 작업 사전 검사', () => {
   });
 
   it.each([
-    ['신한은행 실버리슈 0.43g', 'silver_account', '0.43', 'g'],
-    ['실버바 1.25kg', 'physical_silver', '1.25', 'kg'],
-    ['은 현물 2돈', 'physical_silver', '2', '돈'],
-    ['골드바 1kg', 'physical_gold', '1', 'kg']
-  ])('%s의 금속·형태·단위를 구별한다', async (text, subtype, quantity, unit) => {
+    ['신한은행 실버리슈 0.43g', 'investment', 'silver_account', '0.43', 'g'],
+    ['실버바 1.25kg', 'other_asset', 'physical_silver', '1.25', 'kg'],
+    ['은 현물 2돈', 'other_asset', 'physical_silver', '2', '돈'],
+    ['골드바 1kg', 'other_asset', 'physical_gold', '1', 'kg']
+  ])('%s의 금속·형태·단위를 구별한다', async (text, kind, subtype, quantity, unit) => {
     get.mockResolvedValue({ ...settings, ledger: { ...settings.ledger, memberId: id } });
     const rows = await review(normalizeAssetCreation([request('assetCreate', { targetId: null })], text + ' 자산으로 추가해줘'), new Map());
-    expect(rows[0]).toMatchObject({ kind: 'assetCreate', unit, assetDraft: { kind: 'investment', subtype, quantity } });
+    expect(rows[0]).toMatchObject({ kind: 'assetCreate', unit, assetDraft: { kind, subtype, quantity } });
     expect(rows[0]?.reason).toBeUndefined();
   });
   it('금속이 모호한 묶음 이름만 말하면 귀금속을 임의 선택하지 않는다', async () => {

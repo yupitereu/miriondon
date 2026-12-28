@@ -182,7 +182,7 @@ describe('ledger-assets settings', () => {
       <AssetRegistrationDialog
         settings={createSettings()}
         onClose={vi.fn()}
-        initialAsset={{ value: '실버바', unit: 'kg', assetDraft: { kind: 'investment', subtype: 'physical_silver', institution: null, balance: null, quantity: '1.25', memo: null } }}
+        initialAsset={{ value: '실버바', unit: 'kg', assetDraft: { kind: 'other_asset', subtype: 'physical_silver', institution: null, balance: null, quantity: '1.25', memo: null } }}
       />
     );
     for (const value of ['금/은 현물', '은', '1.25', 'kg (킬로그램)']) expect(screen.getByDisplayValue(value)).toBeTruthy();

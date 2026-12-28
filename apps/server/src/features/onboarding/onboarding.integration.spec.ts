@@ -239,7 +239,7 @@ integration('onboarding PostgreSQL transaction', () => {
         name: '외화 현금',
         institution: '',
         ownerMemberId: owner.id,
-        kind: 'investment',
+        kind: 'other_asset',
         subtype: 'foreign_cash',
         balance: '0',
         memo: '',
@@ -277,16 +277,16 @@ integration('onboarding PostgreSQL transaction', () => {
       .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
     const cache = { getKey: jest.fn(async () => Buffer.from(key)) } as unknown as DataKeyCacheService;
     const settings = new LedgerAssetSettingsService(db, crypto, new LedgerAccessService(db, crypto, cache));
-    for (const [subtype, quantityUnit] of [
-      ['physical_gold', '돈'],
-      ['gold_account', 'g'],
-      ['silver_account', '돈'],
-      ['physical_silver', 'kg']
+    for (const [kind, subtype, quantityUnit] of [
+      ['other_asset', 'physical_gold', '돈'],
+      ['investment', 'gold_account', 'g'],
+      ['investment', 'silver_account', '돈'],
+      ['other_asset', 'physical_silver', 'kg']
     ] as const) {
       const created = await settings.createAsset(
         auth,
         id,
-        { name: subtype, institution: '', ownerMemberId: owner.id, kind: 'investment', subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
+        { name: subtype, institution: '', ownerMemberId: owner.id, kind, subtype, balance: '0', memo: '', currency: 'KRW', quantity: '1.250000', quantityUnit },
         'secret'
       );
       const [saved] = await db.orm.select().from(assets).where(eq(assets.id, created.id));

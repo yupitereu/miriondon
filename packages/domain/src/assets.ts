@@ -11,7 +11,7 @@ export type AssetKindOption = {
 export const ASSET_KIND_OPTIONS: readonly AssetKindOption[] = [
   { value: 'cash_account', label: '생활 자금', counterpartyColumn: '연결 항목' },
   { value: 'savings_deposit', label: '저축·예적금', counterpartyColumn: '금융기관' },
-  { value: 'investment', label: '투자·연금·외화', counterpartyColumn: '금융기관' },
+  { value: 'investment', label: '투자·연금', counterpartyColumn: '금융기관' },
   { value: 'real_estate', label: '부동산', counterpartyColumn: '소재지/메모' },
   { value: 'other_asset', label: '실물·기타 자산', counterpartyColumn: '보관/메모' },
   { value: 'receivable_deposit', label: '대여·임차보증금', counterpartyColumn: '채무자' },
@@ -68,15 +68,15 @@ export const ASSET_SUBTYPES_BY_KIND: Record<AssetKind, readonly AssetSubtypeOpti
     { value: 'pension', label: '연금' },
     { value: 'insurance', label: '보험' },
     { value: 'foreign_currency_account', label: '외화 계좌' },
-    { value: 'foreign_cash', label: '외화 현금' },
     { value: 'gold_account', label: '금 통장' },
-    { value: 'physical_gold', label: '금 현물' },
     { value: 'silver_account', label: '은 통장' },
-    { value: 'physical_silver', label: '은 현물' },
     { value: 'digital_asset', label: '디지털 자산(코인)' }
   ],
   real_estate: [{ value: 'real_estate', label: '부동산' }],
   other_asset: [
+    { value: 'foreign_cash', label: '외화 현금' },
+    { value: 'physical_gold', label: '금 현물' },
+    { value: 'physical_silver', label: '은 현물' },
     { value: 'luxury_goods', label: '명품·시계' },
     { value: 'vehicle', label: '자동차' },
     { value: 'collectible', label: '미술품·수집품' },
@@ -106,7 +106,7 @@ export const ASSET_SUBTYPE_CODES_BY_KIND: Record<AssetKind, readonly AssetSubtyp
   liability: ASSET_SUBTYPES_BY_KIND.liability.map(({ value }) => value)
 };
 
-/** 저축·예적금(입출금 계좌 제외), 투자·연금·외화, 부동산, 실물·기타 자산에만 선택적으로 투자·매입 원금을 입력할 수 있다. */
+/** 저축·예적금(입출금 계좌 제외), 투자·연금, 부동산, 실물·기타 자산에만 선택적으로 투자·매입 원금을 입력할 수 있다. */
 export const supportsAssetPrincipal = (kind: string, subtype: string): boolean =>
   (kind === 'savings_deposit' && subtype !== 'bank_account') || kind === 'investment' || kind === 'real_estate' || kind === 'other_asset';
 
