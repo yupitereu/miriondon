@@ -7,9 +7,12 @@ const isDevelopment = process.env.NODE_ENV === 'development';
 
 export const proxy = (request: NextRequest) => {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64');
+  const scriptSrc = isDevelopment
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
   const policy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ''}`,
+    scriptSrc,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https://*.storage.supabase.co blob: data:",
     "font-src 'self'",
@@ -28,5 +31,5 @@ export const proxy = (request: NextRequest) => {
 };
 
 export const config = {
-  matcher: '/((?!_next/static|_next/image|mp/|favicon.ico|icon.svg|robots.txt|sitemap.xml|opengraph-image.png|kkuli.webp).*)'
+  matcher: '/((?!_next/|mp/|favicon.ico|icon.svg|robots.txt|sitemap.xml|opengraph-image.png|kkuli.webp).*)'
 };
