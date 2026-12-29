@@ -31,5 +31,5 @@ export const proxy = (request: NextRequest) => {
 };
 
 export const config = {
-  matcher: '/((?!_next/|mp/|favicon.ico|icon.svg|robots.txt|sitemap.xml|opengraph-image.png|kkuli.webp).*)'
+  matcher: '/((?!_next/|mp/|favicon.ico|icon.svg|robots.txt|sitemap.xml|llms.txt|opengraph-image.png|kkuli.webp).*)'
 };

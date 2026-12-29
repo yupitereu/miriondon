@@ -12,6 +12,8 @@ export const metadata = createRouteMetadata({
   absoluteTitle: true
 });
 
+const officialProfiles: string[] = [];
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -22,7 +24,8 @@ const jsonLd = {
       url: siteUrl,
       logo: `${siteUrl}/icons/icon-512.png`,
       email: 'miriondon.support@gmail.com',
-      description: siteDescription
+      description: siteDescription,
+      ...(officialProfiles.length > 0 ? { sameAs: officialProfiles } : {})
     },
     {
       '@type': 'WebSite',
