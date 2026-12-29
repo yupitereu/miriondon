@@ -24,8 +24,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 
   return createRouteMetadata({
-    title: article.title,
-    description: article.summary,
+    title: article.seoTitle ?? article.title,
+    description: article.seoDescription ?? article.summary,
     path: `/guides/${article.slug}`,
     type: 'article',
     modifiedTime: article.updatedAt
@@ -47,8 +47,8 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ sl
     '@graph': [
       {
         '@type': 'Article',
-        headline: article.title,
-        description: article.summary,
+        headline: article.seoTitle ?? article.title,
+        description: article.seoDescription ?? article.summary,
         dateModified: article.updatedAt,
         inLanguage: 'ko-KR',
         mainEntityOfPage: pageUrl,

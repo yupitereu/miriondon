@@ -26,6 +26,8 @@ export type GuideArticle = {
   shortTitle: string;
   title: string;
   summary: string;
+  seoTitle?: string;
+  seoDescription?: string;
   tldr: string;
   updatedAt: string;
   author: string;
@@ -38,7 +40,7 @@ export type GuideArticle = {
 
 export const GUIDES_TRUST_META = {
   author: '미리온돈 팀',
-  updatedAt: '2026-12-26',
+  updatedAt: '2026-12-29',
   contactEmail: 'miriondon.support@gmail.com'
 } as const;
 
@@ -49,6 +51,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '카드값 3단계 준비와 출금일 정산',
     title: '카드값, 결제일 전에 3단계로 준비하고 실제 출금일까지 맞추는 법',
     summary: '카드사별 이용기간과 공휴일 반영 출금일을 계산하고, 납부 준비·납부 대기·납부 완료 3단계로 결제 계좌에 옮길 돈만 정확히 챙기세요.',
+    seoTitle: '신용카드 결제일별 카드값 계산·관리법',
+    seoDescription: '신용카드 결제일별 이용기간과 공휴일 반영 출금일을 계산하고, 3단계로 결제 계좌에 옮길 카드값을 정확히 맞추는 법입니다.',
     tldr: '지출 기록과 실제 자금 이동을 분리합니다. 카드사 이용기간과 공휴일(근로자의 날 포함)을 반영해 출금일을 계산하고, 아직 확보하지 않은 ‘납부 준비’ 금액만 결제 계좌로 옮기면 잔액 착시가 사라집니다.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -127,6 +131,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '할부 청구표 · 카드사별 선결제',
     title: '할부 청구 예정표와 카드사별 선결제 계산까지 한 번에 맞추는 법',
     summary: '할부 회차를 월별로 미리 배치하고, 선결제 시 카드사별 4가지 처리 방식(균등 분할·기간 단축·당월+마지막 회차·당월+균등 분할)과 확보금 차감까지 정확히 계산하세요.',
+    seoTitle: '신용카드 할부 선결제 계산·남은 회차 관리법',
+    seoDescription: '무이자·유이자 할부 월별 청구 예정표와 카드사별 4가지 선결제 처리 방식을 1원 오차 없이 계산·관리하는 방법입니다.',
     tldr: '600,000원을 3개월 무이자로 결제하면 매달 200,000원씩 회차가 자동 배치됩니다. 중간에 일부만 선결제해도 카드사별 방식에 따라 남은 회차 원금과 결제 계좌 확보금·부족분 이체액까지 오차 없이 다시 맞춰집니다.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -185,8 +191,10 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '고정 지출 · 준비금',
     title: '고정 지출 할인·실적·준비금 계좌까지 한 번에 미리 빼는 방법',
     summary: '반복 등록만 하는 가계부와 달리, 카드 할인 반영 실결제액·실적 기준·준비금 송금 계좌·이번 달만 수정 분리까지 한 번에 관리하세요.',
+    seoTitle: '월세·통신비 고정지출 관리법 (할인·실적 반영)',
+    seoDescription: '월세·통신비 고정비를 카드 할인 실결제액, 전월 실적 기준, 준비금 송금 계좌까지 설정해 남은 생활비를 계산하는 법입니다.',
     tldr: '월세·통신비를 등록하면 아직 빠져나가지 않은 금액까지 미리 뺀 남은 생활비를 보여줍니다. 여기에 카드 할인 후 예정 금액·실적 기준·준비금 송금 계좌까지 함께 지정해 실제 출금 준비와 월별 변동을 깔끔하게 나눌 수 있습니다.',
-    updatedAt: '2026-12-22',
+    updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
     calculationTitle: '예시: 예산 150만원에서 고정 지출을 할인 반영해 미리 빼면?',
     calculationCaption: '월세 42만원과 할인 반영 통신비 5만원(정가 5만 5천원 − 할인 5천원)을 미리 뺐어요.',
@@ -246,6 +254,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '카드 실적 · 받은 혜택 집계',
     title: '카드 실적 계산부터 이번 달 받은 할인·적립 혜택까지 한눈에 챙기는 법',
     summary: '카드 상품명 검색과 AI 탐색으로 까다로운 실적 단계·혜택을 간편하게 채우고, 다중 기간 실적·할인 기준·이번 달 받은 할인·적립 혜택까지 한눈에 확인하세요.',
+    seoTitle: '신용카드 전월 실적 계산·혜택 관리 방법',
+    seoDescription: '여러 신용카드 전월 실적 단계와 할인·적립 혜택, 할인 거래 실적 인정 기준 3가지를 자동 계산해 남은 실적을 챙기는 법입니다.',
     tldr: '복잡한 카드 실적 구간을 일일이 입력하지 않아도 카드 검색과 ‘AI로 더 찾기’로 상품 정보를 찾아 확인 후 등록할 수 있어요. 다중 실적 기간·할인 거래 기준 3가지·예정 지출은 물론 이번 달 받은 할인·포인트 합계까지 한곳에서 챙깁니다.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -317,6 +327,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '가족 자산 · 공동 가계부',
     title: '혼자서도 가족별 자산을 구분하고, 함께 쓸 땐 비공개로 분리하는 법',
     summary: '초대 없이 미참여 구성원을 등록해 혼자서도 배우자·자녀·부모님 자산과 카드를 무료로 구분 관리하고, 함께 접속해 쓸 때는 개인 자산을 비공개로 숨기세요.',
+    seoTitle: '부부·가족 공동 가계부 쓰는 법 (비공개 자산 분리)',
+    seoDescription: '초대 없이 가족별 자산을 구분해 혼자 무료로 관리하고, 부부·가족이 함께 쓸 때는 개인 자산을 비공개로 분리하는 법입니다.',
     tldr: '여러 가족의 자산·카드를 관리하기 위해 반드시 유료 플랜으로 초대할 필요는 없어요. 직접 접속하지 않는 가족은 ‘미참여 구성원’으로 등록해 혼자서도 명의별 계좌·카드·지출·세무 설정을 무료로 관리하고, 각자 로그인해 함께 기록할 때만 초대해 개인 자산을 ‘비공개’로 분리할 수 있어요.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -386,6 +398,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '1/N 정산 · 순생활비 차감',
     title: '대신 결제하고 받을 돈, 다중 카테고리까지 1원 오차 없이 순생활비 정산하는 법',
     summary: '모임 N빵·회사 경비 대납 시 카드 결제액과 내 순생활비를 분리하세요. 여러 카테고리로 나뉜 거래도 1원 단위 비례 배분으로 통계 왜곡 없이 정산됩니다.',
+    seoTitle: '더치페이·N빵·대납 미수금 정산 가계부 쓰는 법',
+    seoDescription: '모임 더치페이·회사 대납 시 내 실제 생활비와 받을 돈을 분리하고, 통계 왜곡 없이 1원 단위로 정산하는 방법입니다.',
     tldr: '카드 결제 계좌에는 전체 결제액 120,000원을 준비하고, 생활비 통계에는 받을 돈 90,000원을 뺀 내 몫 30,000원만 반영합니다. 다중 카테고리로 분할된 지출도 1원 오차 없이 자동 차감돼요.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -452,6 +466,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     title: '명세서 파싱부터 납부·선결제·규칙 기억까지, 검토 후 실행하는 AI 비서 꿀이',
     summary:
       '카드사 앱 이용내역·네이버 결제 목록 캡처는 물론 CSV·급여명세서·영수증 일괄 파싱과 중복 제외, 고정 거래 후보 탐지·납부 상태 변경·할부 선결제·1/N 회수·예산 일괄 수정·개인/공통 규칙 기억까지 서버 권한 검증 후 실행해요.',
+    seoTitle: '카드 명세서·결제 내역 캡처로 AI 가계부 정리하는 법',
+    seoDescription: '카드 이용내역 캡처와 명세서 파일로 거래 초안을 만들고, 납부·할부 선결제·더치페이 회수까지 검토 후 반영하는 AI 가계부입니다.',
     tldr: '단순 조회·입력 챗봇이 아니라 50여 가지 가계부 작업을 처리하는 실행형 비서입니다. 모델은 작업 후보만 제안하고 권한·비공개 자산 범위·버전 충돌은 서버가 직접 검증하며, 사용자가 검토 화면에서 승인하기 전에는 절대 반영되지 않아요.',
     updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
@@ -540,8 +556,10 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '비연동 가계부 보안',
     title: '계좌 연동 없이도 안전한 가계부, 미리온돈의 암호화·보안 설계',
     summary: '은행 비밀번호와 공동인증서를 받지 않고, 금액·잔액·예산·거래명·자산·카드·개인정보까지 가계부별 키로 개별 암호화해 보호하는 방식을 정리했습니다.',
+    seoTitle: '계좌 연동 없는 가계부 추천 — 보안·암호화 설계',
+    seoDescription: '은행 비밀번호 없이 안전하게 쓰는 비연동 가계부의 이유와, 금액·잔액·거래명까지 가계부별 키로 암호화하는 보안 설계입니다.',
     tldr: '미리온돈은 금융 계정 연동·스크래핑을 사용하지 않아 은행·카드 비밀번호를 저장하지 않습니다. 여기에 이름·이메일뿐 아니라 수입·지출·잔액·예산·보유량·사용처·메모·자산·계좌·카드명·세무 상세까지 가계부별·계정별 데이터 키로 필드 단위 암호화하고, 마스터 키는 Google Cloud KMS로 분리 보호합니다.',
-    updatedAt: '2026-12-26',
+    updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
     calculationTitle: '미리온돈의 핵심 보안 구조',
     calculationCaption: '금융 자격증명을 맡기지 않는 구조 위에 금액·거래·자산·개인정보 전반의 필드 암호화까지 기본 적용합니다.',
@@ -601,8 +619,10 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     shortTitle: '자동 입력 vs 확인 후 확정',
     title: '단축어·알림 자동 입력 대신 확인 후 확정하는 이유',
     summary: '할인·취소·중복 오차가 생기기 쉬운 자동 수집과 달리, 확인 후 확정과 상태 변경 시 자산 잔액 연동으로 장부 숫자를 일관되게 맞추는 방식을 정리했습니다.',
+    seoTitle: '가계부 자동입력 중복·누락 오류 줄이는 방법',
+    seoDescription: '단축어·알림 자동입력이 할인·취소·중복에서 틀어지는 이유와, 확인 후 확정으로 잔액 오차를 없애는 가계부 관리 기준입니다.',
     tldr: '단순 계좌 잔액 조회는 자동 연동이 편하지만, 카드 할인·포인트·할부·취소가 얽힌 지출 관리에서는 알림 가로채기(아이폰 단축어·푸시 읽기)가 오차와 중복을 만들기 쉽습니다. 미리온돈은 확인 후 확정과 상태 변경(납부·입금 완료) 시 계좌 잔액 즉시 반영으로 데이터 정합성을 지킵니다.',
-    updatedAt: '2026-12-22',
+    updatedAt: GUIDES_TRUST_META.updatedAt,
     author: GUIDES_TRUST_META.author,
     calculationTitle: '정합성 비교: 알림 자동 수집 vs 확인 후 확정(미리온돈)',
     calculationCaption: '결제 승인 알림 한 줄만으로는 실제 나간 돈과 잔액 변화를 온전히 담기 어렵습니다.',
