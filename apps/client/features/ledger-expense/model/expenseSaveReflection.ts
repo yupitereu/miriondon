@@ -1,10 +1,10 @@
 import { computeExpenseBodyBalanceDeltas, computeRecoveryBalanceDeltas } from './calculations';
-import type { ExpenseFormDraft, ResolvedPaymentMethod } from './types';
+import type { ExpenseFormDraft, ExpenseRecoveryItem, ResolvedPaymentMethod } from './types';
 
 import { getAssetBalance, type AssetStates } from '@/entities/asset';
 import { formatSignedWon, mergeAccountBalanceDeltas } from '@/shared/lib';
 import type { ExpenseAccountOptionDto } from '@/shared/types';
-import type { BalanceReflectionItem } from '@/shared/ui';
+import { UNREGISTERED_REFLECTION_ACCOUNT_ID, type BalanceReflectionAccountOption, type BalanceReflectionItem } from '@/shared/ui';
 
 /** 잔액 반영 다이얼로그에서 사용자가 선택한 결과. */
 export type PendingBalanceSelection = {
@@ -37,6 +37,7 @@ export const prepareExpenseSaveReflectionPlan = async ({
   accounts,
   assetStates,
   isEdit,
+  memberNamesById,
   loadAdjustments
 }: {
   prevDraft: ExpenseFormDraft | undefined;
@@ -45,6 +46,7 @@ export const prepareExpenseSaveReflectionPlan = async ({
   accounts: readonly ExpenseAccountOptionDto[];
   assetStates: AssetStates;
   isEdit: boolean;
+  memberNamesById?: ReadonlyMap<string, string>;
   loadAdjustments?: () => Promise<readonly ExpenseSaveAdjustmentItem[]>;
 }): Promise<ExpenseSaveReflectionPlan | null> => {
   const canReflectAccount = (accountId: string) => {
@@ -76,18 +78,69 @@ export const prepareExpenseSaveReflectionPlan = async ({
     }
   }
 
+  const toAccountOption = (account: ExpenseAccountOptionDto): BalanceReflectionAccountOption => ({
+    accountId: account.id,
+    accountName: account.name,
+    isCash: account.subtype === 'cash',
+    assetKind: account.kind,
+    before: getAssetBalance(assetStates[account.id]) ?? 0
+  });
+
+  const activeReflectableAccounts = accounts.filter((account) => account.status === 'active' && canReflectAccount(account.id));
+  const memberSourceAccountOptions = (memberId: string | null): BalanceReflectionAccountOption[] => {
+    if (!memberId) return [];
+    return activeReflectableAccounts.filter((account) => account.ownerMemberId === memberId).map(toAccountOption);
+  };
+
+  type RecoveryPlanEntry = {
+    itemId: string;
+    depositAccountId: string;
+    delta: number;
+    recoveryKey?: string;
+    defaultSourceAccountId?: string;
+    hasDualSelector: boolean;
+  };
+  const recoveryPlanEntries: RecoveryPlanEntry[] = [];
+  const usedRecoveryItemIds = new Set<string>();
+  const allocRecoveryItemId = (depositAccountId: string, suffix?: string) => {
+    const base = `recovery:${depositAccountId}`;
+    if (!usedRecoveryItemIds.has(base)) {
+      usedRecoveryItemIds.add(base);
+      return base;
+    }
+    const candidate = suffix ? `${base}:${suffix}` : `${base}:${usedRecoveryItemIds.size}`;
+    usedRecoveryItemIds.add(candidate);
+    return candidate;
+  };
+
+  const prevByKey = new Map<string, ExpenseRecoveryItem>();
+  for (const rec of prevDraft?.recoveries ?? []) {
+    prevByKey.set(rec.existingId ?? rec.id, rec);
+  }
+  const memberRecoveryDeltas: Array<{ rec: ExpenseRecoveryItem; delta: number; memberSources: BalanceReflectionAccountOption[] }> = [];
+  let hasMemberRecoveryDelta = false;
+
+  for (const rec of savedDraft.recoveries) {
+    const key = rec.existingId ?? rec.id;
+    const prevRec = prevByKey.get(key);
+    const nextReceived = rec.depositAccountId ? Math.max(0, Math.trunc(rec.receivedAmount ?? 0)) : 0;
+    const prevReceived = prevRec && prevRec.depositAccountId ? Math.max(0, Math.trunc(prevRec.receivedAmount ?? 0)) : 0;
+    const sameDeposit = !prevRec || prevRec.depositAccountId === rec.depositAccountId;
+    const delta = sameDeposit ? nextReceived - prevReceived : nextReceived;
+    if (delta === 0 || !rec.depositAccountId) continue;
+    const memberSources = memberSourceAccountOptions(rec.counterpartyMemberId);
+    if (memberSources.length > 0) {
+      hasMemberRecoveryDelta = true;
+      memberRecoveryDeltas.push({ rec, delta, memberSources });
+    }
+  }
+
   if (bodyBalancePlan) {
     const allReflectable = bodyBalancePlan.deltas.every((delta) => canReflectAccount(delta.accountId));
     const isTransfer = bodyBalancePlan.deltas.length > 1;
     const targetAccountId = bodyBalancePlan.editableTargetAccountId;
     const eligibleAccounts = targetAccountId
-      ? accounts
-          .filter((account) => account.status === 'active' && canReflectAccount(account.id) && account.id !== bodyBalancePlan.excludePaymentAccountId)
-          .map((account) => ({
-            accountId: account.id,
-            accountName: account.name,
-            before: getAssetBalance(assetStates[account.id]) ?? 0
-          }))
+      ? activeReflectableAccounts.filter((account) => account.id !== bodyBalancePlan.excludePaymentAccountId).map(toAccountOption)
       : [];
 
     items.push({
@@ -109,6 +162,8 @@ export const prepareExpenseSaveReflectionPlan = async ({
         return {
           accountId: delta.accountId,
           accountName: account?.name ?? '계좌',
+          isCash: account?.subtype === 'cash',
+          assetKind: account?.kind,
           ...(isTransfer ? { badge: formatSignedWon(delta.amount) } : {}),
           before: getAssetBalance(state) ?? 0,
           delta: delta.amount
@@ -149,23 +204,114 @@ export const prepareExpenseSaveReflectionPlan = async ({
     });
   }
 
-  for (const delta of recoveryDeltas) {
-    const account = accounts.find((a) => a.id === delta.accountId);
-    const state = assetStates[delta.accountId];
-    const canReflect = canReflectAccount(delta.accountId);
-    const before = getAssetBalance(state) ?? 0;
-    items.push({
-      id: `recovery:${delta.accountId}`,
-      kind: 'recovery',
-      title: account?.name ?? '계좌',
-      detail: isEdit ? '받은 금액 변경' : '1/N 정산 받은 금액',
-      defaultChecked: canReflect,
-      amount: delta.amount,
-      signedAmount: true,
-      amountTone: 'auto',
-      unavailableReason: canReflect ? undefined : '이 계좌에는 잔액을 자동 반영할 수 없어요.',
-      previews: [{ accountId: delta.accountId, accountName: account?.name ?? '계좌', before, delta: delta.amount }]
-    });
+  if (hasMemberRecoveryDelta) {
+    const allDepositOptions = activeReflectableAccounts.map(toAccountOption);
+    for (const { rec, delta, memberSources } of memberRecoveryDeltas) {
+      const account = accounts.find((a) => a.id === rec.depositAccountId);
+      const state = assetStates[rec.depositAccountId];
+      const canReflect = canReflectAccount(rec.depositAccountId);
+      const before = getAssetBalance(state) ?? 0;
+      const itemId = allocRecoveryItemId(rec.depositAccountId, rec.existingId ?? rec.id);
+      const sourceOptions: BalanceReflectionAccountOption[] = [
+        ...memberSources,
+        {
+          accountId: UNREGISTERED_REFLECTION_ACCOUNT_ID,
+          accountName: '가계부에 등록되지 않은 계좌',
+          isUnregistered: true,
+          before: 0
+        }
+      ];
+      const defaultSourceId = UNREGISTERED_REFLECTION_ACCOUNT_ID;
+      recoveryPlanEntries.push({
+        itemId,
+        depositAccountId: rec.depositAccountId,
+        delta,
+        recoveryKey: rec.existingId ?? rec.id,
+        defaultSourceAccountId: defaultSourceId,
+        hasDualSelector: true
+      });
+      const counterpartyLabel = (rec.counterpartyMemberId ? memberNamesById?.get(rec.counterpartyMemberId) : undefined) || rec.counterpartyName || undefined;
+      const fallbackTitle = isEdit ? '받은 금액 변경' : '1/N 정산 받은 금액';
+      items.push({
+        id: itemId,
+        kind: 'recovery',
+        title: counterpartyLabel ? `${counterpartyLabel} 회수금` : fallbackTitle,
+        detail: counterpartyLabel ? fallbackTitle : undefined,
+        defaultChecked: canReflect,
+        amount: delta,
+        signedAmount: true,
+        amountTone: 'auto',
+        unavailableReason: canReflect ? undefined : '이 계좌에는 잔액을 자동 반영할 수 없어요.',
+        sourceAccountSelector: {
+          label: '송금 계좌',
+          options: sourceOptions,
+          selectedAccountId: defaultSourceId
+        },
+        accountSelector: {
+          label: '입금 계좌',
+          targetAccountId: rec.depositAccountId,
+          options: allDepositOptions.length > 0 ? allDepositOptions : account ? [toAccountOption(account)] : [],
+          selectedAccountId: rec.depositAccountId
+        },
+        previews: [
+          {
+            accountId: rec.depositAccountId,
+            accountName: account?.name ?? '계좌',
+            isCash: account?.subtype === 'cash',
+            assetKind: account?.kind,
+            before,
+            delta
+          }
+        ]
+      });
+    }
+    const handledAmountByAccount = new Map<string, number>();
+    for (const entry of memberRecoveryDeltas) {
+      handledAmountByAccount.set(entry.rec.depositAccountId, (handledAmountByAccount.get(entry.rec.depositAccountId) ?? 0) + entry.delta);
+    }
+    for (const delta of recoveryDeltas) {
+      const remaining = delta.amount - (handledAmountByAccount.get(delta.accountId) ?? 0);
+      if (remaining === 0) continue;
+      const account = accounts.find((a) => a.id === delta.accountId);
+      const state = assetStates[delta.accountId];
+      const canReflect = canReflectAccount(delta.accountId);
+      const before = getAssetBalance(state) ?? 0;
+      const itemId = allocRecoveryItemId(delta.accountId);
+      recoveryPlanEntries.push({ itemId, depositAccountId: delta.accountId, delta: remaining, hasDualSelector: false });
+      items.push({
+        id: itemId,
+        kind: 'recovery',
+        title: account?.name ?? '계좌',
+        detail: isEdit ? '받은 금액 변경' : '1/N 정산 받은 금액',
+        defaultChecked: canReflect,
+        amount: remaining,
+        signedAmount: true,
+        amountTone: 'auto',
+        unavailableReason: canReflect ? undefined : '이 계좌에는 잔액을 자동 반영할 수 없어요.',
+        previews: [{ accountId: delta.accountId, accountName: account?.name ?? '계좌', isCash: account?.subtype === 'cash', assetKind: account?.kind, before, delta: remaining }]
+      });
+    }
+  } else {
+    for (const delta of recoveryDeltas) {
+      const account = accounts.find((a) => a.id === delta.accountId);
+      const state = assetStates[delta.accountId];
+      const canReflect = canReflectAccount(delta.accountId);
+      const before = getAssetBalance(state) ?? 0;
+      const itemId = allocRecoveryItemId(delta.accountId);
+      recoveryPlanEntries.push({ itemId, depositAccountId: delta.accountId, delta: delta.amount, hasDualSelector: false });
+      items.push({
+        id: itemId,
+        kind: 'recovery',
+        title: account?.name ?? '계좌',
+        detail: isEdit ? '받은 금액 변경' : '1/N 정산 받은 금액',
+        defaultChecked: canReflect,
+        amount: delta.amount,
+        signedAmount: true,
+        amountTone: 'auto',
+        unavailableReason: canReflect ? undefined : '이 계좌에는 잔액을 자동 반영할 수 없어요.',
+        previews: [{ accountId: delta.accountId, accountName: account?.name ?? '계좌', isCash: account?.subtype === 'cash', assetKind: account?.kind, before, delta: delta.amount }]
+      });
+    }
   }
 
   const nextStatus = savedDraft.paymentStatus;
@@ -239,11 +385,29 @@ export const prepareExpenseSaveReflectionPlan = async ({
       effectiveDraft = { ...savedDraft, fundingAssetId: overrideAccountId };
     }
 
-    for (const delta of recoveryDeltas) {
-      if (!selected.balanceIds.includes(`recovery:${delta.accountId}`)) continue;
-      const state = assetStates[delta.accountId];
-      if (!state) continue;
-      balanceReflections.push({ accountId: delta.accountId, delta: delta.amount, accountVersion: state.version });
+    for (const entry of recoveryPlanEntries) {
+      if (!selected.balanceIds.includes(entry.itemId)) continue;
+      const selectedDepositId = entry.hasDualSelector ? (selected.accountOverrides[entry.itemId] ?? entry.depositAccountId) : entry.depositAccountId;
+      const selectedSourceId = entry.hasDualSelector ? (selected.accountOverrides[`${entry.itemId}:source`] ?? entry.defaultSourceAccountId) : undefined;
+      const isSameRealAccount = Boolean(selectedSourceId && selectedSourceId !== UNREGISTERED_REFLECTION_ACCOUNT_ID && selectedSourceId === selectedDepositId);
+      if (!isSameRealAccount) {
+        const depositState = assetStates[selectedDepositId];
+        if (depositState) {
+          balanceReflections.push({ accountId: selectedDepositId, delta: entry.delta, accountVersion: depositState.version });
+        }
+        if (entry.hasDualSelector && selectedSourceId && selectedSourceId !== UNREGISTERED_REFLECTION_ACCOUNT_ID) {
+          const sourceState = assetStates[selectedSourceId];
+          if (sourceState) {
+            balanceReflections.push({ accountId: selectedSourceId, delta: -entry.delta, accountVersion: sourceState.version });
+          }
+        }
+      }
+      if (entry.hasDualSelector && entry.recoveryKey && selectedDepositId !== entry.depositAccountId) {
+        effectiveDraft = {
+          ...effectiveDraft,
+          recoveries: effectiveDraft.recoveries.map((rec) => ((rec.existingId ?? rec.id) === entry.recoveryKey ? { ...rec, depositAccountId: selectedDepositId } : rec))
+        };
+      }
     }
 
     return {

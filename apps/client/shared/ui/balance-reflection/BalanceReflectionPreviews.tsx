@@ -1,21 +1,32 @@
 'use client';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { Banknote, BookText } from 'lucide-react';
+import { Banknote, BookText, CircleHelp, Vault } from 'lucide-react';
 
 import { formatSignedWon, formatWon } from '../../lib';
 
 import { resolveTransferAdjustment, type BalanceReflectionItem, type BalanceReflectionPreview } from './types';
 
-export const AccountKindIcon = ({ name, isCash }: { name: string; isCash?: boolean }) => {
+export const AccountKindIcon = ({ name, isCash, assetKind, isUnregistered }: { name: string; isCash?: boolean; assetKind?: string; isUnregistered?: boolean }) => {
+  if (isUnregistered) {
+    return (
+      <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground ring-1 ring-inset ring-border" aria-hidden="true">
+        <CircleHelp className="size-3" />
+      </span>
+    );
+  }
   const cash = isCash ?? name.includes('현금');
-  return cash ? (
-    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-positive-tint text-positive ring-1 ring-inset ring-positive/15" aria-hidden="true">
-      <Banknote className="size-3" />
-    </span>
-  ) : (
-    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary ring-1 ring-inset ring-primary/15" aria-hidden="true">
-      <BookText className="size-3" />
+  const isSavings = assetKind === 'savings_deposit';
+  const Icon = cash ? Banknote : isSavings ? Vault : BookText;
+  return (
+    <span
+      className={cn(
+        'inline-flex size-5 shrink-0 items-center justify-center rounded-md ring-1 ring-inset',
+        isSavings ? 'bg-positive-tint text-positive ring-positive/15' : 'bg-primary-tint text-primary ring-primary/15'
+      )}
+      aria-hidden="true"
+    >
+      <Icon className="size-3" />
     </span>
   );
 };
@@ -42,7 +53,7 @@ export const BalanceAccountSelector = ({
           {selector.options.map((opt) => (
             <SelectItem key={opt.accountId} value={opt.accountId}>
               <span className="inline-flex items-center gap-1.5">
-                <AccountKindIcon name={opt.accountName} isCash={opt.isCash} />
+                <AccountKindIcon name={opt.accountName} isCash={opt.isCash} assetKind={opt.assetKind} isUnregistered={opt.isUnregistered} />
                 <span>{opt.accountName}</span>
               </span>
             </SelectItem>
@@ -97,7 +108,7 @@ export const BalancePreviewCard = ({
             return (
               <div key={preview.accountId} className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-2 text-xs', after < 0 && 'bg-destructive-tint/45')}>
                 <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <AccountKindIcon name={preview.accountName} isCash={preview.isCash} />
+                  <AccountKindIcon name={preview.accountName} isCash={preview.isCash} assetKind={preview.assetKind} />
                   <span className="truncate font-semibold text-foreground">{preview.accountName}</span>
                   <span className={cn('shrink-0 font-bold', preview.delta < 0 ? 'text-expense' : preview.delta > 0 ? 'text-income' : 'text-muted-foreground')}>
                     {formatSignedWon(preview.delta)}

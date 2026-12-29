@@ -1,6 +1,5 @@
 export { bulkReceiveRequest, fetchReceivables, ledgerReceivablesQueryKey, receivablesQueryOptions } from './api/receivablesQueries';
 export {
-  UNREGISTERED_SOURCE_ACCOUNT_ID,
   UNREGISTERED_SOURCE_ACCOUNT_LABEL,
   formatCompactYearMonthDate,
   formatDepositAccountsSummary,

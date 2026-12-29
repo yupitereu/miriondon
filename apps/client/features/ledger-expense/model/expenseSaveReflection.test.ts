@@ -111,8 +111,8 @@ describe('prepareExpenseSaveReflectionPlan', () => {
     expect(plan?.items[0]?.id).toBe('expense-body');
     expect(plan?.items[0]?.amount).toBe(20000);
     expect(plan?.items[0]?.previews).toEqual([
-      { accountId: 'asset-fund', accountName: '생활비 통장', badge: '−20,000원', before: 500000, delta: -20000 },
-      { accountId: 'asset-pay', accountName: '카드 결제 계좌', badge: '+20,000원', before: 100000, delta: 20000 }
+      { accountId: 'asset-fund', accountName: '생활비 통장', isCash: false, assetKind: 'asset', badge: '−20,000원', before: 500000, delta: -20000 },
+      { accountId: 'asset-pay', accountName: '카드 결제 계좌', isCash: false, assetKind: 'asset', badge: '+20,000원', before: 100000, delta: 20000 }
     ]);
     expect(plan?.items[0]?.adjustmentOption?.previews[0]).toMatchObject({
       assetId: 'asset-pay',
@@ -296,6 +296,71 @@ describe('prepareExpenseSaveReflectionPlan', () => {
     expect(resolved.balanceReflections).toEqual([
       { accountId: 'asset-fund', delta: -70000, accountVersion: '1' },
       { accountId: 'asset-pay', delta: 100000, accountVersion: '2' }
+    ]);
+  });
+
+  it('supports source and deposit selectors for participating member recoveries and merges with body edits', async () => {
+    const memberAccounts: ExpenseAccountOptionDto[] = [
+      ...accounts,
+      { id: 'asset-m2', name: '민구 통장', ownerMemberId: 'member-2', kind: 'cash_account', subtype: 'bank_account', valuationMode: 'manual', status: 'active' }
+    ];
+    const memberAssetStates: AssetStates = {
+      ...assetStates,
+      'asset-m2': { id: 'asset-m2', balance: '200000', principal: null, quantity: null, quantityUnit: null, version: '3' }
+    };
+    const prevDraft = makeInstallmentDraft({
+      paymentPlan: 'lump-sum',
+      paymentStatus: '납부 대기',
+      paymentAmount: 50000,
+      splits: [{ id: 'split-1', categoryId: 'cat-1', amount: 50000, discount: 0, installmentFee: 0 }],
+      recoveries: []
+    });
+    const savedDraft = makeInstallmentDraft({
+      paymentPlan: 'lump-sum',
+      paymentStatus: '납부 대기',
+      paymentAmount: 60000,
+      splits: [{ id: 'split-1', categoryId: 'cat-1', amount: 60000, discount: 0, installmentFee: 0 }],
+      recoveries: [
+        {
+          id: 'rec-m2',
+          counterpartyMemberId: 'member-2',
+          counterpartyName: '민구',
+          isCustomPerson: false,
+          targetAmount: 30000,
+          receivedAmount: 30000,
+          depositAccountId: 'asset-fund'
+        }
+      ]
+    });
+
+    const plan = await prepareExpenseSaveReflectionPlan({
+      prevDraft,
+      savedDraft,
+      methods: [cardMethod],
+      accounts: memberAccounts,
+      assetStates: memberAssetStates,
+      isEdit: true,
+      loadAdjustments: async () => []
+    });
+
+    const recoveryItem = plan?.items.find((item) => item.kind === 'recovery');
+    expect(recoveryItem?.sourceAccountSelector?.options.map((opt) => opt.accountId)).toEqual(['asset-m2', '__unregistered__']);
+    expect(recoveryItem?.accountSelector?.selectedAccountId).toBe('asset-fund');
+
+    const resolved = plan!.resolveSelection({
+      balanceIds: ['expense-body', recoveryItem!.id],
+      adjustmentIds: [],
+      accountOverrides: {
+        [recoveryItem!.id]: 'asset-pay',
+        [`${recoveryItem!.id}:source`]: 'asset-m2'
+      }
+    });
+
+    expect(resolved.effectiveDraft.recoveries[0]?.depositAccountId).toBe('asset-pay');
+    expect(resolved.balanceReflections).toEqual([
+      { accountId: 'asset-fund', delta: -10000, accountVersion: '1' },
+      { accountId: 'asset-pay', delta: 40000, accountVersion: '2' },
+      { accountId: 'asset-m2', delta: -30000, accountVersion: '3' }
     ]);
   });
 });

@@ -312,7 +312,7 @@ export const ReceivablesView = ({
     const matchedAccount = data.accounts.find((account) => account.name === option);
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        <PaymentMethodIcon kind={matchedAccount?.isCash || matchedAccount?.subtype === 'cash' ? 'cash' : 'account'} />
+        <PaymentMethodIcon kind={matchedAccount?.isCash || matchedAccount?.subtype === 'cash' ? 'cash' : 'account'} assetKind={matchedAccount?.kind} />
         <span className="truncate">{option}</span>
       </span>
     );
@@ -765,12 +765,10 @@ export const ReceivablesView = ({
                         <td className="hidden px-2 py-4 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">
                           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
                             {depositSummary && depositSummary !== '미지정' && depositSummary !== '—' ? (
-                              <PaymentMethodIcon
-                                kind={(() => {
-                                  const matched = data.accounts.find((account) => account.name === depositSummary);
-                                  return matched?.isCash || matched?.subtype === 'cash' ? 'cash' : 'account';
-                                })()}
-                              />
+                              (() => {
+                                const matched = data.accounts.find((account) => account.name === depositSummary);
+                                return <PaymentMethodIcon kind={matched?.isCash || matched?.subtype === 'cash' ? 'cash' : 'account'} assetKind={matched?.kind} />;
+                              })()
                             ) : null}
                             <span className="truncate">{depositSummary}</span>
                           </span>

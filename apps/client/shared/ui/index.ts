@@ -2,6 +2,7 @@ export { AiChatEntryBanner, type AiChatEntrySource } from './AiChatEntryBanner';
 export { AccountKindIcon } from './balance-reflection/BalanceReflectionPreviews';
 export {
   BalanceReflectionDialog,
+  UNREGISTERED_REFLECTION_ACCOUNT_ID,
   type BalanceReflectionAccountOption,
   type BalanceReflectionAdjustmentOption,
   type BalanceReflectionItem,
