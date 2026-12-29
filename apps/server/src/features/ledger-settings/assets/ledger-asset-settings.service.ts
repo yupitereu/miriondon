@@ -98,6 +98,14 @@ export class LedgerAssetSettingsService {
           .limit(1);
         if (linkedRule) throw new ConflictException('연결된 고정 거래가 있어 비공개로 전환할 수 없어요.');
       }
+      if (input.inactive && asset.status !== 'inactive') {
+        const [linkedRule] = await this.db.orm
+          .select({ id: recurringRules.id })
+          .from(recurringRules)
+          .where(and(eq(recurringRules.ledgerId, ledgerId), ne(recurringRules.status, 'deleted'), or(eq(recurringRules.assetId, assetId), eq(recurringRules.fundingAssetId, assetId))))
+          .limit(1);
+        if (linkedRule) throw new ConflictException('연결된 고정 거래가 있어 자산을 비활성화할 수 없어요.');
+      }
       if (BigInt(input.version) !== asset.version) throw new ConflictException('자산이 다른 곳에서 변경되었어요. 새로고침 후 다시 시도해 주세요.');
       if (input.subtype !== asset.subtype) throw new BadRequestException('자산 유형은 변경할 수 없습니다.');
       if (input.kind !== asset.kind && !(['bank_account', 'cash'].includes(asset.subtype) && ['cash_account', 'savings_deposit'].includes(asset.kind) && ['cash_account', 'savings_deposit'].includes(input.kind))) {
