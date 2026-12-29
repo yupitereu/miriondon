@@ -321,7 +321,7 @@ export const FundsView = ({
     const visual = paymentMethodVisuals?.get(option);
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        {visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
+        {visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
         <span className="truncate">{option}</span>
       </span>
     );
@@ -1043,8 +1043,11 @@ export const FundsView = ({
                     const paymentAccount = accountById.get(item.paymentAssetId);
                     const accountName = paymentAccount?.name ?? '결제 계좌';
                     const paymentAccountKind = paymentAccount?.isCash ? 'cash' : 'account';
+                    const paymentAccountAssetKind = sourceAccountById.get(item.paymentAssetId)?.kind;
                     const fundingAccountName = getFundingAccountName(item.fundingAssetId);
-                    const fundingAccountKind = item.fundingAssetId && sourceAccountById.get(item.fundingAssetId)?.subtype === 'cash' ? 'cash' : 'account';
+                    const fundingSourceAccount = item.fundingAssetId ? sourceAccountById.get(item.fundingAssetId) : undefined;
+                    const fundingAccountKind = fundingSourceAccount?.subtype === 'cash' ? 'cash' : 'account';
+                    const fundingAccountAssetKind = fundingSourceAccount?.kind;
                     const checked = !excludedIds.has(item.id);
                     const amount = Number(item.amount) || 0;
 
@@ -1064,7 +1067,7 @@ export const FundsView = ({
                           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
                             {(() => {
                               const visual = paymentMethodVisuals?.get(item.paymentMethod);
-                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                              return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                             })()}
                             <span className="truncate">{item.paymentMethod}</span>
                           </span>
@@ -1073,20 +1076,20 @@ export const FundsView = ({
                           <div className="flex min-w-0 flex-col gap-0.5">
                             {fundingAccountName === accountName ? (
                               <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
-                                <PaymentMethodIcon kind={paymentAccountKind} />
+                                <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
                                 <span className="truncate">{accountName}</span>
                               </span>
                             ) : (
                               <>
                                 <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-muted-foreground">
-                                  {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} /> : null}
+                                  {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} assetKind={fundingAccountAssetKind} /> : null}
                                   <span className="truncate">{fundingAccountName}</span>
                                 </span>
                                 <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
                                   <span aria-hidden="true" className="text-muted-foreground">
                                     →
                                   </span>
-                                  <PaymentMethodIcon kind={paymentAccountKind} />
+                                  <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
                                   <span className="truncate">{accountName}</span>
                                 </span>
                               </>
@@ -1095,13 +1098,13 @@ export const FundsView = ({
                         </td>
                         <td className="hidden px-3 py-4 text-xs text-muted-foreground whitespace-nowrap xl:table-cell">
                           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-                            {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} /> : null}
+                            {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} assetKind={fundingAccountAssetKind} /> : null}
                             <span className="truncate">{fundingAccountName}</span>
                           </span>
                         </td>
                         <td className="hidden px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap xl:table-cell">
                           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-                            <PaymentMethodIcon kind={paymentAccountKind} />
+                            <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
                             <span className="truncate">{accountName}</span>
                           </span>
                         </td>

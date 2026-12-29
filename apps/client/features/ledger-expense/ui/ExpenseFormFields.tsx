@@ -641,6 +641,7 @@ export const ExpenseFormFields = ({
                 label: method.label,
                 ownerMemberId: method.ownerMemberId,
                 kind: method.kind,
+                assetKind: method.assetKind,
                 recommended: isRecommended(method),
                 issuer: method.issuer,
                 plateColor: method.plateColor,
@@ -1114,7 +1115,7 @@ export const ExpenseFormFields = ({
                               {groupAccounts.map((account) => (
                                 <SelectItem key={account.id} value={account.id}>
                                   <span className="inline-flex min-w-0 items-center gap-1.5">
-                                    <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                    <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} assetKind={account.kind} />
                                     <span className="truncate">{account.name}</span>
                                   </span>
                                 </SelectItem>
@@ -1125,7 +1126,7 @@ export const ExpenseFormFields = ({
                       : depositAccounts.map((account) => (
                           <SelectItem key={account.id} value={account.id}>
                             <span className="inline-flex min-w-0 items-center gap-1.5">
-                              <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                              <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} assetKind={account.kind} />
                               <span className="truncate">{account.name}</span>
                             </span>
                           </SelectItem>

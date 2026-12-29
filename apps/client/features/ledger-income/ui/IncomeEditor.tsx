@@ -875,7 +875,7 @@ export const IncomeEditor = ({
                             {ownerAccounts.map((account) => (
                               <SelectItem key={account.id} value={account.id}>
                                 <span className="inline-flex min-w-0 items-center gap-1.5">
-                                  <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} />
+                                  <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} assetKind={account.kind} />
                                   <span className="truncate">{account.name}</span>
                                 </span>
                               </SelectItem>

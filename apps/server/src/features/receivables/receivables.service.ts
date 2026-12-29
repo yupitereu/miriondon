@@ -150,6 +150,7 @@ export class ReceivablesService {
             name,
             ownerMemberId: asset.ownerMemberId,
             isCash: asset.subtype === 'cash',
+            kind: asset.kind,
             subtype: asset.subtype,
             balance: decrypt(asset.balanceCipher, 'assets', asset.id, 'balance') ?? '0',
             version: asset.version.toString()

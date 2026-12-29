@@ -85,7 +85,7 @@ export const FixedSettingsView = ({ section }: { section: 'income' | 'expense' }
     if (methodKey.startsWith('asset:')) {
       const asset = assetById.get(methodKey.slice('asset:'.length));
       if (!asset) return undefined;
-      return { kind: asset.subtype === 'cash' ? 'cash' : 'account' };
+      return { kind: asset.subtype === 'cash' ? 'cash' : 'account', assetKind: asset.kind };
     }
     return undefined;
   };

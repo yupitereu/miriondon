@@ -281,7 +281,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
         if (!visual) return label;
         return (
           <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-            <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={label} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} />
+            <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={label} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} />
             <span className="truncate">{label}</span>
           </span>
         );
@@ -491,7 +491,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                               <MemberAvatar ledgerId={ledgerId} memberId={member.id} size="xs" variant="avatar" />
                             ) : (() => {
                               const visual = resolveMethodVisual?.(methodKey);
-                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                              return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                             })()}
                             <span className="truncate">{methodLabel}</span>
                           </div>
@@ -580,7 +580,7 @@ export const FixedRuleSection = ({ ledgerId, kind, rules, resolveMember, resolve
                         <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
                           {(() => {
                             const visual = resolveMethodVisual?.(methodKey);
-                            return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={methodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                           })()}
                           <span className="truncate">{methodLabel}</span>
                         </p>

@@ -75,6 +75,7 @@ export const buildPaymentMethodOptions = (
     return {
       key: `asset:${account.id}`,
       kind: isCash ? 'cash' : 'account',
+      assetKind: account.kind,
       cardId: null,
       assetId: account.id,
       ownerMemberId: account.ownerMemberId,

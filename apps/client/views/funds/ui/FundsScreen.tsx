@@ -72,7 +72,7 @@ export const FundsScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthValu
       });
     }
     for (const asset of ledgerSettingsQuery.data?.assets ?? []) {
-      map.set(asset.name, { kind: asset.subtype === 'cash' ? 'cash' : 'account' });
+      map.set(asset.name, { kind: asset.subtype === 'cash' ? 'cash' : 'account', assetKind: asset.kind });
     }
     return map;
   }, [ledgerSettingsQuery.data?.cards, ledgerSettingsQuery.data?.assets]);

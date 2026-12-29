@@ -327,6 +327,9 @@ export class ReceivableAccountOptionDto {
   @ApiProperty()
   isCash!: boolean;
 
+  @ApiPropertyOptional()
+  kind?: string;
+
   @ApiProperty()
   subtype!: string;
 

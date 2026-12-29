@@ -247,7 +247,7 @@ export const RecurringIncomeFields = ({
                   {activeAccounts.map((asset) => (
                     <SelectItem key={asset.id} value={`asset:${asset.id}`}>
                       <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <PaymentMethodIcon kind={asset.subtype === 'cash' ? 'cash' : 'account'} />
+                        <PaymentMethodIcon kind={asset.subtype === 'cash' ? 'cash' : 'account'} assetKind={asset.kind} />
                         <span className="truncate">{asset.name}</span>
                       </span>
                     </SelectItem>

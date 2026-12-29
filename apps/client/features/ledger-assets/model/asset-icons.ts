@@ -90,10 +90,13 @@ export const ASSET_SUBTYPE_ICON_META: Record<string, AssetIconMeta> = {
 export const getAssetKindIconMeta = (kind: string): AssetIconMeta => ASSET_KIND_ICON_META[kind as AssetKind] ?? { icon: CircleHelp, colorClass: 'text-muted-foreground' };
 
 export const getAssetSubtypeIconMeta = (subtype: string, kind?: string): AssetIconMeta => {
-  // 같은 '입출금 계좌(bank_account)'라도 생활 자금과 저축·예적금을 아이콘·색상으로 구분한다.
+  // 같은 '입출금 계좌(bank_account)'·'현금(cash)'이라도 생활 자금과 저축·예비 자금을 색상(및 계좌 아이콘)으로 구분한다.
   if (subtype === 'bank_account') {
     if (kind === 'savings_deposit') return { icon: Vault, colorClass: 'text-positive' };
     return { icon: BookText, colorClass: 'text-primary' };
+  }
+  if (subtype === 'cash' && kind === 'savings_deposit') {
+    return { icon: Banknote, colorClass: 'text-positive' };
   }
   return ASSET_SUBTYPE_ICON_META[subtype] ?? { icon: CircleHelp, colorClass: 'text-muted-foreground' };
 };

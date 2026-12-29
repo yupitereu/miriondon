@@ -217,13 +217,15 @@ export const RecurringExpenseFields = ({
                 value: `asset:${asset.id}`,
                 label: asset.name,
                 ownerMemberId: asset.ownerMemberId,
-                kind: 'account'
+                kind: 'account',
+                assetKind: asset.kind
               })),
               ...activeCashAssets.map((asset): PaymentMethodSelectOption => ({
                 value: `asset:${asset.id}`,
                 label: asset.name,
                 ownerMemberId: asset.ownerMemberId,
-                kind: 'cash'
+                kind: 'cash',
+                assetKind: asset.kind
               }))
             ]}
             onValueChange={(value) => {

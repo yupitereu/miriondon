@@ -2,7 +2,7 @@
 
 import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
 import { Badge, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { Banknote, BookText } from 'lucide-react';
+import { Banknote, BookText, Vault } from 'lucide-react';
 
 import { MemberAvatar } from './MemberAvatar';
 
@@ -10,6 +10,7 @@ import { CARD_PLATE_PRESETS, getIssuerPlateStyle } from '@/entities/card';
 
 export type PaymentMethodVisual = {
   kind: 'card' | 'account' | 'cash';
+  assetKind?: string;
   issuer?: string;
   plateColor?: string | null;
   plateOrientation?: CardPlateOrientation;
@@ -20,6 +21,7 @@ export type PaymentMethodSelectOption = {
   label: string;
   ownerMemberId?: string | null;
   kind?: 'card' | 'account' | 'cash';
+  assetKind?: string;
   recommended?: boolean;
   issuer?: string;
   plateColor?: string | null;
@@ -28,12 +30,14 @@ export type PaymentMethodSelectOption = {
 
 export const PaymentMethodIcon = ({
   kind,
+  assetKind,
   issuer,
   label,
   plateColor,
   plateOrientation
 }: {
   kind?: 'card' | 'account' | 'cash';
+  assetKind?: string;
   issuer?: string;
   label?: string;
   plateColor?: string | null;
@@ -68,19 +72,32 @@ export const PaymentMethodIcon = ({
   }
 
   if (kind === 'account') {
+    const isSavings = assetKind === 'savings_deposit';
+    const Icon = isSavings ? Vault : BookText;
     return (
       <span className="inline-flex h-5 w-[22px] shrink-0 items-center justify-center" aria-hidden="true">
-        <span className="inline-flex size-5 items-center justify-center rounded-md bg-primary-tint text-primary ring-1 ring-inset ring-primary/15">
-          <BookText className="size-3" />
+        <span
+          className={cn(
+            'inline-flex size-5 items-center justify-center rounded-md ring-1 ring-inset',
+            isSavings ? 'bg-positive-tint text-positive ring-positive/15' : 'bg-primary-tint text-primary ring-primary/15'
+          )}
+        >
+          <Icon className="size-3" />
         </span>
       </span>
     );
   }
 
   if (kind === 'cash') {
+    const isSavings = assetKind === 'savings_deposit';
     return (
       <span className="inline-flex h-5 w-[22px] shrink-0 items-center justify-center" aria-hidden="true">
-        <span className="inline-flex size-5 items-center justify-center rounded-md bg-positive-tint text-positive ring-1 ring-inset ring-positive/15">
+        <span
+          className={cn(
+            'inline-flex size-5 items-center justify-center rounded-md ring-1 ring-inset',
+            isSavings ? 'bg-positive-tint text-positive ring-positive/15' : 'bg-primary-tint text-primary ring-primary/15'
+          )}
+        >
           <Banknote className="size-3" />
         </span>
       </span>
@@ -93,6 +110,7 @@ export const PaymentMethodIcon = ({
 const renderOptionIcon = (option: PaymentMethodSelectOption) => (
   <PaymentMethodIcon
     kind={option.kind}
+    assetKind={option.assetKind}
     issuer={option.issuer}
     label={option.label}
     plateColor={option.plateColor}

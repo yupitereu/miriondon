@@ -113,6 +113,7 @@ export interface ReceivableAccountOptionDto {
   name: string;
   ownerMemberId: string;
   isCash: boolean;
+  kind?: string;
   subtype: string;
   balance: string;
   version: string;

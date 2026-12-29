@@ -99,6 +99,7 @@ export type ExpenseFormDraft = {
 export type ResolvedPaymentMethod = {
   key: string;
   kind: PaymentMethodKind;
+  assetKind?: string;
   cardType?: 'credit' | 'debit';
   cardId: string | null;
   assetId: string | null;

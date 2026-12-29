@@ -273,7 +273,7 @@ export const ExpensesView = ({
       map.set(`account:${account.id}`, {
         label: account.name,
         ownerMemberId: account.ownerMemberId,
-        visual: { kind: account.subtype === 'cash' ? 'cash' : 'account' }
+        visual: { kind: account.subtype === 'cash' ? 'cash' : 'account', assetKind: account.kind }
       });
     }
     return map;
@@ -378,7 +378,7 @@ export const ExpensesView = ({
     const showOwner = duplicateMethodLabels.has(label) && Boolean(meta?.ownerMemberId);
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        {meta?.visual ? <PaymentMethodIcon kind={meta.visual.kind} issuer={meta.visual.issuer} label={label} plateColor={meta.visual.plateColor} plateOrientation={meta.visual.plateOrientation} /> : null}
+        {meta?.visual ? <PaymentMethodIcon kind={meta.visual.kind} assetKind={meta.visual.assetKind} issuer={meta.visual.issuer} label={label} plateColor={meta.visual.plateColor} plateOrientation={meta.visual.plateOrientation} /> : null}
         <span className="truncate">{label}</span>
         {showOwner && meta?.ownerMemberId ? <MemberAvatar ledgerId={activeLedgerId} memberId={meta.ownerMemberId} size="xs" variant="avatar" /> : null}
       </span>
@@ -740,7 +740,7 @@ export const ExpensesView = ({
                                       <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                     ) : (() => {
                                       const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
-                                      return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                                      return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                                     })()}
                                     <span className="truncate">{item.paymentMethodLabel}</span>
                                   </div>
@@ -793,7 +793,7 @@ export const ExpensesView = ({
                               <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
                             ) : (() => {
                               const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
-                              return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                              return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                             })()}
                             <span className="truncate">{item.paymentMethodLabel}</span>
                           </div>
@@ -909,7 +909,7 @@ export const ExpensesView = ({
                                 <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                               ) : (() => {
                                 const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
-                                return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                                return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                               })()}
                               <span className="truncate">{item.paymentMethodLabel}</span>
                             </p>
@@ -965,7 +965,7 @@ export const ExpensesView = ({
                         <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
                           {(() => {
                             const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
-                            return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
                           })()}
                           <span className="truncate">{item.paymentMethodLabel}</span>
                         </p>

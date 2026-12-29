@@ -336,7 +336,7 @@ export const IncomeView = ({
                                 {owner && shouldShowLedgerMember(activeMemberIds, record.ownerMemberId) ? (
                                   <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
                                 ) : depositAccountName ? (
-                                  <PaymentMethodIcon kind={depositAccountKind} />
+                                  <PaymentMethodIcon kind={depositAccountKind} assetKind={depositAccount?.kind} />
                                 ) : null}
                                 <span className="truncate">{depositAccountName ?? '—'}</span>
                               </div>
@@ -415,7 +415,7 @@ export const IncomeView = ({
                         </td>
                         <td className="min-w-0 px-3 py-4">
                           <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
-                            {depositAccountName ? <PaymentMethodIcon kind={depositAccountKind} /> : null}
+                            {depositAccountName ? <PaymentMethodIcon kind={depositAccountKind} assetKind={depositAccount?.kind} /> : null}
                             <span className="truncate">{depositAccountName ?? '—'}</span>
                           </p>
                         </td>

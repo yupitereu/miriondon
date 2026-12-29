@@ -203,6 +203,7 @@ export const useExpenseEditorController = ({
       accounts,
       assetStates,
       isEdit,
+      memberNamesById,
       loadAdjustments: () => loadAdjustments(targetPeriod)
     });
 
@@ -442,6 +443,7 @@ export const useExpenseEditorController = ({
           confirmVariant="expense"
           confirmLabel={review && !review.directSave ? '적용' : undefined}
           saving={saveExpenseMutation.isPending}
+          showCombinedSummary
           onClose={() => completeBalanceReflection(null)}
           onConfirm={(balanceIds, adjustmentIds, accountOverrides) => completeBalanceReflection({ balanceIds, adjustmentIds, accountOverrides })}
         />
