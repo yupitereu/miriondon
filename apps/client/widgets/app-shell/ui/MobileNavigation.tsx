@@ -281,7 +281,7 @@ export const MobileBottomNav = ({
           }
         }}
         className={cn(
-          'flex h-full min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-[color,transform,opacity] duration-100 active:scale-95 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
+          'flex h-full min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-[color,transform,opacity] duration-100 active:scale-95 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
           getMobileNavTextClass(item.key, active),
           isPending && 'opacity-80'
         )}
@@ -314,7 +314,7 @@ export const MobileBottomNav = ({
       <nav
         data-calculator-boundary=""
         aria-label="하단 탭바"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-bottom-nav items-center justify-around gap-0.5 border-t border-border bg-card/95 px-1.5 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-bottom-nav grid-cols-5 items-center border-t border-border bg-card/95 px-1 shadow-[0_-4px_12px_rgb(0_0_0/0.12)] backdrop-blur md:hidden dark:shadow-[0_-4px_12px_rgb(0_0_0/0.35)]"
       >
         {mobileLeftItems.map(renderBottomNavLink)}
 
@@ -327,7 +327,7 @@ export const MobileBottomNav = ({
             setAddMenuOpen(false);
             onToggleAssistant();
           }}
-          className="group flex min-h-control-lg min-w-12 -translate-y-3.5 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="group flex min-h-control-lg w-full min-w-0 -translate-y-3.5 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           <span
             className={cn(
