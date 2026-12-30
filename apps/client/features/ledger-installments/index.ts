@@ -17,3 +17,4 @@ export {
 } from './model/installmentsModel';
 export { buildPrepayReflectionPlan, type PrepayBalanceReflection, type PrepayReflectionPlan } from './model/prepayReflection';
 export { PrepayInstallmentDialog, type PrepayInstallmentSubmitPayload } from './ui/PrepayInstallmentDialog';
+export { PrepayMethodField } from './ui/PrepayMethodField';

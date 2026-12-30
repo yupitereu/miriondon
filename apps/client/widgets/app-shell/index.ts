@@ -17,3 +17,4 @@ export { AppShell, useOpenAssistant } from './ui/AppShell';
 export { AppShellLoading, AppShellSpinner } from './ui/AppShellLoading';
 export { ExpenseFormOverlayWithAssistant } from './ui/ExpenseFormOverlayWithAssistant';
 export { FloatingCalculator } from './ui/FloatingCalculator';
+export { calculate, calculatorKeys, formatCalculation, formatExpression } from './model/calculator';

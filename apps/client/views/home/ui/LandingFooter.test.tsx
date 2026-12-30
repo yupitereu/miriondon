@@ -33,6 +33,7 @@ describe('landing CTA', () => {
     get.mockRejectedValue(new AxiosError('unauthorized', undefined, undefined, undefined, { status: 401, statusText: '', data: {}, headers: {}, config: {} as never }));
     renderFooter();
     expect((await screen.findByRole('link', { name: /무료로 시작하기/ })).getAttribute('href')).toBe('/auth');
+    expect(screen.getByRole('button', { name: '로그인 없이 체험하기' })).toBeTruthy();
     expect(get).toHaveBeenCalledTimes(1);
   });
 

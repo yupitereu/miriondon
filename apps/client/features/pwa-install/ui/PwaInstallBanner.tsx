@@ -2,6 +2,7 @@
 
 import { Button } from '@repo/ui-core';
 import { Download, ExternalLink, Smartphone, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { usePwaInstall } from '../model/usePwaInstall';
@@ -9,9 +10,21 @@ import { usePwaInstall } from '../model/usePwaInstall';
 import { PwaInstallGuideDialog } from './PwaInstallGuideDialog';
 
 export const PwaInstallBanner = () => {
-  const { mode, platform, inAppBrowser, isIosChrome, installing, canOpenKakaoExternal, canShowBanner, dismiss, triggerNativeInstall, openExternalBrowser, copyCurrentUrl } = usePwaInstall();
+  const { mode, platform, inAppBrowser, isIosChrome, installing, canOpenKakaoExternal, canShowBanner, dismissed, dismiss, triggerNativeInstall, openExternalBrowser, copyCurrentUrl } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
+  if (mode === 'unsupported' && !dismissed)
+    return (
+      <div role="region" aria-label="앱 설치 안내" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary-tint/60 px-3 py-2 md:hidden">
+        <Smartphone aria-hidden className="size-4 shrink-0 text-primary" />
+        <Link href="/guides/install" className="flex min-h-9 flex-1 items-center text-sm font-semibold text-primary">
+          홈 화면에 앱 추가하는 방법
+        </Link>
+        <button type="button" onClick={dismiss} aria-label="오늘 하루 앱 설치 안내 닫기" className="inline-flex size-9 items-center justify-center">
+          <X aria-hidden className="size-4" />
+        </button>
+      </div>
+    );
   if (!canShowBanner) return null;
 
   const isInApp = mode === 'in-app-browser';
@@ -28,11 +41,7 @@ export const PwaInstallBanner = () => {
 
   return (
     <>
-      <div
-        role="region"
-        aria-label="앱 설치 안내"
-        className="flex items-center justify-between gap-2.5 rounded-xl border border-primary/20 bg-primary-tint/60 px-3.5 py-2.5 text-foreground"
-      >
+      <div role="region" aria-label="앱 설치 안내" className="flex items-center justify-between gap-2.5 rounded-xl border border-primary/20 bg-primary-tint/60 px-3.5 py-2.5 text-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Smartphone aria-hidden="true" className="size-4" />

@@ -53,6 +53,7 @@ const getAppliedTier = (rule: CardPerformanceRuleProgress, needsReview: boolean)
 
 type CardPerformanceCardProps = {
   card: CardPerformanceItem;
+  isExample?: boolean;
   paymentSummary?: ReactNode;
   benefitSummary?: ReactNode;
   benefitDetails?: ReactNode;
@@ -62,7 +63,7 @@ type CardPerformanceCardProps = {
   onEditCard?: () => void;
 };
 
-export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, period, onEditCard }: CardPerformanceCardProps) => {
+export const CardPerformanceCard = ({ card, isExample, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, period, onEditCard }: CardPerformanceCardProps) => {
   const { totalAmount } = card;
 
   const resolvedRules: CardPerformanceRuleProgress[] =
@@ -220,8 +221,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                               )}
                             </div>
                             <p className="text-xs font-medium text-muted-foreground tabular-nums">
-                              {rule.applied?.basisLabel ?? '인정 실적'}{' '}
-                              <span className="font-bold text-foreground">{appliedAmount === null ? '확인 필요' : formatWon(appliedAmount)}</span>
+                              {rule.applied?.basisLabel ?? '인정 실적'} <span className="font-bold text-foreground">{appliedAmount === null ? '확인 필요' : formatWon(appliedAmount)}</span>
                             </p>
                           </div>
                           {benefits.length > 0 ? (
@@ -247,7 +247,7 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                 ) : null}
                 {benefitDetails}
                 {performanceDetails}
-                <CardBenefitGuide guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
+                <CardBenefitGuide isExample={isExample} guide={card.benefitGuide} benefitDescription={card.benefitDescription} officialUrl={card.officialUrl} />
               </ResponsiveOverlayBody>
               {onEditCard ? (
                 <ResponsiveOverlayFooter>
@@ -359,90 +359,84 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
                 const status = rule.currentAmount === null ? null : getCardStatusSummary(rule.currentAmount, rule.tiers, rule.rollingAverageMonths);
 
                 return (
-                <div key={rule.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                    <span className="text-xs font-semibold text-muted-foreground">{formatRuleKindLabel(rule.title)}</span>
-                    {rule.periodCaption ? <span className="text-[11px] text-muted-foreground tabular-nums">{rule.periodCaption}</span> : null}
-                  </div>
-
-                  {rule.currentAmount === null ? (
-                    <p className={cn('text-xs font-medium break-keep', card.needsReview ? 'text-warning' : 'text-muted-foreground')}>
-                      {card.needsReview ? '카드 설정에서 실적 조건을 입력해 주세요.' : '실적이 아직 집계되지 않았어요.'}
-                    </p>
-                  ) : hasSheetTrigger ? (
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <span className="text-lg font-extrabold tracking-tight text-foreground tabular-nums">{formatWon(rule.currentAmount)}</span>
-                      {card.needsReview && rule.tiers.length === 0 ? (
-                        <span className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</span>
-                      ) : status ? (
-                        <span className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</span>
-                      ) : null}
+                  <div key={rule.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <span className="text-xs font-semibold text-muted-foreground">{formatRuleKindLabel(rule.title)}</span>
+                      {rule.periodCaption ? <span className="text-[11px] text-muted-foreground tabular-nums">{rule.periodCaption}</span> : null}
                     </div>
-                  ) : card.needsReview && rule.tiers.length === 0 ? (
-                    <p className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</p>
-                  ) : status ? (
-                    <p className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</p>
-                  ) : null}
 
-                  {rule.currentAmount !== null && rule.tiers.length > 0 ? (
-                    <div className="flex flex-col gap-1.5 pt-0.5">
-                      <div className="relative flex h-progress-track w-full items-center">
-                        {rule.tiers.map((tier, index) => {
-                          const prevThreshold = index === 0 ? 0 : (rule.tiers[index - 1]?.threshold ?? 0);
-                          const span = Math.max(1, tier.threshold - prevThreshold);
-                          const progressPct = Math.min(100, Math.max(0, (((rule.currentAmount ?? 0) - prevThreshold) / span) * 100));
-                          const achieved = (rule.currentAmount ?? 0) >= tier.threshold;
-                          const isFirst = index === 0;
-                          const isLast = index === rule.tiers.length - 1;
+                    {rule.currentAmount === null ? (
+                      <p className={cn('text-xs font-medium break-keep', card.needsReview ? 'text-warning' : 'text-muted-foreground')}>
+                        {card.needsReview ? '카드 설정에서 실적 조건을 입력해 주세요.' : '실적이 아직 집계되지 않았어요.'}
+                      </p>
+                    ) : hasSheetTrigger ? (
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <span className="text-lg font-extrabold tracking-tight text-foreground tabular-nums">{formatWon(rule.currentAmount)}</span>
+                        {card.needsReview && rule.tiers.length === 0 ? (
+                          <span className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</span>
+                        ) : status ? (
+                          <span className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</span>
+                        ) : null}
+                      </div>
+                    ) : card.needsReview && rule.tiers.length === 0 ? (
+                      <p className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</p>
+                    ) : status ? (
+                      <p className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</p>
+                    ) : null}
 
-                          return (
-                            <div key={tier.step} className="relative flex-1">
-                              <div className={cn('h-progress-track w-full overflow-hidden bg-muted', isFirst && 'rounded-l-full', isLast && 'rounded-r-full')}>
-                                <div
-                                  className={cn(
-                                    'relative h-full overflow-hidden transition-all',
-                                    progressFillClass,
-                                    isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]'
-                                  )}
-                                  style={{ width: `${progressPct}%` }}
-                                >
-                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/40 to-transparent" />
-                                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/15 to-transparent" />
-                                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-white/15 to-white/25" />
+                    {rule.currentAmount !== null && rule.tiers.length > 0 ? (
+                      <div className="flex flex-col gap-1.5 pt-0.5">
+                        <div className="relative flex h-progress-track w-full items-center">
+                          {rule.tiers.map((tier, index) => {
+                            const prevThreshold = index === 0 ? 0 : (rule.tiers[index - 1]?.threshold ?? 0);
+                            const span = Math.max(1, tier.threshold - prevThreshold);
+                            const progressPct = Math.min(100, Math.max(0, (((rule.currentAmount ?? 0) - prevThreshold) / span) * 100));
+                            const achieved = (rule.currentAmount ?? 0) >= tier.threshold;
+                            const isFirst = index === 0;
+                            const isLast = index === rule.tiers.length - 1;
+
+                            return (
+                              <div key={tier.step} className="relative flex-1">
+                                <div className={cn('h-progress-track w-full overflow-hidden bg-muted', isFirst && 'rounded-l-full', isLast && 'rounded-r-full')}>
+                                  <div
+                                    className={cn('relative h-full overflow-hidden transition-all', progressFillClass, isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]')}
+                                    style={{ width: `${progressPct}%` }}
+                                  >
+                                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/40 to-transparent" />
+                                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/15 to-transparent" />
+                                    <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-white/15 to-white/25" />
+                                  </div>
                                 </div>
+                                <span
+                                  aria-hidden
+                                  className={cn(
+                                    'absolute right-0 top-1/2 z-10 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full ring-2 ring-card',
+                                    achieved ? cn(progressFillClass, isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]') : 'border border-border-strong bg-card'
+                                  )}
+                                />
                               </div>
-                              <span
-                                aria-hidden
-                                className={cn(
-                                  'absolute right-0 top-1/2 z-10 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full ring-2 ring-card',
-                                  achieved
-                                    ? cn(progressFillClass, isLightPlate && 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]')
-                                    : 'border border-border-strong bg-card'
-                                )}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
+                            );
+                          })}
+                        </div>
 
-                      <div className="flex w-full">
-                        {rule.tiers.map((tier) => {
-                          const achieved = (rule.currentAmount ?? 0) >= tier.threshold;
-                          return (
-                            <div key={tier.step} className="flex flex-1 flex-col items-end text-right">
-                              <span className={cn('text-[11px] font-semibold leading-tight break-keep', achieved ? 'text-positive' : 'text-muted-foreground')}>{tier.step}단계</span>
-                              <span className={cn('text-[11px] leading-tight tabular-nums break-keep', achieved ? 'font-semibold text-positive' : 'text-muted-foreground')}>
-                                {rule.rollingAverageMonths ? `월평균 ${formatWon(tier.threshold)}` : formatWon(tier.threshold)}
-                              </span>
-                            </div>
-                          );
-                        })}
+                        <div className="flex w-full">
+                          {rule.tiers.map((tier) => {
+                            const achieved = (rule.currentAmount ?? 0) >= tier.threshold;
+                            return (
+                              <div key={tier.step} className="flex flex-1 flex-col items-end text-right">
+                                <span className={cn('text-[11px] font-semibold leading-tight break-keep', achieved ? 'text-positive' : 'text-muted-foreground')}>{tier.step}단계</span>
+                                <span className={cn('text-[11px] leading-tight tabular-nums break-keep', achieved ? 'font-semibold text-positive' : 'text-muted-foreground')}>
+                                  {rule.rollingAverageMonths ? `월평균 ${formatWon(tier.threshold)}` : formatWon(tier.threshold)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
+                    ) : null}
+                  </div>
+                );
+              })}
           </div>
         </div>
       ) : null}
