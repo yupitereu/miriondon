@@ -396,7 +396,7 @@ export function FloatingCalculator({ scope, trigger, embedded = false }: { scope
           </button>
         </div>
       ) : (
-        <div className="h-full overflow-y-auto overscroll-contain">
+        <div className={cn('h-full', !embedded && height < minHeight && 'overflow-y-auto overscroll-contain')}>
           <div className="flex h-full min-h-[294px] flex-col gap-1 px-3 pt-1 pb-3">
             <div className={cn('flex h-9 items-center select-none', !embedded && 'cursor-grab touch-none active:cursor-grabbing')} {...(embedded ? {} : headerDrag)}>
               <strong className={cn('flex-1 whitespace-nowrap pl-1 text-sm font-semibold text-foreground', size < defaultWidth && 'text-xs')}>
