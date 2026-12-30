@@ -116,6 +116,7 @@ export interface SettlementCardMerchantBenefitDto {
 }
 
 export interface SettlementCardPerformanceItemDto {
+  planned?: boolean;
   occurrenceId: string;
   transactionDate: string;
   merchant: string;
@@ -146,6 +147,7 @@ export interface SettlementCardRuleDto {
   periodCaption?: string;
   isNoCondition?: boolean;
   applied?: SettlementCardAppliedRuleDto;
+  amountThroughToday?: number | null;
   currentAmount: number | null;
   tiers: SettlementCardTierDto[];
 }

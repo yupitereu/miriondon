@@ -42,6 +42,24 @@ import type {
   UpdateMonthlyBudgetsInput
 } from './settlement.dto';
 
+/** 예정 거래가 없는 달은 기존 실적을 그대로 사용한다. 예정 거래만 있으면 현재 실적은 0원이다. */
+export const performanceThroughToday = (items: { planned: boolean; performanceAmount: number }[]) =>
+  items.some((item) => item.planned) ? { amountThroughToday: items.reduce((sum, item) => (item.planned ? sum : sum + item.performanceAmount), 0) } : {};
+
+/** 실적 인정 여부가 불분명한 예정 거래가 있어도 오늘까지의 분기 실적은 별도로 계산한다. */
+export const quarterPerformance = (entries: (QuarterPerformanceEntry & { planned: boolean })[], start: string, end: string) => {
+  const currentAmount = quarterAmount(entries, start, end);
+  if (!entries.some((entry) => entry.planned && entry.state !== 'excluded' && entry.month >= start && entry.month <= end)) return { currentAmount };
+  return {
+    currentAmount,
+    amountThroughToday: quarterAmount(
+      entries.filter((entry) => !entry.planned),
+      start,
+      end
+    )
+  };
+};
+
 const parseIntAmount = (raw: string | null | undefined) => {
   if (!raw) return 0;
   const parsed = Number.parseInt(raw, 10);
@@ -463,7 +481,8 @@ export class SettlementMonthlyService {
       const paymentRows = allOccurrences.map((occ) => {
         const card = occ.cardId ? cardMetaById.get(occ.cardId) : undefined;
         const billing = card?.cardType === 'credit' && card.paymentDay ? resolveCardBilling(occ, card.paymentDay, billingCycleByKey.get(cycleKey(card.issuer, card.paymentDay))) : undefined;
-        return { ...occ, billing };
+        // 카드 대금의 출금일이나 납부 상태가 아닌 원거래일로 지출 목록과 동일하게 판단한다.
+        return { ...occ, billing, planned: occ.transactionDate > todayIso };
       });
       const accountPayments = groupAccountPayments(
         paymentRows,
@@ -534,9 +553,11 @@ export class SettlementMonthlyService {
         let prevPerf = 0;
         let hasPrevPerf = false;
         let annualPerf = 0;
+        let annualPlanned = 0;
+        let hasAnnualPlanned = false;
 
-        const quarterEntries: QuarterPerformanceEntry[] = [];
-        const performanceItems: Array<{ occurrenceId: string; transactionDate: string; merchant: string; payableAmount: number; performanceAmount: number }> = [];
+        const quarterEntries: (QuarterPerformanceEntry & { planned: boolean })[] = [];
+        const performanceItems: Array<{ planned: boolean; occurrenceId: string; transactionDate: string; merchant: string; payableAmount: number; performanceAmount: number }> = [];
 
         const definedRules = perfRulesByConditionId.get(card.conditionId) ?? [];
         const feeRule = definedRules.find((rule) => rule.periodUnit === 'year' && rule.anchorType === 'annual_fee_month');
@@ -560,6 +581,10 @@ export class SettlementMonthlyService {
               ? parseIntAmount(decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount'))
               : parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
             annualPerf += amount;
+            if (occ.planned) {
+              annualPlanned += amount;
+              hasAnnualPlanned = true;
+            }
           }
           if (occ.cardId !== card.id) continue;
           const payable = parseIntAmount(decrypt(occ.payableCipher, 'expense_occurrences', occ.occurrenceId, 'payable'));
@@ -579,13 +604,19 @@ export class SettlementMonthlyService {
           const perfAmount = occ.performanceAmountCipher ? parseIntAmount(decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount')) : payable;
           const quarterRaw = decrypt(occ.performanceAmountCipher, 'expense_occurrences', occ.occurrenceId, 'performance_amount');
           const quarterNumber = quarterRaw !== null && /^-?\d+$/.test(quarterRaw) ? Number(quarterRaw) : null;
-          quarterEntries.push({ month: occ.budgetMonth, state: occ.performanceState, amount: quarterNumber !== null && Number.isSafeInteger(quarterNumber) ? quarterNumber : null });
+          quarterEntries.push({
+            planned: occ.planned,
+            month: occ.budgetMonth,
+            state: occ.performanceState,
+            amount: quarterNumber !== null && Number.isSafeInteger(quarterNumber) ? quarterNumber : null
+          });
 
           if (occ.budgetMonth === targetMonthDate) {
             if (occ.performanceState !== 'excluded') {
               currPerf += perfAmount;
               hasCurrPerf = true;
               performanceItems.push({
+                planned: occ.planned,
                 occurrenceId: occ.occurrenceId,
                 transactionDate: occ.transactionDate,
                 merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
@@ -604,19 +635,19 @@ export class SettlementMonthlyService {
         const bills = Array.from(billsMap.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
         performanceItems.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate) || a.occurrenceId.localeCompare(b.occurrenceId));
 
+        const monthlyActual = performanceThroughToday(performanceItems);
         const rules = definedRules.length
           ? definedRules.map((rule) => {
               const ruleTiers = tiersByRuleId.get(rule.id) ?? tiers;
               if (rule.periodUnit === 'quarter' && rule.anchorType === 'calendar_quarter') {
                 const currentQuarter = quarterWindow(year, month);
-                const currentAmount = quarterAmount(quarterEntries, currentQuarter.start, targetMonthDate);
                 const previousAmount = quarterAmount(quarterEntries, previousQuarter.start, previousQuarter.end);
                 return {
                   id: rule.id,
                   title: rule.name,
                   periodCaption: `${currentQuarter.caption} · ${year}.${String(month).padStart(2, '0')}까지`,
                   ...(rule.periodOffset === -1 ? { applied: { title: `${month}월 적용 혜택`, basisLabel: `직전 분기 ${previousQuarter.caption}`, amount: previousAmount } } : {}),
-                  currentAmount,
+                  ...quarterPerformance(quarterEntries, currentQuarter.start, targetMonthDate),
                   tiers: tiersByRuleId.get(rule.id) ?? []
                 };
               }
@@ -625,6 +656,7 @@ export class SettlementMonthlyService {
                   id: rule.id,
                   title: rule.name,
                   periodCaption: annualCycleStart ? `${annualCycleStart.slice(0, 7).replace('-', '.')}~${targetMonthDate.slice(0, 7).replace('-', '.')} 누적` : '연회비 결제월 확인 필요',
+                  ...(hasAnnualPlanned ? { amountThroughToday: annualPerf - annualPlanned } : {}),
                   currentAmount: annualCycleStart ? annualPerf : null,
                   tiers: ruleTiers
                 };
@@ -635,6 +667,7 @@ export class SettlementMonthlyService {
                   id: rule.id,
                   title: `${month}월 이용 금액`,
                   isNoCondition: true,
+                  ...monthlyActual,
                   currentAmount: hasCurrPerf ? currPerf : 0,
                   tiers: []
                 };
@@ -651,6 +684,7 @@ export class SettlementMonthlyService {
                   basisLabel: `${isCurrentMonthRule ? month : prev.month}월 인정 실적`,
                   amount: isCurrentMonthRule ? (hasCurrPerf ? currPerf : 0) : hasPrevPerf ? prevPerf : 0
                 },
+                ...monthlyActual,
                 currentAmount: hasCurrPerf ? currPerf : 0,
                 tiers: ruleTiers
               };
@@ -663,6 +697,7 @@ export class SettlementMonthlyService {
                     id: `${card.id}-none`,
                     title: `${month}월 이용 금액`,
                     isNoCondition: true,
+                    ...monthlyActual,
                     currentAmount: hasCurrPerf ? currPerf : 0,
                     tiers: []
                   }
@@ -677,6 +712,7 @@ export class SettlementMonthlyService {
                       basisLabel: `${prev.month}월 인정 실적`,
                       amount: hasPrevPerf ? prevPerf : 0
                     },
+                    ...monthlyActual,
                     currentAmount: hasCurrPerf ? currPerf : 0,
                     tiers
                   }
