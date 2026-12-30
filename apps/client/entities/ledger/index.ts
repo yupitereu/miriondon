@@ -42,3 +42,4 @@ export {
   type ExpenseTaxSectionValue
 } from './ui/ExpenseTaxSection';
 export { PaymentMethodIcon, PaymentMethodSelect, type PaymentMethodSelectOption, type PaymentMethodVisual } from './ui/PaymentMethodSelect';
+export { PaymentStatusSelect, type PaymentStatusSelectProps } from './ui/PaymentStatusSelect';

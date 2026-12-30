@@ -202,6 +202,7 @@ export const ExpensesView = ({
 
   const rows = useMemo<ExpenseRowViewModel[]>(() => {
     const viewedMonthPrefix = `${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`;
+    const seenApprovalExpenseIds = new Set<string>();
     return data.expenses.map((record) => {
       const isInstallment = record.installmentNo !== null;
       const isInstallmentPayoff = typeof record.installmentTotalCount === 'number' && record.installmentTotalCount >= 2 && record.installmentNo === null;
@@ -239,6 +240,12 @@ export const ExpensesView = ({
             ? Math.min(livingAmount, Math.round((rawSavingSplitTotal * livingAmount) / payable))
             : Math.min(livingAmount, rawSavingSplitTotal);
       const isApprovalMonth = record.transactionDate.startsWith(viewedMonthPrefix);
+      const countApprovedOnce =
+        !isInstallment && !isInstallmentPayoff
+          ? true
+          : isApprovalMonth && !seenApprovalExpenseIds.has(record.expenseId)
+            ? (seenApprovalExpenseIds.add(record.expenseId), true)
+            : false;
 
       return {
         record,
@@ -256,7 +263,7 @@ export const ExpensesView = ({
         livingAmount,
         uncollectedAmount,
         recoveryTargetTotal,
-        approvedForMonth: isInstallmentPayoff ? 0 : !isInstallment || isApprovalMonth ? approved : 0,
+        approvedForMonth: countApprovedOnce ? approved : 0,
         monthlyDiscount,
         beforeDiscountAmount: payable + monthlyDiscount
       };

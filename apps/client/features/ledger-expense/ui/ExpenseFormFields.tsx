@@ -1,6 +1,12 @@
 'use client';
 
-import { CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS, CARD_DISCOUNT_PERFORMANCE_RULES, type CardDiscountPerformanceRule } from '@repo/domain';
+import {
+  CARD_DISCOUNT_PERFORMANCE_RULE_OPTIONS,
+  CARD_DISCOUNT_PERFORMANCE_RULES,
+  EXPENSE_PAYMENT_STATUS_LABELS,
+  type CardDiscountPerformanceRule,
+  type ExpensePaymentStatusCode
+} from '@repo/domain';
 import { DatePicker, PaymentStatusChip } from '@repo/ui-composition';
 import {
   Button,
@@ -40,10 +46,16 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodIcon, PaymentMethodSelect, shouldShowLedgerMember } from '@/entities/ledger';
+import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodIcon, PaymentMethodSelect, PaymentStatusSelect, shouldShowLedgerMember } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
+
+const PAYMENT_STATUS_CODE_BY_LABEL: Record<PaymentStatus, ExpensePaymentStatusCode> = {
+  '납부 준비': 'needs_preparation',
+  '납부 대기': 'pending',
+  '납부 완료': 'paid'
+};
 
 type ExpenseFormFieldsProps = {
   ledgerId: string;
@@ -273,7 +285,7 @@ export const ExpenseFormFields = ({
   const hasMultiSplits = draft.splits.length > 1;
   const paymentAmountLabel = prepaidVisible || discountVisible ? (methodMeta.kind === 'card' ? '카드 승인 금액' : '결제 금액 (선불금 제외)') : '결제 금액';
   const amountOptionTriggers =
-    !baseFieldsLocked && discountAllowed && (!discountVisible || !pointsVisible) ? (
+    !doneLocked && discountAllowed && (!discountVisible || !pointsVisible) ? (
       <div className="flex shrink-0 items-center gap-1">
         {!discountVisible ? (
           <button
@@ -470,42 +482,22 @@ export const ExpenseFormFields = ({
               </Popover>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Select
-                value={draft.paymentStatus}
-                onValueChange={(value) => {
-                  const nextStatus = value as PaymentStatus;
+              <PaymentStatusSelect
+                ariaLabel="납부 상태"
+                value={PAYMENT_STATUS_CODE_BY_LABEL[draft.paymentStatus]}
+                onValueChange={(nextCode) => {
                   onChange({
                     ...draft,
-                    paymentStatus: nextStatus,
+                    paymentStatus: EXPENSE_PAYMENT_STATUS_LABELS[nextCode],
                     paymentStatusManuallySet: true,
                     fundingAssetId: draft.fundingAssetId || getDefaultFundingAssetForMethod(methodMeta, accounts)
                   });
                 }}
-              >
-                <SelectTrigger aria-label="납부 상태">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="납부 준비">
-                    <span className="inline-flex items-center gap-2">
-                      <PaymentStatusChip tone="action" label="납부 준비" decorative />
-                      <span>납부 준비</span>
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="납부 대기" disabled={blocksDirectStatus}>
-                    <span className="inline-flex items-center gap-2">
-                      <PaymentStatusChip tone="waiting" label="납부 대기" decorative />
-                      <span>납부 대기</span>
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="납부 완료" disabled={blocksDirectStatus || Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))}>
-                    <span className="inline-flex items-center gap-2">
-                      <PaymentStatusChip tone="done" label="납부 완료" decorative />
-                      <span>납부 완료</span>
-                    </span>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+                disabledStatuses={{
+                  pending: blocksDirectStatus,
+                  paid: blocksDirectStatus || Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))
+                }}
+              />
               {blocksDirectStatus ? (
                 <p className="text-[11px] leading-snug text-muted-foreground break-keep">출금계좌와 결제계좌가 다른 0원 지출은 납부 대기·납부 완료로 변경할 수 없어요.</p>
               ) : null}
@@ -667,7 +659,7 @@ export const ExpenseFormFields = ({
                 <NoticeBox variant="info" className="text-xs">
                   {siblingRoundsLocked
                     ? '납부 대기·납부 완료된 다른 회차가 있어 결제 수단·할부 총액·할인·납부방식·할부 유형·개월 수·회차는 잠겨 있어요. 남은 회차의 납부원금·수수료는 수정할 수 있어요.'
-                    : '2회차 이후 회차는 원거래 기준(결제 수단·할부 총액·할인·납부방식·할부 유형·개월 수·회차)을 변경할 수 없어요. 납부원금·수수료는 수정할 수 있어요.'}
+                    : '2회차 이후 회차는 원거래 기준(결제 수단·할부 총액·납부방식·할부 유형·개월 수·회차)을 변경할 수 없어요. 납부원금·수수료·할인·적립은 수정할 수 있어요.'}
                 </NoticeBox>
               ) : null}
 
@@ -935,29 +927,27 @@ export const ExpenseFormFields = ({
                           </PopoverContent>
                         </Popover>
                       </div>
-                      <div className={cn('grid min-w-0 items-center gap-3', showDiscountPerformanceRule ? 'grid-cols-2' : baseFieldsLocked ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]')}>
+                      <div className={cn('grid min-w-0 items-center gap-3', showDiscountPerformanceRule ? 'grid-cols-2' : doneLocked ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]')}>
                         <NumberInput
                           id={`${idPrefix}-discount`}
                           value={draft.cardDiscount}
                           invalid={Boolean(invalidFields?.cardDiscount)}
-                          disabled={baseFieldsLocked}
+                          disabled={doneLocked}
                           onValueChange={(value) =>
                             onChange(
-                              withAutoInstallmentPrincipal(
-                                draft,
+                              syncExpenseSplitsDraft(
                                 { ...draft, cardDiscount: value, discountPerformanceRule: value && value > 0 ? draft.discountPerformanceRule : null },
-                                methods,
-                                memberNamesById
+                                methods
                               )
                             )
                           }
                           suffix="원"
                           placeholder="0"
                         />
-                        {showDiscountPerformanceRule || !baseFieldsLocked ? (
+                        {showDiscountPerformanceRule || !doneLocked ? (
                           <div className="flex min-w-0 items-center gap-1.5">
                             {discountPerformanceRuleSelect}
-                            {!baseFieldsLocked ? (
+                            {!doneLocked ? (
                               <Button
                                 type="button"
                                 size="icon-xxs"
@@ -998,13 +988,13 @@ export const ExpenseFormFields = ({
                             id={`${idPrefix}-points`}
                             value={draft.cardPoints}
                             invalid={Boolean(invalidFields?.cardPoints)}
-                            disabled={baseFieldsLocked}
+                            disabled={doneLocked}
                             onValueChange={(value) => onChange({ ...draft, cardPoints: value })}
                             suffix="P"
                             placeholder="0"
                           />
                         </div>
-                        {!baseFieldsLocked ? (
+                        {!doneLocked ? (
                           <Button
                             type="button"
                             size="icon-xxs"

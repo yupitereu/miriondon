@@ -67,18 +67,20 @@ const parseIntAmount = (raw: string | null | undefined) => {
   return Number.isSafeInteger(parsed) ? parsed : 0;
 };
 
-/** 거래일의 원거래를 한 번씩만 거래처별로 합산한다. */
-export const groupCardMerchantBenefits = <T extends { expenseId: string; cardId: string | null; transactionDate: string }>(
+/** 선택 월의 각 회차·선결제 건별 혜택을 중복 없이 거래처별로 합산한다. */
+export const groupCardMerchantBenefits = <T extends { expenseId: string; occurrenceId?: string; budgetMonth?: string; cardId: string | null; transactionDate: string }>(
   occurrences: T[],
   cardId: string,
   month: string,
   readBenefit: (occ: T) => { merchant: string; discount: number; points: number }
 ) => {
-  const seenExpenses = new Set<string>();
+  const seenKeys = new Set<string>();
   const benefits = new Map<string, { merchant: string; discount: number; points: number }>();
   for (const occ of occurrences) {
-    if (occ.cardId !== cardId || occ.transactionDate.slice(0, 7) !== month.slice(0, 7) || seenExpenses.has(occ.expenseId)) continue;
-    seenExpenses.add(occ.expenseId);
+    const key = occ.occurrenceId ?? occ.expenseId;
+    const targetMonth = (occ.budgetMonth ?? occ.transactionDate).slice(0, 7);
+    if (occ.cardId !== cardId || targetMonth !== month.slice(0, 7) || seenKeys.has(key)) continue;
+    seenKeys.add(key);
     const item = readBenefit(occ);
     if (!item.discount && !item.points) continue;
     const merchant = item.merchant.trim() || '거래처 미입력';

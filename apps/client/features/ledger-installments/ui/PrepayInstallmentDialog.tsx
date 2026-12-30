@@ -24,6 +24,7 @@ import { useMemo, useState, type SubmitEvent } from 'react';
 import { addMonthsToPeriod } from '../model/installmentsModel';
 import { prepayFundingPreview } from '../model/prepayReflection';
 
+import { PaymentStatusSelect } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
 import type { InstallmentPlanDto, InstallmentRoundDto } from '@/shared/types';
 
@@ -191,16 +192,7 @@ export const PrepayInstallmentDialog = ({ proposedPrincipal, open, onOpenChange,
                 <label htmlFor="prepay-status" className="text-xs font-semibold text-foreground">
                   선결제 납부 상태
                 </label>
-                <Select value={status} onValueChange={(next) => setStatus(next as ExpensePaymentStatusCode)}>
-                  <SelectTrigger id="prepay-status" size="md">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="paid">납부 완료 (출금 완료)</SelectItem>
-                    <SelectItem value="pending">납부 대기 (자금 확보)</SelectItem>
-                    <SelectItem value="needs_preparation">납부 준비 (예정)</SelectItem>
-                  </SelectContent>
-                </Select>
+                <PaymentStatusSelect id="prepay-status" size="md" value={status} onValueChange={setStatus} />
               </div>
             </div>
 

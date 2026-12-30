@@ -526,7 +526,7 @@ export const InstallmentsView = ({
                         <span className="mt-0.5 flex items-baseline justify-between gap-2 tabular-nums">
                           <span className="min-w-0 text-[11px] text-muted-foreground">
                             <span>원금 {formatWon(basePrincipal)}</span>
-                            {feeDiff !== 0 ? <span className="ml-1.5 text-warning">· 수수료 {formatSignedWon(feeDiff)}</span> : null}
+                            {feeDiff > 0 ? <span className="ml-1.5 text-warning">· 수수료 {formatSignedWon(feeDiff)}</span> : feeDiff < 0 ? <span className="ml-1.5 text-primary">· 할인 {formatWon(Math.abs(feeDiff))}</span> : null}
                           </span>
                           <span className="shrink-0 text-xs font-semibold text-foreground">{formatWon(amount)}</span>
                         </span>
@@ -561,7 +561,7 @@ export const InstallmentsView = ({
                             <td className="px-2 py-2 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
                             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                               <span className="text-xs font-semibold text-foreground">{formatWon(amount)}</span>
-                              {feeDiff !== 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : null}
+                              {feeDiff > 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : feeDiff < 0 ? <span className="block text-[11px] font-medium text-primary">할인 {formatWon(Math.abs(feeDiff))}</span> : null}
                             </td>
                             <td className="py-2 pl-2 pr-7 text-center">
                               <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} className="size-5 [&_svg]:size-3" />
@@ -753,9 +753,13 @@ export const InstallmentsView = ({
                               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="flex min-w-0 items-center gap-1.5">
                                   <span className="truncate text-xs font-medium text-foreground">{plan.merchant}</span>
-                                  <Badge variant="neutral" size="sm" className="shrink-0 tabular-nums">
-                                    {round.roundNumber}/{round.totalMonths}
-                                    <span className="sr-only">회차</span>
+                                  <Badge variant={round.roundLabel ? 'wine' : 'neutral'} size="sm" className="shrink-0 tabular-nums">
+                                    {round.roundLabel ?? (
+                                      <>
+                                        {round.roundNumber}/{round.totalMonths}
+                                        <span className="sr-only">회차</span>
+                                      </>
+                                    )}
                                   </Badge>
                                 </span>
 
