@@ -438,3 +438,8 @@ export class AiChatResponseDto {
   @ApiProperty()
   remainingCredits!: number;
 }
+
+export class AiTranscribeResponseDto {
+  @ApiProperty({ description: '음성에서 변환된 텍스트' })
+  text!: string;
+}

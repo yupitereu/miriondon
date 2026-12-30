@@ -1587,4 +1587,64 @@ describe('AiChatPanel', () => {
     unmount();
     window.matchMedia = originalMatchMedia;
   });
+
+  it('음성 녹음 완료 시 /ai/transcribe로 변환 후 바로 메시지를 전송한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const stopTrack = vi.fn();
+    const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] });
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+
+    let now = 1000;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const originalMediaRecorder = globalThis.MediaRecorder;
+    class MockMediaRecorder {
+      static isTypeSupported = () => true;
+      state = 'inactive';
+      mimeType = 'audio/webm;codecs=opus';
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) });
+        this.onstop?.();
+      }
+    }
+    globalThis.MediaRecorder = MockMediaRecorder as unknown as typeof MediaRecorder;
+
+    post.mockImplementation(async (url: string) => {
+      if (url.endsWith('/ai/transcribe')) return { data: { text: '점심 김치찌개 9000원' } };
+      return { data: { reply: '기록 초안을 만들었어요.', navigation: null, creditsUsed: 1, remainingCredits: 99 } };
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <AiChatPanel open onClose={vi.fn()} ledgerId="ledger-voice" ledgerName="테스트" />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '음성 입력' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '음성 녹음 완료' })).toBeTruthy());
+
+    now = 2500;
+    fireEvent.click(screen.getByRole('button', { name: '음성 녹음 완료' }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/ledgers/ledger-voice/ai/transcribe', expect.any(FormData), expect.objectContaining({ errorNotice: 'handled' })));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/ledgers/ledger-voice/ai/chat',
+        expect.objectContaining({ messages: [expect.objectContaining({ role: 'user', content: '점심 김치찌개 9000원' })] }),
+        expect.anything()
+      )
+    );
+    expect(stopTrack).toHaveBeenCalled();
+
+    unmount();
+    dateNowSpy.mockRestore();
+    globalThis.MediaRecorder = originalMediaRecorder;
+  });
 });

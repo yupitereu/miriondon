@@ -22,7 +22,7 @@ test('sets security headers on all client routes without forcing HTTPS in develo
   assert.equal(headers['x-frame-options'], 'DENY');
   assert.equal(headers['referrer-policy'], 'strict-origin-when-cross-origin');
   assert.equal(headers['cross-origin-opener-policy'], 'same-origin');
-  assert.equal(headers['permissions-policy'], 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  assert.equal(headers['permissions-policy'], 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()');
   assert.equal(headers['strict-transport-security'], undefined);
   assert.equal(config.productionBrowserSourceMaps, false);
 });

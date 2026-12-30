@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
@@ -12,16 +12,16 @@ import { type AuthenticatedRequest } from '../auth/session.guard';
 import { ensureRequestKeySecret, ledgerIdSchema, LedgerOkDto } from '../ledger-settings/access/ledger-access.service';
 
 import { AiActionApplyService } from './ai-action-apply.service';
-import { AiChatResultService } from './ai-chat-result.service';
 import { actionSchema, AiActionApplyRequestDto, AiActionApplyResponseDto, AiActionDto, AiActionReviewDto, applyAiActionsSchema } from './ai-actions.dto';
 import { AiActionsService } from './ai-actions.service';
 import { MAX_AI_ATTACHMENTS, MAX_AI_ATTACHMENT_BYTES, parseAiAttachments, type UploadedAiFile } from './ai-attachments';
+import { AiChatResultService } from './ai-chat-result.service';
 import { AiImportService } from './ai-import.service';
 import { casualNotice, prefersCasual } from './ai-reply';
 import { AiRulesService } from './ai-rules.service';
 import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS } from './ai-transaction-table';
-import { AI_ENTRY_SOURCES, AI_RULE_MAX_LENGTH, AiChatResponseDto, AiRulesDto, aiChatRequestSchema, updateAiRulesSchema } from './ai.dto';
-import { AiService } from './ai.service';
+import { AI_ENTRY_SOURCES, AI_RULE_MAX_LENGTH, AiChatResponseDto, AiRulesDto, AiTranscribeResponseDto, aiChatRequestSchema, updateAiRulesSchema } from './ai.dto';
+import { AiService, MAX_AI_AUDIO_BYTES } from './ai.service';
 
 @ApiTags('AI Assistant')
 @ApiCookieAuth('session')
@@ -193,6 +193,37 @@ export class AiController {
       return this.imports.run(req.authenticated, target, secret, randomUUID(), { rows, cancelled, request });
     }
     return this.chatResults.run(req.authenticated, target, secret, input.clientRequestId, () => this.ai.chat(req.authenticated, target, input, secret, attachments));
+  }
+
+  /** 녹음된 음성 파일을 텍스트로 변환한다. */
+  @Post('transcribe')
+  @ApiOperation({ operationId: 'transcribeAiAudio', summary: 'AI 비서 음성 텍스트 변환' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' }
+      }
+    }
+  })
+  @ApiOkResponse({ type: AiTranscribeResponseDto })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_AI_AUDIO_BYTES }
+    })
+  )
+  transcribe(
+    @Req() req: AuthenticatedRequest,
+    @Param('ledgerId') ledgerId: string,
+    @UploadedFile() file: UploadedAiFile | undefined,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const id = ledgerIdSchema.safeParse(ledgerId);
+    if (!id.success) throw new BadRequestException('가계부를 확인해 주세요.');
+    return this.ai.transcribeAudio(req.authenticated, id.data, ensureRequestKeySecret(this.auth, req, res), file);
   }
 
   /** 연결이 끊긴 AI 대화 요청의 임시 보관 결과(최대 1시간)를 조회한다. */

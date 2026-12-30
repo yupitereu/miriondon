@@ -5,7 +5,7 @@ import { toast } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUp, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Coins, FileText, Loader2, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Coins, FileText, Loader2, Mic, PanelLeft, Paperclip, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -14,6 +14,7 @@ import { actionSummary } from '../model/ai-action-summary';
 import { dayLabel, draftLabel } from '../model/ai-recurring-review';
 import { previousAttachments } from '../model/previous-attachments';
 import { useFloatingPanelFrame, type ResizeDirection } from '../model/useFloatingPanelFrame';
+import { useVoiceRecorder } from '../model/useVoiceRecorder';
 
 import { AiActionReview, type ReviewItem } from './AiActionReview';
 import { ChatImagePreviewOverlay, PendingImageThumb, SentAttachmentItem, type ChatFilePreviewState } from './AiChatImagePreview';
@@ -897,6 +898,8 @@ export const AiChatPanel = ({
     };
   }, [open]);
 
+  const voice = useVoiceRecorder({ ledgerId });
+
   if (open && !mounted) setMounted(true);
   if (!open && !mounted) return budgetAdjustmentOverlay;
 
@@ -1099,6 +1102,16 @@ export const AiChatPanel = ({
       setPreparing(false);
     }
   };
+
+  const handleVoiceTranscribed = (text: string) => {
+    if (!draft.trim() && pendingFiles.length === 0) {
+      void submitMessage(text);
+      return;
+    }
+    setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+  };
+  const isVoiceBusy = voice.status !== 'idle';
+  const voiceElapsedLabel = `${Math.floor(voice.elapsedSec / 60)}:${String(voice.elapsedSec % 60).padStart(2, '0')}`;
 
   const handleDragEnter = (event: React.DragEvent<HTMLElement>) => {
     if (!canSend || !event.dataTransfer.types.includes('Files')) return;
@@ -1536,7 +1549,7 @@ export const AiChatPanel = ({
             aria-describedby={reviewNoticeId}
             enterKeyHint={isDesktop ? 'send' : 'enter'}
             value={draft}
-            disabled={!canSend}
+            disabled={!canSend || isVoiceBusy}
             onChange={(event) => {
               const text = event.target.value;
               setDraft(text);
@@ -1569,24 +1582,65 @@ export const AiChatPanel = ({
             className="block max-h-32 min-h-7 w-full resize-none bg-transparent px-1 py-1 [field-sizing:content] text-base md:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
           />
           <div className="flex items-center justify-between gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label="파일 첨부" disabled={!canSend} onClick={() => fileInputRef.current?.click()}>
-                  <Paperclip aria-hidden="true" className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent align="start">영수증·캡처 이미지, PDF, CSV, HTML/XLS/XLSX 파일 첨부 (드래그앤드롭·붙여넣기 지원)</TooltipContent>
-            </Tooltip>
+            {voice.status === 'recording' ? (
+              <div className="flex min-w-0 flex-1 items-center gap-2 pl-1 text-xs font-semibold text-foreground tabular-nums" role="status" aria-live="polite">
+                <span className="size-2 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
+                <span className="truncate">녹음 중 {voiceElapsedLabel}</span>
+              </div>
+            ) : voice.status === 'transcribing' ? (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1 text-xs font-medium text-muted-foreground" role="status" aria-live="polite">
+                <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-primary" />
+                <span className="truncate">음성 변환 중…</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-0.5">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label="파일 첨부" disabled={!canSend} onClick={() => fileInputRef.current?.click()}>
+                      <Paperclip aria-hidden="true" className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent align="start">영수증·캡처 이미지, PDF, CSV, HTML/XLS/XLSX 파일 첨부 (드래그앤드롭·붙여넣기 지원)</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label="음성 입력" disabled={!canSend} onClick={() => void voice.start(handleVoiceTranscribed)}>
+                      <Mic aria-hidden="true" className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent align="start">음성으로 말해서 바로 보내기 (최대 60초)</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
             <div className="flex items-center gap-2">
-              {remainingCredits !== null ? (
-                <Badge variant={hasNoCredits ? 'destructive' : 'wine'} size="md" className="gap-1 tabular-nums">
-                  <Coins aria-hidden="true" className="size-3" />
-                  잔여 {remainingCredits.toLocaleString()}C
-                </Badge>
-              ) : null}
-              <Button type="button" size="icon" aria-label="메시지 보내기" disabled={!canSend || (!draft.trim() && pendingFiles.length === 0)} onClick={() => submitMessage(draft)}>
-                <ArrowUp aria-hidden="true" className="size-4" />
-              </Button>
+              {voice.status === 'recording' ? (
+                <>
+                  <Button type="button" variant="ghost" size="icon" aria-label="음성 녹음 취소" onClick={voice.cancel}>
+                    <X aria-hidden="true" className="size-4" />
+                  </Button>
+                  <Button type="button" size="icon" aria-label="음성 녹음 완료" onClick={voice.stop}>
+                    <Check aria-hidden="true" className="size-4" />
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {remainingCredits !== null ? (
+                    <Badge variant={hasNoCredits ? 'destructive' : 'wine'} size="md" className="gap-1 tabular-nums">
+                      <Coins aria-hidden="true" className="size-3" />
+                      잔여 {remainingCredits.toLocaleString()}C
+                    </Badge>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="icon"
+                    aria-label="메시지 보내기"
+                    disabled={!canSend || isVoiceBusy || (!draft.trim() && pendingFiles.length === 0)}
+                    onClick={() => submitMessage(draft)}
+                  >
+                    <ArrowUp aria-hidden="true" className="size-4" />
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>
