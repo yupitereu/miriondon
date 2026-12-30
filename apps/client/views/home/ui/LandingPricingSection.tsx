@@ -49,7 +49,7 @@ export const LandingPricingSection = () => (
         <p className="mt-3 border-t border-primary/15 pt-3 text-sm sm:text-base">
           베타 종료 후 참여자에게 <strong>추가 혜택 제공 예정</strong>
         </p>
-        <p className="mt-1 text-xs font-normal text-muted-foreground">6개월이 끝나도 자동 결제되지 않아요.</p>
+        <p className="mt-1 text-xs font-normal text-muted-foreground">6개월이 끝나도 자동 결제되지 않으며, 무료로 전환해도 기존 기록은 그대로 쓸 수 있어요.</p>
       </aside>
     </LandingStory>
   </>

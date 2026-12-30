@@ -61,18 +61,18 @@ export const LandingFeatures = () => (
       example={<LandingSplitBillSimulator />}
     >
       <p>
-        여섯 명이 먹은 저녁값 12만 원을 내 카드로 결제했어요. 각자 주문한 만큼 내기로 해서 지민한테는 1만 8천 원, 현우한테는 2만 3천 원을 받아야 해요.{' '}
-        <strong className="mt-2 block">내가 먹은 건 2만 원어치인데 가계부엔 얼마를 적어야 할까요?</strong>
+        여섯 명이 먹은 저녁값 12만 원을 내 카드로 결제했어요.
+        <span className="block text-balance">
+          내가 먹은 건 2만 원인데 12만 원을 전부 식비로 적고 돌려받은 10만 원을 수입으로 적으면, <strong>한 달 결산에선 쓴 돈도 번 돈도 10만 원씩 부풀어 올라요.</strong>
+        </span>
       </p>
-      <p>12만 원을 전부 식비로 적고 친구들이 보내 준 10만 원을 수입으로 적으면, 한 달 결산에선 내가 쓴 돈도 번 돈도 10만 원씩 늘어나요.</p>
       <p>
-        미리온돈에선 카드 결제액 12만 원을 그대로 적고, ‘받을 돈’은 친구별로 금액을 다르게 등록할 수 있어요. <strong className="block">내 식비에는 2만 원만 잡혀요.</strong>
+        미리온돈에선 카드 결제액 12만 원을 그대로 적고, 각자 주문한 만큼 ‘받을 돈’을 친구별로 다르게 등록할 수 있어요.
+        <strong className="block">내 식비에는 2만 원만 잡혀요.</strong>
       </p>
       <p>
         친구가 돈을 보내면 그 친구만 ‘회수 완료’로 표시하세요.
-        <span className="block text-balance">
-          대신 내 준 돈을 돌려받은 거라 <strong>수입에는 잡히지 않아요.</strong>
-        </span>
+        <strong className="block text-balance">대신 내 준 돈을 돌려받은 거라 수입에는 잡히지 않아요.</strong>
       </p>
     </LandingStory>
     <div className="py-6 lg:py-10 bg-positive-tint/35 dark:bg-positive-tint/60">
@@ -119,12 +119,13 @@ export const LandingFeatures = () => (
         }
         example={<LandingCardPerformanceSimulator />}
       >
-        <p>지금까지 실적은 21만 5천 원. 목표인 30만 원을 채우려면 8만 5천 원이 더 필요해 보여요.</p>
-        <p>그런데 며칠 뒤 이 카드로 통신비 5만 5천 원이 결제될 예정이라면요?</p>
         <p>
-          미리온돈은 가계부에 적어 둔 예정 지출 중 실적에 포함되는 금액까지 더해 줘요. 통신비가 예정대로 결제되면 <b>3만 원만 더 채우면 돼요.</b>
+          지금까지 실적은 21만 5천 원이지만, 며칠 뒤 이 카드로 통신비 5만 5천 원이 나갈 예정이라면요?
+          <span className="block text-balance">
+            미리온돈은 예정 지출 중 실적에 포함되는 금액까지 더해 <b>3만 원만 더 채우면 된다고 미리 알려줘요.</b>
+          </span>
         </p>
-        <p>카드마다 기준이 다르다면 전월 실적과 최근 3개월 평균, 분기·연간 실적도 함께 확인할 수 있어요.</p>
+        <p>카드마다 기준이 달라도 전월 실적, 최근 3개월 평균, 분기·연간 실적을 함께 확인할 수 있어요.</p>
       </LandingStory>
       <LandingStory
         grouped

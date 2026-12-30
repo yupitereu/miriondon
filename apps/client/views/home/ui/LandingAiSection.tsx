@@ -4,7 +4,7 @@ import { TransactionMobileRow } from '@repo/ui-composition';
 import { Badge, Button, Switch, cn } from '@repo/ui-core';
 import { BatteryFull, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Gift, ImageIcon, Menu, Send, Signal, SlidersHorizontal, Wifi } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { LandingActionHint } from './LandingActionHint';
 import { examples, LandingAiReply, sampleAccounts } from './LandingAiReply';
@@ -259,11 +259,21 @@ const LandingAiReview = () => {
   const toggle = (index: number) => setSelected((prev) => prev.map((value, i) => (i === index ? !value : value)));
   return (
     <article className="space-y-4 rounded-3xl border border-border bg-card p-5 sm:p-7">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
         {['내역 올리기', '확인하기', '결과 보기'].map((label, i) => (
-          <Button type="button" key={label} aria-pressed={stage === i} variant={stage === i ? 'primary' : 'outline'} disabled={i === 2 && !sum} onClick={() => setStage(i)}>
-            {i + 1} {label}
-          </Button>
+          <Fragment key={label}>
+            {i > 0 && <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+            <Button
+              type="button"
+              aria-pressed={stage === i}
+              variant={stage === i ? 'primary' : 'outline'}
+              disabled={i === 2 && !sum}
+              onClick={() => setStage(i)}
+              className="min-w-0 flex-1 px-2 whitespace-nowrap sm:px-3"
+            >
+              {label}
+            </Button>
+          </Fragment>
         ))}
       </div>
       <LandingNotice complete={stage === 2}>
@@ -435,16 +445,16 @@ export const LandingAiSection = () => (
       }
     >
       <p>
-        이번 달에 얼마를 더 쓸 수 있는지 알려면 가계부를 꾸준히 써야 하잖아요.<strong className="block text-balance">그런데 가계부 쓰는 것부터 귀찮으면 어떡하죠?</strong>
+        이번 달에 얼마를 더 쓸 수 있는지 알려면 가계부를 꾸준히 써야 하잖아요.
+        <span className="block text-balance">그런데 가계부 쓰는 것부터 귀찮으면 어떡하죠?</span>
       </p>
       <p>
-        어떤 메뉴를 열어야 할지, 어떤 형식으로 적어야 할지 고민할 필요 없어요.<strong className="block text-balance">평소 AI와 채팅하듯 물어보세요.</strong>
+        어떤 메뉴를 열지, 어떤 형식으로 적을지 고민하지 말고 <strong className="block text-balance">평소 채팅하듯 편하게 말해 보세요.</strong>
+        <span className="block text-balance">“이번 달에 왜 이렇게 많이 썼지?” 하고 묻다가 “그럼 다음 달 예산도 같이 짜 보자” 하고 이어가도 돼요.</span>
       </p>
       <p>
-        “이번 달에 왜 이렇게 많이 썼지?” 하고 물어보다가
-        <span className="block text-balance">“그럼 다음 달 예산도 같이 짜 보자” 하고 이어가도 돼요.</span>
+        <strong>음성으로 말하거나 메모, 사진, 쓰던 엑셀도 그대로 보내면 돼요.</strong>
       </p>
-      <p>메모나 사진, 쓰던 엑셀도 그대로 보내면 돼요.</p>
     </LandingStory>
     <LandingStory
       id="demo"

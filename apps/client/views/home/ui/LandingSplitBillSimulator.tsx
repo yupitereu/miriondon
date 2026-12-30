@@ -80,7 +80,6 @@ export const LandingSplitBillSimulator = () => {
         </div>
       </div>
       <LandingNotice>
-        <strong className="mb-1 block">내 지출 통계에는 내 몫인 {formatWon(myShare)}만 잡혀요.</strong>
         카드 결제 계좌에 준비할 돈은 그대로 <strong>{formatWon(TOTAL_AMOUNT)}</strong>이에요.
       </LandingNotice>
     </div>
