@@ -7,7 +7,17 @@ import type { CardBenefitGuideItem } from '../model/types';
 
 import { CardConditionText } from './CardConditionText';
 
-export const CardBenefitGuide = ({ guide, benefitDescription, officialUrl }: { guide?: CardBenefitGuideItem[]; benefitDescription?: string | null; officialUrl?: string }) => {
+export const CardBenefitGuide = ({
+  guide,
+  benefitDescription,
+  officialUrl,
+  isExample
+}: {
+  isExample?: boolean;
+  guide?: CardBenefitGuideItem[];
+  benefitDescription?: string | null;
+  officialUrl?: string;
+}) => {
   const trimmedDescription = benefitDescription?.trim() || null;
   const hasGuide = Boolean(guide?.length);
   const hasContent = hasGuide || Boolean(trimmedDescription);
@@ -55,7 +65,7 @@ export const CardBenefitGuide = ({ guide, benefitDescription, officialUrl }: { g
           ) : (
             <p className="text-xs text-muted-foreground break-keep">혜택 요약을 확인하지 못했어요.</p>
           )}
-          {!officialUrl ? <p className="text-[11px] text-muted-foreground break-keep">카드사 공식 안내 주소를 확인하지 못했어요.</p> : null}
+          {!officialUrl && !isExample ? <p className="text-[11px] text-muted-foreground break-keep">카드사 공식 안내 주소를 확인하지 못했어요.</p> : null}
         </>
       )}
     </section>

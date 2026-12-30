@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronRight, Smartphone } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { usePwaInstall } from '../model/usePwaInstall';
@@ -16,6 +17,14 @@ export const PwaInstallMenuButton = ({ variant, onBeforeOpen }: PwaInstallMenuBu
   const { mode, platform, inAppBrowser, isIosChrome, installing, canOpenKakaoExternal, canShowMenuEntry, triggerNativeInstall, openExternalBrowser, copyCurrentUrl } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
+  // 브라우저가 설치 이벤트와 기기 정보를 모두 주지 않아도 전체 메뉴에서 수동 설치 방법을 찾을 수 있다.
+  if (variant === 'sheet' && mode === 'unsupported')
+    return (
+      <Link href="/guides/install" onClick={onBeforeOpen} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3.5 text-sm font-semibold text-primary">
+        <Smartphone aria-hidden className="size-5" />앱 설치 방법
+        <ChevronRight aria-hidden className="ml-auto size-4" />
+      </Link>
+    );
   if (!canShowMenuEntry) return null;
 
   const isNative = mode === 'native-prompt';

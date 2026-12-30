@@ -2,6 +2,7 @@
 
 import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NoticeBox } from '@repo/ui-core';
 import { AlignLeft, Copy, Download, ExternalLink, MoreVertical, PlusSquare, Share, Smartphone } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { getInAppBrowserLabel, type InAppBrowserKind, type PwaInstallMode, type PwaPlatform } from '../model/pwa-install';
@@ -21,10 +22,7 @@ type PwaInstallGuideDialogProps = {
 };
 
 const InlineButtonIcon = ({ children, label }: { children: ReactNode; label: string }) => (
-  <span
-    aria-label={label}
-    className="mx-0.5 inline-flex size-6 items-center justify-center rounded-md border border-border bg-card align-middle text-primary shadow-2xs"
-  >
+  <span aria-label={label} className="mx-0.5 inline-flex size-6 items-center justify-center rounded-md border border-border bg-card align-middle text-primary shadow-2xs">
     {children}
   </span>
 );
@@ -238,7 +236,7 @@ export const PwaInstallGuideDialog = ({
                     &apos;앱 설치&apos; 또는 &apos;홈 화면에 추가&apos;를 선택해 주세요
                   </>
                 }
-                description="브라우저에 따라 '현재 페이지 추가 → 홈 화면'으로 표시될 수 있어요."
+                description="Chrome 버전에 따라 ‘설치 및 바로가기 만들기 → 설치’로 표시돼요. 삼성 인터넷에서는 ‘현재 페이지 추가 → 홈 화면’을 찾으세요."
               />
               <StepItem step={3} title="'설치'를 누르면 홈 화면에 추가돼요" description="홈 화면 아이콘으로 주소창 없이 바로 사용할 수 있어요." />
             </ol>
@@ -274,6 +272,13 @@ export const PwaInstallGuideDialog = ({
               확인했어요
             </Button>
           )}
+          <Link
+            className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-primary underline underline-offset-4"
+            href={`/guides/install#${mode === 'in-app-browser' ? 'external' : platform === 'other' ? 'desktop' : platform}`}
+            onClick={() => onOpenChange(false)}
+          >
+            설치가 안 되나요? 기기별 방법 보기
+          </Link>
         </DialogFooter>
       </DialogContent>
     </Dialog>

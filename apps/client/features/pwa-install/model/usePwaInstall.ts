@@ -3,13 +3,7 @@
 import { toast } from '@repo/ui-composition';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
-import {
-  buildKakaoExternalBrowserUrl,
-  detectPwaInstallEnvironment,
-  dismissPwaBanner,
-  isPwaBannerDismissed,
-  type PwaInstallEnvironment
-} from './pwa-install';
+import { buildKakaoExternalBrowserUrl, detectPwaInstallEnvironment, dismissPwaBanner, getEndOfKstDayMs, isPwaBannerDismissed, type PwaInstallEnvironment } from './pwa-install';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -33,7 +27,7 @@ const SERVER_SNAPSHOT: PwaSnapshot = {
 
 let deferredPromptEvent: BeforeInstallPromptEvent | null = null;
 let installedInSession = false;
-let dismissedInSession = false;
+let dismissedUntil = 0;
 let globalListenersBound = false;
 let serviceWorkerRegistered = false;
 let cachedSnapshot: PwaSnapshot = SERVER_SNAPSHOT;
@@ -71,9 +65,20 @@ const readInAppReferrer = (): string => {
   }
 };
 
+const bannerStorage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
 const computeClientSnapshot = (): PwaSnapshot => {
   if (typeof window === 'undefined') return SERVER_SNAPSHOT;
+  // 데스크톱 사이트 요청 등으로 UA에 Android가 없는 경우 Chrome의 플랫폼 힌트도 확인한다.
+  const hints = (window.navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
   const env = detectPwaInstallEnvironment({
+    platformHint: hints?.platform,
     userAgent: window.navigator.userAgent,
     maxTouchPoints: window.navigator.maxTouchPoints ?? 0,
     isCoarsePointer: readIsCoarsePointer(),
@@ -81,7 +86,7 @@ const computeClientSnapshot = (): PwaSnapshot => {
     isStandalone: readIsStandalone(),
     hasNativePrompt: Boolean(deferredPromptEvent)
   });
-  const dismissed = dismissedInSession || isPwaBannerDismissed(window.localStorage);
+  const dismissed = Date.now() < dismissedUntil || isPwaBannerDismissed(bannerStorage());
 
   if (
     cachedSnapshot.mode === env.mode &&
@@ -125,12 +130,31 @@ const subscribePwaStore = (listener: StoreListener) => {
 
   const standaloneQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(display-mode: standalone)') : null;
   const coarsePointerQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+  // 장시간 열어 둔 탭도 복귀 시 오늘 하루 닫기 만료 여부를 다시 확인한다.
   const handleMediaChange = () => notifyStoreListeners();
+  let timer: number;
+  const checkDay = () => {
+    timer = window.setTimeout(
+      () => {
+        notifyStoreListeners();
+        checkDay();
+      },
+      getEndOfKstDayMs() - Date.now() + 1
+    );
+  };
+  checkDay();
+  window.addEventListener('pageshow', handleMediaChange);
+  window.addEventListener('storage', handleMediaChange);
+  document.addEventListener('visibilitychange', handleMediaChange);
   standaloneQuery?.addEventListener?.('change', handleMediaChange);
   coarsePointerQuery?.addEventListener?.('change', handleMediaChange);
 
   return () => {
     storeListeners.delete(listener);
+    window.clearTimeout(timer);
+    window.removeEventListener('pageshow', handleMediaChange);
+    window.removeEventListener('storage', handleMediaChange);
+    document.removeEventListener('visibilitychange', handleMediaChange);
     standaloneQuery?.removeEventListener?.('change', handleMediaChange);
     coarsePointerQuery?.removeEventListener?.('change', handleMediaChange);
   };
@@ -153,7 +177,7 @@ export const initPwaInstall = () => {
 export const resetPwaInstallPromptStateForTest = () => {
   deferredPromptEvent = null;
   installedInSession = false;
-  dismissedInSession = false;
+  dismissedUntil = 0;
   serviceWorkerRegistered = false;
   cachedSnapshot = SERVER_SNAPSHOT;
 };
@@ -163,20 +187,21 @@ export const usePwaInstall = () => {
   const [installing, setInstalling] = useState(false);
 
   const dismiss = useCallback(() => {
-    dismissedInSession = true;
-    dismissPwaBanner(typeof window !== 'undefined' ? window.localStorage : null);
+    dismissedUntil = getEndOfKstDayMs();
+    dismissPwaBanner(bannerStorage());
     notifyStoreListeners();
   }, []);
 
   const triggerNativeInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
     const promptEvent = deferredPromptEvent;
     if (!promptEvent) return 'unavailable';
+    // Chrome 설치 이벤트는 한 번만 사용할 수 있어 취소 후에는 수동 안내로 전환한다.
+    deferredPromptEvent = null;
     setInstalling(true);
     try {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
       if (choice.outcome === 'accepted') {
-        deferredPromptEvent = null;
         installedInSession = true;
         notifyStoreListeners();
         toast({ title: '홈 화면에 추가했어요', description: '이제 앱 아이콘으로 바로 열 수 있어요.' });
@@ -185,6 +210,7 @@ export const usePwaInstall = () => {
     } catch {
       return 'unavailable';
     } finally {
+      notifyStoreListeners();
       setInstalling(false);
     }
   }, []);

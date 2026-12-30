@@ -481,6 +481,8 @@ export const MobileBottomNav = ({
               </div>
             ) : null}
 
+            <PwaInstallMenuButton variant="sheet" onBeforeOpen={closeSheet} />
+
             <div className="flex flex-col gap-1.5">
               <span className="px-0.5 text-[11px] font-bold text-muted-foreground">메뉴</span>
               <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
@@ -615,8 +617,6 @@ export const MobileBottomNav = ({
                 ) : null}
               </div>
             </div>
-
-            <PwaInstallMenuButton variant="sheet" onBeforeOpen={closeSheet} />
           </SheetBody>
         </SheetContent>
       </Sheet>

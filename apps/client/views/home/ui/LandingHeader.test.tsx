@@ -61,7 +61,7 @@ describe('landing session controls', () => {
       </QueryClientProvider>
     );
     fireEvent.click(await screen.findByRole('button', { name: '내 정보' }));
-    fireEvent.click(await screen.findByRole('radio', { name: '근로자' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: '근로자' }));
     expect((screen.getByRole('button', { name: '사업자 정보 추가' }) as HTMLButtonElement).disabled).toBe(false);
   });
   it('updates tax settings without refetching the profile or session', async () => {
@@ -77,10 +77,10 @@ describe('landing session controls', () => {
       </QueryClientProvider>
     );
     fireEvent.click(await screen.findByRole('button', { name: '내 정보' }));
-    const radio = await screen.findByRole('radio', { name: '근로자' });
+    const checkbox = await screen.findByRole('checkbox', { name: '근로자' });
     const callsBefore = get.mock.calls.length;
-    fireEvent.click(radio);
-    expect(radio.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(checkbox);
+    expect(checkbox.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/profile/tax', { taxStatus: '근로자', businesses: [] }, { errorNotice: 'handled' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '사업자 정보 추가' })).toBeTruthy());
     expect(get.mock.calls.length).toBe(callsBefore);
@@ -135,9 +135,9 @@ describe('landing session controls', () => {
       </QueryClientProvider>
     );
     fireEvent.click(await screen.findByRole('button', { name: '내 정보' }));
-    fireEvent.click(await screen.findByRole('radio', { name: '근로자' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: '근로자' }));
     await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.objectContaining({ title: '저장하지 못했어요' })));
-    expect(screen.getByRole('radio', { name: '해당 없음' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('checkbox', { name: '근로자' }).getAttribute('aria-checked')).toBe('false');
   });
   it('formats a business number and rejects an incomplete number', async () => {
     get.mockImplementation((path: string) => {

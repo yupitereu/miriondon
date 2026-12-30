@@ -1,9 +1,10 @@
 import { LandingAiSection } from './LandingAiSection';
-import { LandingFeatures } from './LandingFeatures';
+import { LandingFamilySection } from './LandingFamilySection';
+import { LandingFeatures, LandingFunds } from './LandingFeatures';
 import { LandingFooter } from './LandingFooter';
 import { LandingHeader } from './LandingHeader';
 import { LandingHero } from './LandingHero';
-import { LandingPainPoints } from './LandingPainPoints';
+import { LandingInstallSection } from './LandingInstallSection';
 import { LandingPricingSection } from './LandingPricingSection';
 import { LandingTrustSections } from './LandingTrustSections';
 
@@ -14,9 +15,11 @@ export const HomeView = ({ hasSessionHint = true, profileHint }: { hasSessionHin
     <LandingHeader hasSessionHint={hasSessionHint} profileHint={profileHint} />
     <main>
       <LandingHero />
-      <LandingPainPoints />
-      <LandingFeatures />
       <LandingAiSection />
+      <LandingFunds />
+      <LandingFeatures />
+      <LandingFamilySection />
+      <LandingInstallSection />
       <LandingPricingSection />
       <LandingTrustSections />
     </main>

@@ -1,11 +1,15 @@
 # 미리온돈 (miriondon)
 
-> 계좌 연동 없는 무료 웹 가계부. 신용카드 결제일 계산, 할부 선결제, 고정지출, 부부·가족 공동 관리, 더치페이 정산까지 자동으로 맞춰 출금 전 계좌 잔액과 진짜 남은 생활비만 보여줍니다.
+> 계좌 연동 없이 PC·모바일 웹에서 바로 쓰는 무료 가계부. 신용카드 결제일 계산, 할부 선결제, 고정지출, 부부·가족 공동 관리, 더치페이 정산까지 자동으로 맞춰 출금 전 계좌 잔액과 진짜 남은 생활비만 보여줍니다.
 
-미리온돈은 대출·선정산·비상금·소액결제 업체가 아닌, **개인과 부부·가족이 사용하는 무료 웹 가계부(자산·지출 관리) 서비스**입니다. 은행 비밀번호나 공동인증서를 받지 않으며, 계좌 스크래핑 없이 운영됩니다.
+미리온돈은 대출·선정산·비상금·소액결제 업체가 아닌, **개인과 부부·가족이 사용하는 웹 가계부(자산·지출 관리) 서비스**입니다. 은행 비밀번호나 공동인증서를 받지 않으며, 계좌 스크래핑 없이 운영됩니다.
 
 - 공식 웹사이트: https://miriondon.com
-- 요금: 무료 (웹·모바일 브라우저·PWA 지원)
+- 무료 범위: 혼자 쓰는 예산·지출·결산, 카드 실적·할부·정산, 가족 명의별 자산 관리 및 카드 상품 AI 검색. 카드 상품 검색에는 AI 크레딧이 필요하지 않습니다.
+- AI 비서 꿀이: 대화와 파일 정리에 AI 크레딧을 사용합니다.
+- 공동 관리: 두 명 이상 각자 로그인해 함께 기록하려면 공동 참여가 가능한 플랜이 필요합니다.
+- 베타 기간 한정: 플러스 6개월 무료 이용권(2인 공동 참여, 매달 AI 크레딧 1,500개). 6개월 후 자동 결제되지 않습니다. 베타 참여자에게는 종료 후 추가 혜택을 제공할 예정입니다. [현재 혜택 확인](https://miriondon.com/#pricing)
+- 웹·모바일 브라우저 지원. [홈 화면에 앱으로 설치하는 방법](https://miriondon.com/guides/install)
 - 문의 이메일: miriondon.support@gmail.com
 - 운영 지역·언어: 대한민국 · 한국어 (KRW)
 
@@ -21,15 +25,34 @@
 ## 사용 가이드
 
 - [가이드 허브](https://miriondon.com/guides): 신용카드·할부·부부 가계부 사용 가이드 모음
-- [신용카드 결제일별 카드값 계산·관리법](https://miriondon.com/guides/card-budget): 카드사별 이용기간과 공휴일 반영 출금일을 계산하고 3단계로 결제 계좌에 옮길 카드값을 맞추는 방법
-- [신용카드 할부 선결제 계산·남은 회차 관리법](https://miriondon.com/guides/installments): 무이자·유이자 할부 월별 청구 예정표와 카드사별 4가지 선결제 처리 방식 계산 방법
-- [월세·통신비 고정지출 관리법 (할인·실적 반영)](https://miriondon.com/guides/fixed-expenses): 카드 할인 실결제액, 전월 실적 기준, 준비금 송금 계좌까지 반영한 고정비 관리
-- [신용카드 전월 실적 계산·혜택 관리 방법](https://miriondon.com/guides/card-performance): 다중 신용카드 실적 단계, 할인·적립 혜택, 할인 거래 실적 인정 기준 3가지 계산
-- [부부·가족 공동 가계부 쓰는 법 (비공개 자산 분리)](https://miriondon.com/guides/shared-ledger): 미참여 구성원 무료 자산 구분과 공동 사용 시 비공개 자산 분리
-- [더치페이·N빵·대납 미수금 정산 가계부 쓰는 법](https://miriondon.com/guides/split-bill): 카드 결제액과 실제 생활비 분리, 부분 입금·1원 단위 정산
-- [카드 명세서·결제 내역 캡처로 AI 가계부 정리하는 법](https://miriondon.com/guides/ai-assistant): 캡처·명세서 파일 초안화 및 검토 후 납부·선결제·회수 실행
-- [계좌 연동 없는 가계부 추천 — 보안·암호화 설계](https://miriondon.com/guides/no-bank-link-budget): 비연동 구조와 필드 단위 암호화·Google Cloud KMS 키 분리 설계
-- [가계부 자동입력 중복·누락 오류 줄이는 방법](https://miriondon.com/guides/data-integrity-vs-auto-input): 단축어·알림 자동입력 오차 원인과 확인 후 확정 기반 잔액 정합성
+- [빈 가계부 만들고 첫 통장 등록하기](https://miriondon.com/guides/no-bank-link-budget): 계좌 연동 없이 가계부를 만들고 생활비 통장 하나로 시작해요.
+- [카드값이 빠져나갈 통장 추가하기](https://miriondon.com/guides/assets): 생활비 통장과 카드 결제 통장을 나눠 쓰는 경우예요.
+- [신용카드 등록하고 결제 계좌 연결하기](https://miriondon.com/guides/card-setup): 카드 상품을 찾고 결제일과 두 계좌를 내 카드에 맞춰요.
+- [검색에 없는 카드 찾기](https://miriondon.com/guides/card-search): AI 검색과 카드사 자료를 이용한 직접 등록을 구분해요.
+- [이번 달 생활비 예산 정하기](https://miriondon.com/guides/monthly-budget): 식비 30만 원과 생활 20만 원을 배정해 이번 달 예산을 50만 원으로 만들어요.
+- [첫 카드 지출 기록하기](https://miriondon.com/guides/expense): 장보기 32,000원을 기록하고 남은 생활비와 납부 상태를 확인해요.
+- [통장에서 바로 나간 돈 기록하기](https://miriondon.com/guides/account-expense): 생활비 통장에서 점심값 5,500원을 이체한 상황이에요.
+- [입금 예정인 수입과 실제 입금 구분하기](https://miriondon.com/guides/income): 아직 받지 않은 원고료 10만 원을 적고 입금 후 처리하는 방법이에요.
+- [새 분류와 매달 쓸 기본 예산 만들기](https://miriondon.com/guides/categories): 카페를 식비와 나눠 기록하고 새 달에 쓸 기본 금액을 정해요.
+- [고정 지출 등록하고 이번 달에도 적용하기](https://miriondon.com/guides/fixed-expenses): 매월 25일 통장에서 나가는 휴대폰 요금 4만 원을 등록해요.
+- [고정 수입으로 매월 월급 등록하기](https://miriondon.com/guides/fixed-income): 월급 250만 원을 매월 25일에 들어올 돈으로 지정해요.
+- [신용카드값 옮기고 납부 상태 바꾸기](https://miriondon.com/guides/card-budget): 생활비 통장에서 카드 결제 통장으로 32,000원을 빼두는 과정을 따라 해요.
+- [카드 실적과 적용 혜택 확인하기](https://miriondon.com/guides/card-performance): 이번 달에 적용되는 혜택과 다음 달을 위해 쌓는 실적을 구분해요.
+- [할인과 적립을 한 거래에 기록하기](https://miriondon.com/guides/card-benefits): 승인 금액 32,000원에서 할인 2,000원과 적립 300P를 따로 기록해요.
+- [할부 등록하고 월별로 나갈 돈 확인하기](https://miriondon.com/guides/installments): 30만 원짜리 책상을 3개월 무이자로 샀을 때 월별 청구액을 확인해요.
+- [친구별로 나누고 받은 돈만 회수 처리하기](https://miriondon.com/guides/split-bill): 12만 원을 세 명이 나눠 내고 한 명만 먼저 보낸 경우를 따라 해요.
+- [이번 달 얼마를 더 써도 되는지 확인하기](https://miriondon.com/guides/monthly-summary): 월별 결산에서 남은 생활비와 통장 잔액이 다른 이유를 살펴봐요.
+- [통장 잔액과 앞으로 빠질 돈 확인하기](https://miriondon.com/guides/balances): 생활비 통장에 100만 8천 원이 있어도 앞으로 남는 돈이 얼마인지 따져 봐요.
+- [새 달을 만들고 자동으로 들어온 내역 확인하기](https://miriondon.com/guides/next-month): 12월에서 1월로 넘어가 월급이 입금 예정으로 들어오는지 확인해요.
+- [빠진 지출 찾고 중복 없이 수정하기](https://miriondon.com/guides/data-integrity-vs-auto-input): 카드사에서 본 금액과 가계부가 다를 때 거래 한 건씩 대조해요.
+- [혼자서 가족 통장과 지출 관리하기](https://miriondon.com/guides/family-records): 가족이 가입하지 않아도 이름을 등록하고 누구의 자산인지 구분할 수 있어요.
+- [부부·가족을 공동 가계부에 초대하기](https://miriondon.com/guides/shared-ledger): 가족도 자신의 계정으로 같은 가계부에 들어오도록 초대해요.
+- [가족에게 보이지 않는 비공개 자산 등록하기](https://miriondon.com/guides/private-assets): 공동 가계부에서 개인 비상금은 따로 보관해요.
+- [꿀이에게 카드 내역 보내고 검토해서 저장하기](https://miriondon.com/guides/ai-assistant): 카드 내역 두 건을 보내고 저장할 항목과 분류를 직접 확인해요.
+- [쓰던 엑셀 가계부에서 지출 옮기기](https://miriondon.com/guides/excel-import): 지난달 파일을 첨부하고 저장한 뒤 잘못 들어간 분류까지 고쳐 봐요.
+- [꿀이가 참고할 우리 집 분류 기준 저장하기](https://miriondon.com/guides/ai-rules): 매번 다르게 분류되는 사용처를 가계부 설정에 적어 둬요.
+- [플랜과 남은 AI 크레딧 확인하기](https://miriondon.com/guides/ai-credits): 꿀이를 쓰기 전에 남은 크레딧과 무료 이용권을 어디서 보는지 확인해요.
+- [홈 화면에 앱 설치하기](https://miriondon.com/guides/install)
 
 ## 정책
 

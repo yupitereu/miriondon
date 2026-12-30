@@ -4,7 +4,7 @@ import { GUIDE_ARTICLES, GUIDES_TRUST_META, GuidesHubView } from '@/views/guides
 
 export const metadata = createRouteMetadata({
   title: '신용카드·할부·부부 가계부 사용 가이드',
-  description: '신용카드 결제일 계산, 할부 선결제, 고정지출·전월 실적, 부부 공동 가계부, 더치페이 정산, AI 명세서 정리 가이드를 모았습니다.',
+  description: '미리온돈을 홈 화면에 설치하고 계좌를 등록해 보세요. 카드값 준비, 월별 할부금, 가족 초대, 더치페이와 AI 가계부 입력을 실제 화면으로 안내해요.',
   path: '/guides'
 });
 
@@ -14,7 +14,7 @@ const guidesHubJsonLd = {
     {
       '@type': 'CollectionPage',
       name: '미리온돈 신용카드·할부·부부 가계부 사용 가이드',
-      description: '신용카드 결제일 계산, 할부 선결제, 고정지출·전월 실적, 부부 공동 가계부, 더치페이 정산, AI 명세서 정리 가이드를 모았습니다.',
+      description: '미리온돈을 홈 화면에 설치하고 계좌를 등록해 보세요. 카드값 준비, 월별 할부금, 가족 초대, 더치페이와 AI 가계부 입력을 실제 화면으로 안내해요.',
       url: `${siteUrl}/guides`,
       dateModified: GUIDES_TRUST_META.updatedAt,
       inLanguage: 'ko-KR'
