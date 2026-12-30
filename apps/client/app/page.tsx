@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { createRouteMetadata, siteDescription, siteName, siteTitle, siteUrl } from './route-metadata';
 
 import { readProfileHint, readSessionHint } from '@/shared/lib';
-import { HomeView } from '@/views/home';
+import { HOME_FAQ_ITEMS, HomeView } from '@/views/home';
 
 export const metadata = createRouteMetadata({
   title: siteTitle,
@@ -62,6 +62,17 @@ const jsonLd = {
         price: '0',
         priceCurrency: 'KRW'
       }
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQ_ITEMS.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer
+        }
+      }))
     }
   ]
 };

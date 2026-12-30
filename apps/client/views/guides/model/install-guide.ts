@@ -7,6 +7,7 @@ export const installGuide: GuideArticle = {
   summary: '아이폰, 안드로이드, PC에서 앱처럼 열 수 있도록 설치하세요.',
   seoTitle: '미리온돈 앱 설치 방법 | 아이폰·안드로이드·PC 홈 화면 추가',
   tldr: '내 기기를 선택해 보세요. 설치 안내를 닫았어도 브라우저 메뉴에서 다시 시작할 수 있어요.',
+  publishedAt: GUIDES_TRUST_META.publishedAt,
   updatedAt: GUIDES_TRUST_META.updatedAt,
   author: GUIDES_TRUST_META.author,
   tutorialSteps: [],

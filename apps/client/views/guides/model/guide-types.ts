@@ -1,4 +1,4 @@
-export const GUIDES_TRUST_META = { author: '미리온돈 팀', updatedAt: '2026-12-30', contactEmail: 'miriondon.support@gmail.com' } as const;
+export const GUIDES_TRUST_META = { author: '미리온돈 팀', publishedAt: '2026-12-18', updatedAt: '2026-12-30', contactEmail: 'miriondon.support@gmail.com' } as const;
 export type GuideSlug =
   | 'install'
   | 'no-bank-link-budget'
@@ -49,4 +49,4 @@ export type GuideContent = {
   tutorialSteps: readonly GuideTutorialStep[];
   faqs: readonly { question: string; answer: string }[];
 };
-export type GuideArticle = GuideContent & { updatedAt: string; author: string };
+export type GuideArticle = GuideContent & { publishedAt: string; updatedAt: string; author: string };

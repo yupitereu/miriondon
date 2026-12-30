@@ -9,7 +9,7 @@ export const siteName = '미리온돈';
  */
 export const siteTitle = `${siteName} | 신용카드·할부·부부 공동 무료 가계부`;
 export const siteDescription =
-  '계좌 연동 없이 카드값과 고정 지출을 미리 빼고 남은 생활비를 확인하세요. PC·모바일 웹에서 바로 쓰는 혼자용 가계부는 무료예요. 신용카드 실적·할부·더치페이 관리, AI 비서 꿀이와 부부 공동 관리를 지원해요.';
+  '계좌 연동 없는 무료 웹 가계부. 카드값과 고정 지출을 미리 빼고 남은 생활비를 계산하며, 실적·할부·부부 공동 관리와 AI 비서 꿀이를 지원해요.';
 
 const socialImage = {
   url: '/opengraph-image.png',
@@ -24,27 +24,33 @@ type RouteMetadataOptions = {
   absoluteTitle?: boolean;
   noIndex?: boolean;
   type?: 'website' | 'article';
+  publishedTime?: string;
   modifiedTime?: string;
 };
 
-export function createRouteMetadata({ title, description, path, absoluteTitle = false, noIndex = false, type = 'website', modifiedTime }: RouteMetadataOptions): Metadata {
+export function createRouteMetadata({ title, description, path, absoluteTitle = false, noIndex = false, type = 'website', publishedTime, modifiedTime }: RouteMetadataOptions): Metadata {
+  const socialTitle = absoluteTitle || title.includes(siteName) ? title : `${title} | ${siteName}`;
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: noIndex ? undefined : { canonical: path },
-    robots: noIndex ? { index: false, follow: false } : undefined,
+    robots: noIndex
+      ? { index: false, follow: false }
+      : { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
     openGraph: {
-      title,
+      title: socialTitle,
       description,
       url: path,
       siteName,
       locale: 'ko_KR',
-      ...(type === 'article' ? { type: 'article' as const, ...(modifiedTime ? { modifiedTime } : {}) } : { type: 'website' as const }),
-      images: [{ ...socialImage, alt: absoluteTitle ? title : `${siteName} - ${title}` }]
+      ...(type === 'article'
+        ? { type: 'article' as const, ...(publishedTime ? { publishedTime } : {}), ...(modifiedTime ? { modifiedTime } : {}) }
+        : { type: 'website' as const }),
+      images: [{ ...socialImage, alt: socialTitle }]
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: socialTitle,
       description,
       images: [socialImage.url]
     }

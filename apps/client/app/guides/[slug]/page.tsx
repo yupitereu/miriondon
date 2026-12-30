@@ -28,6 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: article.seoDescription ?? article.summary,
     path: `/guides/${article.slug}`,
     type: 'article',
+    publishedTime: article.publishedAt,
     modifiedTime: article.updatedAt
   });
 }
@@ -49,6 +50,7 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ sl
         '@type': 'Article',
         headline: article.seoTitle ?? article.title,
         description: article.seoDescription ?? article.summary,
+        datePublished: article.publishedAt,
         dateModified: article.updatedAt,
         inLanguage: 'ko-KR',
         mainEntityOfPage: pageUrl,

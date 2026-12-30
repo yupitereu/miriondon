@@ -18,6 +18,11 @@ export const GUIDE_GROUPS = [
   { name: '앱 설치', articles: [installGuide] }
 ];
 export const GUIDE_ARTICLES: readonly GuideArticle[] = GUIDE_GROUPS.flatMap((group) =>
-  group.articles.map((article) => ({ ...article, author: GUIDES_TRUST_META.author, updatedAt: GUIDES_TRUST_META.updatedAt }))
+  group.articles.map((article) => ({
+    ...article,
+    author: GUIDES_TRUST_META.author,
+    publishedAt: GUIDES_TRUST_META.publishedAt,
+    updatedAt: GUIDES_TRUST_META.updatedAt
+  }))
 );
 export const getGuideArticleBySlug = (slug: string) => GUIDE_ARTICLES.find((article) => article.slug === slug);
