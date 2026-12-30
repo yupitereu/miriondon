@@ -1,5 +1,5 @@
 import { FaqAccordion } from '@repo/ui-composition';
-import { Badge, Button } from '@repo/ui-core';
+import { Badge } from '@repo/ui-core';
 import { ArrowRight, ChevronLeft, Mail, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 
@@ -9,6 +9,7 @@ import { GuideScreen } from './GuideScreen';
 import { InstallGuide } from './InstallGuide';
 
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
+import { StickyCtaBar } from '@/widgets/sticky-cta-bar';
 
 const relatedGuides: Record<GuideSlug, GuideSlug[]> = {
   install: ['no-bank-link-budget', 'ai-assistant'],
@@ -43,7 +44,7 @@ const relatedGuides: Record<GuideSlug, GuideSlug[]> = {
 
 const GuideHeader = ({ isDetail }: { isDetail: boolean }) => (
   <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-sm">
-    <div className="mx-auto flex h-14 w-full max-w-[1000px] items-center justify-between gap-3 px-4 sm:px-6">
+    <div className="mx-auto flex h-14 w-full max-w-[1168px] items-center justify-between gap-3 px-4 sm:px-6">
       <Link
         href={isDetail ? '/guides' : '/'}
         className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2 -ml-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:text-sm"
@@ -106,7 +107,7 @@ export const GuidesHubView = () => (
   <div className="min-h-dvh bg-background text-foreground">
     <GuideHeader isDetail={false} />
 
-    <main className="mx-auto w-full max-w-[1000px] space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto w-full max-w-[1168px] space-y-6 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8">
       <section className="rounded-3xl bg-linear-to-br from-primary-tint to-positive-tint/50 p-6 break-keep sm:p-9">
         <Badge variant="wine">미리온돈 사용 가이드</Badge>
         <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-4xl">첫 가계부, 이렇게 시작하세요</h1>
@@ -162,6 +163,7 @@ export const GuidesHubView = () => (
       ))}
       <GuideTrustFooter updatedAt={GUIDES_TRUST_META.updatedAt} author={GUIDES_TRUST_META.author} />
     </main>
+    <StickyCtaBar demoLocation="guides_hub_sticky_demo" ctaLocation="guides_hub_sticky" />
   </div>
 );
 
@@ -178,7 +180,7 @@ export const GuideDetailView = ({ article }: { article: GuideArticle }) => {
     <div className="min-h-dvh bg-background text-foreground">
       <GuideHeader isDetail />
 
-      <main className="mx-auto w-full max-w-[1000px] px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto w-full max-w-[1168px] px-4 pt-8 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-12">
         <article className="space-y-10 break-keep [overflow-wrap:anywhere] sm:space-y-14">
           <header className="max-w-3xl">
             <p className="mb-3 text-sm font-bold text-primary">{article.badge}</p>
@@ -247,14 +249,6 @@ export const GuideDetailView = ({ article }: { article: GuideArticle }) => {
             <h2 className="mb-4 text-xl font-bold tracking-tight sm:text-2xl">자주 묻는 질문</h2>
             <FaqAccordion key={article.slug} items={article.faqs} />
           </section>
-          <div className="text-center">
-            <Button asChild size="lg">
-              <Link href={'/auth'}>
-                무료로 시작하기
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-            </Button>
-          </div>
         </article>
         <nav aria-label="관련 가이드" className="mt-10 flex flex-wrap items-center gap-x-5 border-t border-border pt-5">
           <h2 className="text-sm font-bold">관련 가이드</h2>
@@ -280,6 +274,7 @@ export const GuideDetailView = ({ article }: { article: GuideArticle }) => {
           </Link>
         </footer>
       </main>
+      <StickyCtaBar demoLocation="guide_detail_sticky_demo" ctaLocation="guide_detail_sticky" />
     </div>
   );
 };

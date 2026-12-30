@@ -39,7 +39,7 @@ export const LandingTrustSections = () => (
         이름과 이메일은 물론, 월급이 얼마인지, 어디서 얼마를 썼는지, 어떤 메모를 남겼는지까지 <strong>항목마다 따로 암호화해 저장해요.</strong>
       </p>
     </LandingStory>
-    <section className="mx-auto w-[min(900px,90%)] scroll-mt-16 py-20 lg:py-[105px]" id="faq">
+    <section className="mx-auto w-[min(1120px,90%)] scroll-mt-16 py-20 lg:py-[105px]" id="faq">
       <h2 className="mb-8 text-balance break-keep text-3xl font-extrabold tracking-tight sm:text-[42px]">시작 전에 궁금한 것들</h2>
       <FaqAccordion
         className="[&_button]:text-lg [&_button]:break-keep [&_button]:text-balance [&_p]:break-keep [&_p]:text-pretty [&_p]:text-base [&_p]:leading-relaxed"

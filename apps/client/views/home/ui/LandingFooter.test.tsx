@@ -49,7 +49,8 @@ describe('landing CTA', () => {
   ])('links authenticated users according to their ledgers', async (ledgers, destination) => {
     get.mockImplementation(async (path: string) => (path === '/profile' ? { data: { ledgers } } : { data: { id: 'user' } }));
     renderFooter();
-    await waitFor(() => expect(screen.getByRole('link', { name: /무료로 시작하기/ }).getAttribute('href')).toBe(destination));
+    await waitFor(() => expect(screen.getByRole('link', { name: /내 가계부 작성하기/ }).getAttribute('href')).toBe(destination));
+    expect(screen.queryByRole('button', { name: '로그인 없이 체험하기' })).toBeNull();
     expect(get).toHaveBeenCalledTimes(2);
   });
 });

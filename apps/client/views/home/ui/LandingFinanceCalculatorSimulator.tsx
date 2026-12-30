@@ -12,7 +12,7 @@ const ITEMS = [
 
 /** 서비스의 실제 플로팅 계산기를 체험 섹션에 그대로 배치해 금액 선택과 계산을 시연한다. */
 export const LandingFinanceCalculatorSimulator = () => (
-  <div className="mx-auto max-w-md space-y-3 text-sm tabular-nums">
+  <div className="space-y-3 text-sm tabular-nums">
     <h3 className="font-bold">아래 ‘화면에서 금액 선택’을 누른 뒤 여행 경비를 골라 보세요.</h3>
     <ul className="grid grid-cols-2 gap-2">
       {ITEMS.map((item) => (
