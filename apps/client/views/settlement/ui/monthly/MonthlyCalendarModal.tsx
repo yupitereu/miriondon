@@ -71,7 +71,7 @@ export const MonthlyCalendarModal = (props: CalendarProps) => {
       <MonthlySettlementAction action="calendar" month={periodMonth.month} onClick={() => setOpen(true)} />
 
       <ResponsiveOverlay open={open} onOpenChange={setOpen}>
-        <ResponsiveOverlayContent size="xl">
+        <ResponsiveOverlayContent size="xl" sheetClassName="h-[min(620px,85dvh)]">
           <CalendarContent {...props} />
         </ResponsiveOverlayContent>
       </ResponsiveOverlay>
@@ -264,10 +264,10 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          {viewMode === 'withdrawal' && cardBillsQuery.isFetching ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted-foreground" /> : null}
         </div>
-        <ResponsiveOverlayDescription className="flex items-center gap-2">
-          <span>{viewMode === 'transaction' ? '수입은 입금일, 지출은 거래일 기준' : '입금일·즉시 출금·신용카드 결제일 기준'}</span>
-          {viewMode === 'withdrawal' && cardBillsQuery.isFetching ? <Loader2 aria-hidden="true" className="size-3 animate-spin text-muted-foreground" /> : null}
+        <ResponsiveOverlayDescription className="sr-only">
+          {viewMode === 'transaction' ? '수입은 입금일, 지출은 거래일 기준' : '입금일·즉시 출금·신용카드 결제일 기준'}
         </ResponsiveOverlayDescription>
       </ResponsiveOverlayHeader>
 
@@ -371,28 +371,30 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                   {activeBucket?.entries.length ?? 0}건
                 </Badge>
               </div>
-              {activeBucket ? (
-                <>
-                  <div className="mt-2 flex flex-wrap justify-between gap-1 rounded-lg bg-muted/40 px-2.5 py-2 text-xs font-bold tabular-nums">
-                    <span className="text-income">수입 {formatWon(activeBucket.income)}</span>
-                    <span className="text-expense">{viewMode === 'withdrawal' ? '출금' : '지출'} {formatWon(activeBucket.expense)}</span>
-                  </div>
-                  {editorFailed && (
-                    <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
-                      상세 정보를 불러오지 못했어요.
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          for (const query of editorQueries) if (query.isError) void query.refetch();
-                        }}
-                      >
-                        재시도
-                      </Button>
-                    </div>
-                  )}
-                  <ul key={`${viewMode}-${activeDay}`} className="mt-1 divide-y divide-border/70 md:flex-[1_1_0px] md:overflow-y-auto">
+              <div className="mt-2 flex flex-wrap justify-between gap-1 rounded-lg bg-muted/40 px-2.5 py-2 text-xs font-bold tabular-nums">
+                <span className="text-income">수입 {formatWon(activeBucket?.income ?? 0)}</span>
+                <span className="text-expense">
+                  {viewMode === 'withdrawal' ? '출금' : '지출'} {formatWon(activeBucket?.expense ?? 0)}
+                </span>
+              </div>
+              {activeBucket && editorFailed ? (
+                <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
+                  상세 정보를 불러오지 못했어요.
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      for (const query of editorQueries) if (query.isError) void query.refetch();
+                    }}
+                  >
+                    재시도
+                  </Button>
+                </div>
+              ) : null}
+              <div className="mt-1 min-h-16 md:min-h-0 md:flex-[1_1_0px] md:overflow-y-auto">
+                {activeBucket ? (
+                  <ul key={`${viewMode}-${activeDay}`} className="divide-y divide-border/70">
                     {activeBucket.entries.map((entry) => {
                       if (entry.kind === 'cardBill') {
                         const expanded = expandedBillId === entry.id;
@@ -402,7 +404,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                               type="button"
                               aria-expanded={expanded}
                               onClick={() => setExpandedBillId((prev) => (prev === entry.id ? null : entry.id))}
-                              className="flex w-full cursor-pointer items-center gap-2 rounded-lg py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                              className="flex min-h-16 w-full cursor-pointer items-center gap-2 rounded-lg py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                             >
                               <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-expense-tint text-expense">
                                 <CreditCard aria-hidden="true" className="size-4" />
@@ -440,7 +442,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                             aria-haspopup="dialog"
                             disabled={editorLoading || editorFailed}
                             onClick={() => (entry.kind === 'income' ? incomeEditor.openEdit(entry.record) : expenseEditor.openEdit(entry.record))}
-                            className="flex w-full cursor-pointer disabled:cursor-default items-center gap-2 rounded-lg text-left py-3 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                            className="flex min-h-16 w-full cursor-pointer disabled:cursor-default items-center gap-2 rounded-lg py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                           >
                             <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', isIncome ? 'bg-income-tint text-income' : 'bg-expense-tint text-expense')}>
                               {isIncome ? <ArrowDownLeft aria-hidden="true" className="size-4" /> : <ArrowUpRight aria-hidden="true" className="size-4" />}
@@ -462,13 +464,13 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                       );
                     })}
                   </ul>
-                </>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
-                  <CalendarDays aria-hidden="true" className="size-6 text-muted-foreground/60" />
-                  <p>이날은 수입·지출 내역이 없어요.</p>
-                </div>
-              )}
+                ) : (
+                  <div className="flex min-h-16 flex-col items-center justify-center gap-2 text-xs text-muted-foreground md:h-full md:min-h-0">
+                    <CalendarDays aria-hidden="true" className="size-6 text-muted-foreground/60" />
+                    <p>이날은 수입·지출 내역이 없어요.</p>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         )}
