@@ -100,6 +100,7 @@ export interface IncomesMonthlyResponseDto {
   depositAccounts: IncomeDepositAccountDto[];
   relatedAssets: IncomeRelatedAssetDto[];
   incomes: IncomeRecordDto[];
+  monthlyBudgetTotal?: number;
 }
 
 export interface AffectedMonthIncomeSummaryDto {

@@ -186,6 +186,8 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
   }
 
   const data = expensesQuery.data;
+  const activeFixedExpenseRules = (ledgerSettingsQuery.data.recurringRules ?? []).filter((rule) => rule.kind === 'expense' && rule.status === 'active');
+  const fixedExpenseTotal = activeFixedExpenseRules.reduce((total, rule) => total + Math.max(0, (Number(rule.amount) || 0) - (Number(rule.discountAmount) || 0)), 0);
 
   return (
     <ExpensesView
@@ -199,6 +201,8 @@ export const ExpensesScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthV
       onLedgerChange={selectLedger}
       onAddExpense={editor.openCreate}
       onEditExpense={(record) => editor.openEdit(record, periodMonth)}
+      fixedExpenseCount={activeFixedExpenseRules.length}
+      fixedExpenseTotal={fixedExpenseTotal}
       highlightedExpenseId={highlightedExpenseId}
       overlays={editor.overlays}
     />

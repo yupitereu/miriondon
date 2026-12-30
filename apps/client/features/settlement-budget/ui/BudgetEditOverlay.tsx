@@ -94,7 +94,7 @@ export const BudgetEditOverlay = ({
     if (hasChanges) {
       const confirmed = await dialog.confirm({
         title: '저장하지 않은 변경사항이 있어요',
-        description: '분류 관리로 이동하면 입력 중인 예산 변경사항이 사라져요.',
+        description: '분류·기본 예산으로 이동하면 입력 중인 예산 변경사항이 사라져요.',
         confirmText: '이동',
         cancelText: '계속 수정'
       });
@@ -226,7 +226,7 @@ export const BudgetEditOverlay = ({
       >
         <span className="font-medium text-muted-foreground">분류 추가 · 수정</span>
         <span className="inline-flex shrink-0 items-center gap-0.5 font-bold whitespace-nowrap text-primary">
-          분류 관리
+          분류·기본 예산
           <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
         </span>
       </button>

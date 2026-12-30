@@ -164,7 +164,11 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
     onSuccess: async (result, input) => {
       reviewCompletedRef.current?.();
       reviewCompletedRef.current = null;
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'settlement'] }), queryClient.invalidateQueries({ queryKey: ['ledger-settings', input.ledgerId] })]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'settlement'] }),
+        queryClient.invalidateQueries({ queryKey: ['ledgers', input.ledgerId, 'incomes'] }),
+        queryClient.invalidateQueries({ queryKey: ['ledger-settings', input.ledgerId] })
+      ]);
       toast(result.firstMonthChanged ? START_MONTH_CHANGED_NOTICE : { title: `${input.period.month}월 예산을 저장했어요` });
     },
     onError: (err) => {
@@ -414,20 +418,14 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
               count={categories.length}
               trailing={
                 <div className="flex items-center gap-1.5">
+                  <Button asChild variant="outline" size="sm" className="shrink-0">
+                    <Link href="/settings/budget">분류·기본 예산</Link>
+                  </Button>
                   {hasDefaultBudgets ? (
                     <Button type="button" variant="outline" size="sm" disabled={!canApplyDefaultBudgets} onClick={handleApplyDefaultBudgets}>
                       기본 예산 적용
                     </Button>
                   ) : null}
-                  {hasChanges ? (
-                    <Button type="button" variant="outline" size="sm" aria-label="원래대로" title="원래대로" onClick={handleResetDraft} className="shrink-0 gap-1 px-2 text-muted-foreground sm:px-3">
-                      <RotateCcw aria-hidden="true" className="size-3.5" />
-                      <span className="hidden sm:inline">원래대로</span>
-                    </Button>
-                  ) : null}
-                  <Button type="submit" form={formId} variant="income" size="sm" className="shrink-0" disabled={confirming || saveBudgetsMutation.isPending || !hasChanges}>
-                    {saveBudgetsMutation.isPending ? '저장 중…' : '저장'}
-                  </Button>
                 </div>
               }
             />
@@ -437,7 +435,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                 description="분류를 먼저 등록하면 월 예산을 설정할 수 있어요."
                 actions={
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/settings/budget">분류 관리</Link>
+                    <Link href="/settings/budget">분류·기본 예산</Link>
                   </Button>
                 }
                 className="p-6"
@@ -484,39 +482,40 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <label htmlFor={`mobile-monthly-budget-${item.id}`} className="shrink-0 text-xs text-muted-foreground">
                             월 예산
                           </label>
-                          <NumberInput
-                            id={`mobile-monthly-budget-${item.id}`}
-                            size="md"
-                            placeholder="0"
-                            suffix="원"
-                            allowNegative={false}
-                            wrapperClassName="w-40"
-                            value={draftValue}
-                            onValueChange={(value) => {
-                              setDraft((current) => ({ ...current, [item.id]: value }));
-                              setError('');
-                            }}
-                          />
-                        </div>
-
-                        {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                          <div className="ml-auto flex items-center gap-1.5">
+                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                                  setError('');
+                                }}
+                                className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                              >
+                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                              </Button>
+                            ) : null}
+                            <NumberInput
+                              id={`mobile-monthly-budget-${item.id}`}
+                              size="md"
+                              placeholder="0"
+                              suffix="원"
+                              allowNegative={false}
+                              wrapperClassName="w-36 shrink-0 sm:w-40"
+                              value={draftValue}
+                              onValueChange={(value) => {
+                                setDraft((current) => ({ ...current, [item.id]: value }));
                                 setError('');
                               }}
-                              className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
-                            >
-                              {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
-                            </button>
+                            />
                           </div>
-                        ) : null}
+                        </div>
                       </div>
                     );
                   })}
@@ -539,7 +538,7 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                         <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
                           예상 잔액
                         </th>
-                        <th scope="col" className="w-32 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-40">
+                        <th scope="col" className="w-48 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-56">
                           월 예산
                         </th>
                       </tr>
@@ -587,32 +586,34 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                               {projectedRemaining === null ? '—' : formatWon(projectedRemaining)}
                             </td>
                             <td className="px-3 py-list-y">
-                              <div className="flex flex-col items-end gap-1">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
+                                      setError('');
+                                    }}
+                                    className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                                  >
+                                    {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                                  </Button>
+                                ) : null}
                                 <NumberInput
                                   id={`monthly-budget-${item.id}`}
                                   size="md"
                                   placeholder="0"
                                   suffix="원"
                                   allowNegative={false}
-                                  wrapperClassName="w-full"
+                                  wrapperClassName="w-36 shrink-0"
                                   value={draftValue}
                                   onValueChange={(value) => {
                                     setDraft((current) => ({ ...current, [item.id]: value }));
                                     setError('');
                                   }}
                                 />
-                                {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDraft((current) => ({ ...current, [item.id]: adjustedValue }));
-                                      setError('');
-                                    }}
-                                    className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
-                                  >
-                                    {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
-                                  </button>
-                                ) : null}
                               </div>
                             </td>
                           </tr>
@@ -631,12 +632,20 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link href="/settings/budget" className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary">
-              분류 · 기본 예산 관리
-              <ChevronRight aria-hidden="true" className="size-3.5" />
-            </Link>
-            {canDeleteMonth ? (
+          {categories.length > 0 ? (
+            <div className="sticky bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 md:static md:justify-end">
+              <Button type="button" variant="outline" size="md" disabled={confirming || saveBudgetsMutation.isPending || !hasChanges} onClick={handleResetDraft} className="flex-1 gap-1.5 bg-card shadow-md md:flex-none md:min-w-28 md:shadow-none">
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                원래대로
+              </Button>
+              <Button type="submit" form={formId} variant="primary" size="md" className="flex-1 shadow-md md:flex-none md:min-w-28 md:shadow-none" disabled={confirming || saveBudgetsMutation.isPending || !hasChanges}>
+                {saveBudgetsMutation.isPending ? '저장 중…' : '저장'}
+              </Button>
+            </div>
+          ) : null}
+
+          {canDeleteMonth ? (
+            <div className="flex justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -654,8 +663,8 @@ export const MonthlyBudgetScreen = ({ initialPeriod }: { initialPeriod?: PeriodM
                 <Trash2 aria-hidden="true" className="size-3.5" />
                 {deleteMonthMutation.isPending ? '삭제 중…' : '이 달 장부 삭제'}
               </Button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </form>
       </div>
     </AppShell>

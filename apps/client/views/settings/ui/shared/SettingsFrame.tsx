@@ -45,7 +45,7 @@ const SETTING_TAB_TITLES: Record<SettingsTab, string> = {
   cards: '카드 관리',
   'fixed-income': '고정 수입',
   'fixed-expense': '고정 지출',
-  budget: '분류 관리'
+  budget: '분류·기본 예산'
 };
 export const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const resolveRole = (value: string): LedgerSummary['role'] => (value === 'owner' ? '소유자' : value === 'admin' ? '관리자' : '구성원');

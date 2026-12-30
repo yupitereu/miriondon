@@ -27,6 +27,13 @@ import { AppShell } from '@/widgets/app-shell';
 
 const formatDate = (date: string | null) => (date ? date.slice(5).replace('-', '.') : '—');
 
+const formatCompactWon = (amount: number) => {
+  const abs = Math.abs(amount);
+  if (abs >= 100_000_000) return `${(abs / 100_000_000).toFixed(abs % 100_000_000 === 0 ? 0 : 1)}억`;
+  if (abs >= 10_000) return `${(abs / 10_000).toFixed(abs % 10_000 === 0 ? 0 : 1)}만`;
+  return formatWon(abs);
+};
+
 const statusBadge = (status: IncomeRecordDto['status']) => (
   <PaymentStatusChip tone={status === 'received' ? 'done' : 'scheduled'} label={INCOME_STATUS_LABELS[status]} />
 );
@@ -43,6 +50,10 @@ export type IncomeViewProps = {
   onAddIncome: () => void;
   onEditIncome: (record: IncomeRecordDto) => void;
   onOpenFixedSettings: () => void;
+  activeCategoryCount?: number;
+  defaultBudgetTotal?: number;
+  fixedIncomeCount?: number;
+  fixedIncomeTotal?: number;
   highlightedIncomeId?: string | null;
   overlays?: ReactNode;
 };
@@ -59,6 +70,10 @@ export const IncomeView = ({
   onAddIncome,
   onEditIncome,
   onOpenFixedSettings,
+  activeCategoryCount,
+  defaultBudgetTotal,
+  fixedIncomeCount,
+  fixedIncomeTotal = 0,
   highlightedIncomeId,
   overlays
 }: IncomeViewProps) => {
@@ -128,6 +143,54 @@ export const IncomeView = ({
   const paymentTotal = visibleIncomes.reduce((sum, record) => sum + sumIncomeItemDtos(record.payments), 0);
   const deductionTotal = visibleIncomes.reduce((sum, record) => sum + sumIncomeItemDtos(record.deductions), 0);
   const recurringTotal = visibleIncomes.filter((record) => record.recurring).reduce((sum, record) => sum + netIncomeRecord(record), 0);
+
+  const monthIncomeTotal = monthIncomes.reduce((sum, record) => sum + netIncomeRecord(record), 0);
+  const monthlyBudgetTotal = data.monthlyBudgetTotal;
+  const budgetDiff = typeof monthlyBudgetTotal === 'number' ? monthIncomeTotal - monthlyBudgetTotal : null;
+  const budgetMobileValue =
+    budgetDiff === null
+      ? `${periodMonth.month}월 배분`
+      : monthIncomeTotal === 0 && monthlyBudgetTotal === 0
+        ? '수입 없음'
+        : budgetDiff === 0
+          ? '수입 일치'
+          : budgetDiff > 0
+            ? `추가 배정 ${formatCompactWon(budgetDiff)}`
+            : `초과 배정 ${formatCompactWon(-budgetDiff)}`;
+  const budgetDesktopValue =
+    budgetDiff === null
+      ? `${periodMonth.month}월 예산 조정`
+      : monthIncomeTotal === 0 && monthlyBudgetTotal === 0
+        ? '수입 없음'
+        : budgetDiff === 0
+          ? '수입과 일치'
+          : budgetDiff > 0
+            ? `추가 배정 ${formatWon(budgetDiff)}`
+            : `초과 배정 ${formatWon(-budgetDiff)}`;
+  const defaultBudgetDiff =
+    typeof defaultBudgetTotal === 'number' && typeof fixedIncomeCount === 'number' && fixedIncomeCount > 0 ? fixedIncomeTotal - defaultBudgetTotal : null;
+  const categoryMobileValue =
+    defaultBudgetDiff === null
+      ? activeCategoryCount == null
+        ? '기본 예산'
+        : `${activeCategoryCount}개`
+      : defaultBudgetDiff === 0
+        ? '예산 일치'
+        : defaultBudgetDiff > 0
+          ? `추가 배정 ${formatCompactWon(defaultBudgetDiff)}`
+          : `초과 배정 ${formatCompactWon(-defaultBudgetDiff)}`;
+  const categoryDesktopValue =
+    defaultBudgetDiff === null
+      ? activeCategoryCount == null
+        ? '분류·기본 예산'
+        : `분류 ${activeCategoryCount}개`
+      : defaultBudgetDiff === 0
+        ? '고정 수입과 일치'
+        : defaultBudgetDiff > 0
+          ? `추가 배정 ${formatWon(defaultBudgetDiff)}`
+          : `초과 배정 ${formatWon(-defaultBudgetDiff)}`;
+  const fixedMobileValue = fixedIncomeCount == null ? '반복 설정' : fixedIncomeCount === 0 ? '0건' : `${fixedIncomeCount}건(${formatCompactWon(fixedIncomeTotal)})`;
+  const fixedDesktopValue = fixedIncomeCount == null ? '반복 수입 설정' : fixedIncomeCount === 0 ? '등록 없음' : `${fixedIncomeCount}건(${formatWon(fixedIncomeTotal)})`;
 
   const summaryGroups = [
     [
@@ -200,9 +263,9 @@ export const IncomeView = ({
               <Tags aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0 flex flex-col gap-0.5">
-              <span className="truncate text-xs font-bold text-foreground md:text-sm">분류 관리</span>
-              <span className="text-[11px] font-semibold leading-snug text-positive break-keep md:hidden">기본 예산</span>
-              <span className="hidden truncate text-xs font-semibold text-positive md:inline">분류·기본 예산</span>
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">분류·기본 예산</span>
+              <span className="text-[11px] font-semibold leading-snug text-positive tabular-nums break-keep md:hidden">{categoryMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-positive tabular-nums md:inline">{categoryDesktopValue}</span>
             </div>
           </div>
           <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive md:block" />
@@ -223,9 +286,9 @@ export const IncomeView = ({
               <PieChart aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0 flex flex-col gap-0.5">
-              <span className="truncate text-xs font-bold text-foreground md:text-sm">월 예산 관리</span>
-              <span className="text-[11px] font-semibold leading-snug text-income break-keep md:hidden">{periodMonth.month}월 배분</span>
-              <span className="hidden truncate text-xs font-semibold text-income md:inline">{periodMonth.month}월 예산 조정</span>
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">{periodMonth.month}월 예산</span>
+              <span className="text-[11px] font-semibold leading-snug text-income tabular-nums break-keep md:hidden">{budgetMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-income tabular-nums md:inline">{budgetDesktopValue}</span>
             </div>
           </div>
           <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income md:block" />
@@ -248,8 +311,8 @@ export const IncomeView = ({
             </span>
             <div className="min-w-0 flex flex-col gap-0.5">
               <span className="truncate text-xs font-bold text-foreground md:text-sm">고정 수입</span>
-              <span className="text-[11px] font-semibold leading-snug text-warning break-keep md:hidden">반복 설정</span>
-              <span className="hidden truncate text-xs font-semibold text-warning md:inline">반복 수입 설정</span>
+              <span className="text-[11px] font-semibold leading-snug text-warning tabular-nums break-keep md:hidden">{fixedMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-warning tabular-nums md:inline">{fixedDesktopValue}</span>
             </div>
           </div>
           <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-warning md:block" />

@@ -337,6 +337,9 @@ export class IncomesMonthlyResponseDto {
 
   @ApiProperty({ type: [IncomeRecordDto] })
   incomes!: IncomeRecordDto[];
+
+  @ApiProperty()
+  monthlyBudgetTotal!: number;
 }
 
 export class AffectedMonthIncomeSummaryDto {

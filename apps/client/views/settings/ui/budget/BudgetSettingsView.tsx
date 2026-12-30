@@ -558,8 +558,11 @@ export const BudgetSettingsView = () => {
             {/* 모바일 목록 */}
             <div className="divide-y divide-border md:hidden">
               {activeCategories.map((category) => {
+                const originalBudget = toSafeInt(category.defaultBudget);
                 const currentBudget = getDraftBudget(category);
-                const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                const isValidInt = currentBudget !== null && Number.isSafeInteger(currentBudget);
+                const delta = isValidInt ? currentBudget - originalBudget : 0;
+                const adjustedValue = difference !== null && difference !== 0 && isValidInt ? currentBudget + difference : null;
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
@@ -582,6 +585,12 @@ export const BudgetSettingsView = () => {
                     </button>
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                        <span>기존 기본 예산</span>
+                        <span className={cn('font-semibold', delta !== 0 ? 'text-primary' : 'text-foreground')}>
+                          {delta !== 0 ? `${formatWon(originalBudget)} (${formatSignedWon(delta)})` : formatWon(originalBudget)}
+                        </span>
+                      </div>
                       {category.lastYearMonthlyAverageSpend !== null ? (
                         <div className="flex items-center justify-between gap-2 text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
@@ -634,35 +643,36 @@ export const BudgetSettingsView = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor={`mobile-budget-${category.id}`} className="shrink-0 text-xs text-muted-foreground">
                         기본 예산
                       </label>
-                      <NumberInput
-                        id={`mobile-budget-${category.id}`}
-                        size="md"
-                        placeholder="0"
-                        suffix="원"
-                        disabled={!canConfigure}
-                        wrapperClassName="w-40"
-                        value={getDraftBudget(category)}
-                        invalid={invalidBudgetIds.has(category.id)}
-                        onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
-                        onBlur={() => handleDraftBudgetBlur(category.id)}
-                      />
-                    </div>
-
-                    {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                          className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
-                        >
-                          {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
-                        </button>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                            className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                          >
+                            {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                          </Button>
+                        ) : null}
+                        <NumberInput
+                          id={`mobile-budget-${category.id}`}
+                          size="md"
+                          placeholder="0"
+                          suffix="원"
+                          disabled={!canConfigure}
+                          wrapperClassName="w-36 shrink-0 sm:w-40"
+                          value={getDraftBudget(category)}
+                          invalid={invalidBudgetIds.has(category.id)}
+                          onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
+                          onBlur={() => handleDraftBudgetBlur(category.id)}
+                        />
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -719,15 +729,21 @@ export const BudgetSettingsView = () => {
                     <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       당월 지출
                     </th>
-                    <th scope="col" className="w-36 px-3 py-list-y text-right font-medium">
+                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                      기존 예산
+                    </th>
+                    <th scope="col" className="w-48 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-56">
                       기본 예산
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {activeCategories.map((category) => {
+                    const originalBudget = toSafeInt(category.defaultBudget);
                     const currentBudget = getDraftBudget(category);
-                    const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                    const isValidInt = currentBudget !== null && Number.isSafeInteger(currentBudget);
+                    const delta = isValidInt ? currentBudget - originalBudget : 0;
+                    const adjustedValue = difference !== null && difference !== 0 && isValidInt ? currentBudget + difference : null;
                     const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
@@ -769,28 +785,39 @@ export const BudgetSettingsView = () => {
                         <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(toSafeInt(category.currentMonthSpent))}</span>
                         </td>
+                        <td className="px-2 py-list-y text-right tabular-nums">
+                          <div className="flex flex-col items-end">
+                            <span className="font-medium text-foreground whitespace-nowrap">{formatWon(originalBudget)}</span>
+                            {delta !== 0 ? (
+                              <span className={cn('text-[11px] font-semibold whitespace-nowrap', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>{formatSignedWon(delta)}</span>
+                            ) : null}
+                          </div>
+                        </td>
                         <td className="px-3 py-2">
-                          <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                                className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                              >
+                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                              </Button>
+                            ) : null}
                             <NumberInput
                               aria-label={`${category.name} 기본 예산`}
                               size="md"
                               placeholder="0"
                               suffix="원"
                               disabled={!canConfigure}
+                              wrapperClassName="w-36 shrink-0"
                               value={getDraftBudget(category)}
                               invalid={invalidBudgetIds.has(category.id)}
                               onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
                               onBlur={() => handleDraftBudgetBlur(category.id)}
                             />
-                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                                className="inline-flex cursor-pointer items-center rounded-md border border-primary/25 bg-primary-tint/40 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-all hover:border-primary/50 hover:bg-primary-tint active:scale-[0.97]"
-                              >
-                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
-                              </button>
-                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -804,16 +831,30 @@ export const BudgetSettingsView = () => {
       </Card>
 
       {!isReordering ? (
-        <div className="flex justify-end">
+        <div className="sticky bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 md:static md:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
+            onClick={() => {
+              setDraftBudgets({});
+              setInvalidBudgetIds(new Set());
+            }}
+            className="flex-1 gap-1.5 bg-card shadow-md md:flex-none md:min-w-28 md:shadow-none"
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            원래대로
+          </Button>
           <Button
             type="button"
             variant="primary"
             size="md"
-            className="w-full sm:w-auto"
+            className="flex-1 shadow-md md:flex-none md:min-w-28 md:shadow-none"
             disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
             onClick={() => void handleSaveDefaultBudgets()}
           >
-            {saveDefaultBudgets.isPending ? '저장 중…' : '기본 예산 저장'}
+            {saveDefaultBudgets.isPending ? '저장 중…' : '저장'}
           </Button>
         </div>
       ) : null}

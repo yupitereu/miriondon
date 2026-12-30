@@ -175,6 +175,22 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
   }
 
   const data = incomesQuery.data;
+  const activeCategories = ledgerSettingsQuery.data.categories?.filter((category) => category.status === 'active');
+  const activeCategoryCount = activeCategories?.length;
+  const defaultBudgetTotal = activeCategories?.reduce((total, category) => total + (Number(category.defaultBudget) || 0), 0);
+  const activeFixedIncomeRules = (ledgerSettingsQuery.data.recurringRules ?? []).filter((rule) => rule.kind === 'income' && rule.status === 'active');
+  const fixedIncomeTotal = activeFixedIncomeRules.reduce((total, rule) => {
+    if (rule.items.length > 0) {
+      return (
+        total +
+        rule.items.reduce((sum, item) => {
+          const amount = Number(item.amount) || 0;
+          return sum + (item.itemType === 'payment' ? amount : item.itemType === 'deduction' ? -amount : 0);
+        }, 0)
+      );
+    }
+    return total + (Number(rule.amount) || 0);
+  }, 0);
 
   return (
     <IncomeView
@@ -188,6 +204,10 @@ export const IncomeScreen = ({ initialPeriod }: { initialPeriod?: PeriodMonthVal
       onLedgerChange={setSelectedLedgerId}
       onAddIncome={editor.openCreate}
       onEditIncome={editor.openEdit}
+      activeCategoryCount={activeCategoryCount}
+      defaultBudgetTotal={defaultBudgetTotal}
+      fixedIncomeCount={activeFixedIncomeRules.length}
+      fixedIncomeTotal={fixedIncomeTotal}
       highlightedIncomeId={highlightedIncomeId}
       onOpenFixedSettings={() => router.push('/income/fixed')}
       overlays={editor.overlays}
