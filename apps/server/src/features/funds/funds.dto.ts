@@ -261,3 +261,31 @@ export class FundConfirmationsDto {
   @ApiProperty({ type: [FundConfirmationDto] }) items!: FundConfirmationDto[];
   @ApiProperty({ type: [FundSourceAccountDto] }) accounts!: FundSourceAccountDto[];
 }
+
+export class FundCardBillItemDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() merchant!: string;
+  @ApiProperty() transactionDate!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty({ enum: ['needs_preparation', 'pending', 'paid'] }) status!: 'needs_preparation' | 'pending' | 'paid';
+  @ApiPropertyOptional({ type: Number, nullable: true }) installmentNo?: number | null;
+  @ApiProperty() userMemberId!: string;
+}
+
+export class FundCardBillDto {
+  @ApiProperty() cardId!: string;
+  @ApiProperty() cardName!: string;
+  @ApiProperty() ownerMemberId!: string;
+  @ApiProperty() withdrawalDate!: string;
+  @ApiProperty() usagePeriod!: string;
+  @ApiProperty() totalAmount!: number;
+  @ApiProperty() paidCount!: number;
+  @ApiProperty() pendingCount!: number;
+  @ApiProperty({ type: [FundCardBillItemDto] }) items!: FundCardBillItemDto[];
+}
+
+export class FundsCardBillsResponseDto {
+  @ApiProperty() year!: number;
+  @ApiProperty() month!: number;
+  @ApiProperty({ type: [FundCardBillDto] }) bills!: FundCardBillDto[];
+}

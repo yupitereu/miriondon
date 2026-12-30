@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { getKstDateParts, getKstYearMonth } from '@repo/domain';
 import type { ExpensePaymentStatusCode } from '@repo/domain';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
@@ -27,6 +27,7 @@ import {
   operations
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { shiftMonth } from '../ledger-months/month-date';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { cycleKey, resolveCardBilling } from '../settlement/card-billing.calculator';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
@@ -34,7 +35,9 @@ import { SettlementTotalsService } from '../settlement/settlement-totals.service
 import { groupConfirmations, resolveConfirmation } from './confirmations.calculator';
 import type {
   ConfirmTransactionsInput,
+  FundCardBillDto,
   FundConfirmationsDto,
+  FundsCardBillsResponseDto,
   FundAccountMetaDto,
   FundAdjustedAccountDto,
   FundAdjustmentResponseDto,
@@ -401,6 +404,122 @@ export class FundsService {
       });
 
       return { ok: true, assetId: input.assetId, sourceAssetId: input.sourceAssetId ?? null, adjustment: nextAmount.toString() };
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  /** 선택한 월에 출금되는 신용카드별 결제대금과 포함 거래를 조회한다. */
+  async getCardBills(auth: AuthenticatedRequest['authenticated'], ledgerId: string, query: FundsQueryInput, secret: string): Promise<FundsCardBillsResponseDto> {
+    const { key, nameVersion } = await this.access.resolve(auth, ledgerId, secret);
+    try {
+      const kstNow = getKstYearMonth();
+      const year = query.year ?? kstNow.year;
+      const month = query.month ?? kstNow.month;
+      const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
+      const startMonth = shiftMonth(year, month, -3);
+      const endMonth = shiftMonth(year, month, 1);
+      const windowStart = `${startMonth.year}-${String(startMonth.month).padStart(2, '0')}-01`;
+      const windowEnd = `${endMonth.year}-${String(endMonth.month).padStart(2, '0')}-01`;
+
+      const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
+        cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
+
+      const [cardRows, cycles, rows] = await Promise.all([
+        this.db.orm
+          .select({ id: cards.id, day: cards.paymentDay, name: cards.displayNameCipher, issuer: cards.issuerCipher, ownerMemberId: cards.ownerMemberId })
+          .from(cards)
+          .where(and(eq(cards.ledgerId, ledgerId), eq(cards.cardType, 'credit'), ne(cards.status, 'deleted'))),
+        getCardBillingCycles(this.db),
+        this.db.orm
+          .select({
+            id: expenseOccurrences.id,
+            status: expenseOccurrences.status,
+            scheduledOn: expenseOccurrences.scheduledOn,
+            amount: expenseOccurrences.payableCipher,
+            installmentNo: expenseOccurrences.installmentNo,
+            budgetMonth: expenseOccurrences.budgetMonth,
+            transactionDate: expenses.transactionDate,
+            expenseId: expenses.id,
+            userMemberId: expenses.userMemberId,
+            merchant: expenses.merchantCipher,
+            cardId: expenses.cardId
+          })
+          .from(expenseOccurrences)
+          .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+          .where(
+            and(
+              eq(expenseOccurrences.ledgerId, ledgerId),
+              isNull(expenseOccurrences.deletedAt),
+              isNull(expenses.deletedAt),
+              isNotNull(expenses.cardId),
+              gte(expenseOccurrences.budgetMonth, windowStart),
+              lte(expenseOccurrences.budgetMonth, windowEnd)
+            )
+          )
+      ]);
+
+      const byCycle = new Map(cycles.map((c) => [cycleKey(c.issuer, c.paymentDay), c]));
+      const byCard = new Map(
+        cardRows.map((c) => [
+          c.id,
+          {
+            name: decrypt(c.name, 'cards', c.id, 'display_name') ?? '카드',
+            day: c.day,
+            ownerMemberId: c.ownerMemberId,
+            cycle: byCycle.get(cycleKey(decrypt(c.issuer, 'cards', c.id, 'issuer') ?? '', c.day ?? 0))
+          }
+        ])
+      );
+
+      const billsByKey = new Map<string, FundCardBillDto>();
+      for (const row of rows) {
+        if (!row.cardId) continue;
+        const card = byCard.get(row.cardId);
+        if (!card) continue;
+        const bill = card.day ? resolveCardBilling(row, card.day, card.cycle) : undefined;
+        const withdrawalDate = bill ? bill.withdrawalIso : (row.scheduledOn ?? row.transactionDate);
+        if (!withdrawalDate.startsWith(`${monthPrefix}-`)) continue;
+
+        const amount = Number(decrypt(row.amount, 'expense_occurrences', row.id, 'payable') ?? '0') || 0;
+        if (amount <= 0) continue;
+
+        const billKey = `${withdrawalDate}:${row.cardId}`;
+        const existing = billsByKey.get(billKey) ?? {
+          cardId: row.cardId,
+          cardName: card.name,
+          ownerMemberId: card.ownerMemberId,
+          withdrawalDate,
+          usagePeriod: bill?.usagePeriod ?? '',
+          totalAmount: 0,
+          paidCount: 0,
+          pendingCount: 0,
+          items: []
+        };
+        const status = row.status as 'needs_preparation' | 'pending' | 'paid';
+        existing.totalAmount += amount;
+        if (status === 'paid') existing.paidCount += 1;
+        else existing.pendingCount += 1;
+        existing.items.push({
+          id: row.id,
+          merchant: decrypt(row.merchant, 'expenses', row.expenseId, 'merchant') ?? '지출',
+          transactionDate: row.transactionDate,
+          amount,
+          status,
+          installmentNo: row.installmentNo,
+          userMemberId: row.userMemberId
+        });
+        billsByKey.set(billKey, existing);
+      }
+
+      const bills = Array.from(billsByKey.values())
+        .map((bill) => ({
+          ...bill,
+          items: bill.items.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate))
+        }))
+        .sort((a, b) => a.withdrawalDate.localeCompare(b.withdrawalDate) || b.totalAmount - a.totalAmount);
+
+      return { year, month, bills };
     } finally {
       key.fill(0);
     }

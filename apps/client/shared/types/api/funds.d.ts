@@ -99,6 +99,34 @@ export interface FundsMonthlyResponseDto {
   paymentMethodOptions: string[];
 }
 
+export interface FundCardBillItemDto {
+  id: string;
+  merchant: string;
+  transactionDate: string;
+  amount: number;
+  status: "needs_preparation" | "pending" | "paid";
+  installmentNo?: number | null;
+  userMemberId: string;
+}
+
+export interface FundCardBillDto {
+  cardId: string;
+  cardName: string;
+  ownerMemberId: string;
+  withdrawalDate: string;
+  usagePeriod: string;
+  totalAmount: number;
+  paidCount: number;
+  pendingCount: number;
+  items: FundCardBillItemDto[];
+}
+
+export interface FundsCardBillsResponseDto {
+  year: number;
+  month: number;
+  bills: FundCardBillDto[];
+}
+
 export interface FundAdjustmentResponseDto {
   ok: boolean;
   assetId: string;
