@@ -886,6 +886,9 @@ export const createEmptyExpenseDraft = (viewedMonth: PeriodMonthValue, context: 
 export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMonth: PeriodMonthValue): ExpenseFormDraft => {
   const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[record.status];
   const isInstallment = record.installmentNo !== null;
+  const isInstallmentPayoff = typeof record.installmentTotalCount === 'number' && record.installmentTotalCount >= 2 && record.installmentNo === null;
+  const splitGrossTotal = record.splits.reduce((sum, split) => sum + (Number(split.grossAmount) || 0), 0);
+  const splitDiscountTotal = record.splits.reduce((sum, split) => sum + (Number(split.discountAmount) || 0), 0);
   const firstTax = record.splits.map((s) => fromTaxFactsDto(s.taxFacts)).find(Boolean);
   return {
     id: record.id,
@@ -898,8 +901,8 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
     sourceKind: record.sourceKind,
     sourceRuleId: record.sourceRuleId,
     viewedMonth,
-    paymentAmount: Number(record.approvedAmount),
-    cardDiscount: Number(record.cardDiscount),
+    paymentAmount: isInstallmentPayoff && record.splits.length > 0 ? splitGrossTotal : Number(record.approvedAmount),
+    cardDiscount: isInstallmentPayoff && record.splits.length > 0 ? splitDiscountTotal : Number(record.cardDiscount),
     discountPerformanceRule: record.discountPerformanceRule,
     ...toPrepaidDraft(record),
     cardPoints: record.cardPoints !== null ? Number(record.cardPoints) : null,
@@ -916,6 +919,7 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
     paymentMethodKey: record.cardId ? `card:${record.cardId}` : `asset:${record.assetId ?? ''}`,
     transactionDate: parseIsoDate(record.transactionDate),
     paymentPlan: isInstallment ? 'installment' : 'lump-sum',
+    isInstallmentPayoff,
     installmentType: toInstallmentType(record.installmentKind),
     installmentMonths: record.installmentTotalCount ?? 3,
     installmentRound: record.installmentNo ?? 1,

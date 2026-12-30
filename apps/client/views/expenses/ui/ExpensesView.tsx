@@ -27,6 +27,13 @@ import { formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
+const formatCompactWon = (amount: number) => {
+  const abs = Math.abs(amount);
+  if (abs >= 100_000_000) return `${(abs / 100_000_000).toFixed(abs % 100_000_000 === 0 ? 0 : 1)}억`;
+  if (abs >= 10_000) return `${(abs / 10_000).toFixed(abs % 10_000 === 0 ? 0 : 1)}만`;
+  return formatWon(abs);
+};
+
 type ExpenseKind = 'regular' | 'fixed' | 'installment';
 
 const EXPENSE_KIND_LABELS: Record<ExpenseKind, string> = {
@@ -66,23 +73,30 @@ type ExpenseRowViewModel = {
   beforeDiscountAmount: number;
 };
 
-const renderExpenseAmount = ({ livingAmount, actualPaidAmount, recoveryTargetTotal }: ExpenseRowViewModel, muted = false) => (
-  <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-    <span className={cn('text-sm font-extrabold', muted ? 'text-expense/70' : 'text-expense')}>{formatWon(livingAmount)}</span>
-    {recoveryTargetTotal > 0 ? (
-      <div className="flex flex-col items-end text-[11px] font-medium leading-tight text-muted-foreground">
-        <span>실결제 {formatWon(actualPaidAmount)}</span>
-        <span>회수 총액 {formatWon(recoveryTargetTotal)}</span>
-      </div>
-    ) : null}
-  </div>
-);
+const renderExpenseAmount = ({ record, livingAmount, recoveryTargetTotal, monthlyDiscount }: ExpenseRowViewModel, muted = false) => {
+  const cardPoints = Number(record.cardPoints ?? 0);
+  const benefitParts: string[] = [];
+  if (monthlyDiscount > 0) benefitParts.push(`할인 ${formatWon(monthlyDiscount)}`);
+  if (Number.isFinite(cardPoints) && cardPoints > 0) benefitParts.push(`적립 ${cardPoints.toLocaleString('ko-KR')}P`);
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+      <span className={cn('text-sm font-extrabold', muted ? 'text-expense/70' : 'text-expense')}>{formatWon(livingAmount)}</span>
+      {benefitParts.length > 0 || recoveryTargetTotal > 0 ? (
+        <div className="flex flex-col items-end text-[11px] font-medium leading-tight text-muted-foreground">
+          {benefitParts.length > 0 ? <span className="whitespace-nowrap">{benefitParts.join(' · ')}</span> : null}
+          {recoveryTargetTotal > 0 ? <span className="whitespace-nowrap">회수 {formatWon(recoveryTargetTotal)}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const formatDateLabel = (date: string) => (date.length >= 10 ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—');
 
 const renderInstallmentBadge = (installmentLabel?: string) =>
   installmentLabel ? (
-    <Badge variant="wine" className="shrink-0 tabular-nums" aria-label={`할부 ${installmentLabel}회차`}>
+    <Badge variant="wine" className="shrink-0 tabular-nums" aria-label={installmentLabel === '선결제' ? '할부 선결제' : `할부 ${installmentLabel}회차`}>
       {installmentLabel}
     </Badge>
   ) : null;
@@ -98,6 +112,8 @@ export type ExpensesViewProps = {
   onLedgerChange: (ledgerId: string) => void;
   onAddExpense: () => void;
   onEditExpense: (record: ExpenseOccurrenceRecordDto) => void;
+  fixedExpenseCount?: number;
+  fixedExpenseTotal?: number;
   highlightedExpenseId?: string | null;
   overlays?: ReactNode;
 };
@@ -164,6 +180,8 @@ export const ExpensesView = ({
   onLedgerChange,
   onAddExpense,
   onEditExpense,
+  fixedExpenseCount,
+  fixedExpenseTotal = 0,
   highlightedExpenseId,
   overlays
 }: ExpensesViewProps) => {
@@ -186,8 +204,9 @@ export const ExpensesView = ({
     const viewedMonthPrefix = `${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`;
     return data.expenses.map((record) => {
       const isInstallment = record.installmentNo !== null;
-      const kind: ExpenseKind = isInstallment ? 'installment' : record.sourceKind === 'recurring' ? 'fixed' : 'regular';
-      const installmentLabel = isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}` : undefined;
+      const isInstallmentPayoff = typeof record.installmentTotalCount === 'number' && record.installmentTotalCount >= 2 && record.installmentNo === null;
+      const kind: ExpenseKind = isInstallment || isInstallmentPayoff ? 'installment' : record.sourceKind === 'recurring' ? 'fixed' : 'regular';
+      const installmentLabel = isInstallmentPayoff ? '선결제' : isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}` : undefined;
       const categoryItems = record.splits.map((s) => categoryById.get(s.categoryId)).filter((c): c is NonNullable<typeof c> => Boolean(c));
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
@@ -202,7 +221,8 @@ export const ExpensesView = ({
       const totalDiscount = Number(record.cardDiscount) || 0;
       const months = Math.max(2, record.installmentTotalCount ?? 3);
       const round = record.installmentNo ?? 1;
-      const monthlyDiscount = isInstallment ? Math.floor(totalDiscount / months) + (round === 1 ? totalDiscount % months : 0) : totalDiscount;
+      const splitDiscount = record.splits.reduce((sum, split) => sum + (Number(split.discountAmount) || 0), 0);
+      const monthlyDiscount = record.splits.length > 0 ? splitDiscount : isInstallment ? Math.floor(totalDiscount / months) + (round === 1 ? totalDiscount % months : 0) : totalDiscount;
       const payable = Number(record.payableAmount) || 0;
       const recoveryTargetTotal = record.recoveries.reduce((sum, rec) => sum + (Number(rec.targetAmount) || 0), 0);
       const uncollectedAmount = record.recoveries.reduce((sum, rec) => sum + Math.max(0, (Number(rec.targetAmount) || 0) - (Number(rec.receivedAmount) || 0)), 0);
@@ -236,7 +256,7 @@ export const ExpensesView = ({
         livingAmount,
         uncollectedAmount,
         recoveryTargetTotal,
-        approvedForMonth: !isInstallment || isApprovalMonth ? approved : 0,
+        approvedForMonth: isInstallmentPayoff ? 0 : !isInstallment || isApprovalMonth ? approved : 0,
         monthlyDiscount,
         beforeDiscountAmount: payable + monthlyDiscount
       };
@@ -484,8 +504,8 @@ export const ExpensesView = ({
     {
       href: '/expenses/fixed',
       label: '고정 지출',
-      mobileValue: '반복 설정',
-      desktopValue: '반복 지출 설정',
+      mobileValue: fixedExpenseCount == null ? '반복 설정' : fixedExpenseCount === 0 ? '0건' : `${fixedExpenseCount}건(${formatCompactWon(fixedExpenseTotal)})`,
+      desktopValue: fixedExpenseCount == null ? '반복 지출 설정' : fixedExpenseCount === 0 ? '등록 없음' : `${fixedExpenseCount}건(${formatWon(fixedExpenseTotal)})`,
       icon: Repeat,
       cardClass: 'border-warning/25 bg-linear-to-b from-warning-tint/35 to-card hover:border-warning/50 hover:from-warning-tint/55',
       iconClass: 'bg-warning-tint text-warning ring-1 ring-inset ring-warning/20',
@@ -832,7 +852,7 @@ export const ExpensesView = ({
                         실사용자
                       </th>
                     ) : null}
-                    <th scope="col" className="w-24 px-3 py-3 text-right font-medium whitespace-nowrap lg:w-28">
+                    <th scope="col" className="w-32 px-3 py-3 text-right font-medium whitespace-nowrap lg:w-36">
                       지출 금액
                     </th>
                     <th scope="col" className="w-12 py-3 pl-2 pr-4 text-center font-medium whitespace-nowrap lg:w-16">

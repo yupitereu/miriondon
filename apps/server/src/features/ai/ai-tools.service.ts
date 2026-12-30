@@ -1311,6 +1311,13 @@ export class AiToolsService {
         const effectiveAmount = categoryFilter ? (matchedCategoryAmount ?? 0) : Number.isFinite(payable) ? payable : 0;
         const taxFactsList = occSplits.map((s) => s.taxFacts).filter((t): t is Record<string, unknown> => Boolean(t));
 
+        const occurrencePointsRaw =
+          occurrence.cardPointsCipher != null
+            ? this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'card_points', occurrence.cardPointsCipher)
+            : occurrence.installmentNo == null || occurrence.installmentNo === 1
+              ? this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher)
+              : null;
+
         return {
           id: occurrence.id,
           ...(recurringRange ? { recurringIdentity: JSON.stringify([expense.userMemberId, expense.cardId, expense.assetId]) } : {}),
@@ -1319,7 +1326,7 @@ export class AiToolsService {
           ...(description ? { description } : {}),
           ...(memo ? { memo } : {}),
           amount: effectiveAmount,
-          ...(expense.cardPointsCipher ? { cardPoints: Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher)) } : {}),
+          ...(occurrencePointsRaw !== null ? { cardPoints: Number(occurrencePointsRaw) } : {}),
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', expense.id, 'prepaid_details', expense.prepaidDetailsCipher)),
           ...(Number.isFinite(approvedAmount) && approvedAmount > 0 && approvedAmount !== effectiveAmount ? { approvedAmount } : {}),
           ...(Number.isFinite(discountAmount) && discountAmount > 0 ? { discountAmount } : {}),
@@ -1851,6 +1858,7 @@ export class AiToolsService {
           payableCipher: expenseOccurrences.payableCipher,
           budgetMonth: expenseOccurrences.budgetMonth,
           installmentNo: expenseOccurrences.installmentNo,
+          occurrenceCardPointsCipher: expenseOccurrences.cardPointsCipher,
           discountAmountCipher: expenses.discountAmountCipher,
           prepaidDetailsCipher: expenses.prepaidDetailsCipher,
           cardPointsCipher: expenses.cardPointsCipher,
@@ -1912,7 +1920,12 @@ export class AiToolsService {
           budgetMonth: row.budgetMonth.slice(0, 7),
           installmentNo: row.installmentNo,
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'prepaid_details', row.prepaidDetailsCipher)),
-          cardPoints: row.cardPointsCipher ? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'card_points', row.cardPointsCipher)) : null,
+          cardPoints:
+            row.occurrenceCardPointsCipher != null
+              ? Number(this.decryptText(key, ledgerId, 'expense_occurrences', row.occurrenceId, 'card_points', row.occurrenceCardPointsCipher))
+              : (row.installmentNo == null || row.installmentNo === 1) && row.cardPointsCipher != null
+                ? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'card_points', row.cardPointsCipher))
+                : null,
           cardDiscount: Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'discount_amount', row.discountAmountCipher) ?? 0)
         });
       }

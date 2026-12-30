@@ -225,6 +225,7 @@ export class SettlementMonthlyService {
           payableCipher: expenseOccurrences.payableCipher,
           performanceState: expenseOccurrences.performanceState,
           performanceAmountCipher: expenseOccurrences.performanceAmountCipher,
+          occurrenceCardPointsCipher: expenseOccurrences.cardPointsCipher,
           cardId: expenses.cardId,
           ownerMemberId: expenses.ownerMemberId,
           sourceKind: expenses.sourceKind,
@@ -519,7 +520,13 @@ export class SettlementMonthlyService {
         const merchantBenefits = groupCardMerchantBenefits(allOccurrences, card.id, targetMonthDate, (occ) => ({
           merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
           discount: parseIntAmount(decrypt(occ.discountAmountCipher, 'expenses', occ.expenseId, 'discount_amount')),
-          points: parseIntAmount(decrypt(occ.cardPointsCipher, 'expenses', occ.expenseId, 'card_points'))
+          points: parseIntAmount(
+            occ.occurrenceCardPointsCipher != null
+              ? decrypt(occ.occurrenceCardPointsCipher, 'expense_occurrences', occ.occurrenceId, 'card_points')
+              : occ.installmentNo === null || occ.installmentNo === 1
+                ? decrypt(occ.cardPointsCipher, 'expenses', occ.expenseId, 'card_points')
+                : null
+          )
         }));
 
         let currPerf = 0;

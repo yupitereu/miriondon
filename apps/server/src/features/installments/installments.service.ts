@@ -337,7 +337,12 @@ export class InstallmentsService {
                 cardDiscount,
                 discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
                 ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
-                cardPoints,
+                cardPoints:
+                  occ.cardPointsCipher != null
+                    ? decrypt(occ.cardPointsCipher, 'expense_occurrences', occ.id, 'card_points')
+                    : occ.installmentNo === null || occ.installmentNo === 1
+                      ? cardPoints
+                      : null,
                 cardId: expense.cardId,
                 assetId: expense.assetId,
                 ownerMemberId: expense.ownerMemberId,
@@ -560,6 +565,19 @@ export class InstallmentsService {
           }
         }
 
+        const closedRoundIds = new Set(closedRounds.map((occ) => occ.id));
+        let consumedLegacyExpensePoints = false;
+        const transferredPoints = closedRounds.reduce((sum, occ) => {
+          if (occ.cardPointsCipher != null) {
+            return sum + parseIntAmount(this.crypto.decrypt(key, occ.cardPointsCipher, `ledger:${ledgerId}:expense_occurrences:${occ.id}:card_points:${nameVersion}`));
+          }
+          if (occ.installmentNo === 1 && joined.expense.cardPointsCipher != null && !consumedLegacyExpensePoints) {
+            consumedLegacyExpensePoints = true;
+            return sum + parseIntAmount(this.crypto.decrypt(key, joined.expense.cardPointsCipher, `ledger:${ledgerId}:expenses:${joined.expense.id}:card_points:${nameVersion}`));
+          }
+          return sum;
+        }, 0);
+
         await tx.insert(expenseOccurrences).values({
           id: payoffOccurrenceId,
           ledgerId,
@@ -580,8 +598,12 @@ export class InstallmentsService {
           updatedAt: now,
           deletedAt: null,
           performanceState,
-          performanceAmountCipher: performanceAmount !== null ? enc('expense_occurrences', payoffOccurrenceId, 'performance_amount', String(performanceAmount)) : null
+          performanceAmountCipher: performanceAmount !== null ? enc('expense_occurrences', payoffOccurrenceId, 'performance_amount', String(performanceAmount)) : null,
+          cardPointsCipher: transferredPoints > 0 ? enc('expense_occurrences', payoffOccurrenceId, 'card_points', String(transferredPoints)) : null
         });
+        if (consumedLegacyExpensePoints) {
+          await tx.update(expenses).set({ cardPointsCipher: null, updatedAt: now }).where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, joined.expense.id)));
+        }
 
         const roundSplits = await tx
           .select()
@@ -591,19 +613,25 @@ export class InstallmentsService {
 
         const templateSplits = roundSplits.filter((split) => split.occurrenceId === firstRound.id);
         const gross = (split: typeof expenseSplits.$inferSelect) => parseIntAmount(this.crypto.decrypt(key, split.grossCipher, `ledger:${ledgerId}:expense_splits:${split.id}:gross:${nameVersion}`));
+        const splitDiscount = (split: typeof expenseSplits.$inferSelect) =>
+          split.discountCipher != null ? parseIntAmount(this.crypto.decrypt(key, split.discountCipher, `ledger:${ledgerId}:expense_splits:${split.id}:discount:${nameVersion}`)) : 0;
+        const transferredDiscount = roundSplits.filter((split) => closedRoundIds.has(split.occurrenceId)).reduce((sum, split) => sum + splitDiscount(split), 0);
         const share = (amount: number, weight: number, total: number) => (total > 0 ? Number((BigInt(amount) * BigInt(weight)) / BigInt(total)) : 0);
         if (templateSplits.length > 0) {
           const baseTotal = templateSplits.reduce((sum, s) => sum + gross(s), 0);
           let allocatedPrincipal = 0;
+          let allocatedDiscount = 0;
           let allocatedFee = 0;
 
           await tx.insert(expenseSplits).values(
             templateSplits.map((split, index) => {
               const newSplitId = randomUUID();
               const rawGross = gross(split);
-              const nextGross = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : share(payoffPrincipal, rawGross, baseTotal);
+              const nextPrincipal = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : share(payoffPrincipal, rawGross, baseTotal);
+              const nextDiscount = index === templateSplits.length - 1 ? Math.max(0, transferredDiscount - allocatedDiscount) : share(transferredDiscount, rawGross, baseTotal);
               const nextFee = index === templateSplits.length - 1 ? Math.max(0, payoffFee - allocatedFee) : share(payoffFee, rawGross, baseTotal);
-              allocatedPrincipal += nextGross;
+              allocatedPrincipal += nextPrincipal;
+              allocatedDiscount += nextDiscount;
               allocatedFee += nextFee;
 
               const taxFactsRaw = split.taxFactsCipher ? this.crypto.decrypt(key, split.taxFactsCipher, `ledger:${ledgerId}:expense_splits:${split.id}:tax_facts:${nameVersion}`) : null;
@@ -612,8 +640,8 @@ export class InstallmentsService {
                 ledgerId,
                 occurrenceId: payoffOccurrenceId,
                 categoryId: split.categoryId,
-                grossCipher: enc('expense_splits', newSplitId, 'gross', String(nextGross))!,
-                discountCipher: enc('expense_splits', newSplitId, 'discount', '0')!,
+                grossCipher: enc('expense_splits', newSplitId, 'gross', String(nextPrincipal + nextDiscount))!,
+                discountCipher: enc('expense_splits', newSplitId, 'discount', String(nextDiscount))!,
                 feeCipher: enc('expense_splits', newSplitId, 'fee', String(nextFee))!,
                 sortOrder: index,
                 taxFactsCipher: taxFactsRaw !== null ? enc('expense_splits', newSplitId, 'tax_facts', taxFactsRaw) : null,

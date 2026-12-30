@@ -353,7 +353,12 @@ export class ExpensesService {
           cardDiscount: discountAmountStr,
           discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
           ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
-          cardPoints: decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points'),
+          cardPoints:
+            occurrence.cardPointsCipher != null
+              ? decrypt(occurrence.cardPointsCipher, 'expense_occurrences', occurrence.id, 'card_points')
+              : occurrence.installmentNo === null || occurrence.installmentNo === 1
+                ? decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points')
+                : null,
           cardId: expense.cardId,
           assetId: expense.assetId,
           ownerMemberId: expense.ownerMemberId,
@@ -566,7 +571,7 @@ export class ExpensesService {
       updatedAt: now,
       deletedAt: null,
       prepaidDetailsCipher: enc('expenses', expenseId, 'prepaid_details', encodePrepaidDetails(input)),
-      cardPointsCipher: points !== null ? enc('expenses', expenseId, 'card_points', String(points)) : null
+      cardPointsCipher: null
     };
     const plans: (typeof installments.$inferInsert)[] = [];
     const occurrences: (typeof expenseOccurrences.$inferInsert)[] = [];
@@ -656,7 +661,8 @@ export class ExpensesService {
         updatedAt: now,
         deletedAt: null,
         performanceState: perf.performanceState,
-        performanceAmountCipher: perf.performanceAmount !== null ? enc('expense_occurrences', occId, 'performance_amount', String(perf.performanceAmount)) : null
+        performanceAmountCipher: perf.performanceAmount !== null ? enc('expense_occurrences', occId, 'performance_amount', String(perf.performanceAmount)) : null,
+        cardPointsCipher: roundCfg.isFirst && points !== null ? enc('expense_occurrences', occId, 'card_points', String(points)) : null
       });
 
       const splitRowsToInsert: ExpenseSplitInput[] = roundCfg.isFirst ? input.splits : this.scaleSplitsForInstallmentRound(input.splits, roundCfg.principal);
@@ -853,14 +859,13 @@ export class ExpensesService {
       const result = await this.db.orm.transaction(async (tx) => {
         const affectedMonths = new Set<string>([existingOcc.budgetMonth, nextBudgetMonthDate]);
         const hasPlan = existingOcc.installmentNo !== null;
-        const [instRow] = hasPlan
-          ? await tx
-              .select()
-              .from(installments)
-              .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
-              .limit(1)
-          : [];
+        const [instRow] = await tx
+          .select()
+          .from(installments)
+          .where(and(eq(installments.ledgerId, ledgerId), eq(installments.expenseId, existingExpense.id)))
+          .limit(1);
         if (hasPlan && !instRow) throw new ConflictException('할부 정보가 변경되었어요.');
+        const isInstallmentPayoff = !hasPlan && Boolean(instRow);
         const siblingRows = hasPlan
           ? await tx
               .select()
@@ -924,6 +929,7 @@ export class ExpensesService {
             payableCipher: enc('expense_occurrences', existingOcc.id, 'payable', String(payable))!,
             performanceState: perf.performanceState,
             performanceAmountCipher: perf.performanceAmount !== null ? enc('expense_occurrences', existingOcc.id, 'performance_amount', String(perf.performanceAmount)) : null,
+            cardPointsCipher: points !== null ? enc('expense_occurrences', existingOcc.id, 'card_points', String(points)) : null,
             version: nextOccVersion,
             updatedAt: now
           })
@@ -944,11 +950,15 @@ export class ExpensesService {
             transactionDate: input.transactionDate,
             merchantCipher: enc('expenses', existingExpense.id, 'merchant', input.merchant.trim())!,
             memoCipher: enc('expenses', existingExpense.id, 'memo', input.memo?.trim() ? input.memo.trim() : null),
-            approvedAmountCipher: enc('expenses', existingExpense.id, 'approved_amount', String(approved))!,
-            discountAmountCipher: enc('expenses', existingExpense.id, 'discount_amount', String(discount))!,
-            discountPerformanceRule: isCard && discount > 0 ? (input.discountPerformanceRule ?? null) : null,
+            ...(!isInstallmentPayoff
+              ? {
+                  approvedAmountCipher: enc('expenses', existingExpense.id, 'approved_amount', String(approved))!,
+                  discountAmountCipher: enc('expenses', existingExpense.id, 'discount_amount', String(discount))!,
+                  discountPerformanceRule: isCard && discount > 0 ? (input.discountPerformanceRule ?? null) : null
+                }
+              : {}),
             ...(input.prepaidAmount !== undefined ? { prepaidDetailsCipher: enc('expenses', existingExpense.id, 'prepaid_details', encodePrepaidDetails(input)) } : {}),
-            cardPointsCipher: points !== null ? enc('expenses', existingExpense.id, 'card_points', String(points)) : null,
+            ...(existingOcc.installmentNo === null || existingOcc.installmentNo === 1 ? { cardPointsCipher: null } : {}),
             conditionId: method.kind === 'card' ? method.conditionId : null,
             version: nextExpenseVersion,
             updatedAt: now

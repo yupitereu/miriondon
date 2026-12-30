@@ -239,9 +239,8 @@ describe('ExpensesView', () => {
     expect(screen.getAllByText('준비 필요 1건').length).toBeGreaterThan(0);
     expect(screen.getAllByText('진행중 2건').length).toBeGreaterThan(0);
     expect(screen.getAllByText('48,000원').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('실결제 96,000원')).toHaveLength(2);
-    expect(screen.queryByText('실결제 50,000원')).toBeNull();
-    expect(screen.getAllByText('회수 총액 48,000원')).toHaveLength(2);
+    expect(screen.queryByText('실결제 96,000원')).toBeNull();
+    expect(screen.getAllByText('회수 48,000원')).toHaveLength(2);
     expect(screen.getAllByText('미회수 48,000원').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: '추가' }));
@@ -272,13 +271,36 @@ describe('ExpensesView', () => {
     );
 
     expect(screen.getAllByText('0원').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('회수 총액 96,000원')).toHaveLength(2);
-    expect(screen.getAllByText('실결제 100,000원')).toHaveLength(2);
+    expect(screen.getAllByText('회수 96,000원')).toHaveLength(2);
+    expect(screen.queryByText('실결제 100,000원')).toBeNull();
     expect(screen.getAllByText('−30,000원')).toHaveLength(2);
-    expect(screen.getAllByText('회수 총액 130,000원')).toHaveLength(2);
+    expect(screen.getAllByText('회수 130,000원')).toHaveLength(2);
     expect(screen.getAllByText('미회수 10,000원')).toHaveLength(1);
     expect(screen.getByText('소비성 −30,000원 · 저축성 50,000원')).toBeTruthy();
     expect(screen.getByText('20,000원')).toBeTruthy();
+  });
+
+  it('할인과 포인트 적립이 있으면 지출 금액 아래에 바로 표시한다', () => {
+    const data = makeData();
+    const first = data.expenses[0]!;
+    first.cardDiscount = '2000';
+    first.cardPoints = '500';
+    first.splits = first.splits.map((split, index) => (index === 0 ? { ...split, discountAmount: '2000' } : split));
+    render(
+      <ExpensesView
+        data={data}
+        memberProfiles={memberProfiles}
+        periodMonth={{ year: 2026, month: 11 }}
+        onChangePeriodMonth={vi.fn()}
+        ledgers={[{ id: 'ledger-1', name: '우리 가계부', iconKey: 'home', role: '소유자' }]}
+        activeLedgerId="ledger-1"
+        onLedgerChange={vi.fn()}
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText('할인 2,000원 · 적립 500P')).toHaveLength(2);
   });
 
   it('filters expenses by search query and resets filters', () => {

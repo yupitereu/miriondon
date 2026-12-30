@@ -177,7 +177,7 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       discountPerformanceRule,
       sourceKind: 'recurring',
       conditionId: method.kind === 'card' ? method.conditionId : null,
-      cardPointsCipher: points ? enc('card_points', points) : null
+      cardPointsCipher: null
     });
     const fundingAssetId = method.kind === 'asset' ? (rule.fundingAssetId ?? method.defaultFundingAssetId) : method.defaultFundingAssetId;
     const transfer = fundingAssetId !== method.paymentAssetId;
@@ -194,7 +194,8 @@ export const insertMonthSchedule = async (tx: Tx, crypto: CryptoService, key: Bu
       feeCipher: occ('fee', '0'),
       payableCipher: occ('payable', String(payable)),
       performanceState: perf?.performanceState ?? null,
-      performanceAmountCipher: perf?.performanceAmount == null ? null : occ('performance_amount', String(perf.performanceAmount))
+      performanceAmountCipher: perf?.performanceAmount == null ? null : occ('performance_amount', String(perf.performanceAmount)),
+      cardPointsCipher: points ? occ('card_points', points) : null
     });
     splitRows.push({
       id: splitId,

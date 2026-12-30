@@ -266,7 +266,12 @@ export class ReceivablesService {
         const memo = decrypt(expense.memoCipher, 'expenses', expense.id, 'memo');
         const approvedAmount = decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0';
         const cardDiscount = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
-        const cardPoints = decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points');
+        const cardPoints =
+          occurrence.cardPointsCipher != null
+            ? decrypt(occurrence.cardPointsCipher, 'expense_occurrences', occurrence.id, 'card_points')
+            : occurrence.installmentNo === null || occurrence.installmentNo === 1
+              ? decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points')
+              : null;
         const principal = decrypt(occurrence.principalCipher, 'expense_occurrences', occurrence.id, 'principal') ?? '0';
         const fee = decrypt(occurrence.feeCipher, 'expense_occurrences', occurrence.id, 'fee') ?? '0';
         const payable = decrypt(occurrence.payableCipher, 'expense_occurrences', occurrence.id, 'payable') ?? '0';

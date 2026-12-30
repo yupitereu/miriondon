@@ -589,6 +589,13 @@
       "when": 1798500960000,
       "tag": "0083_allow_cash_in_savings_deposit",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798586400000,
+      "tag": "0084_add_occurrence_card_points",
+      "breakpoints": true
     }
   ]
 }

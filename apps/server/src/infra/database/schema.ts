@@ -1678,7 +1678,9 @@ export const expenseOccurrences = app.table(
     /** 카드 실적 반영 상태: included(반영), excluded(제외), unknown(미확인). 카드 외 결제는 NULL */
     performanceState: text('performance_state'),
     /** 해당 회차에 사용자가 확인한 실적 인정 금액 암호문. NULL은 미확인, 0은 확인된 0원 */
-    performanceAmountCipher: bytea('performance_amount_cipher')
+    performanceAmountCipher: bytea('performance_amount_cipher'),
+    /** 해당 회차·선결제 건의 사용자 확인 포인트 적립량 암호문. NULL은 미확인, 0은 확인된 0포인트 */
+    cardPointsCipher: bytea('card_points_cipher')
   },
   (t) => [
     unique('expense_occurrences_ledger_id_id_unique').on(t.ledgerId, t.id),
