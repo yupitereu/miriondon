@@ -173,6 +173,12 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
 
 const parseBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
 
+const parseBooleanMap = (parsed: unknown): Record<string, boolean> | null => {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const entries = Object.entries(parsed as Record<string, unknown>).filter(([, value]) => typeof value === 'boolean');
+  return Object.fromEntries(entries) as Record<string, boolean>;
+};
+
 export const MonthlyCardStatusSection = ({
   ledgerId,
   visibleCards,
@@ -190,7 +196,11 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
-  const [includePlanned, setIncludePlanned] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:include-planned:${ledgerId}` : '', true, parseBoolean);
+  const [includePlannedByCard, setIncludePlannedByCard] = useStoredJson<Record<string, boolean>>(
+    ledgerId ? `miriondon:settlement:include-planned-by-card:${ledgerId}` : '',
+    {},
+    parseBooleanMap
+  );
   const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
@@ -205,7 +215,8 @@ export const MonthlyCardStatusSection = ({
     // 실적 기준만 바꾸고 적용 혜택과 카드 청구액은 유지한다. 분기·연간 실적은 월별 내역 합산으로 대체할 수 없다.
     const items = card.performanceItems ?? [];
     const hasPlanned = items.some((item) => item.planned) || card.rules.some((rule) => rule.amountThroughToday !== undefined);
-    const showActual = !includePlanned && hasPlanned;
+    const cardIncludePlanned = includePlannedByCard[card.id] ?? true;
+    const showActual = !cardIncludePlanned && hasPlanned;
     const visibleItems = showActual ? items.filter((item) => !item.planned) : items;
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
     const benefitTotals = getBenefitTotals(visibleBenefits);
@@ -231,7 +242,23 @@ export const MonthlyCardStatusSection = ({
           meta: showCardOwner ? <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" /> : undefined,
           totalAmount: showActual && items.length ? visibleItems.reduce((sum, item) => sum + item.performanceAmount, 0) : card.currentPerformance
         }}
-        stateLabel={hasPlanned ? (includePlanned ? '예상 실적' : '현재 실적') : undefined}
+        performanceHeaderAction={
+          hasPlanned ? (
+            <label
+              className="relative z-20 inline-flex cursor-pointer items-center gap-1 select-none"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Switch
+                aria-label={`${card.name} 예정 지출 포함`}
+                checked={cardIncludePlanned}
+                onCheckedChange={(checked) => setIncludePlannedByCard((prev) => ({ ...prev, [card.id]: checked }))}
+                wrapperClassName="min-h-0 min-w-0"
+                className="relative !h-4 !w-7 p-[2px] after:absolute after:-inset-2 [&>span]:!size-3 [&>span[data-state=checked]]:!translate-x-3"
+              />
+              <span className="text-[11px] font-medium text-muted-foreground">예정 포함</span>
+            </label>
+          ) : undefined
+        }
         paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}
         benefitSummary={
           hasRecordedBenefit ? (
@@ -268,10 +295,7 @@ export const MonthlyCardStatusSection = ({
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-3">
-        <div className="flex flex-wrap items-center gap-x-3">
-          <CardTitle>카드 현황</CardTitle>
-          <Switch label="예정 지출 포함" checked={includePlanned} onCheckedChange={setIncludePlanned} />
-        </div>
+        <CardTitle>카드 현황</CardTitle>
         <div className="flex flex-wrap gap-2">
           <FilterMultiSelect label="카드사" options={cardCompanyOptions} selected={cardCompanies} onChange={onChangeCardCompanies} />
         </div>

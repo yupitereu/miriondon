@@ -58,11 +58,12 @@ type CardPerformanceCardProps = {
   benefitDetails?: ReactNode;
   performanceDetails?: ReactNode;
   stateLabel?: string;
+  performanceHeaderAction?: ReactNode;
   period?: { month: number; previousMonth: number; previousAmount: number | null };
   onEditCard?: () => void;
 };
 
-export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, period, onEditCard }: CardPerformanceCardProps) => {
+export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, performanceHeaderAction, period, onEditCard }: CardPerformanceCardProps) => {
   const { totalAmount } = card;
 
   const resolvedRules: CardPerformanceRuleProgress[] =
@@ -351,7 +352,10 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
 
       {!isAllNoCondition ? (
         <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-          <p className="text-xs font-bold text-foreground">{performanceSectionTitle}</p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-bold text-foreground">{performanceSectionTitle}</p>
+            {performanceHeaderAction}
+          </div>
           <div className="divide-y divide-border/60">
             {resolvedRules
               .filter((rule) => !rule.isNoCondition)

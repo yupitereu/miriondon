@@ -53,10 +53,10 @@ const mount = () =>
       />
     </QueryClientProvider>
   );
-it('예정 지출 전환 시 월간 및 분기 실적만 변경하고 기준을 저장한다', () => {
+it('예정 지출 전환 시 월간 및 분기 실적만 변경하고 카드별 기준을 저장한다', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   mount();
-  const toggle = screen.getByRole('switch', { name: '예정 지출 포함' });
+  const toggle = screen.getAllByRole('switch', { name: '생활카드 예정 지출 포함' })[0]!;
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   expect(screen.getAllByText('270,000원').length).toBeGreaterThan(0);
   expect(screen.getAllByText(/30,000원 남음/).length).toBeGreaterThan(0);
@@ -67,13 +67,13 @@ it('예정 지출 전환 시 월간 및 분기 실적만 변경하고 기준을 
   expect(screen.getAllByText(/310,000원/).length).toBeGreaterThan(0);
   cleanup();
   mount();
-  expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+  expect(screen.getAllByRole('switch', { name: '생활카드 예정 지출 포함' })[0]!.getAttribute('aria-checked')).toBe('false');
 });
 
 it.each([true, false])('같은 실적 목록에서 예정 거래를 표시하거나 제외한다 (%s)', async (include) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   mount();
-  if (!include) fireEvent.click(screen.getByRole('switch'));
+  if (!include) fireEvent.click(screen.getAllByRole('switch', { name: '생활카드 예정 지출 포함' })[0]!);
   fireEvent.click(screen.getAllByRole('button', { name: '생활카드 카드 혜택 보기' })[0]!);
   fireEvent.click(await screen.findByRole('button', { name: /합계/ }));
   expect(screen.getByText('마트')).toBeTruthy();
