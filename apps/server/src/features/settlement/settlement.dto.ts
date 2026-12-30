@@ -166,6 +166,7 @@ export class SettlementCardRuleDto {
   @ApiPropertyOptional() periodCaption?: string;
   @ApiPropertyOptional() isNoCondition?: boolean;
   @ApiPropertyOptional({ type: SettlementCardAppliedRuleDto }) applied?: SettlementCardAppliedRuleDto;
+  @ApiPropertyOptional({ type: Number, nullable: true, description: '예정 거래가 있는 경우 오늘까지의 규칙별 실적. 확인 불가는 null' }) amountThroughToday?: number | null;
   @ApiProperty({ type: Number, nullable: true }) currentAmount!: number | null;
   @ApiProperty({ type: [SettlementCardTierDto] }) tiers!: SettlementCardTierDto[];
 }
@@ -184,6 +185,7 @@ export class SettlementCardMerchantBenefitDto {
 }
 
 export class SettlementCardPerformanceItemDto {
+  @ApiPropertyOptional({ description: '한국 날짜 기준 미래 거래' }) planned?: boolean;
   @ApiProperty({ format: 'uuid' }) occurrenceId!: string;
   @ApiProperty() transactionDate!: string;
   @ApiProperty() merchant!: string;

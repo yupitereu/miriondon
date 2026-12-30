@@ -1,7 +1,7 @@
 'use client';
 
 import { FilterMultiSelect, type PeriodMonthValue } from '@repo/ui-composition';
-import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
+import { Badge, Card, CardContent, CardHeader, CardTitle, Switch, cn } from '@repo/ui-core';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, CreditCard } from 'lucide-react';
 import { useState } from 'react';
@@ -152,11 +152,16 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                     <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
-                    <span className="font-medium text-foreground break-keep">{item.merchant}</span>
+                    <span className={cn('font-medium break-keep', item.planned ? 'text-muted-foreground' : 'text-foreground')}>{item.merchant}</span>
+                    {item.planned && (
+                      <Badge size="sm" variant="neutral">
+                        예정
+                      </Badge>
+                    )}
                   </div>
                   {item.payableAmount !== item.performanceAmount ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p> : null}
                 </div>
-                <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatWon(item.performanceAmount)}</span>
+                <span className={cn('shrink-0 tabular-nums', item.planned ? 'text-muted-foreground' : 'font-semibold text-foreground')}>{formatWon(item.performanceAmount)}</span>
               </li>
             ))}
           </ul>
@@ -185,6 +190,7 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
+  const [includePlanned, setIncludePlanned] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:include-planned:${ledgerId}` : '', true, parseBoolean);
   const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
@@ -196,6 +202,11 @@ export const MonthlyCardStatusSection = ({
   const editingCard = editingCardId ? (settingsQuery.data?.cards.find((item) => item.id === editingCardId) ?? null) : null;
 
   const renderCard = (card: SettlementCardItem) => {
+    // 실적 기준만 바꾸고 적용 혜택과 카드 청구액은 유지한다. 분기·연간 실적은 월별 내역 합산으로 대체할 수 없다.
+    const items = card.performanceItems ?? [];
+    const hasPlanned = items.some((item) => item.planned) || card.rules.some((rule) => rule.amountThroughToday !== undefined);
+    const showActual = !includePlanned && hasPlanned;
+    const visibleItems = showActual ? items.filter((item) => !item.planned) : items;
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
     const benefitTotals = getBenefitTotals(visibleBenefits);
     const hasRecordedBenefit = benefitTotals.discount > 0 || benefitTotals.points > 0;
@@ -213,13 +224,14 @@ export const MonthlyCardStatusSection = ({
           plateLabel: card.plateLabel,
           kind: card.cardType,
           tiers: card.tiers,
-          rules: card.rules,
+          rules: showActual ? card.rules.map((rule) => (rule.amountThroughToday === undefined ? rule : { ...rule, currentAmount: rule.amountThroughToday })) : card.rules,
           needsReview: card.needsReview,
           benefitDescription: card.benefitDescription,
           officialUrl: card.officialUrl,
           meta: showCardOwner ? <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" /> : undefined,
-          totalAmount: card.currentPerformance
+          totalAmount: showActual && items.length ? visibleItems.reduce((sum, item) => sum + item.performanceAmount, 0) : card.currentPerformance
         }}
+        stateLabel={hasPlanned ? (includePlanned ? '예상 실적' : '현재 실적') : undefined}
         paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}
         benefitSummary={
           hasRecordedBenefit ? (
@@ -230,7 +242,7 @@ export const MonthlyCardStatusSection = ({
           ) : undefined
         }
         benefitDetails={hasRecordedBenefit ? <CollapsibleBenefitSection month={periodMonth.month} visibleBenefits={visibleBenefits} totals={benefitTotals} /> : undefined}
-        performanceDetails={card.performanceItems?.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={card.performanceItems} /> : undefined}
+        performanceDetails={visibleItems.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={visibleItems} /> : undefined}
         period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: card.previousPerformance }}
         onEditCard={() => setEditingCardId(card.id)}
       />
@@ -256,7 +268,10 @@ export const MonthlyCardStatusSection = ({
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-3">
-        <CardTitle>카드 현황</CardTitle>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <CardTitle>카드 현황</CardTitle>
+          <Switch label="예정 지출 포함" checked={includePlanned} onCheckedChange={setIncludePlanned} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <FilterMultiSelect label="카드사" options={cardCompanyOptions} selected={cardCompanies} onChange={onChangeCardCompanies} />
         </div>

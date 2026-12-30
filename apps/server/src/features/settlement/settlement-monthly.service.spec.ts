@@ -1,5 +1,5 @@
 import { resolveCardBilling } from './card-billing.calculator';
-import { groupAccountPayments, groupCardMerchantBenefits, hasIncompleteCardConditions } from './settlement-monthly.service';
+import { groupAccountPayments, groupCardMerchantBenefits, hasIncompleteCardConditions, performanceThroughToday, quarterPerformance } from './settlement-monthly.service';
 
 it('선택 월과 카드의 원거래를 중복 없이 거래처별로 합산한다', () => {
   const first = { expenseId: '1', cardId: 'card', transactionDate: '2026-12-01', merchant: '카페', discount: 1000, points: 20 };
@@ -91,4 +91,21 @@ it('출금월별로 같은 카드와 계좌의 미납 거래만 합산하고 비
     },
     { accountId: 'b', totalDue: 0, previousMonthUnpaid: 200, entries: [], previousMonthEntries: [{ date: '12.15' }, { date: '12.20', kind: 'transfer', name: '실손보험료' }] }
   ]);
+});
+
+it('예정 여부만 바뀌면 같은 거래를 한 번만 합산하고 예정만 있는 달도 구분한다', () => {
+  const bill = { planned: true, performanceAmount: 55000 };
+  const store = { planned: false, performanceAmount: 215000 };
+  expect(performanceThroughToday([bill])).toEqual({ amountThroughToday: 0 });
+  expect(performanceThroughToday([store, bill])).toEqual({ amountThroughToday: 215000 });
+  expect(performanceThroughToday([store, { ...bill, planned: false }])).toEqual({});
+});
+
+it('분기 내 예정 거래만 빼고 이전 달 실적과 미확인 상태를 보존한다', () => {
+  const prior = { month: '2026-04-01', state: 'included', amount: 200000, planned: false };
+  const planned = { month: '2026-05-01', state: 'included', amount: 55000, planned: true };
+  const range = ['2026-04-01', '2026-05-01'] as const;
+  expect(quarterPerformance([prior, planned], ...range)).toEqual({ currentAmount: 255000, amountThroughToday: 200000 });
+  expect(quarterPerformance([prior, { ...planned, amount: null }], ...range)).toEqual({ currentAmount: null, amountThroughToday: 200000 });
+  expect(quarterPerformance([prior, { ...planned, state: 'excluded' }, { ...planned, month: '2026-06-01' }], ...range)).toEqual({ currentAmount: 200000 });
 });
