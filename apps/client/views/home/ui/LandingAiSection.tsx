@@ -6,6 +6,7 @@ import { BatteryFull, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FileS
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 
+import { LandingActionHint } from './LandingActionHint';
 import { examples, LandingAiReply, sampleAccounts } from './LandingAiReply';
 import { LandingNotice } from './LandingNotice';
 import { LandingStory } from './LandingStory';
@@ -468,7 +469,7 @@ export const LandingAiSection = () => (
       }
       centered
     >
-      <p>주제를 고른 뒤 ‘전송하기’를 눌러 보세요.</p>
+      <LandingActionHint>주제를 고른 뒤 ‘전송하기’를 눌러 보세요.</LandingActionHint>
     </LandingStory>
     <LandingStory
       id="cardDemo"

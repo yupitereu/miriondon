@@ -1,9 +1,10 @@
 'use client';
 
 import { Badge, cn } from '@repo/ui-core';
-import { CheckCircle2, Circle, MousePointerClick } from 'lucide-react';
+import { CheckCircle2, Circle } from 'lucide-react';
 import { useState } from 'react';
 
+import { LandingActionHint } from './LandingActionHint';
 import { LandingNotice } from './LandingNotice';
 
 import { formatWon } from '@/shared/lib';
@@ -47,10 +48,9 @@ export const LandingSplitBillSimulator = () => {
             {friends.length}명 중 {received.length}명 회수 완료
           </span>
         </div>
-        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-          <MousePointerClick aria-hidden className="size-4 shrink-0" />
-          돈을 보낸 친구를 눌러 보세요.
-        </p>
+        <div className="mt-1.5">
+          <LandingActionHint>돈을 보낸 친구를 눌러 보세요.</LandingActionHint>
+        </div>
         <ul className="mt-2 divide-y divide-border">
           {friends.map(({ name, amount }) => {
             const done = received.includes(name);

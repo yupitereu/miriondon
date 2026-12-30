@@ -12,17 +12,29 @@ import { formatWon } from '@/shared/lib';
 const cardName = '미리 생활카드';
 const benefitGuide = [
   {
-    title: '카페 · 주유 10% 할인',
-    description: '12월 실적이 31만 원으로 30만 원을 넘어, 1월에는 카페와 주유소에서 쓴 금액의 10%를 할인받아요.',
+    title: '카페 · 주유 10% 청구 할인',
+    description: '전월 이용 실적 30만 원 이상 시 국내 커피전문점·주유소 결제 금액의 10%를 청구 할인해요.',
     details: [
-      { label: '동네카페', value: '30,000원 이용 → 3,000원 할인' },
-      { label: '우리주유소', value: '50,000원 이용 → 5,000원 할인' }
+      { label: '적용 업종', value: '커피전문점, 국내 주유소(LPG 제외)' },
+      { label: '월 통합 한도', value: '1단계 1만 원 · 2단계 2만 원 · 3단계 3만 원' },
+      { label: '이용 조건', value: '건당 5,000원 이상 결제 시 적용' }
     ]
   },
   {
-    title: '마트 1% 적립',
-    description: '같은 실적 조건으로 마트에서 쓴 금액의 1%가 포인트로 쌓여요.',
-    details: [{ label: '한집마트', value: '120,000원 이용 → 1,200P 적립' }]
+    title: '마트 1% ~ 2% 포인트 적립',
+    description: '전월 실적 구간에 따라 대형마트·슈퍼마켓 결제 금액의 1% ~ 2%를 포인트로 적립해요.',
+    details: [
+      { label: '적립률', value: '1단계 1% · 2단계 1.5% · 3단계 2% (월 최대 30,000P)' },
+      { label: '제외 대상', value: '상품권·기프트카드 구매, 임대매장 결제' }
+    ]
+  },
+  {
+    title: '전월 실적 산정 기준',
+    description: '전월 1일 ~ 말일 승인 금액을 기준으로 산정하며, 이동통신 요금 자동납부 금액이 실적에 포함돼요.',
+    details: [
+      { label: '실적 포함', value: '국내외 일시불·할부, 이동통신 요금 자동납부' },
+      { label: '실적 제외', value: '국세·지방세, 공과금, 상품권, 단기카드대출' }
+    ]
   }
 ];
 const tiers = [
@@ -30,8 +42,24 @@ const tiers = [
     step: 1,
     threshold: 300_000,
     benefits: [
-      { name: '카페 · 주유', limit: '10% 할인' },
+      { name: '카페 · 주유', limit: '10% 할인 (월 1만 원)' },
       { name: '마트', limit: '1% 적립' }
+    ]
+  },
+  {
+    step: 2,
+    threshold: 600_000,
+    benefits: [
+      { name: '카페 · 주유', limit: '10% 할인 (월 2만 원)' },
+      { name: '마트', limit: '1.5% 적립' }
+    ]
+  },
+  {
+    step: 3,
+    threshold: 1_000_000,
+    benefits: [
+      { name: '카페 · 주유', limit: '10% 할인 (월 3만 원)' },
+      { name: '마트', limit: '2% 적립' }
     ]
   }
 ];
@@ -192,19 +220,47 @@ export const LandingCardPerformanceSimulator = () => {
 
 export const LandingCardBenefitSimulator = () => (
   <Preview>
-    <div className="grid gap-5 sm:grid-cols-2">
-      <div className="space-y-3">
-        <Badge variant="neutral">{cardName} · 1월</Badge>
-        <Amount label="받은 할인" value={8000} highlight />
-        <Amount label="적립 포인트" value="1,200P" />
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-bold">{cardName} · 1월 받은 혜택</h3>
+      <Badge variant="neutral">가상 카드 예시</Badge>
+    </div>
+    <div className="grid grid-cols-2 gap-2.5">
+      <div className="rounded-xl bg-primary-tint/45 px-3.5 py-3">
+        <p className="text-xs font-semibold text-muted-foreground">이번 달 받은 할인</p>
+        <strong className="mt-1 block text-lg font-extrabold text-primary">8,000원</strong>
       </div>
-      <div className="space-y-3">
-        <Amount label="동네카페" value="3,000원 할인" />
-        <Amount label="우리주유소" value="5,000원 할인" />
-        <Amount label="한집마트" value="1,200P 적립" />
+      <div className="rounded-xl bg-positive-tint/45 px-3.5 py-3">
+        <p className="text-xs font-semibold text-muted-foreground">이번 달 적립 포인트</p>
+        <strong className="mt-1 block text-lg font-extrabold text-positive">1,200P</strong>
       </div>
     </div>
-    <p className="text-xs text-muted-foreground">지난달 실적을 채워 이번 달에 받은 혜택이에요. 가계부에 기록한 금액과 포인트를 합산했어요.</p>
+    <div className="border-t border-border pt-3">
+      <p className="mb-1.5 text-xs font-bold text-muted-foreground">거래처별 합산</p>
+      <ul className="divide-y divide-border/70">
+        <li className="flex items-center justify-between gap-2 py-2">
+          <span className="flex items-center gap-1.5">
+            <span className="font-medium text-foreground">동네카페</span>
+            <span className="text-xs text-muted-foreground">3건</span>
+          </span>
+          <strong className="text-primary">3,000원 할인</strong>
+        </li>
+        <li className="flex items-center justify-between gap-2 py-2">
+          <span className="flex items-center gap-1.5">
+            <span className="font-medium text-foreground">우리주유소</span>
+            <span className="text-xs text-muted-foreground">2건</span>
+          </span>
+          <strong className="text-primary">5,000원 할인</strong>
+        </li>
+        <li className="flex items-center justify-between gap-2 py-2">
+          <span className="flex items-center gap-1.5">
+            <span className="font-medium text-foreground">한집마트</span>
+            <span className="text-xs text-muted-foreground">2건</span>
+          </span>
+          <strong className="text-positive">1,200P 적립</strong>
+        </li>
+      </ul>
+    </div>
+    <p className="text-xs text-muted-foreground">같은 거래처에서 여러 번 받은 혜택도 한 줄로 합산해요. 카페·주유 월 통합 한도가 1만 원이라면 2,000원 더 할인받을 수 있다는 걸 바로 확인할 수 있어요.</p>
   </Preview>
 );
 

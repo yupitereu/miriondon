@@ -3,15 +3,20 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 const guides: Record<string, [string, string]> = {
-  why: ['ai-assistant', '캡처와 파일로 AI 가계부 쓰는 법'],
-  cardDemo: ['data-integrity-vs-auto-input', '카드 내역 중복과 누락 확인하기'],
-  funds: ['card-budget', '신용카드 결제일에 맞춰 카드값 준비하기'],
-  cashCheck: ['fixed-expenses', '월세와 통신비를 고정 지출로 등록하기'],
-  split: ['split-bill', '더치페이 후 친구별로 받을 돈 기록하기'],
-  performance: ['card-performance', '신용카드 전월 실적과 혜택 확인하기'],
-  installments: ['installments', '할부 등록과 월별 청구액 확인 방법'],
-  sharedFamily: ['shared-ledger', '부부 공동 가계부에 가족 초대하기'],
-  security: ['no-bank-link-budget', '계좌 연동 없이 가계부 시작하기']
+  why: ['ai-assistant', '꿀이에게 카드 내역 보내고 검토해서 저장하기'],
+  cardDemo: ['data-integrity-vs-auto-input', '빠진 지출 찾고 중복 없이 수정하기'],
+  remember: ['ai-rules', '꿀이가 참고할 우리 집 분류 기준 저장하기'],
+  funds: ['card-budget', '신용카드값 옮기고 납부 상태 바꾸기'],
+  cashCheck: ['balances', '통장 잔액과 앞으로 빠질 돈 확인하기'],
+  split: ['split-bill', '친구별로 나누고 받은 돈만 회수 처리하기'],
+  cards: ['card-search', '검색에 없는 카드 찾기'],
+  performance: ['card-performance', '카드 실적과 적용 혜택 확인하기'],
+  benefits: ['card-benefits', '할인과 적립을 한 거래에 기록하기'],
+  installments: ['installments', '할부 등록하고 월별로 나갈 돈 확인하기'],
+  family: ['family-records', '혼자서 가족 통장과 지출 관리하기'],
+  sharedFamily: ['shared-ledger', '부부·가족을 공동 가계부에 초대하기'],
+  pricing: ['ai-credits', '플랜과 남은 AI 크레딧 확인하기'],
+  security: ['no-bank-link-budget', '빈 가계부 만들고 첫 통장 등록하기']
 };
 
 const backgrounds = {

@@ -140,11 +140,13 @@ export const LandingFeatures = () => (
         }
         example={<LandingCardBenefitSimulator />}
       >
-        <p>커피 마실 때 받은 할인부터 장 볼 때 쌓인 포인트까지, 하나씩 더해 본 적 있나요?</p>
+        <p>
+          배달·쇼핑몰·카페처럼 영역마다 월 할인 한도가 따로 있는데, <strong>이번 달에 얼마나 더 할인받을 수 있는지</strong> 알려면 해당 가맹점 결제만 일일이 찾아 더해 봐야 하죠.
+        </p>
         <p>
           지출을 적을 때 할인 금액과 적립 포인트를 함께 남겨 두세요.
           <span className="block text-balance">
-            월별 결산에서 카드마다 <strong>어디서 얼마나 할인받고 적립했는지</strong> 볼 수 있어요.
+            월별 결산에서 카드마다 <strong>같은 거래처끼리 할인과 적립을 합산해</strong> 보여 주니, 남은 할인 한도까지 바로 가늠할 수 있어요.
           </span>
         </p>
       </LandingStory>
@@ -183,7 +185,7 @@ export const LandingFeatures = () => (
         <>
           “아까 그 금액이 얼마였지?”
           <br />
-          계산기 앱을 또 열었나요?
+          계산기 앱과 번갈아 보고 있나요?
         </>
       }
       example={<LandingFinanceCalculatorSimulator />}

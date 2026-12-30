@@ -2,9 +2,9 @@
 
 import { PaymentStatusChip } from '@repo/ui-composition';
 import { Badge, cn } from '@repo/ui-core';
-import { MousePointerClick } from 'lucide-react';
 import { useState } from 'react';
 
+import { LandingActionHint } from './LandingActionHint';
 import { LandingNotice } from './LandingNotice';
 import { renderLandingNumbers } from './landing-numbers';
 
@@ -47,10 +47,7 @@ export const LandingFundingSimulator = () => {
           <p className="font-semibold text-foreground">결제 통장에 얼마나 옮겨 뒀나요?</p>
           <p className="mt-1 text-muted-foreground tabular-nums">{renderLandingNumbers('다음 출금일 · 12.14 (공휴일 반영)')}</p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary-tint px-2.5 py-1 text-[11px] font-bold text-primary ring-1 ring-inset ring-primary/20">
-          <MousePointerClick aria-hidden="true" className="size-3 shrink-0" />
-          항목을 눌러 상태 전환
-        </span>
+        <LandingActionHint>항목을 눌러 상태 전환</LandingActionHint>
       </div>
       <div className="space-y-1.5 border-t border-border/70 pt-2.5">
         {INITIAL_FUNDING_ITEMS.map((item) => {

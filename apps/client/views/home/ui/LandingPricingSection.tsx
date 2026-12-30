@@ -9,9 +9,9 @@ export const LandingPricingSection = () => (
       eyebrow="혼자 쓰는 가계부 · 월 0원"
       title={
         <>
-          꿀이 크레딧을 다 쓰면
+          유료 플랜이 없으면
           <br />
-          가계부도 못 쓰나요?
+          기능이 많이 제한되나요?
         </>
       }
       example={

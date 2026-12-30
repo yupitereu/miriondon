@@ -1,5 +1,7 @@
 'use client';
 
+import { LandingActionHint } from './LandingActionHint';
+
 import { formatWon } from '@/shared/lib';
 import { FloatingCalculator } from '@/widgets/app-shell';
 
@@ -13,7 +15,7 @@ const ITEMS = [
 /** 서비스의 실제 플로팅 계산기를 체험 섹션에 그대로 배치해 금액 선택과 계산을 시연한다. */
 export const LandingFinanceCalculatorSimulator = () => (
   <div className="space-y-3 text-sm tabular-nums">
-    <h3 className="font-bold">아래 ‘화면에서 금액 선택’을 누른 뒤 여행 경비를 골라 보세요.</h3>
+    <LandingActionHint>아래 ‘화면에서 금액 선택’을 누른 뒤 여행 경비를 골라 보세요.</LandingActionHint>
     <ul className="grid grid-cols-2 gap-2">
       {ITEMS.map((item) => (
         <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-card px-3 py-2 text-left">
