@@ -2,7 +2,7 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ArrowLeft, ChevronDown, ChevronRight, ClipboardCheck, Home, List, Menu, MessageSquarePlus, Plus, Settings, Wallet, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Home, List, Menu, MessageSquarePlus, Plus, Settings, Wallet, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -258,8 +258,13 @@ export const MobileBottomNav = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [addMenuOpen]);
 
-  const mobileLeftItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(0, 2).includes(item.key));
-  const mobileRightItems = APP_NAV_ITEMS.filter((item) => MOBILE_PRIMARY_NAV_KEYS.slice(2).includes(item.key));
+  const navItemsByKey = new Map(APP_NAV_ITEMS.map((item) => [item.key, item]));
+  const mobileLeftItems = MOBILE_PRIMARY_NAV_KEYS.slice(0, 2)
+    .map((key) => navItemsByKey.get(key))
+    .filter((item): item is (typeof APP_NAV_ITEMS)[number] => Boolean(item));
+  const mobileRightItems = MOBILE_PRIMARY_NAV_KEYS.slice(2)
+    .map((key) => navItemsByKey.get(key))
+    .filter((item): item is (typeof APP_NAV_ITEMS)[number] => Boolean(item));
 
   const [expandedMenuKey, setExpandedMenuKey] = useState<AppNavKey | null>(activeNav);
   const [pendingNav, setPendingNav] = useState<{ key: AppNavKey; fromPathname: string | null } | null>(null);
@@ -310,7 +315,7 @@ export const MobileBottomNav = ({
         />
       ) : null}
 
-      {/* Mobile Bottom Navigation (< 768px): 결산 · 자산 · AI 비서 · 지출 · 수입 */}
+      {/* Mobile Bottom Navigation (< 768px): 자산 · 결산 · AI 비서 · 지출 · 수입 */}
       <nav
         data-calculator-boundary=""
         aria-label="하단 탭바"
@@ -596,6 +601,16 @@ export const MobileBottomNav = ({
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Home aria-hidden="true" className="size-4 shrink-0" />
                     <span className="truncate">서비스 소개</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+                </Link>
+                <Link
+                  href="/guides"
+                  className="flex min-h-10 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">기능 가이드</span>
                   </span>
                   <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
                 </Link>

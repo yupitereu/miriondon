@@ -2,7 +2,7 @@
 
 import { dialog, toast, PROFILE_AVATAR_COLORS, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button, cn } from '@repo/ui-core';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import {
 import { useTransactionConfirmations } from '../model/useTransactionConfirmations';
 
 import { AiChatPanel, useAssistantIndicator } from './AiChatPanel';
+import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { DesktopSidebar } from './DesktopSidebar';
 import { FeedbackOverlay } from './FeedbackOverlay';
 import { CalculatorButton, FloatingCalculator } from './FloatingCalculator';
@@ -238,8 +239,6 @@ export const AppShell = ({
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
         onOpenFeedback={() => setFeedbackOpen(true)}
-        confirmationCount={confirmationCount}
-        onOpenConfirmations={onOpenConfirmations}
         assistantOpen={assistantOpen}
         assistantIndicator={assistantIndicator}
         onToggleAssistant={toggleAssistant}
@@ -291,6 +290,18 @@ export const AppShell = ({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {calculatorButton}
+              {confirmationCount > 0 && onOpenConfirmations ? (
+                <button
+                  type="button"
+                  title="확인할 거래"
+                  aria-label={`확인할 거래 (${confirmationCount}건)`}
+                  onClick={onOpenConfirmations}
+                  className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <ClipboardCheck aria-hidden="true" className="size-4.5 text-primary" />
+                  <ConfirmationCountBadge count={confirmationCount} placement="header" />
+                </button>
+              ) : null}
               {resolvedDesktopActions}
             </div>
           </div>
@@ -346,6 +357,9 @@ export const AppShell = ({
             <nav aria-label="푸터 링크" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
               <Link href="/" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 서비스 소개
+              </Link>
+              <Link href="/guides" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                기능 가이드
               </Link>
               <Link href="/terms" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 이용약관

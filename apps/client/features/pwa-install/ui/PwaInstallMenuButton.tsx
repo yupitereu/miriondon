@@ -58,9 +58,9 @@ export const PwaInstallMenuButton = ({ variant, onBeforeOpen }: PwaInstallMenuBu
         <button
           type="button"
           onClick={() => void handleOpen()}
-          className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-primary transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-primary transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          <Smartphone aria-hidden="true" className="size-5 shrink-0" />
+          <Smartphone aria-hidden="true" className="size-4 shrink-0" />
           <span>{menuTitle}</span>
         </button>
       ) : (

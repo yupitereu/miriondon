@@ -2,13 +2,12 @@
 
 import { ProfileAvatar } from '@repo/ui-composition';
 import { cn } from '@repo/ui-core';
-import { ChevronRight, ClipboardCheck, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { BookOpen, ChevronRight, Home, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, isRouteActive, type AppNavKey, type AppShellUserProfile } from '../model/navigation';
 
-import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { LedgerSwitcher } from './LedgerSwitcher';
 
 import type { LedgerSummary } from '@/entities/ledger';
@@ -28,8 +27,6 @@ type DesktopSidebarProps = {
   profile?: AppShellUserProfile | null;
   onOpenProfile?: () => void;
   onOpenFeedback?: () => void;
-  confirmationCount: number;
-  onOpenConfirmations?: () => void;
   assistantOpen: boolean;
   assistantIndicator: { label: string; icon: ReactNode };
   onToggleAssistant: () => void;
@@ -51,16 +48,12 @@ const FullSidebarContent = ({
   profile,
   onOpenProfile,
   onOpenFeedback,
-  confirmationCount,
-  onOpenConfirmations,
   assistantOpen,
   assistantIndicator,
   onToggleAssistant,
   onNavigate,
   onClose
 }: FullSidebarContentProps) => {
-  const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
-
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -170,38 +163,41 @@ const FullSidebarContent = ({
       </div>
 
       <div className="flex flex-col gap-2">
-        {showConfirmations ? (
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate?.();
-              onOpenConfirmations?.();
-            }}
-            className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        <div className="flex flex-col gap-0.5">
+          <Link
+            href="/"
+            onClick={onNavigate}
+            className="flex min-h-8 items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
-            <span>확인할 거래</span>
-            <span className="ml-auto">
-              <ConfirmationCountBadge count={confirmationCount} />
-            </span>
-          </button>
-        ) : null}
+            <Home aria-hidden="true" className="size-4 shrink-0" />
+            <span>서비스 소개</span>
+          </Link>
 
-        <PwaInstallMenuButton variant="sidebar" onBeforeOpen={onNavigate} />
-
-        {onOpenFeedback ? (
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate?.();
-              onOpenFeedback();
-            }}
-            className="flex min-h-control-md cursor-pointer items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <Link
+            href="/guides"
+            onClick={onNavigate}
+            className="flex min-h-8 items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0" />
-            <span>의견 · 버그 제보</span>
-          </button>
-        ) : null}
+            <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+            <span>기능 가이드</span>
+          </Link>
+
+          {onOpenFeedback ? (
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate?.();
+                onOpenFeedback();
+              }}
+              className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-4 shrink-0" />
+              <span>의견 · 버그 제보</span>
+            </button>
+          ) : null}
+
+          <PwaInstallMenuButton variant="sidebar" onBeforeOpen={onNavigate} />
+        </div>
 
         {profile ? (
           <div className="border-t border-sidebar-border/70 pt-2">
@@ -240,13 +236,10 @@ export const DesktopSidebar = (props: DesktopSidebarProps) => {
     profile,
     onOpenProfile,
     onOpenFeedback,
-    confirmationCount,
-    onOpenConfirmations,
     assistantOpen,
     assistantIndicator,
     onToggleAssistant
   } = props;
-  const showConfirmations = confirmationCount > 0 && Boolean(onOpenConfirmations);
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const tabletDrawerOpen = openPathname !== null && openPathname === pathname;
   const openDrawer = () => setOpenPathname(pathname ?? '');
@@ -335,22 +328,23 @@ export const DesktopSidebar = (props: DesktopSidebarProps) => {
         </div>
 
         <div className="flex w-full flex-col items-center gap-2 px-2">
-          {showConfirmations ? (
-            <button
-              type="button"
-              aria-label={`확인할 거래 (${confirmationCount}건)`}
-              onClick={onOpenConfirmations}
-              className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="relative inline-flex">
-                <ClipboardCheck aria-hidden="true" className="size-5 text-primary" />
-                <ConfirmationCountBadge count={confirmationCount} placement="compact" />
-              </span>
-              <span>확인</span>
-            </button>
-          ) : null}
+          <Link
+            href="/"
+            aria-label="서비스 소개"
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Home aria-hidden="true" className="size-5 shrink-0" />
+            <span>소개</span>
+          </Link>
 
-          <PwaInstallMenuButton variant="sidebar-compact" />
+          <Link
+            href="/guides"
+            aria-label="기능 가이드"
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <BookOpen aria-hidden="true" className="size-5 shrink-0" />
+            <span>가이드</span>
+          </Link>
 
           {onOpenFeedback ? (
             <button
@@ -363,6 +357,8 @@ export const DesktopSidebar = (props: DesktopSidebarProps) => {
               <span>제보</span>
             </button>
           ) : null}
+
+          <PwaInstallMenuButton variant="sidebar-compact" />
 
           {profile ? (
             <button
