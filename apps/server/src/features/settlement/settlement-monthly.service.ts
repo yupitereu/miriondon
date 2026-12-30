@@ -24,6 +24,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
@@ -309,6 +310,7 @@ export class SettlementMonthlyService {
       }
 
       const splitsByOccurrenceId = new Map<string, Array<{ categoryId: string; amount: number }>>();
+      const discountByOccurrenceId = new Map<string, number>();
       for (const split of splitRows) {
         const gross = parseIntAmount(decrypt(split.grossCipher, 'expense_splits', split.id, 'gross'));
         const discount = parseIntAmount(decrypt(split.discountCipher, 'expense_splits', split.id, 'discount'));
@@ -317,6 +319,7 @@ export class SettlementMonthlyService {
         const list = splitsByOccurrenceId.get(split.occurrenceId) ?? [];
         list.push({ categoryId: split.categoryId, amount: net });
         splitsByOccurrenceId.set(split.occurrenceId, list);
+        discountByOccurrenceId.set(split.occurrenceId, (discountByOccurrenceId.get(split.occurrenceId) ?? 0) + discount);
       }
       for (const [occurrenceId, splits] of splitsByOccurrenceId.entries()) {
         splitsByOccurrenceId.set(occurrenceId, allocateOccurrenceCategoryExpenses(splits, receivableTargetByOccurrenceId.get(occurrenceId) ?? 0));
@@ -538,13 +541,13 @@ export class SettlementMonthlyService {
 
         const merchantBenefits = groupCardMerchantBenefits(allOccurrences, card.id, targetMonthDate, (occ) => ({
           merchant: decrypt(occ.merchantCipher, 'expenses', occ.expenseId, 'merchant') ?? '',
-          discount: parseIntAmount(decrypt(occ.discountAmountCipher, 'expenses', occ.expenseId, 'discount_amount')),
+          discount: discountByOccurrenceId.get(occ.occurrenceId) ?? parseIntAmount(decrypt(occ.discountAmountCipher, 'expenses', occ.expenseId, 'discount_amount')),
           points: parseIntAmount(
-            occ.occurrenceCardPointsCipher != null
-              ? decrypt(occ.occurrenceCardPointsCipher, 'expense_occurrences', occ.occurrenceId, 'card_points')
-              : occ.installmentNo === null || occ.installmentNo === 1
-                ? decrypt(occ.cardPointsCipher, 'expenses', occ.expenseId, 'card_points')
-                : null
+            readOccurrenceCardPoints(
+              { id: occ.occurrenceId, installmentNo: occ.installmentNo, cardPointsCipher: occ.occurrenceCardPointsCipher },
+              { id: occ.expenseId, cardPointsCipher: occ.cardPointsCipher },
+              decrypt
+            )
           )
         }));
 

@@ -919,7 +919,6 @@ export const toExpenseFormDraft = (record: ExpenseOccurrenceRecordDto, viewedMon
     paymentMethodKey: record.cardId ? `card:${record.cardId}` : `asset:${record.assetId ?? ''}`,
     transactionDate: parseIsoDate(record.transactionDate),
     paymentPlan: isInstallment ? 'installment' : 'lump-sum',
-    isInstallmentPayoff,
     installmentType: toInstallmentType(record.installmentKind),
     installmentMonths: record.installmentTotalCount ?? 3,
     installmentRound: record.installmentNo ?? 1,

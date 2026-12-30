@@ -58,6 +58,7 @@ import type {
   UpdateExpenseInput
 } from './expenses.dto';
 import { computePriorInstallmentPrincipal, distributeEqualShares, remainingRoundPrincipals } from './installment.calculator';
+import { readOccurrenceCardPoints } from './occurrence-card-points';
 
 const toMonthDate = (yearMonth: string): string => `${yearMonth}-01`;
 const fromMonthDate = (monthDate: string): string => monthDate.slice(0, 7);
@@ -353,12 +354,7 @@ export class ExpensesService {
           cardDiscount: discountAmountStr,
           discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
           ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
-          cardPoints:
-            occurrence.cardPointsCipher != null
-              ? decrypt(occurrence.cardPointsCipher, 'expense_occurrences', occurrence.id, 'card_points')
-              : occurrence.installmentNo === null || occurrence.installmentNo === 1
-                ? decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points')
-                : null,
+          cardPoints: readOccurrenceCardPoints(occurrence, expense, decrypt),
           cardId: expense.cardId,
           assetId: expense.assetId,
           ownerMemberId: expense.ownerMemberId,

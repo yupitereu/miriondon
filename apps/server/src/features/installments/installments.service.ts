@@ -32,6 +32,7 @@ import {
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { computePriorInstallmentPrincipal } from '../expenses/installment.calculator';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
@@ -274,7 +275,6 @@ export class InstallmentsService {
         const memo = decrypt(expense.memoCipher, 'expenses', expense.id, 'memo');
         const approvedAmount = decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0';
         const cardDiscount = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
-        const cardPoints = decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points');
         const paymentMethod = expense.cardId ? (cardNameById.get(expense.cardId) ?? '카드') : expense.assetId ? (assetNameById.get(expense.assetId) ?? '계좌') : '결제 수단';
         activeCardOptionSet.add(paymentMethod);
 
@@ -337,12 +337,7 @@ export class InstallmentsService {
                 cardDiscount,
                 discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
                 ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
-                cardPoints:
-                  occ.cardPointsCipher != null
-                    ? decrypt(occ.cardPointsCipher, 'expense_occurrences', occ.id, 'card_points')
-                    : occ.installmentNo === null || occ.installmentNo === 1
-                      ? cardPoints
-                      : null,
+                cardPoints: readOccurrenceCardPoints(occ, expense, decrypt),
                 cardId: expense.cardId,
                 assetId: expense.assetId,
                 ownerMemberId: expense.ownerMemberId,

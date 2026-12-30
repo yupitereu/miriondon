@@ -56,7 +56,6 @@ export type ExpenseFormDraft = {
   initialPaymentStatus?: PaymentStatus;
   initialPaymentStatusCode?: ExpensePaymentStatusCode;
   isFixedExpenseGenerated?: boolean;
-  isInstallmentPayoff?: boolean;
   sourceKind: ExpenseSourceKind;
   sourceRuleId: string | null;
   viewedMonth: PeriodMonthValue;

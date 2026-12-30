@@ -31,6 +31,7 @@ import { AssetsService } from '../assets/assets.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { hasCardPerformanceCondition } from '../expenses/expense-payment';
 import { decodePrepaidDetails, validPrepaidReceipt } from '../expenses/expense-prepaid';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { FundsService } from '../funds/funds.service';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
@@ -1270,13 +1271,15 @@ export class AiToolsService {
 
     type DecryptedSplit = { categoryName: string; amount: number; taxFacts: Record<string, unknown> | null };
     const splitsByOcc = new Map<string, DecryptedSplit[]>();
+    const discountByOcc = new Map<string, number>();
     for (const split of splitRows) {
       const catName = categoryMap.get(split.categoryId);
       if (!catName) continue;
       const gross = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'gross', split.grossCipher) ?? 0);
       const discount = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'discount', split.discountCipher) ?? 0);
       const fee = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'fee', split.feeCipher) ?? 0);
-      const net = (Number.isFinite(gross) ? gross : 0) - (Number.isFinite(discount) ? discount : 0) + (Number.isFinite(fee) ? fee : 0);
+      const safeDiscount = Number.isFinite(discount) ? discount : 0;
+      const net = (Number.isFinite(gross) ? gross : 0) - safeDiscount + (Number.isFinite(fee) ? fee : 0);
       let taxFacts: Record<string, unknown> | null = null;
       const taxRaw = this.decryptText(key, ledgerId, 'expense_splits', split.id, 'tax_facts', split.taxFactsCipher);
       if (taxRaw) {
@@ -1290,6 +1293,9 @@ export class AiToolsService {
       const list = splitsByOcc.get(split.occurrenceId) ?? [];
       list.push({ categoryName: catName, amount: net, taxFacts });
       splitsByOcc.set(split.occurrenceId, list);
+      if (split.discountCipher != null) {
+        discountByOcc.set(split.occurrenceId, (discountByOcc.get(split.occurrenceId) ?? 0) + safeDiscount);
+      }
     }
 
     const mapped = rows
@@ -1299,7 +1305,8 @@ export class AiToolsService {
         const description = sanitize(this.decryptText(key, ledgerId, 'expenses', expense.id, 'description', expense.descriptionCipher) ?? '', 80);
         const payable = Number(this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'payable', occurrence.payableCipher) ?? 0);
         const approvedAmount = Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'approved_amount', expense.approvedAmountCipher) ?? 0);
-        const discountAmount = Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'discount_amount', expense.discountAmountCipher) ?? 0);
+        const discountAmount =
+          discountByOcc.get(occurrence.id) ?? Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'discount_amount', expense.discountAmountCipher) ?? 0);
         const feeAmount = Number(this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'fee', occurrence.feeCipher) ?? 0);
         const occSplits = splitsByOcc.get(occurrence.id) ?? [];
         const categoriesList = [...new Set(occSplits.map((s) => s.categoryName))];
@@ -1311,12 +1318,7 @@ export class AiToolsService {
         const effectiveAmount = categoryFilter ? (matchedCategoryAmount ?? 0) : Number.isFinite(payable) ? payable : 0;
         const taxFactsList = occSplits.map((s) => s.taxFacts).filter((t): t is Record<string, unknown> => Boolean(t));
 
-        const occurrencePointsRaw =
-          occurrence.cardPointsCipher != null
-            ? this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'card_points', occurrence.cardPointsCipher)
-            : occurrence.installmentNo == null || occurrence.installmentNo === 1
-              ? this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher)
-              : null;
+        const occurrencePointsRaw = readOccurrenceCardPoints(occurrence, expense, (cipher, table, rowId, field) => this.decryptText(key, ledgerId, table, rowId, field, cipher));
 
         return {
           id: occurrence.id,
@@ -1886,15 +1888,20 @@ export class AiToolsService {
       const occIds = existingRows.map((r) => r.occurrenceId);
       const splitRows = occIds.length
         ? await this.db.orm
-            .select({ occurrenceId: expenseSplits.occurrenceId, categoryId: expenseSplits.categoryId })
+            .select({ id: expenseSplits.id, occurrenceId: expenseSplits.occurrenceId, categoryId: expenseSplits.categoryId, discountCipher: expenseSplits.discountCipher })
             .from(expenseSplits)
             .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occIds)))
         : [];
       const firstCategoryByOcc = new Map<string, string>();
+      const splitDiscountByOcc = new Map<string, number>();
       for (const sp of splitRows) {
         if (!firstCategoryByOcc.has(sp.occurrenceId)) {
           const catName = categoryById.get(sp.categoryId);
           if (catName) firstCategoryByOcc.set(sp.occurrenceId, catName);
+        }
+        if (sp.discountCipher != null) {
+          const splitDiscount = Number(this.decryptText(key, ledgerId, 'expense_splits', sp.id, 'discount', sp.discountCipher) ?? 0);
+          splitDiscountByOcc.set(sp.occurrenceId, (splitDiscountByOcc.get(sp.occurrenceId) ?? 0) + (Number.isFinite(splitDiscount) ? splitDiscount : 0));
         }
       }
 
@@ -1920,13 +1927,16 @@ export class AiToolsService {
           budgetMonth: row.budgetMonth.slice(0, 7),
           installmentNo: row.installmentNo,
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'prepaid_details', row.prepaidDetailsCipher)),
-          cardPoints:
-            row.occurrenceCardPointsCipher != null
-              ? Number(this.decryptText(key, ledgerId, 'expense_occurrences', row.occurrenceId, 'card_points', row.occurrenceCardPointsCipher))
-              : (row.installmentNo == null || row.installmentNo === 1) && row.cardPointsCipher != null
-                ? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'card_points', row.cardPointsCipher))
-                : null,
-          cardDiscount: Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'discount_amount', row.discountAmountCipher) ?? 0)
+          cardPoints: (() => {
+            const raw = readOccurrenceCardPoints(
+              { id: row.occurrenceId, installmentNo: row.installmentNo, cardPointsCipher: row.occurrenceCardPointsCipher },
+              { id: row.expenseId, cardPointsCipher: row.cardPointsCipher },
+              (cipher, table, rowId, field) => this.decryptText(key, ledgerId, table, rowId, field, cipher)
+            );
+            return raw != null ? Number(raw) : null;
+          })(),
+          cardDiscount:
+            splitDiscountByOcc.get(row.occurrenceId) ?? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'discount_amount', row.discountAmountCipher) ?? 0)
         });
       }
     }

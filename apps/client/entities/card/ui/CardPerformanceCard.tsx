@@ -57,13 +57,12 @@ type CardPerformanceCardProps = {
   benefitSummary?: ReactNode;
   benefitDetails?: ReactNode;
   performanceDetails?: ReactNode;
-  stateLabel?: string;
   performanceHeaderAction?: ReactNode;
   period?: { month: number; previousMonth: number; previousAmount: number | null };
   onEditCard?: () => void;
 };
 
-export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, stateLabel, performanceHeaderAction, period, onEditCard }: CardPerformanceCardProps) => {
+export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, benefitDetails, performanceDetails, performanceHeaderAction, period, onEditCard }: CardPerformanceCardProps) => {
   const { totalAmount } = card;
 
   const resolvedRules: CardPerformanceRuleProgress[] =
@@ -270,8 +269,6 @@ export const CardPerformanceCard = ({ card, paymentSummary, benefitSummary, bene
           </ResponsiveOverlay>
         </>
       ) : null}
-
-      {stateLabel ? <span className="w-fit rounded bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{stateLabel}</span> : null}
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-3">
