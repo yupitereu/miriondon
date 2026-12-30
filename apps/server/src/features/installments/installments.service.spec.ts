@@ -637,6 +637,210 @@ describe('InstallmentsService', () => {
     const serviceLocked = new InstallmentsService(dbLocked as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
     await expect(serviceLocked.deleteInstallment(auth, 'ledger-1', 'inst-1', 'secret')).rejects.toThrow(BadRequestException);
   });
+
+  it.each(PREPAY_METHODS)('keeps remaining at 200,000 and total at 300,000 after partial prepayment of 100,000 (%s)', async (method) => {
+    const initialRounds = [
+      { id: 'occ-1', installmentNo: 1, budgetMonth: '2026-10-01', scheduledOn: '2026-10-14' },
+      { id: 'occ-2', installmentNo: 2, budgetMonth: '2026-11-01', scheduledOn: '2026-11-14' },
+      { id: 'occ-3', installmentNo: 3, budgetMonth: '2026-12-01', scheduledOn: '2026-12-14' }
+    ].map((round) => ({
+      ...round,
+      ledgerId: 'ledger-1',
+      expenseId: 'exp-1',
+      status: 'needs_preparation',
+      paymentAssetId: 'acc-pay',
+      fundingAssetId: 'acc-fund',
+      principalCipher: Buffer.from('100000'),
+      feeCipher: Buffer.from('0'),
+      payableCipher: Buffer.from('100000'),
+      sourceRuleId: null,
+      performanceState: 'included',
+      performanceAmountCipher: Buffer.from('100000'),
+      cardPointsCipher: null,
+      version: BigInt(1),
+      createdAt: new Date('2026-10-01'),
+      updatedAt: new Date('2026-10-01'),
+      deletedAt: null as Date | null
+    }));
+
+    const occurrenceStore: Record<string, unknown>[] = [...initialRounds];
+    const closureStore: Record<string, unknown>[] = [];
+    const closureItemStore: Record<string, unknown>[] = [];
+    const splitStore: Record<string, unknown>[] = initialRounds.map((round, index) => ({
+      id: `split-${index + 1}`,
+      ledgerId: 'ledger-1',
+      occurrenceId: round.id,
+      categoryId: 'cat-1',
+      grossCipher: Buffer.from('100000'),
+      discountCipher: Buffer.from('0'),
+      feeCipher: Buffer.from('0'),
+      receivableShareCipher: Buffer.from('0'),
+      taxFactsCipher: null,
+      sortOrder: 0
+    }));
+
+    let updateRoundIndex = 0;
+    const makeSelect = () =>
+      jest.fn().mockReturnValue({
+        from: jest.fn((table: unknown) => {
+          if (table === installments) {
+            return {
+              innerJoin: jest.fn().mockReturnValue({
+                where: jest.fn().mockImplementation(() => {
+                  const rows = [
+                    {
+                      installment: {
+                        id: 'inst-1',
+                        expenseId: 'exp-1',
+                        totalCount: 3,
+                        initialNo: 1,
+                        kind: 'interest_free',
+                        status: 'active'
+                      },
+                      expense: {
+                        id: 'exp-1',
+                        cardId: 'card-1',
+                        assetId: null,
+                        ownerMemberId: 'member-1',
+                        userMemberId: 'member-1',
+                        transactionDate: '2026-10-01',
+                        merchantCipher: Buffer.from('노트북'),
+                        memoCipher: null,
+                        approvedAmountCipher: Buffer.from('300000'),
+                        discountAmountCipher: Buffer.from('0'),
+                        discountPerformanceRule: null,
+                        prepaidDetailsCipher: null,
+                        cardPointsCipher: null,
+                        sourceKind: 'manual',
+                        version: BigInt(1)
+                      }
+                    }
+                  ];
+                  return Object.assign(Promise.resolve(rows), {
+                    limit: jest.fn().mockResolvedValue(rows)
+                  });
+                })
+              })
+            };
+          }
+          if (table === expenseOccurrences) {
+            return {
+              where: jest.fn().mockReturnValue({
+                orderBy: jest.fn().mockImplementation(async () => occurrenceStore.filter((row) => row.deletedAt === null))
+              })
+            };
+          }
+          if (table === expenseSplits) {
+            return {
+              where: jest.fn().mockReturnValue({
+                orderBy: jest.fn().mockImplementation(async () => splitStore)
+              })
+            };
+          }
+          if (table === cards) {
+            return {
+              where: jest.fn().mockImplementation(() => {
+                const rows = [{ id: 'card-1', conditionId: 'cond-1', issuerCipher: Buffer.from('신한카드'), displayNameCipher: Buffer.from('생활카드'), status: 'active' }];
+                return Object.assign(Promise.resolve(rows), {
+                  limit: jest.fn().mockResolvedValue(rows),
+                  orderBy: jest.fn().mockResolvedValue(rows)
+                });
+              })
+            };
+          }
+          if (table === cardConditions) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'cond-1', performancePeriod: 'month', installmentRule: 'monthly_payment' }]) }) };
+          }
+          if (table === cardPerformanceRules) {
+            return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: 'rule-1' }]) }) };
+          }
+          if (table === categories) {
+            return { where: jest.fn().mockResolvedValue([{ id: 'cat-1', name: '전자기기' }]) };
+          }
+          if (table === assets) {
+            return { where: jest.fn().mockResolvedValue([]) };
+          }
+          if (table === installmentClosures) {
+            return { where: jest.fn().mockImplementation(async () => closureStore) };
+          }
+          if (table === installmentClosureItems) {
+            return { where: jest.fn().mockImplementation(async () => closureItemStore) };
+          }
+          if (table === receivables) {
+            return {
+              where: jest.fn().mockImplementation(() => Object.assign(Promise.resolve([]), { orderBy: jest.fn().mockResolvedValue([]) }))
+            };
+          }
+          if (table === fundAdjustments) {
+            return { where: jest.fn().mockResolvedValue([]) };
+          }
+          return { where: jest.fn().mockResolvedValue([]) };
+        })
+      });
+
+    const tx = {
+      select: makeSelect(),
+      insert: jest.fn((table: unknown) => ({
+        values: jest.fn(async (values: Record<string, unknown> | Record<string, unknown>[]) => {
+          const rows = Array.isArray(values) ? values : [values];
+          if (table === expenseOccurrences) occurrenceStore.push(...rows);
+          if (table === expenseSplits) splitStore.push(...rows);
+          if (table === installmentClosures) closureStore.push(...rows);
+          if (table === installmentClosureItems) closureItemStore.push(...rows);
+        })
+      })),
+      update: jest.fn((table: unknown) => ({
+        set: jest.fn((changes: Record<string, unknown>) => ({
+          where: jest.fn(() => {
+            if (table === expenseOccurrences) {
+              const target = initialRounds[updateRoundIndex++]!;
+              Object.assign(target, changes);
+              return { returning: jest.fn().mockResolvedValue([{ id: target.id }]) };
+            }
+            return Promise.resolve(undefined);
+          })
+        }))
+      }))
+    };
+
+    const db = {
+      orm: {
+        select: makeSelect(),
+        transaction: jest.fn(async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx))
+      }
+    };
+    const service = new InstallmentsService(db as never, makeCryptoMock() as never, makeAccessMock() as never, makeTotalsMock() as never);
+
+    const prepayRes = await service.prepay(
+      auth,
+      'ledger-1',
+      'inst-1',
+      {
+        rounds: initialRounds.map((round) => ({ id: round.id, version: '1' })),
+        method,
+        payoffFee: '0',
+        payoffAmount: '100000',
+        budgetMonth: '2026-10',
+        payoffDate: '2026-10-10',
+        status: 'paid'
+      },
+      'secret'
+    );
+
+    expect(prepayRes.isFullySettled).toBe(false);
+
+    const reloaded = await service.getInstallments(auth, 'ledger-1', 'secret');
+    expect(reloaded.plans).toHaveLength(1);
+    const rounds = reloaded.plans[0]!.rounds;
+    const remainingAmount = rounds.filter((round) => round.status !== 'paid').reduce((sum, round) => sum + Number(round.amount), 0);
+    const totalAmount = rounds.reduce((sum, round) => sum + Number(round.amount), 0);
+    const payoffRound = rounds.find((round) => round.isPayoffRound);
+
+    expect(payoffRound).toBeDefined();
+    expect(Number(payoffRound?.amount)).toBe(100000);
+    expect(remainingAmount).toBe(200000);
+    expect(totalAmount).toBe(300000);
+  });
 });
 
 describe('할부 선결제 원금 배분', () => {
