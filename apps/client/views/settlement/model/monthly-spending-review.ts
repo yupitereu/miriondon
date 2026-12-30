@@ -244,8 +244,8 @@ export const buildMonthlySpendingReviewCards = ({
     const [merchantName, stat] = topMerchant;
     cards.push({
       id: 'top-merchant',
-      badge: '가장 자주 찾은 곳',
-      headline: `${merchantName}에 가장 자주 들렀어요`,
+      badge: '가장 자주 결제한 곳',
+      headline: `${merchantName}에서 가장 자주 결제했어요`,
       highlightValue: `${stat.count}번`,
       subtext: `총 ${formatWonInline(stat.total)} 사용`,
       metrics: [
