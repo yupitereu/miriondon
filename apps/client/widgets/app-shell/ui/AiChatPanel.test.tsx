@@ -1,4 +1,4 @@
-import { CommonToastHost } from '@repo/ui-composition';
+import { CommonToastHost, dialog } from '@repo/ui-composition';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1099,7 +1099,7 @@ describe('AiChatPanel', () => {
             : url.endsWith('/expenses')
               ? { cards: [], accounts: [{ ...account, valuationMode: 'manual' }], categories: [{ id: 'cat', name: '통신비', status: 'active' }], members, expenses: [], taxRecordingEnabled: false }
               : url.endsWith('/incomes')
-                ? { incomes: [existing], depositAccounts: [account], members, relatedAssets: [], taxRecordingEnabled: ledgerId === 'payroll-false' }
+                ? { role: 'owner', incomes: [existing], depositAccounts: [account], members, relatedAssets: [], taxRecordingEnabled: ledgerId === 'payroll-false' }
                 : { credits: { totalAvailable: 80 }, profiles: members, assets: [] }
     }));
     post.mockResolvedValue({ data: { ok: true, adjustedAccounts: [], occurrenceId: 'new-expense' } });
@@ -1475,6 +1475,41 @@ describe('AiChatPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 2건');
     expect(post.mock.calls.map(([url]) => url)).toEqual(['/ledgers/singles/expenses', '/ledgers/singles/incomes']);
+  });
+
+  it('단건 수입 저장 후 영향 월 예산이 수입과 다르면 예산 변경 안내를 띄운다', async () => {
+    const confirmSpy = vi.spyOn(dialog, 'confirm').mockResolvedValue(false);
+    await reviewBatch('budget-prompt', [income]);
+    const originalGet = get.getMockImplementation();
+    get.mockImplementation(async (url: string, config?: unknown) => {
+      if (url === '/ledgers/budget-prompt/settlement/monthly') {
+        return {
+          data: {
+            categories: [{ id: 'cat-1', name: '식비', budget: 100000, carryOver: 0, spent: 0 }]
+          }
+        };
+      }
+      return originalGet ? originalGet(url, config) : { data: {} };
+    });
+    post.mockResolvedValueOnce({
+      data: {
+        ok: true,
+        id: 'inc-new',
+        version: '1',
+        affectedMonths: [{ month: '2026-12', netTotal: 250000 }]
+      }
+    });
+    await screen.findByText('수입 추가');
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(confirmSpy).toHaveBeenCalledWith({
+        title: '예산을 변경해 주세요',
+        description: '예산이 수입보다 150,000원 적어요. 바뀐 수입에 맞춰 월 예산을 조정할까요?',
+        confirmText: '예산 관리',
+        cancelText: '나중에'
+      })
+    );
+    confirmSpy.mockRestore();
   });
 
   it('모바일에서 패널이 열리면 배경 스크롤을 잠그고 닫으면 원래 위치와 스타일을 복원한다', () => {

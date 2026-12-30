@@ -17,7 +17,7 @@ import { AiDraftReviewModal, type AiDraftReviewItem } from './AiDraftReviewModal
 import { patchAssetBalance, updateAssetState } from '@/entities/asset';
 import { apiClient } from '@/shared/api';
 import { requestAssistantReview } from '@/shared/lib';
-import type { AiActionReviewDto } from '@/shared/types';
+import type { AffectedMonthIncomeSummaryDto, AiActionReviewDto } from '@/shared/types';
 
 const settings = '/settings/ledger';
 const members = '/settings/members';
@@ -101,7 +101,7 @@ const destinationNames = {
   [plan]: '플랜',
   [assets]: '자산 현황',
   [cards]: '카드 관리',
-  [budget]: '분류 관리',
+  [budget]: '분류·기본 예산',
   '/expenses': '지출 내역',
   '/income': '수입 내역',
   '/income/budget': '월 예산 관리',
@@ -131,7 +131,19 @@ const isAlreadyCompletedReason = (kind: AiActionReviewDto['kind'], reason: strin
 export type ReviewItem = AiActionReviewDto & { outcome?: 'saved' | 'skipped' };
 
 /** 이전 답변을 다시 열 때도 권한과 잔액을 재조회한다. 전용 화면으로 이동한 것만으로 완료 처리하지 않는다. */
-export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerId: string; items: ReviewItem[]; onChange: (items: ReviewItem[]) => void; onClose: () => void }) => {
+export const AiActionReview = ({
+  ledgerId,
+  items,
+  onChange,
+  onIncomeBudgetChanged,
+  onClose
+}: {
+  ledgerId: string;
+  items: ReviewItem[];
+  onChange: (items: ReviewItem[]) => void;
+  onIncomeBudgetChanged?: (affectedMonths: AffectedMonthIncomeSummaryDto[], preferredMonthKey: string, role: string) => void;
+  onClose: () => void;
+}) => {
   const router = useRouter();
   const pathname = usePathname();
   const client = useQueryClient();
@@ -472,7 +484,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
                   key: 'grouped-default-budget',
                   badge: '기본 예산 변경',
                   meta: `${defaultBudgets.length}건`,
-                  buttonLabel: `분류 관리에서 한 번에 검토하기 (${defaultBudgets.length}건)`,
+                  buttonLabel: `분류·기본 예산에서 한 번에 검토하기 (${defaultBudgets.length}건)`,
                   onClick: () => void open(items.indexOf(defaultBudgets[0]!), defaultBudgets[0]!)
                 }
               ]
@@ -677,6 +689,7 @@ export const AiActionReview = ({ ledgerId, items, onChange, onClose }: { ledgerI
               onChange(items.map((row, idx) => (savedIndices.has(idx) ? { ...row, outcome: 'saved' } : row)));
             }
           }}
+          onIncomeBudgetChanged={onIncomeBudgetChanged}
           onClose={() => setEditDrafts(null)}
         />
       ) : null}

@@ -1,5 +1,6 @@
 'use client';
 
+import { getKstYearMonth } from '@repo/domain';
 import { toast } from '@repo/ui-composition';
 import { Badge, Button, NoticeBox, ToastAction, Tooltip, TooltipContent, TooltipTrigger, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,9 @@ import { AssistantMessageBody } from './AssistantMessageBody';
 
 import { ledgerMemberProfilesQueryOptions } from '@/entities/ledger';
 import { monthlyExpensesQueryOptions } from '@/features/ledger-expense';
+import { monthlyIncomesQueryOptions } from '@/features/ledger-income';
 import { fetchLedgerPlan, ledgerPlanQueryKey } from '@/features/ledger-plan';
+import { useBudgetAdjustment } from '@/features/settlement-budget';
 import { apiClient } from '@/shared/api';
 import { MAX_UPLOAD_TOTAL_BYTES, clearChatFiles, openChatFiles, optimizeUploadImage, rememberChatFiles, requestAssistantReview, restoreChatFile, trackEvent } from '@/shared/lib';
 import type { AiChatResponseDto, AiNavigationActionDto, ChatWithAiAssistantRequest } from '@/shared/types';
@@ -469,6 +472,14 @@ export const AiChatPanel = ({
   const { isDesktop, interacting, hasCustomFrame, panelStyle, dragHandlers, createResizeHandlers, resetFrame } = useFloatingPanelFrame(panelRef, FRAME_STORAGE_KEY);
   const [mounted, setMounted] = useState(open);
   useOverlayBackButtonCallback(open, onClose);
+  const { promptBudgetAdjustment, overlay: budgetAdjustmentOverlay } = useBudgetAdjustment({
+    activeLedgerId: ledgerId ?? '',
+    fallbackPeriod: getKstYearMonth(),
+    fetchHasMonthIncome: async (targetLedgerId, period) => {
+      const monthlyIncomes = await queryClient.fetchQuery(monthlyIncomesQueryOptions(targetLedgerId, period.year, period.month));
+      return monthlyIncomes.incomes.length > 0;
+    }
+  });
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -887,7 +898,7 @@ export const AiChatPanel = ({
   }, [open]);
 
   if (open && !mounted) setMounted(true);
-  if (!open && !mounted) return null;
+  if (!open && !mounted) return budgetAdjustmentOverlay;
 
   const suggestions = entrySource ? SUGGESTIONS_BY_SOURCE[entrySource] : DEFAULT_SUGGESTIONS;
   const canSend = Boolean(ledgerId) && !preparing && !isChatPending && !hasNoCredits;
@@ -1288,6 +1299,9 @@ export const AiChatPanel = ({
                       <AiActionReview
                         ledgerId={ledgerId}
                         items={message.actions}
+                        onIncomeBudgetChanged={(affectedMonths, preferredMonthKey, role) => {
+                          void promptBudgetAdjustment(affectedMonths, preferredMonthKey, role);
+                        }}
                         onClose={onClose}
                         onChange={(actions) =>
                           writeStoredMessages(
@@ -1598,9 +1612,13 @@ export const AiChatPanel = ({
             );
             if (nextDrafts.every((row) => row.saved || row.skippedAtSave)) setActiveDraftMessageId(index + 1 < steps.length ? activeDraftMessageId : null);
           }}
+          onIncomeBudgetChanged={(affectedMonths, preferredMonthKey, role) => {
+            void promptBudgetAdjustment(affectedMonths, preferredMonthKey, role);
+          }}
           onClose={() => setActiveDraftMessageId(null)}
         />
       ) : null}
+      {budgetAdjustmentOverlay}
       {imagePreview ? (
         <ChatImagePreviewOverlay
           preview={imagePreview}

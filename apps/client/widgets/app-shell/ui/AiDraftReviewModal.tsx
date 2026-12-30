@@ -63,7 +63,7 @@ import {
   type IncomeEditorDraft
 } from '@/features/ledger-income';
 import { showValidationAlert } from '@/shared/lib';
-import type { ExpensesMonthlyResponseDto, AiDraftItemDto, CreateExpenseRequest, CreateIncomeRequest, UpdateExpenseRequest } from '@/shared/types';
+import type { AffectedMonthIncomeSummaryDto, ExpensesMonthlyResponseDto, AiDraftItemDto, CreateExpenseRequest, CreateIncomeRequest, UpdateExpenseRequest } from '@/shared/types';
 import { BalanceReflectionDialog, type BalanceReflectionItem, type RenderSecondaryActions } from '@/shared/ui';
 
 export type AiDraftReviewItem = AiDraftItemDto & {
@@ -320,6 +320,7 @@ export const AiDraftReviewModal = ({
   progress,
   importMode = false,
   onChangeItems,
+  onIncomeBudgetChanged,
   onClose
 }: {
   open: boolean;
@@ -328,6 +329,7 @@ export const AiDraftReviewModal = ({
   progress?: ReactNode;
   importMode?: boolean;
   onChangeItems: (next: AiDraftReviewItem[]) => void;
+  onIncomeBudgetChanged?: (affectedMonths: AffectedMonthIncomeSummaryDto[], preferredMonthKey: string, role: string) => void;
   onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
@@ -475,6 +477,8 @@ export const AiDraftReviewModal = ({
     let savedAnyExpense = false;
     let savedAnyIncome = false;
     let savedRule = false;
+    const affectedMonthsByKey = new Map<string, AffectedMonthIncomeSummaryDto>();
+    let lastIncomeBudgetMonth = '';
     const versions = new Map<string, string>();
     let failedCount = 0;
 
@@ -568,6 +572,8 @@ export const AiDraftReviewModal = ({
           const input = single ? payload : { ...payload, reflectAccountBalance: version ? true : undefined, balanceAccountVersion: version, previousBalanceAccountVersion: priorVersion };
           if (draft?.existing && (!draft.id || !draft.version || !target.incomePayload)) throw new Error('수정할 수입을 다시 확인해 주세요.');
           const result = draft?.existing ? await updateIncomeRequest(ledgerId, draft.id!, { ...input, version: draft.version! }) : await createIncomeRequest(ledgerId, input);
+          for (const summary of result.affectedMonths ?? []) affectedMonthsByKey.set(summary.month, summary);
+          lastIncomeBudgetMonth = payload.budgetMonth;
           if (result.adjustedAccount) {
             versions.set(result.adjustedAccount.id, result.adjustedAccount.version);
             // 입금 계좌 변경 시 서버가 양쪽 버전을 한 번씩 증가시키고 새 계좌만 반환한다.
@@ -636,6 +642,10 @@ export const AiDraftReviewModal = ({
     setSaving(false);
     setReflection(null);
     onChangeItems(nextItems);
+
+    if (affectedMonthsByKey.size > 0 && onIncomeBudgetChanged) {
+      onIncomeBudgetChanged(Array.from(affectedMonthsByKey.values()), lastIncomeBudgetMonth, incomeContext?.role ?? 'member');
+    }
 
     if (failedCount > 0) {
       if (single) {

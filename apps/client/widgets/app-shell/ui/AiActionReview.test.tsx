@@ -82,7 +82,7 @@ describe('꿀이 작업 검토', () => {
     ];
     post.mockImplementation((_url: string, body: { targetId?: string }) => Promise.resolve({ data: items.find((item) => item.targetId === body.targetId) }));
     renderReview(items);
-    fireEvent.click(screen.getByRole('button', { name: '분류 관리에서 한 번에 검토하기 (2건)' }));
+    fireEvent.click(screen.getByRole('button', { name: '분류·기본 예산에서 한 번에 검토하기 (2건)' }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/settings/budget'));
     expect(patch).not.toHaveBeenCalled();
   });
