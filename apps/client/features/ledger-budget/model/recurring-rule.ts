@@ -17,6 +17,14 @@ export const DAY_OF_MONTH_OPTIONS = Array.from({ length: 31 }, (_, index) => {
   };
 });
 
+export type HolidayAdjustment = 'none' | 'previous_business_day' | 'next_business_day';
+
+export const HOLIDAY_ADJUSTMENT_OPTIONS: readonly { value: HolidayAdjustment; label: string }[] = [
+  { value: 'none', label: '조정 안 함' },
+  { value: 'previous_business_day', label: '직전 영업일' },
+  { value: 'next_business_day', label: '다음 영업일' }
+];
+
 export type RecurringRuleFormState = {
   title: string;
   payer: string;
@@ -26,8 +34,8 @@ export type RecurringRuleFormState = {
   paymentMethod: string;
   fundingAssetId: string | null;
   categoryId: string;
-  startMonth: PeriodMonthValue;
   day: number | null;
+  holidayAdjustment: HolidayAdjustment;
   monthOffset: number;
   status: string;
   incomeType: IncomeKind;
@@ -98,7 +106,7 @@ export const sanitizeIncomeDetails = (details: IncomeDetails): IncomeDetails | n
 export const toInitialExpenseDetails = (raw?: Record<string, unknown> | null): ExpenseTaxInfo | undefined => {
   if (!raw) return undefined;
   const next: ExpenseTaxInfo = {};
-  if (raw.taxScope === 'worker' || raw.taxScope === 'business') next.taxScope = raw.taxScope;
+  if (raw.taxScope === 'worker' || raw.taxScope === 'freelancer' || raw.taxScope === 'business') next.taxScope = raw.taxScope;
   if (typeof raw.yearEndTaxType === 'string' && raw.yearEndTaxType) next.yearEndTaxType = raw.yearEndTaxType as ExpenseTaxInfo['yearEndTaxType'];
   if (typeof raw.cashReceiptType === 'string' && raw.cashReceiptType) next.cashReceiptType = raw.cashReceiptType as ExpenseTaxInfo['cashReceiptType'];
   if (typeof raw.isBusinessExpense === 'boolean') next.isBusinessExpense = raw.isBusinessExpense;
@@ -126,7 +134,6 @@ export const sanitizeExpenseDetails = (details?: ExpenseTaxInfo): Record<string,
 
 /** 기존 규칙 또는 기본값으로부터 고정 거래 편집 폼 초기 상태를 생성한다. */
 export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind: 'income' | 'expense'; memberId: string; rule?: RecurringRule }): RecurringRuleFormState => {
-  const defaultStart = getKstDateParts().yearMonth;
   const initialKind = resolveIncomeKind(rule?.incomeType);
   const initialLines = kind === 'income' ? toInitialLines(rule, initialKind) : { payments: [], deductions: [] };
 
@@ -139,8 +146,8 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
     paymentMethod: resolveInitialMethod(rule),
     fundingAssetId: rule?.fundingAssetId ?? null,
     categoryId: rule?.categoryId ?? 'none',
-    startMonth: parseYearMonth(rule?.startMonth.slice(0, 7) ?? defaultStart),
     day: rule ? rule.day : 25,
+    holidayAdjustment: rule?.holidayAdjustment ?? 'none',
     monthOffset: rule?.monthOffset ?? 0,
     status: rule?.status ?? 'active',
     incomeType: initialKind,
@@ -158,7 +165,6 @@ export const createInitialRecurringRuleForm = ({ kind, memberId, rule }: { kind:
 export const countReceivedMonths = (createdMonthKeys: readonly string[], form: RecurringRuleFormState) => {
   const todayIso = getKstDateParts().iso;
   return createdMonthKeys.filter((monthKey) => {
-    if (monthKey < formatYearMonth(form.startMonth)) return false;
     const [year, month] = monthKey.split('-').map(Number);
     const paymentMonth = new Date(year!, month! - 1 - form.monthOffset, 1);
     const paymentDay = Math.min(form.day ?? 25, new Date(paymentMonth.getFullYear(), paymentMonth.getMonth() + 1, 0).getDate());
@@ -201,8 +207,8 @@ export const buildRecurringPayload = (settings: LedgerSettingsResponseDto, kind:
     cardId,
     categoryId: kind === 'expense' && form.categoryId !== 'none' ? form.categoryId : null,
     incomeType: kind === 'income' ? form.incomeType : null,
-    startMonth: formatYearMonth(form.startMonth),
     day: form.day ?? 25,
+    holidayAdjustment: form.holidayAdjustment,
     monthOffset: form.monthOffset,
 
     ...(kind === 'income'

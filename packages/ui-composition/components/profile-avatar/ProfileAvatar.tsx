@@ -2,21 +2,21 @@
 
 import { Button, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
 import { Check, ImagePlus, Trash2, UserRound } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 
 export const PROFILE_AVATAR_COLORS = [
-  { id: 'wine', label: '와인', backgroundColor: '#7D3576' },
-  { id: 'rose', label: '로즈', backgroundColor: '#C93B62' },
-  { id: 'coral', label: '살구', backgroundColor: '#F4A986' },
-  { id: 'amber', label: '버터', backgroundColor: '#F2C94C' },
-  { id: 'mint', label: '민트', backgroundColor: '#7ED6BE' },
-  { id: 'teal', label: '틸', backgroundColor: '#0F766E' },
-  { id: 'sky', label: '스카이', backgroundColor: '#89C4F4' },
-  { id: 'indigo', label: '인디고', backgroundColor: '#4F56C2' },
-  { id: 'lavender', label: '라벤더', backgroundColor: '#C5A7E0' },
-  { id: 'stone', label: '스톤', backgroundColor: '#D8CFCB' },
-  { id: 'white', label: '화이트', backgroundColor: '#FFFFFF' },
-  { id: 'black', label: '블랙', backgroundColor: '#1C1618' }
+  { id: 'wine', label: '와인', backgroundColor: '#7D3576', darkInkColor: '#D8A2EC' },
+  { id: 'rose', label: '로즈', backgroundColor: '#C93B62', darkInkColor: '#F284A1' },
+  { id: 'coral', label: '살구', backgroundColor: '#F4A986', darkInkColor: '#F6B697' },
+  { id: 'amber', label: '버터', backgroundColor: '#F2C94C', darkInkColor: '#F6D265' },
+  { id: 'mint', label: '민트', backgroundColor: '#7ED6BE', darkInkColor: '#8EE0CA' },
+  { id: 'teal', label: '틸', backgroundColor: '#0F766E', darkInkColor: '#4FD1C5' },
+  { id: 'sky', label: '스카이', backgroundColor: '#89C4F4', darkInkColor: '#94CCF8' },
+  { id: 'indigo', label: '인디고', backgroundColor: '#4F56C2', darkInkColor: '#9AA0F5' },
+  { id: 'lavender', label: '라벤더', backgroundColor: '#C5A7E0', darkInkColor: '#D2BAEC' },
+  { id: 'stone', label: '스톤', backgroundColor: '#D8CFCB', darkInkColor: '#DDD6D2' },
+  { id: 'white', label: '화이트', backgroundColor: '#FFFFFF', darkInkColor: '#F3F4F6' },
+  { id: 'black', label: '블랙', backgroundColor: '#1C1618', darkInkColor: '#CBD2DE' }
 ] as const;
 
 export type ProfileAvatarColor = (typeof PROFILE_AVATAR_COLORS)[number]['id'];
@@ -41,7 +41,9 @@ export const getProfileAvatarContrastColor = (hexBackground: string): '#FFFFFF' 
   return luminance > 0.2 ? '#1C1618' : '#FFFFFF';
 };
 
-export const resolveProfileAvatarPreset = (color?: ProfileAvatarColor): { id: ProfileAvatarColor; label: string; backgroundColor: string; textColor: '#FFFFFF' | '#1C1618' } => {
+export const resolveProfileAvatarPreset = (
+  color?: ProfileAvatarColor
+): { id: ProfileAvatarColor; label: string; backgroundColor: string; darkInkColor: string; textColor: '#FFFFFF' | '#1C1618' } => {
   const found = PROFILE_AVATAR_COLORS.find((item) => item.id === color) ?? DEFAULT_PROFILE_AVATAR_PRESET;
   return {
     ...found,
@@ -68,7 +70,7 @@ export const ProfileAvatarColorPicker = ({ value, onChange, className }: { value
           >
             <span
               className={cn(
-                'inline-flex size-8 items-center justify-center rounded-full ring-1 ring-inset ring-foreground/15 transition-transform',
+                'inline-flex size-8 items-center justify-center rounded-full ring-1 ring-inset ring-foreground/15 transition-transform dark:ring-white/20',
                 selected && 'scale-105 ring-2 ring-foreground ring-offset-2 ring-offset-popover'
               )}
               style={{ backgroundColor: option.backgroundColor, color: textColor }}
@@ -139,16 +141,21 @@ export const ProfileAvatar = ({
     <span
       className={cn(
         'relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold',
-        isNonMember ? 'border-[1.5px] border-dashed' : isExternal ? 'border border-border-strong bg-muted text-muted-foreground' : 'ring-1 ring-inset ring-foreground/15',
+        isNonMember
+          ? 'border-[1.5px] border-dashed border-(--avatar-ink-light) bg-(--avatar-bg-light) text-(--avatar-ink-light) dark:border-(--avatar-ink-dark) dark:bg-(--avatar-bg-dark) dark:text-(--avatar-ink-dark)'
+          : isExternal
+            ? 'border border-border-strong bg-muted text-muted-foreground'
+            : 'ring-1 ring-inset ring-foreground/15 dark:ring-white/20',
         circleClassName
       )}
       style={
         isNonMember
-          ? {
-              backgroundColor: `color-mix(in srgb, ${preset.backgroundColor} 14%, transparent)`,
-              borderColor: nonMemberInkColor,
-              color: nonMemberInkColor
-            }
+          ? ({
+              '--avatar-ink-light': nonMemberInkColor,
+              '--avatar-ink-dark': preset.darkInkColor,
+              '--avatar-bg-light': `color-mix(in srgb, ${preset.backgroundColor} 14%, transparent)`,
+              '--avatar-bg-dark': `color-mix(in srgb, ${preset.darkInkColor} 16%, transparent)`
+            } as CSSProperties)
           : image
             ? { backgroundColor: 'transparent' }
             : isExternal
@@ -180,7 +187,7 @@ export const ProfileAvatar = ({
     if (showNameOnHover) {
       return (
         <Tooltip delayDuration={120}>
-          <TooltipTrigger asChild>
+          <TooltipTrigger asChild onClick={(event) => event.stopPropagation()}>
             <span role="img" aria-label={name} className="inline-flex shrink-0 align-middle">
               {renderCircle(className)}
             </span>

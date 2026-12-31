@@ -16,7 +16,7 @@ import { Badge, Button, Card, Checkbox, SearchInput, Sheet, SheetBody, SheetCont
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import type { LedgerSummary } from '@/entities/ledger';
+import { PaymentMethodIcon, type LedgerSummary } from '@/entities/ledger';
 import {
   BulkReceiveDialog,
   formatDepositAccountsSummary,
@@ -308,9 +308,19 @@ export const ReceivablesView = ({
     return <PersonChip person={desc} size="xs" labelClassName="text-xs font-medium text-muted-foreground" />;
   };
 
+  const renderDepositAccountOption = (option: string): ReactNode => {
+    const matchedAccount = data.accounts.find((account) => account.name === option);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        <PaymentMethodIcon kind={matchedAccount?.isCash || matchedAccount?.subtype === 'cash' ? 'cash' : 'account'} assetKind={matchedAccount?.kind} />
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
+
   const filterGroups = [
     { key: 'person', label: '정산 대상', options: personOptions, selected: activeSelectedPeople, onChange: setSelectedPeople, renderOption: renderPersonOption },
-    { key: 'depositAccount', label: '입금 계좌', options: depositAccountOptions, selected: activeSelectedDepositAccounts, onChange: setSelectedDepositAccounts }
+    { key: 'depositAccount', label: '입금 계좌', options: depositAccountOptions, selected: activeSelectedDepositAccounts, onChange: setSelectedDepositAccounts, renderOption: renderDepositAccountOption }
   ];
 
   const handleTabChange = (nextTab: ReceivableTabKey) => {
@@ -528,7 +538,7 @@ export const ReceivablesView = ({
 
                   {/* Tablet / PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           정산 대상
@@ -572,7 +582,7 @@ export const ReceivablesView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -701,7 +711,7 @@ export const ReceivablesView = ({
             {/* Tablet / PC Table (>= 768px) */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     {activeTab === 'waiting' ? (
                       <th className="w-12 py-0 pl-1 pr-0 text-left">
@@ -752,7 +762,17 @@ export const ReceivablesView = ({
                             ))}
                           </span>
                         </td>
-                        <td className="hidden truncate px-2 py-4 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">{depositSummary}</td>
+                        <td className="hidden px-2 py-4 text-xs text-muted-foreground whitespace-nowrap lg:table-cell">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            {depositSummary && depositSummary !== '미지정' && depositSummary !== '—' ? (
+                              (() => {
+                                const matched = data.accounts.find((account) => account.name === depositSummary);
+                                return <PaymentMethodIcon kind={matched?.isCash || matched?.subtype === 'cash' ? 'cash' : 'account'} assetKind={matched?.kind} />;
+                              })()
+                            ) : null}
+                            <span className="truncate">{depositSummary}</span>
+                          </span>
+                        </td>
                         <td className="px-2 py-4 text-right text-xs tabular-nums whitespace-nowrap">
                           <span className="block font-semibold text-foreground">{formatWon(totals.targetTotal)}</span>
                           <span className="block text-[11px] text-muted-foreground">회수 {formatWon(totals.receivedTotal)}</span>

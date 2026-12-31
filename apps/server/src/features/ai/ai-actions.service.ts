@@ -246,7 +246,7 @@ export class AiActionsService {
     if (item.kind === 'fundAdjustment') {
       const data = await this.funds.getFunds(auth, ledgerId, period, secret);
       const account = data.accounts.find((a) => a.id === item.targetId);
-      if (!account || (!account.isCash && account.sameAsLivingBudget)) return '별도 납부 준비가 필요한 계좌만 보정할 수 있어요.';
+      if (!account) return '별도 납부 준비가 필요한 계좌만 보정할 수 있어요.';
       // 보정액의 실제 식별자는 출금 계좌와 납부 계좌의 조합이다.
       const sources = new Set(data.items.filter((r) => r.status === 'needs_preparation' && r.paymentAssetId === item.targetId).map((r) => r.fundingAssetId));
       for (const row of data.adjustments) if (row.assetId === item.targetId) sources.add(row.sourceAssetId);
@@ -307,10 +307,41 @@ export class AiActionsService {
       if (ledger.taxEnabled === (item.value === 'true')) return '이미 요청한 상태예요.';
       item.label = item.value === 'true' ? '세무 기록 켜기' : '세무 기록 끄기';
     }
-    if (kind === 'categoryOrder' && settings.categories.filter((c) => c.status === 'active').length < 2) return '활성 분류가 두 개 이상 있어야 순서를 변경할 수 있어요.';
+    if (kind === 'categoryOrder') {
+      const active = settings.categories.filter((c) => c.status === 'active');
+      if (active.length < 2) return '활성 분류가 두 개 이상 있어야 순서를 변경할 수 있어요.';
+      if (id && item.value && /^[1-9]\d*$/.test(item.value.trim())) {
+        const fromIndex = active.findIndex((c) => c.id === id);
+        const target = fromIndex >= 0 ? active[fromIndex] : undefined;
+        if (!target) return ask(item, unknownTarget);
+        const toIndex = Math.min(Number(item.value.trim()), active.length) - 1;
+        if (fromIndex === toIndex) return '이미 요청한 순서예요.';
+        const reordered = [...active];
+        reordered.splice(fromIndex, 1);
+        reordered.splice(toIndex, 0, target);
+        item.label += ' · ' + target.name;
+        item.value = reordered.map((c) => c.name).join(' > ');
+      }
+    }
     if (kind === 'cardOrder' || kind === 'assetOrder') {
-      const groups = kind === 'cardOrder' ? settings.cards.map((row) => row.cardType) : settings.assets.map((row) => row.kind);
+      const isCard = kind === 'cardOrder';
+      const rows = isCard ? settings.cards.map((row) => ({ id: row.id, name: row.name, group: row.cardType })) : settings.assets.map((row) => ({ id: row.id, name: row.name, group: row.kind }));
+      const groups = rows.map((row) => row.group);
       if (new Set(groups).size === groups.length) return '같은 구분에 항목이 두 개 이상 있어야 순서를 변경할 수 있어요.';
+      if (id && item.value && /^[1-9]\d*$/.test(item.value.trim())) {
+        const target = rows.find((row) => row.id === id);
+        if (!target) return ask(item, unknownTarget);
+        const siblings = rows.filter((row) => row.group === target.group);
+        if (siblings.length < 2) return '같은 구분에 항목이 두 개 이상 있어야 순서를 변경할 수 있어요.';
+        const fromIndex = siblings.findIndex((row) => row.id === id);
+        const toIndex = Math.min(Number(item.value.trim()), siblings.length) - 1;
+        if (fromIndex === toIndex) return '이미 요청한 순서예요.';
+        const reordered = [...siblings];
+        reordered.splice(fromIndex, 1);
+        reordered.splice(toIndex, 0, target);
+        item.label += ' · ' + target.name;
+        item.value = reordered.map((row) => row.name).join(' > ');
+      }
     }
     if (group === 'assets') {
       const asset = settings.assets.find((a) => a.id === id);
@@ -397,6 +428,7 @@ export class AiActionsService {
     } else if (group === 'recurringRules') {
       const rule = settings.recurringRules.find((r) => r.id === id);
       if (!rule) return ask(item, unknownTarget);
+      item.ruleKind = rule.kind === 'income' ? 'income' : 'expense';
       item.label += ' · ' + (rule.title || rule.payer || '고정 거래');
       if (kind === 'ruleEdit' && item.field === 'status') {
         if (item.value !== 'active' && item.value !== 'paused') return ask(item, '고정 거래를 재개할지 일시 중지할지 알려 주세요.');

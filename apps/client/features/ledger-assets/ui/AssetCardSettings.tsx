@@ -24,32 +24,34 @@ import {
 import { Badge, Button, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ArrowUpDown, Building2, ChevronRight, CreditCard, Gem, Handshake, Landmark, PiggyBank, Plus, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, CreditCard, Plus, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { ASSET_KIND_ICON_META, type AssetIconComponent } from '../model/asset-icons';
+
 import { CardPlate, OwnerName } from './AssetCardListParts';
 import { CardRegistrationDialog } from './CardRegistrationDialog';
-import { SameGroupReorderList, type ReorderGroup } from './SameGroupReorderList';
+import { SameGroupReorderList, resolveGroupedOrderDraft, type ReorderGroup } from './SameGroupReorderList';
 import { getCardBillingPeriod } from './cardPaymentDayOptions';
 
 import { CardConditionText } from '@/entities/card';
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { InstitutionLogo, hasLedgerSettingsMultiplePeople, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { useAssistantReview } from '@/shared/lib';
+import { SAVED_ROW_HIGHLIGHT_CLASS, useAssistantReview, useGroupedReorderState } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
 
 type LedgerCard = LedgerSettingsResponseDto['cards'][number];
 type Owner = { id: string; name: string; pending: boolean };
 
-const ASSET_GROUP_STYLES: Record<AssetKind, { icon: LucideIcon; tint: string; iconColor: string }> = {
-  cash_account: { icon: Wallet, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
-  savings_deposit: { icon: PiggyBank, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
-  investment: { icon: TrendingUp, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
-  real_estate: { icon: Building2, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
-  other_asset: { icon: Gem, tint: 'bg-brand-secondary/8', iconColor: 'bg-brand-secondary/15 text-brand-secondary' },
-  receivable_deposit: { icon: Handshake, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
-  liability: { icon: Landmark, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
+const ASSET_GROUP_STYLES: Record<AssetKind, { icon: AssetIconComponent; tint: string; iconColor: string }> = {
+  cash_account: { icon: ASSET_KIND_ICON_META.cash_account.icon, tint: 'bg-primary-tint/35', iconColor: 'bg-primary-tint text-primary' },
+  savings_deposit: { icon: ASSET_KIND_ICON_META.savings_deposit.icon, tint: 'bg-positive-tint/35', iconColor: 'bg-positive-tint text-positive' },
+  investment: { icon: ASSET_KIND_ICON_META.investment.icon, tint: 'bg-income-tint/35', iconColor: 'bg-income-tint text-income' },
+  real_estate: { icon: ASSET_KIND_ICON_META.real_estate.icon, tint: 'bg-muted/60', iconColor: 'bg-accent text-foreground' },
+  other_asset: { icon: ASSET_KIND_ICON_META.other_asset.icon, tint: 'bg-brand-secondary/8', iconColor: 'bg-brand-secondary/15 text-brand-secondary' },
+  receivable_deposit: { icon: ASSET_KIND_ICON_META.receivable_deposit.icon, tint: 'bg-warning-tint/35', iconColor: 'bg-warning-tint text-warning' },
+  liability: { icon: ASSET_KIND_ICON_META.liability.icon, tint: 'bg-destructive-tint/40', iconColor: 'bg-destructive-tint text-destructive' }
 };
 
 const CARD_GROUP_STYLES: Record<CardType, { icon: LucideIcon; tint: string; iconColor: string }> = {
@@ -148,11 +150,13 @@ const extractPerformanceBasis = (text: string | null | undefined): string | null
 export const AssetCardSettings = ({
   settings,
   selectedOwners,
-  onEditCard
+  onEditCard,
+  highlightedCardId
 }: {
   settings: LedgerSettingsResponseDto;
   selectedOwners: Set<string>;
   onEditCard: (card: LedgerCard) => void;
+  highlightedCardId?: string | null;
 }) => {
   const queryClient = useQueryClient();
   const memberProfiles = useLedgerMemberProfiles(settings.ledger.id);
@@ -160,12 +164,11 @@ export const AssetCardSettings = ({
   const [cardId, setCardId] = useState<string | null>(null);
   const [proposedQuery, setProposedQuery] = useState<string>();
   const [registering, setRegistering] = useState(false);
-  const [isReorderingCards, setIsReorderingCards] = useState(false);
-  const [cardOrderDraftByGroup, setCardOrderDraftByGroup] = useState<Record<string, string[]>>({});
   const owners = new Map<string, Owner>([
     ...settings.members.map((member) => [member.id, { id: member.id, name: profileById.get(member.id)?.name ?? '구성원', pending: member.pending }] as const),
     ...settings.outsiders.map((person) => [person.id, { id: person.id, name: profileById.get(person.id)?.name ?? '구성원', pending: false }] as const)
   ]);
+  const showOwner = hasLedgerSettingsMultiplePeople(settings);
   const ownerIds = Array.from(owners.keys());
   const selected = new Set(ownerIds.filter((id) => selectedOwners.has(id)));
   const hasLivingAccount = settings.assets.some((asset) => asset.kind === 'cash_account' && asset.subtype === 'bank_account' && !asset.inactive);
@@ -175,20 +178,7 @@ export const AssetCardSettings = ({
     .filter((item) => !selected.size || selected.has(item.ownerMemberId))
     .sort((left, right) => Number(left.status === 'inactive') - Number(right.status === 'inactive'));
 
-  const reorderCardsMutation = useMutation({
-    mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
-    onSuccess: async () => {
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
-      setIsReorderingCards(false);
-      setCardOrderDraftByGroup({});
-    },
-    onError: (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      void dialog.alert({ title: '카드 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
-    }
-  });
-
-  const canReorderCards = settings.ledger.role !== 'member' && CARD_GROUPS.some((group) => filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value).length > 1);
+  const canReorderCards = settings.ledger.role !== 'member' && selected.size === 0 && CARD_GROUPS.some((group) => filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value).length > 1);
 
   const cardReorderGroups: ReorderGroup[] = CARD_GROUPS.map((group) => {
     const groupCards = filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value);
@@ -202,36 +192,37 @@ export const AssetCardSettings = ({
       items: groupCards.map((item) => ({
         id: item.id,
         name: item.name,
-        subLabel: `${item.issuer} · ${item.lastFour}`,
+        subLabel: item.lastFour ? `${item.issuer} · ${item.lastFour}` : item.issuer,
         inactive: item.status === 'inactive'
       }))
     };
   }).filter((group) => group.items.length > 0);
 
-  const startCardReorder = () => {
-    const initialDrafts: Record<string, string[]> = {};
-    for (const group of cardReorderGroups) {
-      initialDrafts[group.key] = group.items.map((item) => item.id);
+  const {
+    isReordering: isReorderingCards,
+    orderDraftByGroup: cardOrderDraftByGroup,
+    startReorder: startCardReorder,
+    startReorderWithDraft: startCardReorderWithDraft,
+    cancelReorder: cancelCardReorder,
+    moveItem: moveCardItem,
+    getFlattenedIds: getFlattenedCardIds
+  } = useGroupedReorderState(cardReorderGroups);
+
+  const reorderCardsMutation = useMutation({
+    mutationFn: async (cardIds: string[]) => (await apiClient.patch(`/ledgers/${settings.ledger.id}/cards/reorder`, { cardIds })).data,
+    onSuccess: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', settings.ledger.id] }), queryClient.invalidateQueries({ queryKey: ['ledgers', settings.ledger.id] })]);
+      cancelCardReorder();
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
+      void dialog.alert({ title: '카드 순서를 저장하지 못했어요', description: '잠시 후 다시 시도해 주세요.' });
     }
-    setCardOrderDraftByGroup(initialDrafts);
-    setIsReorderingCards(true);
-  };
+  });
 
-  const moveCardItem = (groupKey: string, fromIndex: number, toIndex: number) => {
-    setCardOrderDraftByGroup((prev) => {
-      const current = prev[groupKey];
-      if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
-      const next = [...current];
-      const [moved] = next.splice(fromIndex, 1);
-      if (!moved) return prev;
-      next.splice(toIndex, 0, moved);
-      return { ...prev, [groupKey]: next };
-    });
-  };
-
-  useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, value }) => {
+  useAssistantReview(settings.ledger.id, ['cardCreate', 'cardOrder'], ({ kind, targetId, value }) => {
     if (kind === 'cardOrder') {
-      if (canReorderCards) startCardReorder();
+      if (canReorderCards) startCardReorderWithDraft(resolveGroupedOrderDraft(cardReorderGroups, value, targetId));
       else void dialog.alert({ title: '순서를 변경할 항목이 부족해요', description: '소유자 필터를 해제하고 같은 구분에 두 개 이상의 항목이 있는지 확인해 주세요.' });
     } else if (hasLivingAccount) {
       setProposedQuery(value ?? undefined);
@@ -240,50 +231,44 @@ export const AssetCardSettings = ({
   });
 
   const saveCardReorder = () => {
-    const flattened = cardReorderGroups.flatMap((group) => cardOrderDraftByGroup[group.key] ?? group.items.map((item) => item.id));
+    const flattened = getFlattenedCardIds();
     if (flattened.length > 0) reorderCardsMutation.mutate(flattened);
   };
 
+  const visibleCardGroups = CARD_GROUPS.map((group) => ({
+    ...group,
+    groupCards: filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === group.value)
+  })).filter((group) => group.groupCards.length > 0);
+
+  const headerActions = isReorderingCards ? (
+    <div className="flex items-center gap-1.5">
+      <Button type="button" variant="outline" size="sm" disabled={reorderCardsMutation.isPending} onClick={cancelCardReorder}>
+        취소
+      </Button>
+      <Button type="button" variant="primary" size="sm" disabled={reorderCardsMutation.isPending} onClick={saveCardReorder}>
+        {reorderCardsMutation.isPending ? '저장 중…' : '완료'}
+      </Button>
+    </div>
+  ) : (
+    <div className="flex items-center gap-1.5">
+      {canReorderCards ? (
+        <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={startCardReorder}>
+          <ArrowUpDown className="size-3.5" />
+          <span>순서 변경</span>
+        </Button>
+      ) : null}
+      <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setRegistering(true)}>
+        <Plus /> 카드 등록
+      </Button>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label="카드 목록 관리" className="md:rounded-xl md:border md:border-border md:bg-card md:p-5">
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
-          <div className="flex items-center gap-1.5">
-            <CreditCard aria-hidden="true" className="size-4 text-primary" />
-            <h2 className="text-base font-bold">카드</h2>
-          </div>
-          {isReorderingCards ? (
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={reorderCardsMutation.isPending}
-                onClick={() => {
-                  setIsReorderingCards(false);
-                  setCardOrderDraftByGroup({});
-                }}
-              >
-                취소
-              </Button>
-              <Button type="button" variant="primary" size="sm" disabled={reorderCardsMutation.isPending} onClick={saveCardReorder}>
-                {reorderCardsMutation.isPending ? '저장 중…' : '완료'}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              {canReorderCards ? (
-                <Button type="button" variant="outline" size="sm" aria-label="카드 순서 변경" onClick={startCardReorder}>
-                  <ArrowUpDown className="size-3.5" />
-                  <span className="hidden sm:inline">순서 변경</span>
-                </Button>
-              ) : null}
-              <Button type="button" variant="primary" size="sm" disabled={!hasLivingAccount} onClick={() => setRegistering(true)}>
-                <Plus /> 카드 등록
-              </Button>
-            </div>
-          )}
-        </header>
+      <section aria-label="카드 목록 관리">
+        {isReorderingCards || visibleCardGroups.length === 0 ? (
+          <header className="mb-3 flex flex-wrap items-center justify-end gap-2 md:mb-4">{headerActions}</header>
+        ) : null}
         {!hasLivingAccount ? (
           <p className="mb-4 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground break-keep">
             <Link href="/assets" className="font-semibold text-primary underline underline-offset-2">
@@ -295,26 +280,25 @@ export const AssetCardSettings = ({
         {isReorderingCards ? (
           <SameGroupReorderList groups={cardReorderGroups} orderDraftByGroup={cardOrderDraftByGroup} onMove={moveCardItem} />
         ) : (
-          <div className="flex flex-col gap-3 md:gap-4">
-            {!filteredCards.length ? (
+          <div className="flex flex-col gap-4 md:gap-5">
+            {!visibleCardGroups.length ? (
               <p className="rounded-xl border border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground md:bg-muted/20 md:py-8">
                 {selected.size ? '선택한 구성원의 카드가 없어요.' : '등록된 카드가 없어요.'}
               </p>
             ) : null}
-            {CARD_GROUPS.map(({ value, label, icon: Icon, tint, iconColor }) => {
-              const groupCards = filteredCards.filter((item) => (item.cardType === 'debit' ? 'debit' : 'credit') === value);
-              if (!groupCards.length) return null;
-              return (
-                <div key={value} className="overflow-hidden rounded-xl border border-border-strong/75 bg-card">
-                  <header className={cn('flex items-center justify-between gap-2 border-b border-border px-3 py-2', tint)}>
-                    <div className="flex items-center gap-2">
-                      <span className={cn('inline-flex size-7 items-center justify-center rounded-lg', iconColor)}>
-                        <Icon aria-hidden="true" className="size-4" />
-                      </span>
-                      <h3 className="text-xs font-bold">{label}</h3>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{groupCards.length}장</span>
-                  </header>
+            {visibleCardGroups.map(({ value, label, icon: Icon, iconColor, groupCards }, groupIndex) => (
+              <div key={value} className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={cn('inline-flex size-7 items-center justify-center rounded-lg', iconColor)}>
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                    <h3 className="text-sm font-bold">{label}</h3>
+                    <span className="text-xs text-muted-foreground tabular-nums">{groupCards.length}장</span>
+                  </div>
+                  {groupIndex === 0 ? headerActions : null}
+                </div>
+                <div className="overflow-hidden rounded-xl border border-border-strong/75 bg-card">
                   <ul className="divide-y divide-border/80 md:hidden">
                     {groupCards.map((item) => {
                       const owner = owners.get(item.ownerMemberId);
@@ -327,8 +311,9 @@ export const AssetCardSettings = ({
                         <li
                           key={item.id}
                           className={cn(
-                            'relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/25',
-                            item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                            'relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition-colors duration-500 hover:bg-muted/25',
+                            item.status === 'inactive' && 'bg-muted/25 opacity-75',
+                            item.id === highlightedCardId && SAVED_ROW_HIGHLIGHT_CLASS
                           )}
                         >
                           <button
@@ -349,9 +334,12 @@ export const AssetCardSettings = ({
                                   조건 확인 필요
                                 </Badge>
                               ) : null}
-                              <strong className={cn('truncate text-sm font-bold', item.status === 'inactive' && 'text-muted-foreground line-through')}>{item.name}</strong>
+                              <div className="flex min-w-0 items-baseline gap-1">
+                                <strong className={cn('truncate text-sm font-bold', item.status === 'inactive' && 'text-muted-foreground line-through')}>{item.name}</strong>
+                                {item.lastFour ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">({item.lastFour})</span> : null}
+                              </div>
                               <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                                <OwnerName ledgerId={settings.ledger.id} owner={owner} />
+                                {showOwner ? <OwnerName ledgerId={settings.ledger.id} owner={owner} /> : null}
                                 <span className="truncate">{detailLabel}</span>
                               </div>
                             </div>
@@ -367,9 +355,14 @@ export const AssetCardSettings = ({
                         <th scope="col" className="py-2 pl-4 pr-2 text-left font-medium">
                           카드
                         </th>
-                        <th scope="col" className="w-[88px] px-2 py-2 text-left font-medium lg:w-28">
-                          소유자
+                        <th scope="col" className="w-24 px-2 py-2 text-left font-medium lg:w-28">
+                          카드사
                         </th>
+                        {showOwner ? (
+                          <th scope="col" className="w-[88px] px-2 py-2 text-left font-medium lg:w-28">
+                            소유자
+                          </th>
+                        ) : null}
                         <th scope="col" className="w-32 px-2 py-2 text-left font-medium lg:w-40">
                           {value === 'credit' ? '결제일 · 이용기간' : '유형'}
                         </th>
@@ -397,8 +390,9 @@ export const AssetCardSettings = ({
                               setCardId(item.id);
                             }}
                             className={cn(
-                              'cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-                              item.status === 'inactive' && 'bg-muted/25 opacity-75'
+                              'cursor-pointer transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                              item.status === 'inactive' && 'bg-muted/25 opacity-75',
+                              item.id === highlightedCardId && SAVED_ROW_HIGHLIGHT_CLASS
                             )}
                           >
                             <td className="py-2.5 pl-4 pr-2">
@@ -409,6 +403,7 @@ export const AssetCardSettings = ({
                                     <span className={cn('truncate font-semibold', item.status === 'inactive' && 'text-muted-foreground line-through')} title={item.name}>
                                       {item.name}
                                     </span>
+                                    {item.lastFour ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">({item.lastFour})</span> : null}
                                     {item.status === 'inactive' ? (
                                       <Badge variant="neutral" className="shrink-0">
                                         사용 중지
@@ -419,13 +414,22 @@ export const AssetCardSettings = ({
                                       </Badge>
                                     ) : null}
                                   </div>
-                                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.issuer}</p>
                                 </div>
                               </div>
                             </td>
-                            <td className="px-2 py-2.5 text-xs font-medium">
-                              <OwnerName ledgerId={settings.ledger.id} owner={owner} />
+                            <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                                <InstitutionLogo name={item.issuer} size="xs" />
+                                <span className="truncate" title={item.issuer}>
+                                  {item.issuer}
+                                </span>
+                              </span>
                             </td>
+                            {showOwner ? (
+                              <td className="px-2 py-2.5 text-xs font-medium">
+                                <OwnerName ledgerId={settings.ledger.id} owner={owner} />
+                              </td>
+                            ) : null}
                             <td className="px-2 py-2.5">
                               {value === 'credit' ? (
                                 <>
@@ -451,8 +455,8 @@ export const AssetCardSettings = ({
                     </tbody>
                   </table>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         )}
       </section>
@@ -470,8 +474,7 @@ export const AssetCardSettings = ({
                 <div className="min-w-0">
                   <ResponsiveOverlayTitle className="truncate">{card.name} 카드 정보</ResponsiveOverlayTitle>
                   <ResponsiveOverlayDescription className="mt-0.5 truncate">
-                    {card.issuer} · {cardKind(card)}
-                    {owners.has(card.ownerMemberId) ? ` · ${owners.get(card.ownerMemberId)?.name}` : ''}
+                    <OwnerName ledgerId={settings.ledger.id} owner={owners.get(card.ownerMemberId)} />
                   </ResponsiveOverlayDescription>
                 </div>
               </div>
@@ -481,10 +484,20 @@ export const AssetCardSettings = ({
                 <h3 className="text-sm font-bold">카드 정보</h3>
                 <div className="rounded-xl border border-border p-3.5 sm:p-4">
                   <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-xs text-muted-foreground">카드사</dt>
+                      <dd className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                        <InstitutionLogo name={card.issuer} size="xs" />
+                        <span className="truncate">{card.issuer}</span>
+                      </dd>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-xs text-muted-foreground">카드 상품명</dt>
+                      <dd className="font-medium break-words text-foreground">{card.productName ?? card.name}</dd>
+                    </div>
                     {[
-                      ['카드 상품명', card.productName ?? card.name],
-                      ['소유자', owners.get(card.ownerMemberId)?.name ?? '소유자 확인 필요'],
-                      ['마지막 4자리', card.lastFour],
+                      ['카드 종류', cardKind(card)],
+                      ['마지막 4자리', card.lastFour || '미입력'],
                       ...(card.performanceRules.some((rule) => rule.anchorType === 'annual_fee_month') ? [['연회비 결제월', card.annualFeeMonth ? `${card.annualFeeMonth}월` : '모름']] : []),
                       ...(card.cardType === 'credit' ? [['할부 이용 실적', CARD_INSTALLMENT_RULE_OPTIONS.find((rule) => rule.value === card.installmentRule)?.label ?? '승인월 전액 반영']] : []),
                       ...(card.cardType !== 'debit'
@@ -495,7 +508,7 @@ export const AssetCardSettings = ({
                         : []),
                       [card.cardType === 'debit' ? '출금 계좌' : '결제 계좌', settings.assets.find((asset) => asset.id === card.paymentAssetId)?.name ?? '계좌 확인 필요']
                     ].map(([label, value]) => (
-                      <div key={label} className={label === '카드 상품명' || label === '소유자' ? 'flex flex-col gap-0.5 sm:col-span-2' : 'flex flex-col gap-0.5'}>
+                      <div key={label} className="flex flex-col gap-0.5">
                         <dt className="text-xs text-muted-foreground">{label}</dt>
                         <dd className="font-medium break-words tabular-nums text-foreground">{value}</dd>
                       </div>

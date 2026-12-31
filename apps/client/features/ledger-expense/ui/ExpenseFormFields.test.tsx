@@ -149,15 +149,7 @@ describe('ExpenseFormFields', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.queryByRole('button', { name: /균등 분할 \(/ })).toBeNull();
-
-    const distributeBtn = screen.getByRole('button', { name: '금액 균등 분할' });
-    fireEvent.click(distributeBtn);
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const updatedDraft = onChange.mock.calls[0]?.[0] as ExpenseFormDraft;
-    expect(updatedDraft.installmentPrincipal).toBe(100000);
-    expect(updatedDraft.splits.map((s) => s.amount)).toEqual([33334, 33333, 33333]);
+    expect(screen.queryByRole('button', { name: /균등 분할/ })).toBeNull();
   });
 });
 
@@ -165,7 +157,7 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
   const client = new QueryClient();
   const onChange = vi.fn();
   const draft = makeDraft({ paymentPlan: 'lump-sum', paymentAmount: 40680, splits: [{ id: 'food', categoryId: 'cat-1', amount: 40680, discount: 0, installmentFee: 0 }] });
-  const form = (value: ExpenseFormDraft) => (
+  const form = (value: ExpenseFormDraft, formMembers: ExpenseMemberOptionDto[] = members) => (
     <QueryClientProvider client={client}>
       <ExpenseFormFields
         ledgerId="ledger-1"
@@ -173,43 +165,42 @@ it('결제 총액을 유지하면서 선불금을 분류에서 제외하고 현�
         methods={methods}
         accounts={accounts}
         categories={categories}
-        members={members}
+        members={formMembers}
         memberNamesById={memberNamesById}
         taxRecordingEnabled
         onChange={onChange}
       />
     </QueryClientProvider>
   );
+  const workerMembers: ExpenseMemberOptionDto[] = [{ id: 'member-1', taxProfile: { isWorker: true, isBusiness: false, businesses: [] } }];
   const { rerender } = render(form(draft));
-  fireEvent.click(screen.getByRole('button', { name: '선불금' }));
+  fireEvent.click(screen.getByRole('button', { name: '선불금·포인트' }));
   const help = screen.getByRole('button', { name: '선불금·포인트 사용 안내' });
   fireEvent.click(help);
-  expect(screen.getByText('37,220원')).toBeTruthy();
-  expect(screen.getByText(/메가커피에서/)).toBeTruthy();
+  expect(screen.getByText(/카드 승인 금액과 별도로 기록/)).toBeTruthy();
   fireEvent.click(help);
   expect(onChange).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('선불금·포인트 사용'), { target: { value: '3460' } });
   const next = onChange.mock.lastCall?.[0];
-  expect(next).toMatchObject({ paymentAmount: 40680, prepaidAmount: 3460, splits: [{ amount: 37220 }] });
+  expect(next).toMatchObject({ paymentAmount: 40680, prepaidAmount: 3460, splits: [{ amount: 40680 }] });
   rerender(form(next));
-  expect(screen.getByLabelText('결제 금액')).toBe(screen.getByDisplayValue('40,680'));
-  expect(screen.getByLabelText('선불금 차감 후 금액').textContent).toBe('37,220원');
+  expect(screen.getByLabelText('카드 승인 금액')).toBe(screen.getByDisplayValue('40,680'));
+  // 결제수단 소유자가 세무 항목 해당없음이면 선불금 현금영수증(세무 정보)을 노출하지 않는다.
+  expect(screen.queryByRole('button', { name: /세무 정보/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '할인' }));
   const discountHelp = screen.getByRole('button', { name: '할인 금액 안내' });
-  expect(screen.queryByText('메가커피 결제 예시')).toBeNull();
   fireEvent.click(discountHelp);
-  expect(screen.getByText('할인 금액에 1,400원')).toBeTruthy();
-  expect(screen.getByText('5,600원')).toBeTruthy();
+  expect(screen.getByText(/각 분류 금액 비율로 자동 배분/)).toBeTruthy();
   fireEvent.click(discountHelp);
-  expect(screen.queryByText('메가커피 결제 예시')).toBeNull();
-  const summaries = screen.getAllByText('실결제 금액').length;
+  expect(screen.queryAllByText('실결제 금액')).toHaveLength(0);
   rerender(form({ ...next, cardDiscount: 1000 }));
-  expect(screen.getAllByText('실결제 금액')).toHaveLength(summaries + 1);
-  expect(screen.getByLabelText('선불금 차감 후 금액').textContent).toBe('37,220원');
-  rerender(form(next));
-  expect(screen.queryByLabelText('발급 금액')).toBeNull();
+  expect(screen.getAllByText('실결제 금액')).toHaveLength(1);
+  rerender(form(next, workerMembers));
+  expect(screen.queryByLabelText('선불금 발급 금액')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /세무 정보/ }));
-  expect(screen.getByLabelText('발급 금액')).toBeTruthy();
+  expect(screen.queryByLabelText('선불금 발급 금액')).toBeNull();
+  rerender(form({ ...next, prepaidReceiptType: '소득공제용' }, workerMembers));
+  expect(screen.getByLabelText('선불금 발급 금액')).toBeTruthy();
   fireEvent.click(screen.getAllByRole('button', { name: '닫기' })[0]!);
   expect(onChange.mock.lastCall?.[0]).toMatchObject({ paymentAmount: 40680, prepaidAmount: null, splits: [{ amount: 40680 }] });
 });
@@ -268,4 +259,137 @@ it('미확정 결제 수단은 일치하는 카드만 기존 순서대로 상단
   expect(items.map((item) => item.textContent)).toEqual(['카드2추천', '카드4추천', '카드1', '카드3']);
   fireEvent.keyDown(items[1]!, { key: 'Enter' });
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodKey: 'card:4' }));
+});
+
+it('단일 구성원이면 실사용자 필드를 숨기고, 다중 구성원이거나 과거 타 구성원 기록이면 표시한다', () => {
+  const queryClient = new QueryClient();
+  const { rerender } = render(
+    <QueryClientProvider client={queryClient}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={makeDraft({ userMemberId: 'member-1' })}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.queryByRole('combobox', { name: '실사용자' })).toBeNull();
+
+  rerender(
+    <QueryClientProvider client={queryClient}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={makeDraft({ userMemberId: 'member-2' })}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.getByRole('combobox', { name: '실사용자' })).toBeTruthy();
+
+  rerender(
+    <QueryClientProvider client={queryClient}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={makeDraft({ userMemberId: 'member-1' })}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={[...members, { id: 'member-2', taxProfile: null }]}
+        memberNamesById={new Map([...memberNamesById, ['member-2', '김영희']])}
+        taxRecordingEnabled={false}
+        onChange={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.getByRole('combobox', { name: '실사용자' })).toBeTruthy();
+});
+
+it('일시불은 분류와 결제 금액을 한 행으로 통합하고, 분류 나누기 시 합계를 자동 계산한다', () => {
+  const onChange = vi.fn();
+  const queryClient = new QueryClient();
+  const singleSplitDraft = makeDraft({
+    paymentPlan: 'lump-sum',
+    paymentAmount: 15000,
+    splits: [{ id: 's-1', categoryId: 'cat-1', amount: 15000, discount: 0, installmentFee: 0 }]
+  });
+
+  const { rerender } = render(
+    <QueryClientProvider client={queryClient}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={singleSplitDraft}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={onChange}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.getByRole('combobox', { name: '분류 1' })).toBeTruthy();
+  expect(screen.getByLabelText('결제 금액')).toBe(screen.getByDisplayValue('15,000'));
+  expect(screen.queryByText('결제 금액 합계')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: '분류 나누기' }));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  const splitDraft = onChange.mock.calls[0]![0] as ExpenseFormDraft;
+  expect(splitDraft.splits).toHaveLength(2);
+
+  rerender(
+    <QueryClientProvider client={queryClient}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={{ ...splitDraft, splits: [splitDraft.splits[0]!, { ...splitDraft.splits[1]!, amount: 5000 }] }}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={onChange}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.getByText('결제 금액 합계')).toBeTruthy();
+  expect(screen.getAllByText('20,000원').length).toBeGreaterThan(0);
+});
+
+it.each(['lump-sum', 'installment'] as const)('할인이 있는 %s 거래에도 하단 반영 미리보기를 표시하지 않는다', (paymentPlan) => {
+  const draft = makeDraft({ paymentPlan, cardDiscount: 1000 });
+
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ExpenseFormFields
+        ledgerId="ledger-1"
+        draft={draft}
+        methods={methods}
+        accounts={accounts}
+        categories={categories}
+        members={members}
+        memberNamesById={memberNamesById}
+        taxRecordingEnabled={false}
+        onChange={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(screen.queryByRole('heading', { name: '반영 미리보기' })).toBeNull();
 });

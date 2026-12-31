@@ -1,9 +1,59 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 type DragState = { groupKey: string; id: string; height: number; offsetY: number };
 type DropState = { groupKey: string; gapIndex: number };
+type GroupedReorderSource = readonly {
+  readonly key: string;
+  readonly items: readonly { readonly id: string }[];
+}[];
+
+/**
+ * 그룹별 순서 변경 모드의 상태(편집 여부, 임시 순서, 시작·이동·취소·저장용 평탄화)를 공용으로 관리한다.
+ */
+export const useGroupedReorderState = (groups: GroupedReorderSource) => {
+  const [isReordering, setIsReordering] = useState(false);
+  const [orderDraftByGroup, setOrderDraftByGroup] = useState<Record<string, string[]>>({});
+
+  const startReorder = useCallback(() => {
+    const initialDrafts: Record<string, string[]> = {};
+    for (const group of groups) {
+      initialDrafts[group.key] = group.items.map((item) => item.id);
+    }
+    setOrderDraftByGroup(initialDrafts);
+    setIsReordering(true);
+  }, [groups]);
+
+  const startReorderWithDraft = useCallback((draft: Record<string, string[]>) => {
+    setOrderDraftByGroup(draft);
+    setIsReordering(true);
+  }, []);
+
+  const cancelReorder = useCallback(() => {
+    setIsReordering(false);
+    setOrderDraftByGroup({});
+  }, []);
+
+  const moveItem = useCallback(
+    (groupKey: string, fromIndex: number, toIndex: number) => {
+      setOrderDraftByGroup((prev) => {
+        const current = prev[groupKey] ?? groups.find((group) => group.key === groupKey)?.items.map((item) => item.id);
+        if (!current || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return prev;
+        const next = [...current];
+        const [moved] = next.splice(fromIndex, 1);
+        if (!moved) return prev;
+        next.splice(toIndex, 0, moved);
+        return { ...prev, [groupKey]: next };
+      });
+    },
+    [groups]
+  );
+
+  const getFlattenedIds = useCallback(() => groups.flatMap((group) => orderDraftByGroup[group.key] ?? group.items.map((item) => item.id)), [groups, orderDraftByGroup]);
+
+  return { isReordering, orderDraftByGroup, startReorder, startReorderWithDraft, cancelReorder, moveItem, getFlattenedIds };
+};
 
 /**
  * 드래그 중인 항목을 기준으로 각 행이 실시간으로 비켜줘야 할 Y 오프셋(px)을 계산한다.
@@ -70,16 +120,15 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
   useEffect(() => {
     if (!dragGroupKey || !dragId) return;
 
+    const getGapIndex = (clientY: number) => {
+      const midpoints = midpointsRef.current;
+      const gapIndex = midpoints.findIndex((midpoint) => clientY < midpoint);
+      return gapIndex < 0 ? midpoints.length : gapIndex;
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
       const offsetY = event.clientY - startYRef.current;
-      const midpoints = midpointsRef.current;
-      let nextGap = midpoints.length;
-      for (let i = 0; i < midpoints.length; i += 1) {
-        if (event.clientY < midpoints[i]!) {
-          nextGap = i;
-          break;
-        }
-      }
+      const nextGap = getGapIndex(event.clientY);
       setDragging((prev) => (prev ? { ...prev, offsetY } : null));
       if (dropTargetRef.current?.groupKey !== dragGroupKey || dropTargetRef.current.gapIndex !== nextGap) {
         const nextDrop = { groupKey: dragGroupKey, gapIndex: nextGap };
@@ -88,8 +137,8 @@ export const usePointerReorder = ({ draftIdsByGroup, onMove }: { draftIdsByGroup
       }
     };
 
-    const finishDrag = () => {
-      const currentDrop = dropTargetRef.current;
+    const finishDrag = (event: PointerEvent) => {
+      const currentDrop = { groupKey: dragGroupKey, gapIndex: getGapIndex(event.clientY) };
       if (currentDrop && currentDrop.groupKey === dragGroupKey) {
         const ids = draftIdsRef.current[dragGroupKey] ?? [];
         const fromIndex = ids.indexOf(dragId);

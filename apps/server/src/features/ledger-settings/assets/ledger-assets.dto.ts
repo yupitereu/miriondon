@@ -76,7 +76,7 @@ export const createAssetSchema = z
     const isForeign = value.subtype === 'foreign_cash' || value.subtype === 'foreign_currency_account';
     return (
       (ASSET_SUBTYPE_CODES_BY_KIND[value.kind] as readonly string[]).includes(value.subtype) &&
-      (value.kind !== 'cash_account' || value.subtype !== 'cash' || value.currency === 'KRW') &&
+      (!['cash_account', 'savings_deposit'].includes(value.kind) || value.subtype !== 'cash' || value.currency === 'KRW') &&
       (!isForeign || (value.currency !== 'KRW' && value.quantity !== undefined)) &&
       (isMetal ? value.currency === 'KRW' && value.quantity !== undefined && value.quantityUnit !== undefined : value.quantityUnit === undefined) &&
       (isForeign || isMetal || value.quantity === undefined) &&
@@ -88,7 +88,7 @@ export const cardSettingsSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     ownerMemberId: z.uuid().optional(),
-    lastFour: z.string().regex(/^\d{4}$/),
+    lastFour: z.string().regex(/^(?:\d{4})?$/),
     paymentAssetId: z.uuid(),
     fundingAssetId: z.uuid(),
     annualFeeMonth: z.number().int().min(1).max(12).nullable().optional(),

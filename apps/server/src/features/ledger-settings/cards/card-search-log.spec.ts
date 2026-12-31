@@ -42,8 +42,8 @@ describe('card search diagnostic logs', () => {
     process.env.CARD_SEARCH_DEBUG_LOG = 'true';
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await writeCardSearchLog('test-id', 'source_collection', 'completed', { response: '원문' });
-    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ searchLogId: 'test-id', stage: 'source_collection', status: 'completed' });
-    expect(String(log.mock.calls[0][0])).not.toContain('원문');
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ searchLogId: 'test-id', stage: 'source_collection', status: 'completed' });
+    expect(String(log.mock.calls[0]?.[0])).not.toContain('원문');
   });
 
   it('allows explicitly enabled detail logs in preview', async () => {
@@ -53,7 +53,7 @@ describe('card search diagnostic logs', () => {
     process.env.CARD_SEARCH_DEBUG_LOG = 'true';
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await writeCardSearchLog('test-id', 'source_collection', 'completed', { response: '원문' });
-    expect(JSON.parse(String(log.mock.calls[0][0])).result).toEqual({ response: '원문' });
+    expect(JSON.parse(String(log.mock.calls[0]?.[0])).result).toEqual({ response: '원문' });
   });
 
   it('does not interrupt a search if its local log cannot be written', async () => {

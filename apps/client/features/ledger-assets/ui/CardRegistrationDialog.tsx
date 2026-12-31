@@ -315,7 +315,7 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
     const fields = [
       ...(!ownerOptions.some((owner) => owner.value === ownerMemberId) ? ['ownerMemberId'] : []),
       ...(!name.trim() ? ['name'] : []),
-      ...(!/^\d{4}$/.test(lastFour) ? ['lastFour'] : []),
+      ...(!/^(?:\d{4})?$/.test(lastFour) ? ['lastFour'] : []),
       ...(!paymentAssetId ? ['paymentAssetId'] : []),
       ...(selected.cardType === 'credit' && !fundingAssetId ? ['fundingAssetId'] : []),
       ...(selected.cardType === 'credit' && (!/^\d+$/.test(paymentDay) || Number(paymentDay) < 1 || Number(paymentDay) > 31) ? ['paymentDay'] : [])
@@ -325,7 +325,7 @@ export const CardRegistrationDialog = ({ initialQuery, settings, onClose }: { in
       const messages: Record<string, string> = {
         ownerMemberId: '구성원을 선택해 주세요.',
         name: '카드 표시명을 입력해 주세요.',
-        lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+        lastFour: '카드 번호 마지막 4자리는 숫자 4자리로 입력하거나 비워 주세요.',
         paymentAssetId: '결제 계좌를 선택해 주세요.',
         fundingAssetId: '결제 대금 출금 계좌를 선택해 주세요.',
         paymentDay: '결제일을 확인해 주세요.'

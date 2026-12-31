@@ -1,8 +1,10 @@
 'use client';
 
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
-import { Building2, CircleHelp, Plus } from 'lucide-react';
+import { Building2, Check, CircleHelp, Plus } from 'lucide-react';
 import { useId } from 'react';
+
+import { toast } from '../common-toast/common-toast-store';
 
 export type MemberTaxStatusValue = 'none' | 'worker' | 'dependent';
 
@@ -16,21 +18,83 @@ export type MemberTaxBusinessItem = {
 
 export type MemberTaxSettingsPanelProps<TBusiness extends MemberTaxBusinessItem = MemberTaxBusinessItem> = {
   taxStatus?: MemberTaxStatusValue;
+  isFreelancer?: boolean;
   businesses: readonly TBusiness[];
   onTaxStatusChange: (status: MemberTaxStatusValue) => void;
+  onIsFreelancerChange?: (isFreelancer: boolean) => void;
   onAddBusiness: () => void;
   onEditBusiness: (business: TBusiness) => void;
 };
 
 export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>({
   taxStatus,
+  isFreelancer = false,
   businesses,
   onTaxStatusChange,
+  onIsFreelancerChange,
   onAddBusiness,
   onEditBusiness
 }: MemberTaxSettingsPanelProps<TBusiness>) => {
   const sectionId = useId();
   const taxProfileSectionId = useId();
+  const hasActiveBusiness = businesses.some((item) => item.active);
+  const workerOptions = [
+    {
+      key: 'worker' as const,
+      label: '근로자',
+      checked: taxStatus === 'worker',
+      blocked: false,
+      onToggle: () => onTaxStatusChange(taxStatus === 'worker' ? 'none' : 'worker')
+    },
+    {
+      key: 'dependent' as const,
+      label: '근로자의 부양가족',
+      checked: taxStatus === 'dependent',
+      blocked: hasActiveBusiness,
+      onToggle: () => {
+        if (hasActiveBusiness) {
+          toast({
+            title: '근로자의 부양가족을 선택할 수 없어요',
+            description: '사업자가 있으면 부양가족으로 설정할 수 없어요.',
+            variant: 'destructive'
+          });
+          return;
+        }
+        onTaxStatusChange(taxStatus === 'dependent' ? 'none' : 'dependent');
+      }
+    }
+  ];
+  const renderCheckboxOption = (option: { key: string; label: string; checked: boolean; blocked?: boolean; onToggle: () => void }) => (
+    <button
+      key={option.key}
+      type="button"
+      role="checkbox"
+      aria-checked={option.checked}
+      aria-disabled={option.blocked || undefined}
+      onClick={option.onToggle}
+      className={cn(
+        'flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+        option.blocked
+          ? 'border-border bg-muted/40 opacity-60 hover:bg-muted/60'
+          : option.checked
+            ? 'border-primary bg-primary-tint/45'
+            : 'border-border bg-card hover:bg-accent/50'
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors',
+            option.checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border-strong bg-background'
+          )}
+        >
+          {option.checked ? <Check className="size-3 stroke-[3]" /> : null}
+        </span>
+        <span className="min-w-0 text-sm font-medium text-foreground">{option.label}</span>
+      </span>
+    </button>
+  );
 
   return (
     <section className="grid min-w-0 gap-3 border-t border-border pt-3">
@@ -39,9 +103,9 @@ export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>(
         <section aria-labelledby={taxProfileSectionId} className="grid min-w-0 gap-2">
           <div className="flex items-center gap-1.5">
             <h4 id={taxProfileSectionId} className="text-xs font-semibold">
-              근로자 · 부양가족 구분
+              소득 · 부양가족 구분
             </h4>
-            {taxStatus === undefined ? (
+            {taxStatus === undefined && !isFreelancer ? (
               <Badge variant="neutral" className="border border-dashed border-border-strong bg-transparent text-muted-foreground">
                 미설정
               </Badge>
@@ -50,7 +114,7 @@ export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>(
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="근로자 · 부양가족 구분 안내"
+                  aria-label="소득 · 부양가족 구분 안내"
                   className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <CircleHelp className="size-3.5" />
@@ -70,42 +134,22 @@ export const MemberTaxSettingsPanel = <TBusiness extends MemberTaxBusinessItem>(
                     <li>직계비속·형제자매(자녀 등): 만 20세 이하</li>
                   </ul>
                 </div>
+                <p>
+                  <strong>프리랜서 (3.3%)</strong>: 별도 사업자 등록 없이 3.3% 원천징수 인적용역 사업소득이 있는 경우예요. 근로자와 함께 선택할 수 있어요.
+                </p>
               </PopoverContent>
             </Popover>
           </div>
-          <div role="radiogroup" aria-labelledby={taxProfileSectionId} className="grid gap-1.5">
-            {(
-              [
-                { value: 'none', label: '해당 없음' },
-                { value: 'worker', label: '근로자' },
-                ...(!businesses.some((item) => item.active) ? [{ value: 'dependent' as const, label: '근로자의 부양가족' }] : [])
-              ] satisfies readonly { value: MemberTaxStatusValue; label: string }[]
-            ).map((option) => {
-              const selected = taxStatus === option.value;
-
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => onTaxStatusChange(option.value)}
-                  className={cn(
-                    'flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                    selected ? 'border-primary bg-primary-tint/45' : 'border-border bg-card hover:bg-accent/50'
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-full border', selected ? 'border-primary bg-primary' : 'border-border-strong bg-background')}
-                    >
-                      {selected ? <span className="size-1.5 rounded-full bg-primary-foreground" /> : null}
-                    </span>
-                    <span className="min-w-0 text-sm font-medium text-foreground">{option.label}</span>
-                  </span>
-                </button>
-              );
+          <p className="text-[11px] text-muted-foreground">해당하는 항목이 없으면 체크 없이 저장하세요.</p>
+          <div role="group" aria-labelledby={taxProfileSectionId} className="grid gap-1.5">
+            {workerOptions.map(renderCheckboxOption)}
+          </div>
+          <div className="grid gap-1.5 border-t border-border/70 pt-2.5">
+            {renderCheckboxOption({
+              key: 'freelancer',
+              label: '프리랜서 (3.3%)',
+              checked: isFreelancer,
+              onToggle: () => onIsFreelancerChange?.(!isFreelancer)
             })}
           </div>
         </section>

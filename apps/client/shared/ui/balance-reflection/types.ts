@@ -2,9 +2,13 @@ import type { ReactNode } from 'react';
 
 import { formatWon } from '../../lib';
 
+export const UNREGISTERED_REFLECTION_ACCOUNT_ID = '__unregistered__';
+
 export type BalanceReflectionPreview = {
   accountId: string;
   accountName: string;
+  isCash?: boolean;
+  assetKind?: string;
   badge?: string;
   before: number;
   delta: number;
@@ -26,6 +30,9 @@ export type BalanceReflectionAdjustmentOption = {
 export type BalanceReflectionAccountOption = {
   accountId: string;
   accountName: string;
+  isCash?: boolean;
+  assetKind?: string;
+  isUnregistered?: boolean;
   before: number;
 };
 
@@ -33,6 +40,7 @@ export type BalanceReflectionItem = {
   id: string;
   kind?: string;
   title: string;
+  titleBadge?: ReactNode;
   detail?: string;
   headerMeta?: ReactNode;
   defaultChecked: boolean;
@@ -50,6 +58,11 @@ export type BalanceReflectionItem = {
   accountSelector?: {
     label?: string;
     targetAccountId?: string;
+    options: BalanceReflectionAccountOption[];
+    selectedAccountId: string;
+  };
+  sourceAccountSelector?: {
+    label?: string;
     options: BalanceReflectionAccountOption[];
     selectedAccountId: string;
   };
@@ -71,17 +84,24 @@ export const resolveTransferAdjustment = (item: BalanceReflectionItem, selectedA
   return { adjustmentDelta, transferAmount, paymentAssetId: item.transferAdjustment.paymentAssetId };
 };
 
-export const resolveItemPreviews = (item: BalanceReflectionItem, selectedAccountId?: string): BalanceReflectionPreview[] => {
+export const resolveItemPreviews = (item: BalanceReflectionItem, selectedAccountId?: string, selectedSourceAccountId?: string): BalanceReflectionPreview[] => {
   const raw = item.previews ?? (item.preview ? [item.preview] : []);
   const targetId = item.accountSelector?.targetAccountId;
   const overrideId = item.accountSelector ? (selectedAccountId ?? item.accountSelector.selectedAccountId) : undefined;
   const option = overrideId ? item.accountSelector?.options.find((opt) => opt.accountId === overrideId) : undefined;
   const transferAdj = resolveTransferAdjustment(item, selectedAccountId);
 
-  return raw.map((preview, index) => {
+  const mapped = raw.map((preview, index) => {
     let next = preview;
     if (option && ((!targetId && raw.length === 1 && index === 0) || (targetId && preview.accountId === targetId))) {
-      next = { ...next, accountId: option.accountId, accountName: option.accountName, before: option.before };
+      next = {
+        ...next,
+        accountId: option.accountId,
+        accountName: option.accountName,
+        isCash: option.isCash ?? next.isCash,
+        assetKind: option.assetKind ?? next.assetKind,
+        before: option.before
+      };
     }
     if (transferAdj) {
       const nextDelta = next.accountId === transferAdj.paymentAssetId ? transferAdj.transferAmount : -transferAdj.transferAmount;
@@ -89,6 +109,30 @@ export const resolveItemPreviews = (item: BalanceReflectionItem, selectedAccount
     }
     return next;
   });
+
+  if (item.sourceAccountSelector) {
+    const sourceId = selectedSourceAccountId ?? item.sourceAccountSelector.selectedAccountId;
+    const sourceOption = sourceId && sourceId !== UNREGISTERED_REFLECTION_ACCOUNT_ID ? item.sourceAccountSelector.options.find((opt) => opt.accountId === sourceId) : undefined;
+    const primaryTarget = mapped[0];
+    if (sourceOption) {
+      if (primaryTarget && sourceOption.accountId === primaryTarget.accountId) {
+        return [];
+      }
+      return [
+        {
+          accountId: sourceOption.accountId,
+          accountName: sourceOption.accountName,
+          isCash: sourceOption.isCash,
+          assetKind: sourceOption.assetKind,
+          before: sourceOption.before,
+          delta: -item.amount
+        },
+        ...mapped
+      ];
+    }
+  }
+
+  return mapped;
 };
 
 export const resolveItemBalanceNotice = (item: BalanceReflectionItem, defaultBalanceNotice: string, selectedAccountId?: string): string => {

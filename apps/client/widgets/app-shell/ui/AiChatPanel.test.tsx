@@ -1,4 +1,4 @@
-import { CommonToastHost } from '@repo/ui-composition';
+import { CommonToastHost, dialog } from '@repo/ui-composition';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -94,7 +94,11 @@ describe('AiChatPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/ledgers/ledger-1/ai/chat', { messages: [{ role: 'user', content: '지출 화면 열어줘' }], currentPath: '/settlement/monthly' }, { errorNotice: 'handled' })
+      expect(post).toHaveBeenCalledWith(
+        '/ledgers/ledger-1/ai/chat',
+        expect.objectContaining({ messages: [{ role: 'user', content: '지출 화면 열어줘' }], currentPath: '/settlement/monthly', clientRequestId: expect.any(String) }),
+        { errorNotice: 'handled' }
+      )
     );
 
     expect(await screen.findByText('이번 달 지출 화면으로 이동할 수 있어요.')).toBeTruthy();
@@ -452,8 +456,8 @@ describe('AiChatPanel', () => {
           prepaidReceiptAmount: split ? '2000' : null,
           splits: split
             ? [
-                { categoryId: 'cat-1', grossAmount: '3500', discountAmount: '500', feeAmount: '0' },
-                { categoryId: 'cat-2', grossAmount: '2000', discountAmount: '0', feeAmount: '0' }
+                { categoryId: 'cat-1', grossAmount: '3500', discountAmount: '318', feeAmount: '0' },
+                { categoryId: 'cat-2', grossAmount: '2000', discountAmount: '182', feeAmount: '0' }
               ]
             : [{ categoryId: 'cat-1', grossAmount: '5500', discountAmount: '0', feeAmount: '0' }],
           cardPoints: '455',
@@ -579,6 +583,60 @@ describe('AiChatPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장 가능 1건만 저장' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0]?.[1]).toMatchObject({ merchant: '간식' });
+  });
+
+  it('실적 기준이 정해진 할인 거래 여러 건을 목록에서 자동 배분된 금액으로 저장한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    stubMatchMedia();
+    get.mockResolvedValue({ data: { cards: [], accounts: [], categories: [], members: [], profiles: [], credits: { totalAvailable: 100 } } });
+    const cases = [
+      { name: '소수점 나머지가 큰 분류 우선', amounts: [7000, 3000], total: 2, expected: [1, 1] },
+      { name: '나머지 동률이면 승인액이 큰 분류 우선', amounts: [1000, 3000], total: 2, expected: [0, 2] },
+      { name: '나머지와 승인액이 같으면 첫 분류 우선', amounts: [2000, 2000], total: 1, expected: [1, 0] }
+    ];
+    const rows = cases.map(({ name: title, amounts, total, expected }) => ({
+      id: title,
+      kind: 'expense',
+      title,
+      date: '2026-12-01',
+      selected: true,
+      memberId: 'member',
+      cardId: 'card-1',
+      hasPerformanceCondition: true,
+      includeInCardPerformance: true,
+      discountPerformanceRule: 'actual_paid',
+      amount: amounts.reduce((sum, amount) => sum + amount, 0),
+      cardDiscount: total,
+      splits: [
+        { categoryId: 'food', categoryName: '식비', amount: amounts[0], discount: expected[0] },
+        { categoryId: 'home', categoryName: '생활용품', amount: amounts[1], discount: expected[1] }
+      ]
+    }));
+    window.sessionStorage.setItem('miriondon-ai-chat:discount', JSON.stringify([{ id: 'reply', role: 'assistant', content: '초안', drafts: rows }]));
+    post.mockResolvedValue({ data: {} });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AiChatPanel open ledgerId="discount" ledgerName="우리집" onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '초안 검토 및 저장' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText('저장 완료 3건')).toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(rows.length);
+    for (const row of rows) {
+      const saved = post.mock.calls.find(([, payload]) => payload.merchant === row.title)?.[1];
+      expect(saved).toMatchObject({
+        approvedAmount: String(row.amount),
+        cardDiscount: String(row.cardDiscount),
+        discountPerformanceRule: 'actual_paid',
+        splits: row.splits.map((split) => ({
+          categoryId: split.categoryId,
+          grossAmount: String(split.amount),
+          discountAmount: String(split.discount)
+        }))
+      });
+    }
   });
 
   it('할부 회차 확인은 가맹점 옆 배지로 표시하고 선불금은 목록에서 숨긴다', async () => {
@@ -971,8 +1029,10 @@ describe('AiChatPanel', () => {
     fireEvent.click(edit);
     expect(await screen.findByText('지출 수정')).toBeTruthy();
     expect(screen.getByDisplayValue('기존 메모')).toBeTruthy();
-    expect(screen.getByLabelText('발급 금액')).toBeTruthy();
-    expect(screen.getByDisplayValue('8,960')).toBeTruthy();
+    const taxToggle = screen.getByRole('button', { name: /세무 정보/ });
+    if (taxToggle.getAttribute('aria-expanded') === 'false') fireEvent.click(taxToggle);
+    expect(screen.getByLabelText('선불금 발급 금액')).toBeTruthy();
+    expect(screen.getByDisplayValue('5,500')).toBeTruthy();
     fireEvent.change(screen.getByDisplayValue('기존 메모'), { target: { value: '수정한 메모' } });
     patch.mockResolvedValue({ data: { occurrenceId: 'occ-1', adjustedAccounts: [] } });
     if (!single) {
@@ -1005,7 +1065,7 @@ describe('AiChatPanel', () => {
     Element.prototype.scrollIntoView = vi.fn();
     stubMatchMedia();
     const account = { id: 'bank', name: '급여계좌', subtype: 'bank_account', ownerMemberId: 'me', status: 'active', inactive: false };
-    const members = [{ id: 'me', name: '나' }];
+    const members = [{ id: 'me', name: '나', ...(ledgerId === 'payroll-false' ? { taxProfile: { isWorker: true, isBusiness: false, businesses: [] } } : {}) }];
     const existing = {
       id: 'original',
       ownerMemberId: 'me',
@@ -1039,7 +1099,7 @@ describe('AiChatPanel', () => {
             : url.endsWith('/expenses')
               ? { cards: [], accounts: [{ ...account, valuationMode: 'manual' }], categories: [{ id: 'cat', name: '통신비', status: 'active' }], members, expenses: [], taxRecordingEnabled: false }
               : url.endsWith('/incomes')
-                ? { incomes: [existing], depositAccounts: [account], members, relatedAssets: [], taxRecordingEnabled: ledgerId === 'payroll-false' }
+                ? { role: 'owner', incomes: [existing], depositAccounts: [account], members, relatedAssets: [], taxRecordingEnabled: ledgerId === 'payroll-false' }
                 : { credits: { totalAvailable: 80 }, profiles: members, assets: [] }
     }));
     post.mockResolvedValue({ data: { ok: true, adjustedAccounts: [], occurrenceId: 'new-expense' } });
@@ -1063,7 +1123,7 @@ describe('AiChatPanel', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: '초안 검토 및 저장' }));
   };
-  const recurring = { day: 31, startMonth: '2026-12', monthOffset: 0 };
+  const recurring = { day: 31, monthOffset: 0 };
   const income = { kind: 'income', title: '월급', payer: '회사', incomeType: 'other_receipt' };
   const expense = { kind: 'expense', title: '통신료', payer: '통신사', categoryId: 'cat', recurring };
   it('정보가 빠진 고정 지출 한 건도 검토 목록 없이 입력폼에서 보완한다', async () => {
@@ -1102,7 +1162,7 @@ describe('AiChatPanel', () => {
     await screen.findByText('고정 수입 추가');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 2건');
-    expect(post).toHaveBeenNthCalledWith(1, '/ledgers/batch/recurring-rules', expect.objectContaining({ kind: 'expense', day: 31, startMonth: '2026-12', amount: '3000' }));
+    expect(post).toHaveBeenNthCalledWith(1, '/ledgers/batch/recurring-rules', expect.objectContaining({ kind: 'expense', day: 31, amount: '3000' }));
     expect(post).toHaveBeenNthCalledWith(
       2,
       '/ledgers/batch/recurring-rules',
@@ -1151,14 +1211,15 @@ describe('AiChatPanel', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('미생성 시작월을 임의 변경하지 않고 선택 해제 후 실패한 고정 거래만 재시도한다', async () => {
+  it('예정일이 빠진 고정 거래를 선택 해제한 뒤 실패한 항목만 재시도한다', async () => {
     await reviewBatch('retry-fixed', [
-      { ...expense, recurring: { ...recurring, startMonth: '2027-01' } },
+      { ...expense, recurring: { ...recurring, day: null } },
       { ...expense, title: '인터넷' },
       { ...expense, title: '관리비' },
       { ...income, recurring }
     ]);
     await screen.findByRole('button', { name: '저장 가능 2건' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(showValidationAlert).toHaveBeenCalled());
     expect(post).not.toHaveBeenCalled();
@@ -1192,7 +1253,7 @@ describe('AiChatPanel', () => {
   };
   it.each([false, true])('명세가 누락된 급여의 실수령액을 기본급으로 채우지 않는다 (고정 %s)', async (fixed) => {
     await reviewBatch('empty-pay-' + fixed, [{ ...income, incomeType: 'employment', amount: 1711510, reviewNote: '명세서 항목을 확인해 주세요.', ...(fixed ? { recurring } : {}) }]);
-    expect(((await screen.findByLabelText('기본급 금액')) as HTMLInputElement).value).toBe('');
+    expect(((await screen.findByLabelText('수입 금액')) as HTMLInputElement).value).toBe('');
     expect(screen.getByText('명세서 항목을 확인해 주세요.')).toBeTruthy();
   });
   it.each([false, true])('일반·고정 수입에서 음수 지급액을 유지해 저장한다 (고정 %s)', async (fixed) => {
@@ -1230,7 +1291,7 @@ describe('AiChatPanel', () => {
       expect(screen.queryByText('수입 내역 검토')).toBeNull();
     }
     await screen.findByText('기본급');
-    for (const label of ['기본급', '연장근로수당', '야간근로수당', '휴일근로수당', '식대', '상여금', '성과급', '자가운전보조금']) {
+    for (const label of ['기본급', '추가근로수당', '식대', '상여금', '자가운전보조금']) {
       expect(screen.getByLabelText(label + ' 금액')).toBeTruthy();
       expect(screen.queryByDisplayValue(label)).toBeNull();
       expect(screen.queryByLabelText(label + ' 삭제')).toBeNull();
@@ -1259,9 +1320,7 @@ describe('AiChatPanel', () => {
           expect.objectContaining({ templateCode: 'base-pay', label: '기본급', amount: '4825235' }),
           expect.objectContaining({ templateCode: 'meal-nontaxable', label: '식대', taxClass: 'non_taxable', amount: '200000' }),
           expect.objectContaining({ templateCode: 'health-insurance', label: '건강보험료', amount: '100000' }),
-          expect.objectContaining({ templateCode: 'overtime-pay', label: '연장근로수당', amount: '1680599' }),
-          expect.objectContaining({ templateCode: 'night-work-pay', label: '야간근로수당', amount: '120000' }),
-          expect.objectContaining({ templateCode: 'holiday-work-pay', label: '휴일근로수당', amount: '80000' })
+          expect.objectContaining({ templateCode: 'overtime-pay', label: '추가근로수당', amount: '1880599' })
         ])
       );
     }
@@ -1292,11 +1351,16 @@ describe('AiChatPanel', () => {
     expect(screen.queryByText('자산 현황에 어떻게 반영할까요?')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('동일 계좌 합산 예상 잔액');
-    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    // 전체 선택과 별개로 입금 완료된 월급·보너스·수당만 개별 반영 대상이다.
+    const itemCheckbox = { name: '계좌 잔액에 바로 반영' };
+    expect(screen.getByRole('checkbox', { name: '계좌 전체 선택' })).toBeTruthy();
+    expect(screen.getAllByRole('checkbox', itemCheckbox)).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    fireEvent.click((await screen.findAllByRole('checkbox'))[1]!);
+    const [salary, bonus, allowance] = await screen.findAllByRole('checkbox', itemCheckbox);
+    fireEvent.click(bonus!);
+    expect([salary, bonus, allowance].map((item) => item!.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true']);
     post.mockResolvedValueOnce({ data: { adjustedAccount: { id: 'bank', balance: '13000', version: '8' } } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 4건');
@@ -1418,6 +1482,41 @@ describe('AiChatPanel', () => {
     expect(post.mock.calls.map(([url]) => url)).toEqual(['/ledgers/singles/expenses', '/ledgers/singles/incomes']);
   });
 
+  it('단건 수입 저장 후 영향 월 예산이 수입과 다르면 예산 변경 안내를 띄운다', async () => {
+    const confirmSpy = vi.spyOn(dialog, 'confirm').mockResolvedValue(false);
+    await reviewBatch('budget-prompt', [income]);
+    const originalGet = get.getMockImplementation();
+    get.mockImplementation(async (url: string, config?: unknown) => {
+      if (url === '/ledgers/budget-prompt/settlement/monthly') {
+        return {
+          data: {
+            categories: [{ id: 'cat-1', name: '식비', budget: 100000, carryOver: 0, spent: 0 }]
+          }
+        };
+      }
+      return originalGet ? originalGet(url, config) : { data: {} };
+    });
+    post.mockResolvedValueOnce({
+      data: {
+        ok: true,
+        id: 'inc-new',
+        version: '1',
+        affectedMonths: [{ month: '2026-12', netTotal: 250000 }]
+      }
+    });
+    await screen.findByText('수입 추가');
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(confirmSpy).toHaveBeenCalledWith({
+        title: '예산을 변경해 주세요',
+        description: '예산이 수입보다 150,000원 적어요. 바뀐 수입에 맞춰 월 예산을 조정할까요?',
+        confirmText: '예산 관리',
+        cancelText: '나중에'
+      })
+    );
+    confirmSpy.mockRestore();
+  });
+
   it('모바일에서 패널이 열리면 배경 스크롤을 잠그고 닫으면 원래 위치와 스타일을 복원한다', () => {
     const originalMatchMedia = window.matchMedia;
     const originalScrollY = window.scrollY;
@@ -1492,5 +1591,65 @@ describe('AiChatPanel', () => {
 
     unmount();
     window.matchMedia = originalMatchMedia;
+  });
+
+  it('음성 녹음 완료 시 /ai/transcribe로 변환 후 바로 메시지를 전송한다', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const stopTrack = vi.fn();
+    const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] });
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+
+    let now = 1000;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const originalMediaRecorder = globalThis.MediaRecorder;
+    class MockMediaRecorder {
+      static isTypeSupported = () => true;
+      state = 'inactive';
+      mimeType = 'audio/webm;codecs=opus';
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) });
+        this.onstop?.();
+      }
+    }
+    globalThis.MediaRecorder = MockMediaRecorder as unknown as typeof MediaRecorder;
+
+    post.mockImplementation(async (url: string) => {
+      if (url.endsWith('/ai/transcribe')) return { data: { text: '점심 김치찌개 9000원' } };
+      return { data: { reply: '기록 초안을 만들었어요.', navigation: null, creditsUsed: 1, remainingCredits: 99 } };
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <AiChatPanel open onClose={vi.fn()} ledgerId="ledger-voice" ledgerName="테스트" />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '음성 입력' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '음성 녹음 완료' })).toBeTruthy());
+
+    now = 2500;
+    fireEvent.click(screen.getByRole('button', { name: '음성 녹음 완료' }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/ledgers/ledger-voice/ai/transcribe', expect.any(FormData), expect.objectContaining({ errorNotice: 'handled' })));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/ledgers/ledger-voice/ai/chat',
+        expect.objectContaining({ messages: [expect.objectContaining({ role: 'user', content: '점심 김치찌개 9000원' })] }),
+        expect.anything()
+      )
+    );
+    expect(stopTrack).toHaveBeenCalled();
+
+    unmount();
+    dateNowSpy.mockRestore();
+    globalThis.MediaRecorder = originalMediaRecorder;
   });
 });

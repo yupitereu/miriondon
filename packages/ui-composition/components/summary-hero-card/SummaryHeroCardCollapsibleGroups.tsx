@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 
 import type { SummaryHeroGroup, SummaryHeroMetric } from './SummaryHeroCard';
 import { SummaryHeroCardHelp } from './SummaryHeroCardHelp';
+import { SummaryHeroKoreanTooltip } from './SummaryHeroCardValue';
 
 type SummaryHeroCardCollapsibleGroupsProps = {
   groups: SummaryHeroGroup[];
@@ -16,6 +17,7 @@ type SummaryHeroCardCollapsibleGroupsProps = {
 export const SummaryHeroCardCollapsibleGroups = ({ groups, mobileSummary, groupColumnsClass }: SummaryHeroCardCollapsibleGroupsProps) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
+  const hasMobileDetails = groups.some((group) => !group.hideOnMobileDetails && group.items.some((item) => !item.hideOnMobileDetails));
 
   return (
     <>
@@ -23,24 +25,29 @@ export const SummaryHeroCardCollapsibleGroups = ({ groups, mobileSummary, groupC
         {mobileSummary.map((item) => (
           <div key={item.label} className="flex justify-between gap-2">
             <dt className="text-xs font-medium text-hero-foreground/85">{item.label}</dt>
-            <dd className="font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+            <SummaryHeroKoreanTooltip value={item.value}>
+              <dd className="cursor-default font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+            </SummaryHeroKoreanTooltip>
           </div>
         ))}
       </dl>
-      <button
-        type="button"
-        aria-expanded={detailsOpen}
-        aria-controls={detailsId}
-        onClick={() => setDetailsOpen((prev) => !prev)}
-        className="-my-2 flex min-h-11 cursor-pointer items-center justify-between text-xs font-bold text-hero-foreground md:hidden"
-      >
-        {detailsOpen ? '상세 접기' : '상세 보기'}
-        <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform', detailsOpen && 'rotate-180')} />
-      </button>
+      {hasMobileDetails ? (
+        <button
+          type="button"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          onClick={() => setDetailsOpen((prev) => !prev)}
+          className="-my-2 flex min-h-11 cursor-pointer items-center justify-between text-xs font-bold text-hero-foreground md:hidden"
+        >
+          {detailsOpen ? '상세 접기' : '상세 보기'}
+          <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform', detailsOpen && 'rotate-180')} />
+        </button>
+      ) : null}
       <div
         id={detailsId}
         className={cn(
           'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none md:grid-rows-[1fr] md:opacity-100',
+          !hasMobileDetails && 'hidden md:grid',
           detailsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
         )}
       >
@@ -61,7 +68,9 @@ export const SummaryHeroCardCollapsibleGroups = ({ groups, mobileSummary, groupC
                       {item.label}
                       {item.helpText ? <SummaryHeroCardHelp label={item.helpLabel ?? `${item.label} 안내`} content={item.helpText} /> : null}
                     </dt>
-                    <dd className="font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+                    <SummaryHeroKoreanTooltip value={item.value}>
+                      <dd className="cursor-default font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+                    </SummaryHeroKoreanTooltip>
                   </div>
                 ))}
               </div>

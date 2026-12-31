@@ -85,11 +85,8 @@ const INCOME_TEMPLATES: Record<IncomeKind, { payments: TemplateItem[]; deduction
   근로소득: {
     payments: [
       { code: 'base-pay', label: '기본급', taxClass: 'taxable' },
-      { code: 'overtime-pay', label: '연장근로수당', taxClass: 'taxable' },
-      { code: 'night-work-pay', label: '야간근로수당', taxClass: 'taxable' },
-      { code: 'holiday-work-pay', label: '휴일근로수당', taxClass: 'taxable' },
+      { code: 'overtime-pay', label: '추가근로수당', taxClass: 'taxable' },
       { code: 'bonus', label: '상여금', taxClass: 'taxable' },
-      { code: 'performance-pay', label: '성과급', taxClass: 'taxable' },
       { code: 'meal-nontaxable', label: '식대', taxClass: 'non_taxable' },
       { code: 'driving-allowance-nontaxable', label: '자가운전보조금', taxClass: 'non_taxable' }
     ],
@@ -195,29 +192,34 @@ export const createDefaultIncomeLines = (kind: IncomeKind): { payments: IncomeLi
   };
 };
 
-// 야간·휴일이 섞인 복합 수당은 어느 한쪽에 임의로 합산하지 않는다.
+// 기존 연장·야간·휴일수당 및 복합 추가근로수당은 추가근로수당으로 통합한다.
+export const LEGACY_TEMPLATE_CODE_MAP: Record<string, string> = {
+  'night-work-pay': 'overtime-pay',
+  'holiday-work-pay': 'overtime-pay',
+  'performance-pay': 'bonus'
+};
+
 export const workAllowanceLabel = (label: string) => {
   const key = label.replace(/\s+/g, '');
-  if (/^(차량유지비|자가운전보조금)$/.test(key)) return '자가운전보조금';
-  if (/^(연장|시간외|초과)((근로|근무)(수당)?|수당)$/.test(key)) return '연장근로수당';
-  if (/^(야간|심야)((근로|근무)(수당)?|수당)$/.test(key)) return '야간근로수당';
-  if (/^휴일((근로|근무|특근)(수당)?|수당)$/.test(key)) return '휴일근로수당';
+  if (/^(차량유지비|자가운전보조금|차량보조금|차량지원비)$/.test(key)) return '자가운전보조금';
+  if (/^(추가|연장|시간외|초과|야간|심야|휴일|휴일야간|특근|OT|ot)((근로|근무|특근)(수당)?|수당)$/.test(key)) return '추가근로수당';
+  if (/^(상여|상여금|성과급|성과금|보너스|인센티브|명절상여|명절상여금|정기상여|정기상여금|특별상여|특별상여금|PS|PI)$/.test(key)) return '상여금';
   return undefined;
 };
 
-// 이전에 직접 추가한 수당도 편집할 때 기본 칸에 복원한다. 비과세로 기록한 수당은 별도로 유지한다.
+// 기존 지급 항목은 과세 구분이 같은 기본 칸에만 합산한다.
 export const restoreEmploymentPayments = (rows: readonly IncomeLineDraft[]) => {
   const { payments } = createDefaultIncomeLines('근로소득');
   for (const row of rows) {
     const allowance = workAllowanceLabel(row.label);
-    const template = payments.find((line) => line.templateCode && (row.templateCode ? row.templateCode === line.templateCode : line.label === (allowance ?? row.label)));
-    if (!template || (allowance && allowance !== '자가운전보조금' && row.taxClass === 'non_taxable' && !row.templateCode)) {
+    const normalizedCode = row.templateCode ? (LEGACY_TEMPLATE_CODE_MAP[row.templateCode] ?? row.templateCode) : null;
+    const template = payments.find((line) => line.templateCode && (normalizedCode ? normalizedCode === line.templateCode : line.label === (allowance ?? row.label)));
+    if (!template || row.taxClass !== template.taxClass) {
       payments.push(row);
       continue;
     }
     if (template.amount === null) template.id = row.id;
     if (row.amount !== null) template.amount = (template.amount ?? 0) + row.amount;
-    if (row.taxClass && allowance !== '자가운전보조금') template.taxClass = row.taxClass;
   }
   return payments;
 };

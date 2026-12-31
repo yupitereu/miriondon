@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { defaultPrepayMethod, prepayFunding, prepayPrincipals, type PrepayMethod } from '@repo/domain';
@@ -8,8 +8,8 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { aggregateBalanceReflections } from '../../infra/database/balance-reflections';
 import { DatabaseService } from '../../infra/database/database.service';
+import { applyLedgerBalanceReflections, createLedgerOperation } from '../../infra/database/ledger-operations';
 import {
-  assetEvents,
   assets,
   auditEvents,
   cardConditions,
@@ -25,13 +25,13 @@ import {
   installmentClosureItems,
   installmentClosures,
   installments,
-  operations,
   receivableReceipts,
   receivables
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { decodePrepaidDetails } from '../expenses/expense-prepaid';
 import { computePriorInstallmentPrincipal } from '../expenses/installment.calculator';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
 
@@ -274,7 +274,6 @@ export class InstallmentsService {
         const memo = decrypt(expense.memoCipher, 'expenses', expense.id, 'memo');
         const approvedAmount = decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0';
         const cardDiscount = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
-        const cardPoints = decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points');
         const paymentMethod = expense.cardId ? (cardNameById.get(expense.cardId) ?? '카드') : expense.assetId ? (assetNameById.get(expense.assetId) ?? '계좌') : '결제 수단';
         activeCardOptionSet.add(paymentMethod);
 
@@ -337,7 +336,7 @@ export class InstallmentsService {
                 cardDiscount,
                 discountPerformanceRule: expense.discountPerformanceRule as CardDiscountPerformanceRule | null,
                 ...decodePrepaidDetails(decrypt(expense.prepaidDetailsCipher, 'expenses', expense.id, 'prepaid_details')),
-                cardPoints,
+                cardPoints: readOccurrenceCardPoints(occ, expense, decrypt),
                 cardId: expense.cardId,
                 assetId: expense.assetId,
                 ownerMemberId: expense.ownerMemberId,
@@ -560,6 +559,32 @@ export class InstallmentsService {
           }
         }
 
+        const closedRoundIds = new Set(closedRounds.map((occ) => occ.id));
+        let consumedLegacyExpensePoints = false;
+        const transferredPoints = closedRounds.reduce((sum, occ) => {
+          if (occ.cardPointsCipher != null) {
+            return sum + parseIntAmount(this.crypto.decrypt(key, occ.cardPointsCipher, `ledger:${ledgerId}:expense_occurrences:${occ.id}:card_points:${nameVersion}`));
+          }
+          if (occ.installmentNo === 1 && joined.expense.cardPointsCipher != null && !consumedLegacyExpensePoints) {
+            consumedLegacyExpensePoints = true;
+            return sum + parseIntAmount(this.crypto.decrypt(key, joined.expense.cardPointsCipher, `ledger:${ledgerId}:expenses:${joined.expense.id}:card_points:${nameVersion}`));
+          }
+          return sum;
+        }, 0);
+
+        const roundSplits = await tx
+          .select()
+          .from(expenseSplits)
+          .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, roundIds)))
+          .orderBy(asc(expenseSplits.sortOrder));
+
+        const templateSplits = roundSplits.filter((split) => split.occurrenceId === firstRound.id);
+        const gross = (split: typeof expenseSplits.$inferSelect) => parseIntAmount(this.crypto.decrypt(key, split.grossCipher, `ledger:${ledgerId}:expense_splits:${split.id}:gross:${nameVersion}`));
+        const splitDiscount = (split: typeof expenseSplits.$inferSelect) =>
+          split.discountCipher != null ? parseIntAmount(this.crypto.decrypt(key, split.discountCipher, `ledger:${ledgerId}:expense_splits:${split.id}:discount:${nameVersion}`)) : 0;
+        const transferredDiscount = roundSplits.filter((split) => closedRoundIds.has(split.occurrenceId)).reduce((sum, split) => sum + splitDiscount(split), 0);
+        const payoffPayable = Math.max(0, payoffPrincipal - transferredDiscount) + payoffFee;
+
         await tx.insert(expenseOccurrences).values({
           id: payoffOccurrenceId,
           ledgerId,
@@ -572,7 +597,7 @@ export class InstallmentsService {
           paymentAssetId: firstRound.paymentAssetId,
           principalCipher: enc('expense_occurrences', payoffOccurrenceId, 'principal', String(payoffPrincipal))!,
           feeCipher: enc('expense_occurrences', payoffOccurrenceId, 'fee', String(payoffFee))!,
-          payableCipher: enc('expense_occurrences', payoffOccurrenceId, 'payable', String(payoffAmount))!,
+          payableCipher: enc('expense_occurrences', payoffOccurrenceId, 'payable', String(payoffPayable))!,
           sourceRuleId: null,
           generation: null,
           version: BigInt(1),
@@ -580,30 +605,32 @@ export class InstallmentsService {
           updatedAt: now,
           deletedAt: null,
           performanceState,
-          performanceAmountCipher: performanceAmount !== null ? enc('expense_occurrences', payoffOccurrenceId, 'performance_amount', String(performanceAmount)) : null
+          performanceAmountCipher: performanceAmount !== null ? enc('expense_occurrences', payoffOccurrenceId, 'performance_amount', String(performanceAmount)) : null,
+          cardPointsCipher: transferredPoints > 0 ? enc('expense_occurrences', payoffOccurrenceId, 'card_points', String(transferredPoints)) : null
         });
+        if (consumedLegacyExpensePoints) {
+          await tx
+            .update(expenses)
+            .set({ cardPointsCipher: null, updatedAt: now })
+            .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, joined.expense.id)));
+        }
 
-        const roundSplits = await tx
-          .select()
-          .from(expenseSplits)
-          .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, roundIds)))
-          .orderBy(asc(expenseSplits.sortOrder));
-
-        const templateSplits = roundSplits.filter((split) => split.occurrenceId === firstRound.id);
-        const gross = (split: typeof expenseSplits.$inferSelect) => parseIntAmount(this.crypto.decrypt(key, split.grossCipher, `ledger:${ledgerId}:expense_splits:${split.id}:gross:${nameVersion}`));
         const share = (amount: number, weight: number, total: number) => (total > 0 ? Number((BigInt(amount) * BigInt(weight)) / BigInt(total)) : 0);
         if (templateSplits.length > 0) {
           const baseTotal = templateSplits.reduce((sum, s) => sum + gross(s), 0);
           let allocatedPrincipal = 0;
+          let allocatedDiscount = 0;
           let allocatedFee = 0;
 
           await tx.insert(expenseSplits).values(
             templateSplits.map((split, index) => {
               const newSplitId = randomUUID();
               const rawGross = gross(split);
-              const nextGross = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : share(payoffPrincipal, rawGross, baseTotal);
+              const nextPrincipal = index === templateSplits.length - 1 ? Math.max(0, payoffPrincipal - allocatedPrincipal) : share(payoffPrincipal, rawGross, baseTotal);
+              const nextDiscount = index === templateSplits.length - 1 ? Math.max(0, transferredDiscount - allocatedDiscount) : share(transferredDiscount, rawGross, baseTotal);
               const nextFee = index === templateSplits.length - 1 ? Math.max(0, payoffFee - allocatedFee) : share(payoffFee, rawGross, baseTotal);
-              allocatedPrincipal += nextGross;
+              allocatedPrincipal += nextPrincipal;
+              allocatedDiscount += nextDiscount;
               allocatedFee += nextFee;
 
               const taxFactsRaw = split.taxFactsCipher ? this.crypto.decrypt(key, split.taxFactsCipher, `ledger:${ledgerId}:expense_splits:${split.id}:tax_facts:${nameVersion}`) : null;
@@ -612,8 +639,8 @@ export class InstallmentsService {
                 ledgerId,
                 occurrenceId: payoffOccurrenceId,
                 categoryId: split.categoryId,
-                grossCipher: enc('expense_splits', newSplitId, 'gross', String(nextGross))!,
-                discountCipher: enc('expense_splits', newSplitId, 'discount', '0')!,
+                grossCipher: enc('expense_splits', newSplitId, 'gross', String(nextPrincipal))!,
+                discountCipher: enc('expense_splits', newSplitId, 'discount', String(nextDiscount))!,
                 feeCipher: enc('expense_splits', newSplitId, 'fee', String(nextFee))!,
                 sortOrder: index,
                 taxFactsCipher: taxFactsRaw !== null ? enc('expense_splits', newSplitId, 'tax_facts', taxFactsRaw) : null,
@@ -669,9 +696,19 @@ export class InstallmentsService {
         };
         await adjustCredit(firstRound, creditUsed);
         let toUse = reserved;
-        for (const [i, rem] of remainingRegularRounds.entries()) {
+        // 실행 환경에 따라 entries() 반복자가 배열로 변환되면 잔여 회차 갱신이 생략될 수 있어 인덱스로 순회한다.
+        for (let i = 0; i < remainingRegularRounds.length; i++) {
+          const rem = remainingRegularRounds[i]!;
           const principal = nextPrincipals[i]!;
-          const payable = principal > 0 ? principal + fees[i]! : 0;
+          const remSplits = roundSplits.filter((split) => split.occurrenceId === rem.id);
+          const preservedDiscount =
+            principal > 0
+              ? Math.min(
+                  principal,
+                  remSplits.reduce((sum, split) => sum + splitDiscount(split), 0)
+                )
+              : 0;
+          const payable = principal > 0 ? Math.max(0, principal - preservedDiscount) + fees[i]! : 0;
           const used = rem.paymentAssetId === paymentId ? Math.min(toUse, pending[i]!) : 0;
           toUse -= used;
           const left = pending[i]! - used;
@@ -715,17 +752,20 @@ export class InstallmentsService {
           }
           if (principal > 0) {
             if (principal !== principals[i]) {
-              const splits = roundSplits.filter((split) => split.occurrenceId === rem.id);
-              const total = splits.reduce((sum, split) => sum + gross(split), 0);
-              let left = principal;
-              for (const [index, split] of splits.entries()) {
-                const amount = index === splits.length - 1 ? left : share(principal, gross(split), total);
-                left -= amount;
+              const total = remSplits.reduce((sum, split) => sum + gross(split), 0);
+              let leftPrincipal = principal;
+              let leftDiscount = preservedDiscount;
+              for (let index = 0; index < remSplits.length; index++) {
+                const split = remSplits[index]!;
+                const amount = index === remSplits.length - 1 ? leftPrincipal : share(principal, gross(split), total);
+                const disc = index === remSplits.length - 1 ? leftDiscount : share(preservedDiscount, gross(split), total);
+                leftPrincipal -= amount;
+                leftDiscount -= disc;
                 await tx
                   .update(expenseSplits)
                   .set({
                     grossCipher: enc('expense_splits', split.id, 'gross', String(amount))!,
-                    discountCipher: enc('expense_splits', split.id, 'discount', '0')!
+                    discountCipher: enc('expense_splits', split.id, 'discount', String(disc))!
                   })
                   .where(and(eq(expenseSplits.ledgerId, ledgerId), eq(expenseSplits.id, split.id)));
               }
@@ -793,7 +833,7 @@ export class InstallmentsService {
     }
   }
 
-  private async applyBalanceReflections(
+  private applyBalanceReflections(
     tx: DbTransaction,
     key: Buffer,
     nameVersion: number,
@@ -803,60 +843,19 @@ export class InstallmentsService {
     operationId: string,
     now: Date
   ): Promise<PrepayAdjustedAccountDto[]> {
-    if (!reflections.length) return [];
-
-    const adjusted: PrepayAdjustedAccountDto[] = [];
-    for (const { accountId, accountVersion, netDelta } of aggregateBalanceReflections(reflections)) {
-      const [asset] = await tx
-        .select()
-        .from(assets)
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, accountId), ne(assets.status, 'deleted'), eq(assets.isPrivate, false)))
-        .limit(1);
-
-      if (!asset || !SOURCE_ACCOUNT_SUBTYPES.has(asset.subtype) || asset.valuationMode !== 'manual') {
-        throw new BadRequestException('선택한 계좌의 잔액을 반영할 수 없습니다.');
-      }
-      if (accountVersion !== asset.version) {
-        throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');
-      }
-
-      const previousBalance = asset.balanceCipher ? this.crypto.decrypt(key, asset.balanceCipher, `ledger:${ledgerId}:assets:${asset.id}:balance:${nameVersion}`) : '0';
-      const nextBalance = BigInt(previousBalance ?? '0') + netDelta;
-
-      const [updatedAsset] = await tx
-        .update(assets)
-        .set({
-          balanceCipher: this.crypto.encrypt(key, nextBalance.toString(), `ledger:${ledgerId}:assets:${asset.id}:balance:${nameVersion}`, nameVersion),
-          version: asset.version + BigInt(1),
-          updatedAt: now
-        })
-        .where(and(eq(assets.ledgerId, ledgerId), eq(assets.id, asset.id), eq(assets.version, asset.version), ne(assets.status, 'deleted')))
-        .returning({ id: assets.id, version: assets.version });
-
-      if (!updatedAsset) {
-        throw new ConflictException('계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.');
-      }
-
-      const assetEventId = randomUUID();
-      await tx.insert(assetEvents).values({
-        id: assetEventId,
-        ledgerId,
-        assetId: asset.id,
-        operationId,
-        kind: 'fund_status_transition',
-        valueKind: 'balance',
-        effectRole: netDelta >= BigInt(0) ? 'destination' : 'source',
-        beforeCipher: this.crypto.encrypt(key, previousBalance ?? '0', `ledger:${ledgerId}:asset_events:${assetEventId}:before:${nameVersion}`, nameVersion),
-        afterCipher: this.crypto.encrypt(key, nextBalance.toString(), `ledger:${ledgerId}:asset_events:${assetEventId}:after:${nameVersion}`, nameVersion),
-        deltaCipher: this.crypto.encrypt(key, netDelta.toString(), `ledger:${ledgerId}:asset_events:${assetEventId}:delta:${nameVersion}`, nameVersion),
-        actorMemberId,
-        occurredAt: now
-      });
-
-      adjusted.push({ id: updatedAsset.id, balance: nextBalance.toString(), version: updatedAsset.version.toString() });
-    }
-
-    return adjusted;
+    return applyLedgerBalanceReflections(tx, this.crypto, {
+      key,
+      nameVersion,
+      ledgerId,
+      actorMemberId,
+      reflections,
+      operationId,
+      eventKind: 'fund_status_transition',
+      allowedSubtypes: SOURCE_ACCOUNT_SUBTYPES,
+      allowOwnPrivate: false,
+      staleUpdateMessage: '계좌 잔액이 다른 곳에서 변경되었어요. 다시 불러온 뒤 확인해 주세요.',
+      now
+    });
   }
 
   /** 할부 삭제는 전체 회차에 영향을 주므로 미납 여부와 회수 연결을 한 트랜잭션에서 확인한다. */
@@ -952,22 +951,8 @@ export class InstallmentsService {
     }
   }
 
-  private async createOperation(tx: DbTransaction, key: Buffer, ledgerId: string, actorMemberId: string, operationType: string, payload: unknown, now: Date): Promise<string> {
-    const operationId = randomUUID();
-    const requestHash = createHmac('sha256', key).update(JSON.stringify(payload)).digest();
-    await tx.insert(operations).values({
-      id: operationId,
-      ledgerId,
-      actorMemberId,
-      operationType,
-      idempotencyKey: randomUUID(),
-      requestHash,
-      requestHashKeyVersion: 1,
-      createdAt: now,
-      completedAt: now,
-      resultExpiresAt: new Date(now.getTime() + 7 * 86400000)
-    });
-    return operationId;
+  private createOperation(tx: DbTransaction, key: Buffer, ledgerId: string, actorMemberId: string, operationType: string, payload: unknown, now: Date): Promise<string> {
+    return createLedgerOperation(tx, key, ledgerId, actorMemberId, operationType, payload, now);
   }
 }
 

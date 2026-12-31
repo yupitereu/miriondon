@@ -47,10 +47,12 @@ export const CATEGORY_COLOR_PICKER_INDICES: ReadonlyArray<number> = [
 
 const LIGHT_CATEGORY_COLOR_VALUES: ReadonlySet<string> = new Set(CATEGORY_COLORS.filter((item) => 'isLight' in item && item.isLight).map((item) => item.value));
 const DARK_CATEGORY_COLOR_VALUES: ReadonlySet<string> = new Set(CATEGORY_COLORS.filter((item) => 'isDark' in item && item.isDark).map((item) => item.value));
+const CHART_CATEGORY_COLOR_VALUES: ReadonlySet<string> = new Set(CATEGORY_COLORS.slice(0, 5).map((item) => item.value));
 
-/** 파스텔 배경 칩은 짙은 아이콘과 미세 테두리를, 초암색 배경 칩은 다크모드 경계선을, 일반 배경 칩은 흰색 아이콘을 적용한다. */
+/** 파스텔·다크 차트 배경 칩은 짙은 아이콘을, 초암색 배경 칩은 다크모드 경계선을, 일반 배경 칩은 흰색 아이콘을 적용한다. */
 export const getCategoryChipToneClass = (colorValue: string): string => {
   if (LIGHT_CATEGORY_COLOR_VALUES.has(colorValue)) return 'text-slate-900 ring-1 ring-inset ring-black/10';
+  if (CHART_CATEGORY_COLOR_VALUES.has(colorValue)) return 'text-white dark:text-slate-950';
   if (DARK_CATEGORY_COLOR_VALUES.has(colorValue)) return 'text-white dark:ring-1 dark:ring-inset dark:ring-white/20';
   return 'text-white';
 };
@@ -93,7 +95,7 @@ export const buildCategoryUsageSections = (category: LedgerCategoryItem, recurri
           meta: `매월 ${rule.day}일 · ${formatWon(net)}`
         };
       }),
-      href: '/settings/fixed',
+      href: '/expenses/fixed',
       actionLabel: '고정 지출로 이동'
     });
   }
@@ -138,7 +140,7 @@ export const computeFixedIncomeSummary = (recurringRules: readonly LedgerRecurri
   return { hasFixedIncome: true, total };
 };
 
-export const formatYearlyAverageSpend = (value: number | null | undefined): string => (typeof value === 'number' && Number.isFinite(value) ? formatWon(value) : '집계 없음');
+export const formatYearlyAverageSpend = (value: number | null | undefined): string => (typeof value === 'number' && Number.isFinite(value) ? formatWon(value) : '—');
 
 export const canHardDeleteCategory = (category: LedgerCategoryItem, recurringRules: readonly LedgerRecurringRuleItem[]): boolean =>
   !category.hasTransactions &&

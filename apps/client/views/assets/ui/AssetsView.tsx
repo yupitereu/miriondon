@@ -20,8 +20,9 @@ import {
   SheetTitle,
   cn
 } from '@repo/ui-core';
-import { ArrowUpDown, Calculator, ChevronDown, HelpCircle, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { ArrowUpDown, Calculator, ChevronDown, ChevronRight, CreditCard, Lock, Plus, SlidersHorizontal, StickyNote } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   ASSET_GROUP_ORDER,
@@ -39,9 +40,9 @@ import {
 
 import { AssetDetailDialog, LivingBudgetDiffDialog, type AssetBalanceEditSubmitPayload } from './AssetsDialogs';
 
-import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
-import { ASSET_SUBTYPES, SameGroupReorderList, type ReorderGroup } from '@/features/ledger-assets';
-import { formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
+import { InstitutionLogo, MemberAvatar, resolveInstitutionLogoCode, type LedgerSummary } from '@/entities/ledger';
+import { ASSET_SUBTYPES, SameGroupReorderList, getAssetSubtypeIconMeta, type ReorderGroup } from '@/features/ledger-assets';
+import { SAVED_ROW_HIGHLIGHT_CLASS, formatSignedWon, formatWon, useStoredJson } from '@/shared/lib';
 import type { AssetOverviewItemDto, AssetsOverviewResponseDto, LedgerMemberProfileDto, LedgerSettingsResponseDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
 
@@ -93,11 +94,28 @@ const ExpectedAmounts = ({ inflow, outflow }: { inflow: number; outflow: number 
   </span>
 );
 
+const AssetSubtypeBadge = ({ kind, subtype, label, className }: { kind?: string; subtype: string; label: string; className?: string }) => {
+  const { icon: Icon, colorClass } = getAssetSubtypeIconMeta(subtype, kind);
+  return (
+    <span className={cn('inline-flex min-w-0 items-center gap-1', className)}>
+      <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', colorClass)} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+};
+
+const AssetInstitutionCellIcon = ({ institution, kind, subtype }: { institution?: string | null; kind?: string; subtype: string }) => {
+  if (resolveInstitutionLogoCode(institution)) {
+    return <InstitutionLogo name={institution} size="xs" />;
+  }
+  const { icon: Icon, colorClass } = getAssetSubtypeIconMeta(subtype, kind);
+  return <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', colorClass)} />;
+};
+
 const AssetOwnerDescription = ({
   ledgerId,
   assetName,
   member,
-  institution,
   typeLabel,
   memo,
   className
@@ -105,7 +123,6 @@ const AssetOwnerDescription = ({
   ledgerId: string;
   assetName: string;
   member: LedgerMemberProfileDto | undefined;
-  institution?: string | null;
   typeLabel?: string;
   memo?: string | null;
   className?: string;
@@ -121,21 +138,10 @@ const AssetOwnerDescription = ({
         </span>
       </>
     ) : null}
-    {institution ? (
-      <span className="min-w-0 truncate">
-        <span className="hidden md:inline">· </span>
-        {institution}
-      </span>
-    ) : null}
     <span className="hidden shrink-0 md:inline-flex" onClick={(event) => event.stopPropagation()}>
       <AssetMemoPopover assetName={assetName} memo={memo} />
     </span>
-    {typeLabel ? (
-      <span className="min-w-0 truncate md:hidden">
-        {institution ? '· ' : ''}
-        {typeLabel}
-      </span>
-    ) : null}
+    {typeLabel ? <span className="min-w-0 truncate md:hidden">{typeLabel}</span> : null}
     <span className="ml-auto shrink-0 md:hidden" onClick={(event) => event.stopPropagation()}>
       <AssetMemoPopover assetName={assetName} memo={memo} compact />
     </span>
@@ -158,6 +164,8 @@ export const AssetsView = ({
   onEditAssetInfo,
   inactiveAssets = [],
   onEditInactiveAsset,
+  highlightedAssetId,
+  reopenDetailRequest,
   canReorderAssets = false,
   isReordering = false,
   reorderGroups = [],
@@ -166,7 +174,8 @@ export const AssetsView = ({
   onStartReorder,
   onCancelReorder,
   onSaveReorder,
-  onMoveReorderItem
+  onMoveReorderItem,
+  overlays
 }: {
   data: AssetsOverviewResponseDto;
   memberProfiles: readonly LedgerMemberProfileDto[];
@@ -179,6 +188,8 @@ export const AssetsView = ({
   onEditAssetInfo: (assetId: string) => void;
   inactiveAssets?: readonly LedgerSettingsResponseDto['assets'][number][];
   onEditInactiveAsset?: (asset: LedgerSettingsResponseDto['assets'][number]) => void;
+  highlightedAssetId?: string | null;
+  reopenDetailRequest?: { assetId: string; nonce: number } | null;
   canReorderAssets?: boolean;
   isReordering?: boolean;
   reorderGroups?: readonly ReorderGroup[];
@@ -188,10 +199,12 @@ export const AssetsView = ({
   onCancelReorder?: () => void;
   onSaveReorder?: () => void;
   onMoveReorderItem?: (groupKey: string, fromIndex: number, toIndex: number) => void;
+  overlays?: ReactNode;
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
   const [selectedKinds, setSelectedKinds] = useState<Set<string>>(() => new Set());
+  const [selectedInstitutions, setSelectedInstitutions] = useState<Set<string>>(() => new Set());
   const [filterOpen, setFilterOpen] = useState(false);
   const [hasToggledGroup, setHasToggledGroup] = useState(false);
   const [collapsedGroupList, setCollapsedGroupList] = useStoredJson<AssetKind[]>(
@@ -234,19 +247,29 @@ export const AssetsView = ({
   );
 
   const groupLabelByKey = useMemo(() => new Map(ASSET_GROUP_ORDER.map((group) => [group.key, group.label])), []);
+  const groupKeyByLabel = useMemo(() => new Map(ASSET_GROUP_ORDER.map((group) => [group.label, group.key])), []);
   const assetTypeOptions = useMemo(() => ASSET_GROUP_ORDER.map((group) => group.label), []);
+  const institutionOptions = useMemo(() => {
+    const institutions = new Set<string>();
+    for (const item of data.assets) {
+      const value = item.institution?.trim();
+      if (value) institutions.add(value);
+    }
+    return Array.from(institutions).sort((a, b) => a.localeCompare(b, 'ko'));
+  }, [data.assets]);
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return data.assets.filter((item) => {
       if (selectedOwnerIds && !selectedOwnerIds.has(item.ownerMemberId)) return false;
       if (selectedKinds.size && !selectedKinds.has(groupLabelByKey.get(item.kind) ?? '')) return false;
+      if (selectedInstitutions.size && !selectedInstitutions.has(item.institution?.trim() ?? '')) return false;
       if (!q) return true;
       const groupLabel = groupLabelByKey.get(item.kind) ?? '';
       const ownerName = memberById.get(item.ownerMemberId)?.name ?? '';
       const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
       return [item.name, item.institution ?? '', typeLabel, ownerName, getCounterpartyName(item) ?? '', groupLabel].some((field) => field.toLowerCase().includes(q));
     });
-  }, [data.assets, searchQuery, selectedOwnerIds, selectedKinds, groupLabelByKey, memberById, getCounterpartyName]);
+  }, [data.assets, searchQuery, selectedOwnerIds, selectedKinds, selectedInstitutions, groupLabelByKey, memberById, getCounterpartyName]);
 
   const summaryAssets = useMemo(() => filteredAssets.filter((item) => !item.isPrivate), [filteredAssets]);
   const privateAssets = useMemo(() => filteredAssets.filter((item) => Boolean(item.isPrivate)), [filteredAssets]);
@@ -274,8 +297,8 @@ export const AssetsView = ({
     [summaryAssets]
   );
 
-  const filterCount = selectedOwners.size + selectedKinds.size;
-  const hasActiveFilters = Boolean(searchQuery.trim() || selectedOwners.size || selectedKinds.size);
+  const filterCount = selectedOwners.size + selectedKinds.size + selectedInstitutions.size;
+  const hasActiveFilters = Boolean(searchQuery.trim() || selectedOwners.size || selectedKinds.size || selectedInstitutions.size);
 
   const detailAsset = useMemo(() => data.assets.find((item) => item.id === detailAssetState.assetId) ?? null, [data.assets, detailAssetState.assetId]);
 
@@ -283,11 +306,17 @@ export const AssetsView = ({
     setSearchQuery('');
     setSelectedOwners(new Set());
     setSelectedKinds(new Set());
+    setSelectedInstitutions(new Set());
   };
 
   const handleOpenAssetDetail = (asset: AssetOverviewItemDto) => {
     setDetailAssetState((prev) => ({ open: true, assetId: asset.id, nonce: prev.nonce + 1 }));
   };
+
+  useEffect(() => {
+    if (!reopenDetailRequest) return;
+    setDetailAssetState((prev) => ({ open: true, assetId: reopenDetailRequest.assetId, nonce: prev.nonce + 1 }));
+  }, [reopenDetailRequest]);
 
   const handleRowKeyDown = (event: React.KeyboardEvent<HTMLElement>, asset: AssetOverviewItemDto) => {
     if (event.target !== event.currentTarget && event.target instanceof HTMLElement && event.target.closest('button, a')) {
@@ -309,7 +338,39 @@ export const AssetsView = ({
       return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{option}</span>;
     }
   };
-  const typeFilter = { label: '자산 유형', options: assetTypeOptions, selected: selectedKinds, onChange: setSelectedKinds };
+  const typeFilter = {
+    label: '자산 유형',
+    options: assetTypeOptions,
+    selected: selectedKinds,
+    onChange: setSelectedKinds,
+    renderOption: (option: string) => {
+      const key = groupKeyByLabel.get(option);
+      const visual = key ? ASSET_GROUP_VISUALS[key] : undefined;
+      const Icon = visual?.icon;
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          {Icon && visual ? (
+            <span aria-hidden="true" className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-sm', visual.iconBoxClass)}>
+              <Icon className="size-3" />
+            </span>
+          ) : null}
+          <span>{option}</span>
+        </span>
+      );
+    }
+  };
+  const institutionFilter = {
+    label: '금융기관',
+    options: institutionOptions,
+    selected: selectedInstitutions,
+    onChange: setSelectedInstitutions,
+    renderOption: (option: string) => (
+      <span className="inline-flex items-center gap-1.5">
+        <InstitutionLogo name={option} size="xs" />
+        <span>{option}</span>
+      </span>
+    )
+  };
 
   const summaryItems = useMemo<SummaryHeroMetric[]>(
     () => [
@@ -334,11 +395,10 @@ export const AssetsView = ({
       <NoticeBox variant="warning">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs leading-5 font-medium text-foreground tabular-nums break-keep">
-            생활비 예상 잔액이 {currentMonthLabel} 남은 예산보다{' '}
+            남은 예산보다{' '}
             <strong className="font-bold text-warning">
-              {formatWon(Math.abs(livingBudgetDiff))} {livingBudgetDiff > 0 ? '더 많아요' : '더 적어요'}
+              {formatWon(Math.abs(livingBudgetDiff))} {livingBudgetDiff > 0 ? '많아요' : '적어요'}
             </strong>
-            .
           </span>
           <button
             type="button"
@@ -364,10 +424,10 @@ export const AssetsView = ({
       </div>
     ) : (
       <div className="flex shrink-0 items-center gap-1.5">
-        {canReorderAssets && onStartReorder ? (
-          <Button type="button" variant="outline" size={size} aria-label="자산 순서 변경" onClick={onStartReorder}>
+        {!hasActiveFilters && canReorderAssets && onStartReorder ? (
+          <Button type="button" variant="outline" size={size} aria-label="자산 순서 변경" onClick={() => onStartReorder()}>
             <ArrowUpDown className="size-3.5" />
-            <span className={size === 'sm' ? 'hidden min-[390px]:inline' : undefined}>순서 변경</span>
+            <span>순서 변경</span>
           </Button>
         ) : null}
         <Button type="button" variant="primary" size={size} onClick={onAddAsset} className="gap-1">
@@ -387,6 +447,7 @@ export const AssetsView = ({
       topNotice={isReordering ? null : topNotice}
       mobileActions={renderHeaderActions('sm')}
       desktopActions={renderHeaderActions('md')}
+      overlays={overlays}
     >
       {isReordering && onMoveReorderItem ? (
         <SameGroupReorderList groups={reorderGroups} orderDraftByGroup={orderDraftByGroup} onMove={onMoveReorderItem} />
@@ -399,9 +460,7 @@ export const AssetsView = ({
           titleAs="span"
           action={
             hasActiveFilters ? (
-              <Badge size="sm" variant="neutral">
-                검색 결과
-              </Badge>
+              <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span>
             ) : null
           }
           helpLabel="순자산 계산 기준 안내"
@@ -419,49 +478,49 @@ export const AssetsView = ({
           }
           value={formatWon(overallProjectedNetWorth)}
           items={overallExpectedNet === 0 ? summaryItems : undefined}
-        >
-          {overallExpectedNet !== 0 ? (
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hero-foreground/20 pt-3 text-sm md:grid-cols-2">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">총자산</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalAssets)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">총부채</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.totalDebt)}</dd>
-                </div>
-              </div>
-              <div className="space-y-2 border-t border-hero-foreground/20 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-xs font-medium text-hero-foreground/85">현재 순자산</dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatWon(overallSummary.netWorth)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="flex items-center gap-1 text-xs font-medium text-hero-foreground/85">
-                    <span>예정 순변동</span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="예정 순변동 안내"
-                          className="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-hero-foreground/85 transition-colors hover:bg-hero-foreground/15 hover:text-hero-foreground focus-visible:outline-2 focus-visible:outline-hero-foreground"
-                        >
-                          <HelpCircle className="size-3.5" aria-hidden="true" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
-                        자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.
-                      </PopoverContent>
-                    </Popover>
-                  </dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{formatSignedWon(overallExpectedNet)}</dd>
-                </div>
-              </div>
-            </dl>
-          ) : null}
-        </SummaryHeroCard>
+          groups={
+            overallExpectedNet !== 0
+              ? [
+                  {
+                    key: 'assets-debt',
+                    items: [
+                      { label: '총자산', value: formatWon(overallSummary.totalAssets) },
+                      { label: '총부채', value: formatWon(overallSummary.totalDebt) }
+                    ]
+                  },
+                  {
+                    key: 'current-expected',
+                    items: [
+                      { label: '현재 순자산', value: formatWon(overallSummary.netWorth) },
+                      {
+                        label: '예정 순변동',
+                        value: formatSignedWon(overallExpectedNet),
+                        helpLabel: '예정 순변동 안내',
+                        helpText: '자산 계좌에 잡힌 예정 입금과 예정 출금(카드 대금·고정지출 등)을 합산한 금액이에요.'
+                      }
+                    ]
+                  }
+                ]
+              : undefined
+          }
+        />
       </section>
+
+      <Link
+        href="/settings/cards"
+        className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card px-3 py-2.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15 md:size-9">
+            <CreditCard aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0 flex flex-col gap-0.5">
+            <span className="truncate text-xs font-bold text-foreground md:text-sm">카드 관리</span>
+            <span className="truncate text-[11px] font-medium text-muted-foreground md:text-xs">신용·체크카드 및 결제 계좌·실적 조건을 관리해요</span>
+          </div>
+        </div>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+      </Link>
 
       <SearchFilterToolbar
         ariaLabel="자산 검색 및 필터"
@@ -473,7 +532,7 @@ export const AssetsView = ({
             onClick={() => setFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -486,6 +545,7 @@ export const AssetsView = ({
         filters={
           <>
             <FilterMultiSelect {...typeFilter} />
+            {institutionOptions.length > 0 ? <FilterMultiSelect {...institutionFilter} /> : null}
             {ownerOptions.length > 1 ? <FilterMultiSelect {...memberFilter} /> : null}
             {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
           </>
@@ -535,13 +595,14 @@ export const AssetsView = ({
             const isInvestmentGroup = meta.key === 'investment';
             const showCounterpartyColumn = meta.key === 'receivable_deposit' || meta.key === 'liability';
             const isDebtGroup = meta.key === 'liability';
+            const showInstitutionColumn = items.some((item) => Boolean(item.institution));
             const groupCurrentTotal = items.reduce((sum, item) => sum + (getAssetCurrentValuation(item) ?? 0), 0);
             const groupHasExpected = showExpectedFlow && items.some((item) => item.expectedFlows.length > 0);
             const groupProjectedTotal = showExpectedFlow ? items.reduce((sum, item) => sum + (getAssetProjectedBalance(item) ?? 0), 0) : groupCurrentTotal;
             const isCollapsed = !hasActiveFilters && collapsedGroups.has(meta.key);
 
             return (
-              <section key={meta.key} aria-label={meta.label} className="flex flex-col overflow-hidden rounded-xl border border-border-strong/75 bg-card">
+              <section key={meta.key} aria-label={meta.label} className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
                 <button
                   type="button"
                   aria-expanded={!isCollapsed}
@@ -592,6 +653,7 @@ export const AssetsView = ({
                         const projectedVal = getAssetProjectedBalance(item);
                         const isQuoteAsset = Boolean(item.marketQuote);
                         const typeLabel = getAssetSubtypeLabel(item.kind, item.subtype);
+                        const { icon: SubtypeIcon, colorClass: subtypeColorClass } = getAssetSubtypeIconMeta(item.subtype, item.kind);
                         const isNegativeCurrent = !isDebtGroup && currentVal !== null && currentVal < 0;
                         const isNegativeProjected = !isDebtGroup && projectedVal !== null && projectedVal < 0;
                         const hasNegative = isNegativeCurrent || isNegativeProjected;
@@ -604,67 +666,84 @@ export const AssetsView = ({
                             onClick={() => handleOpenAssetDetail(item)}
                             onKeyDown={(event) => handleRowKeyDown(event, item)}
                             className={cn(
-                              'flex cursor-pointer flex-col gap-0.5 px-list-x py-3 transition-colors',
-                              hasNegative ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35' : 'hover:bg-muted/25'
+                              'flex cursor-pointer flex-col gap-0.5 px-list-x py-3 transition-colors duration-500',
+                              item.id === highlightedAssetId
+                                ? SAVED_ROW_HIGHLIGHT_CLASS
+                                : hasNegative
+                                  ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35'
+                                  : 'hover:bg-muted/25'
                             )}
                           >
-                            <div className="flex min-w-0 items-center justify-between gap-2 text-left">
-                              <div className="min-w-0 flex-1">
-                                <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
-                                  <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
-                                </span>
-                              </div>
-                              <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
+                            <div className="flex min-w-0 items-center gap-2.5 text-left">
+                              {resolveInstitutionLogoCode(item.institution) ? (
+                                <InstitutionLogo name={item.institution} size="lg" showNameOnHover />
+                              ) : (
                                 <span
-                                  className={cn(
-                                    'text-[13px] min-[360px]:text-sm',
-                                    isNegativeCurrent
-                                      ? 'font-extrabold text-destructive'
-                                      : isDebtGroup && !isQuoteAsset
-                                        ? 'font-bold text-destructive'
-                                        : 'font-bold text-foreground'
-                                  )}
+                                  aria-hidden="true"
+                                  className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-full', visual.iconBoxClass)}
                                 >
-                                  {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
+                                  <SubtypeIcon className={cn('size-4', subtypeColorClass)} />
                                 </span>
-                              </span>
-                            </div>
-                            <div className="min-w-0 flex flex-col gap-0.5">
-                              <div className="flex min-w-0 items-center justify-between gap-2">
-                                <div className="min-w-0">
-                                  <AssetOwnerDescription
-                                    ledgerId={activeLedgerId}
-                                    assetName={item.name}
-                                    member={memberById.get(item.ownerMemberId)}
-                                    institution={item.institution || getCounterpartyName(item)}
-                                    typeLabel={typeLabel}
-                                    memo={item.memo}
-                                    className="text-xs"
-                                  />
-                                </div>
-                                {isQuoteAsset ? (
-                                  <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">
-                                    {currentVal !== null ? `≈ ${formatWon(currentVal)}` : '—'}
-                                  </span>
-                                ) : assetReturn ? (
-                                  <span className="shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
-                                    손익{' '}
-                                    <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                      {formatSignedWon(assetReturn.profit)}
-                                      {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                              )}
+                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <div className="flex min-w-0 items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <span className="flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
+                                      <span className="truncate text-[13px] font-bold text-foreground min-[360px]:text-sm">{item.name}</span>
+                                    </span>
+                                  </div>
+                                  <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
+                                    <span
+                                      className={cn(
+                                        'text-[13px] min-[360px]:text-sm',
+                                        isNegativeCurrent
+                                          ? 'font-extrabold text-destructive'
+                                          : isDebtGroup && !isQuoteAsset
+                                            ? 'font-bold text-destructive'
+                                            : 'font-bold text-foreground'
+                                      )}
+                                    >
+                                      {isQuoteAsset && item.marketQuote ? formatQuantityWithUnit(item.marketQuote) : currentVal !== null ? formatWon(currentVal) : '—'}
                                     </span>
                                   </span>
-                                ) : null}
+                                </div>
+                                <div className="min-w-0 flex flex-col gap-0.5">
+                                  <div className="flex min-w-0 items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <AssetOwnerDescription
+                                        ledgerId={activeLedgerId}
+                                        assetName={item.name}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
+                                        typeLabel={typeLabel}
+                                        memo={item.memo}
+                                        className="text-xs"
+                                      />
+                                    </div>
+                                    {isQuoteAsset ? (
+                                      <span className="shrink-0 whitespace-nowrap text-xs font-bold text-primary tabular-nums min-[360px]:text-sm">
+                                        {currentVal !== null ? `≈ ${formatWon(currentVal)}` : '—'}
+                                      </span>
+                                    ) : assetReturn ? (
+                                      <span className="shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                        손익{' '}
+                                        <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                          {formatSignedWon(assetReturn.profit)}
+                                          {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                        </span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {isQuoteAsset && assetReturn ? (
+                                    <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
+                                      손익{' '}
+                                      <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
+                                        {formatSignedWon(assetReturn.profit)}
+                                        {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
+                                      </span>
+                                    </span>
+                                  ) : null}
+                                </div>
                               </div>
-                              {isQuoteAsset && assetReturn ? (
-                                <span className="self-end text-right text-[10px] font-medium text-muted-foreground tabular-nums min-[360px]:text-[11px]">
-                                  손익{' '}
-                                  <span className={cn('font-semibold', assetReturn.profit > 0 ? 'text-income' : assetReturn.profit < 0 ? 'text-expense' : 'text-muted-foreground')}>
-                                    {formatSignedWon(assetReturn.profit)}
-                                    {assetReturn.ratePct !== null ? ` (${formatAssetReturnRate(assetReturn.ratePct)})` : ''}
-                                  </span>
-                                </span>
-                              ) : null}
                             </div>
 
                             {hasExpected ? (
@@ -685,8 +764,9 @@ export const AssetsView = ({
                       {showExpectedFlow ? (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
+                              {showInstitutionColumn ? <th className="w-32 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-36">금융기관</th> : null}
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">현재 잔액</th>
                               <th className="w-24 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-28">입출금 예정</th>
@@ -710,7 +790,14 @@ export const AssetsView = ({
                                   tabIndex={0}
                                   onClick={() => handleOpenAssetDetail(item)}
                                   onKeyDown={(event) => handleRowKeyDown(event, item)}
-                                  className={cn('cursor-pointer transition-colors', hasNegative ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35' : 'hover:bg-muted/25')}
+                                  className={cn(
+                                    'cursor-pointer transition-colors duration-500',
+                                    item.id === highlightedAssetId
+                                      ? SAVED_ROW_HIGHLIGHT_CLASS
+                                      : hasNegative
+                                        ? 'bg-destructive-tint/25 hover:bg-destructive-tint/35'
+                                        : 'hover:bg-muted/25'
+                                  )}
                                 >
                                   <td className="min-w-0 py-3 pl-4 pr-2">
                                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -720,15 +807,28 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
-                                        institution={item.institution}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
                                       />
                                     </div>
                                   </td>
-                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
+                                  {showInstitutionColumn ? (
+                                    <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
+                                      {item.institution ? (
+                                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
+                                          <span className="truncate">{item.institution}</span>
+                                        </span>
+                                      ) : (
+                                        <span>—</span>
+                                      )}
+                                    </td>
+                                  ) : null}
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">
+                                    <AssetSubtypeBadge kind={item.kind} subtype={item.subtype} label={typeLabel} />
+                                  </td>
                                   <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">
                                     <span
                                       className={cn(
@@ -775,11 +875,12 @@ export const AssetsView = ({
                             })}
                           </tbody>
                         </table>
-                      ) : isInvestmentGroup ? (
+                      ) : isInvestmentGroup || (meta.key === 'other_asset' && items.some((item) => Boolean(item.marketQuote))) ? (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">자산 항목</th>
+                              {showInstitutionColumn ? <th className="w-32 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-36">금융기관</th> : null}
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-36">원금 / 보유량</th>
                               <th className="w-44 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-52">평가액</th>
@@ -797,7 +898,7 @@ export const AssetsView = ({
                                   tabIndex={0}
                                   onClick={() => handleOpenAssetDetail(item)}
                                   onKeyDown={(event) => handleRowKeyDown(event, item)}
-                                  className="cursor-pointer transition-colors hover:bg-muted/25"
+                                  className={cn('cursor-pointer transition-colors duration-500 hover:bg-muted/25', item.id === highlightedAssetId && SAVED_ROW_HIGHLIGHT_CLASS)}
                                 >
                                   <td className="min-w-0 py-3 pl-4 pr-2">
                                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -807,15 +908,28 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
-                                        institution={item.institution}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
                                       />
                                     </div>
                                   </td>
-                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
+                                  {showInstitutionColumn ? (
+                                    <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
+                                      {item.institution ? (
+                                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
+                                          <span className="truncate">{item.institution}</span>
+                                        </span>
+                                      ) : (
+                                        <span>—</span>
+                                      )}
+                                    </td>
+                                  ) : null}
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">
+                                    <AssetSubtypeBadge kind={item.kind} subtype={item.subtype} label={typeLabel} />
+                                  </td>
                                   <td className="px-2 py-3 text-right text-xs tabular-nums whitespace-nowrap">
                                     {item.marketQuote ? (
                                       <span className="flex flex-col items-end gap-0.5">
@@ -858,8 +972,9 @@ export const AssetsView = ({
                       ) : (
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
-                            <tr className="border-b border-border/80 bg-card text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border/80 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-4 pr-2 text-left font-medium">{isDebtGroup ? '부채 항목' : '자산 항목'}</th>
+                              {showInstitutionColumn ? <th className="w-32 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-36">금융기관</th> : null}
                               <th className="w-28 px-2 py-2 text-left font-medium whitespace-nowrap lg:w-32">유형</th>
                               {showCounterpartyColumn ? <th className="w-28 px-2 py-2 text-right font-medium whitespace-nowrap lg:w-32">{getCounterpartyRoleLabel(meta.key)}</th> : null}
                               <th className="w-60 py-2 pl-2 pr-4 text-right font-medium whitespace-nowrap lg:w-[272px]">{isDebtGroup ? '남은 원금' : '평가액'}</th>
@@ -876,7 +991,7 @@ export const AssetsView = ({
                                   tabIndex={0}
                                   onClick={() => handleOpenAssetDetail(item)}
                                   onKeyDown={(event) => handleRowKeyDown(event, item)}
-                                  className="cursor-pointer transition-colors hover:bg-muted/25"
+                                  className={cn('cursor-pointer transition-colors duration-500 hover:bg-muted/25', item.id === highlightedAssetId && SAVED_ROW_HIGHLIGHT_CLASS)}
                                 >
                                   <td className="min-w-0 py-3 pl-4 pr-2">
                                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -886,15 +1001,28 @@ export const AssetsView = ({
                                       <AssetOwnerDescription
                                         ledgerId={activeLedgerId}
                                         assetName={item.name}
-                                        member={memberById.get(item.ownerMemberId)}
-                                        institution={item.institution}
+                                        member={ownerOptions.length > 1 ? memberById.get(item.ownerMemberId) : undefined}
                                         typeLabel={typeLabel}
                                         memo={item.memo}
                                         className="text-xs"
                                       />
                                     </div>
                                   </td>
-                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">{typeLabel}</td>
+                                  {showInstitutionColumn ? (
+                                    <td className="min-w-0 px-2 py-3 text-xs text-muted-foreground">
+                                      {item.institution ? (
+                                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                                          <AssetInstitutionCellIcon institution={item.institution} kind={item.kind} subtype={item.subtype} />
+                                          <span className="truncate">{item.institution}</span>
+                                        </span>
+                                      ) : (
+                                        <span>—</span>
+                                      )}
+                                    </td>
+                                  ) : null}
+                                  <td className="px-2 py-3 text-xs text-muted-foreground break-keep">
+                                    <AssetSubtypeBadge kind={item.kind} subtype={item.subtype} label={typeLabel} />
+                                  </td>
                                   {showCounterpartyColumn ? (
                                     <td className="min-w-0 px-2 py-3 text-right text-xs text-muted-foreground">
                                       {getCounterpartyName(item) ? <span className="font-medium text-foreground break-keep">{getCounterpartyName(item)}</span> : null}
@@ -931,7 +1059,7 @@ export const AssetsView = ({
 
       {/* Private Assets Section (Owner Only, Excluded from Default Totals) */}
       {privateAssets.length > 0 ? (
-        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border-strong bg-card">
+        <section aria-label="비공개 자산" className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-list-x py-list-y md:px-4">
             <div className="flex min-w-0 items-center gap-2">
               <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -966,12 +1094,15 @@ export const AssetsView = ({
                   key={item.id}
                   type="button"
                   onClick={() => handleOpenAssetDetail(item)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors hover:bg-muted/25 md:px-4"
+                  className={cn(
+                    'flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors duration-500 hover:bg-muted/25 md:px-4',
+                    item.id === highlightedAssetId && SAVED_ROW_HIGHLIGHT_CLASS
+                  )}
                 >
                   <div className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-foreground">{item.name}</span>
                     <span className="mt-0.5 block truncate text-[11px] font-medium text-muted-foreground">
-                      {typeLabel}
+                      <AssetSubtypeBadge kind={item.kind} subtype={item.subtype} label={typeLabel} />
                       {item.institution ? ` · ${item.institution}` : ''}
                     </span>
                   </div>
@@ -1009,7 +1140,10 @@ export const AssetsView = ({
                   key={item.id}
                   type="button"
                   onClick={() => onEditInactiveAsset(item)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors hover:bg-muted/25 md:px-4"
+                  className={cn(
+                    'flex w-full cursor-pointer items-center justify-between gap-3 px-list-x py-3 text-left transition-colors duration-500 hover:bg-muted/25 md:px-4',
+                    item.id === highlightedAssetId && SAVED_ROW_HIGHLIGHT_CLASS
+                  )}
                 >
                   <div className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-muted-foreground line-through">{item.name}</span>
@@ -1045,6 +1179,7 @@ export const AssetsView = ({
             })
           }}
           ownerMember={memberById.get(detailAsset.ownerMemberId)}
+          showOwner={ownerOptions.length > 1}
           metalReferenceRate={detailAsset.marketQuote?.assetKind === 'silver' ? data.silverReferenceRate : detailAsset.marketQuote?.assetKind === 'gold' ? data.goldReferenceRate : null}
           isSaving={isSavingBalance}
           onSave={(payload) => onSaveBalance(payload, () => setDetailAssetState((prev) => ({ ...prev, open: false })))}
@@ -1074,6 +1209,7 @@ export const AssetsView = ({
           </SheetHeader>
           <SheetBody className="gap-4">
             <FilterChipGroup {...typeFilter} />
+            {institutionOptions.length > 0 ? <FilterChipGroup {...institutionFilter} /> : null}
             {ownerOptions.length > 1 ? <FilterChipGroup {...memberFilter} /> : null}
           </SheetBody>
           <SheetFooter className="grid grid-cols-3 gap-2">

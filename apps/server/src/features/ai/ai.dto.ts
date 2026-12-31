@@ -1,5 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, EXPENSE_CASH_RECEIPT_OPTIONS, INCOME_TYPE_CODES, type CardDiscountPerformanceRule, type IncomeTypeCode } from '@repo/domain';
+import {
+  CARD_DISCOUNT_PERFORMANCE_RULE_VALUES,
+  EXPENSE_CASH_RECEIPT_OPTIONS,
+  EXPENSE_PROOF_OPTIONS,
+  EXPENSE_YEAR_END_TAX_OPTIONS,
+  INCOME_TYPE_CODES,
+  type CardDiscountPerformanceRule,
+  type ExpenseCashReceiptType,
+  type ExpenseProofType,
+  type ExpenseYearEndTaxType,
+  type IncomeTypeCode
+} from '@repo/domain';
 import { z } from 'zod';
 
 import { actionSchema, AiActionReviewDto, MAX_AI_ACTIONS } from './ai-actions.dto';
@@ -8,15 +19,19 @@ export const ALLOWED_AI_ROUTES = [
   '/settlement/monthly',
   '/settlement/annual',
   '/expenses',
+  '/expenses/fixed',
   '/income',
+  '/income/budget',
+  '/income/fixed',
   '/funds',
   '/installments',
   '/receivables',
   '/assets',
   '/settings/ledger',
+  '/settings/members',
+  '/settings/plan',
   '/settings/cards',
-  '/settings/budget',
-  '/settings/fixed'
+  '/settings/budget'
 ] as const;
 
 export type AllowedAiRoute = (typeof ALLOWED_AI_ROUTES)[number];
@@ -48,7 +63,8 @@ export const aiChatRequestSchema = z
   .object({
     messages: z.array(aiChatMessageSchema).min(1).max(20),
     entrySource: z.enum(AI_ENTRY_SOURCES).optional(),
-    currentPath: z.string().trim().max(200).optional()
+    currentPath: z.string().trim().max(200).optional(),
+    clientRequestId: z.string().uuid().optional()
   })
   .strict();
 
@@ -89,12 +105,11 @@ const rawDraftSchema = z.object({
   recurring: z
     .object({
       day: z.number().int().min(1).max(31).nullable().describe('매월 예정일, 말일은 31, 미확인은 null'),
-      startMonth: z
-        .string()
-        .regex(/^(?:20\d{2}|2100)-(?:0[1-9]|1[0-2])$/)
-        .nullable()
-        .describe('적용 시작 장부 YYYY-MM, 미지정은 금월 또는 null(금월로 자동 설정)'),
-      monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0')
+      monthOffset: z.union([z.literal(0), z.literal(1)]).describe('수입을 입금 다음 달 예산에 반영하면 1, 나머지 0'),
+      holidayAdjustment: z
+        .enum(['none', 'previous_business_day', 'next_business_day'])
+        .optional()
+        .describe('주말·공휴일 조정: 기본 none, 급여 등 선지급은 previous_business_day, 대출·보험 등 다음 영업일 출금은 next_business_day')
     })
     .nullish(),
   incomeItems: z
@@ -116,6 +131,18 @@ const rawDraftSchema = z.object({
   prepaidAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('승인 전 선불금·포인트 사용액(원)'),
   prepaidReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).nullable().optional(),
   prepaidReceiptAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional(),
+  taxInfo: z
+    .object({
+      taxScope: z.enum(['worker', 'freelancer', 'business']).nullable().optional(),
+      yearEndTaxType: z.enum(EXPENSE_YEAR_END_TAX_OPTIONS).nullable().optional(),
+      cashReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).nullable().optional(),
+      isBusinessExpense: z.boolean().nullable().optional(),
+      businessName: z.string().trim().max(60).nullable().optional(),
+      proofType: z.enum(EXPENSE_PROOF_OPTIONS).nullable().optional(),
+      inputVatAmount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional()
+    })
+    .nullable()
+    .optional(),
   cardPoints: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('명시된 적립 예정 포인트 수. 할인액에 더하지 않으며 근거가 없으면 null'),
   cardDiscount: z.number().int().nonnegative().max(999_999_999_999).nullable().optional().describe('승인 후 포인트 사용을 포함한 카드 할인액. 할인 정보가 없으면 null. amount는 할인 전 승인금액'),
   performanceReason: z.string().trim().max(120).nullable().optional(),
@@ -234,8 +261,8 @@ export class AiExpenseSplitDto {
 
 export class AiRecurringDraftDto {
   @ApiProperty({ type: Number, nullable: true }) day!: number | null;
-  @ApiProperty({ type: String, nullable: true }) startMonth!: string | null;
   @ApiProperty() monthOffset!: number;
+  @ApiPropertyOptional({ enum: ['none', 'previous_business_day', 'next_business_day'] }) holidayAdjustment?: 'none' | 'previous_business_day' | 'next_business_day';
 }
 
 export class AiIncomeLineDto {
@@ -253,6 +280,16 @@ export class AiRecoveryDto {
   @ApiProperty({ type: String, nullable: true }) counterpartyMemberId!: string | null;
   @ApiProperty({ type: String, nullable: true }) depositAccountId!: string | null;
 }
+export class AiExpenseTaxInfoDto {
+  @ApiPropertyOptional({ enum: ['worker', 'freelancer', 'business'], nullable: true }) taxScope?: 'worker' | 'freelancer' | 'business' | null;
+  @ApiPropertyOptional({ enum: [...EXPENSE_YEAR_END_TAX_OPTIONS], nullable: true }) yearEndTaxType?: ExpenseYearEndTaxType | null;
+  @ApiPropertyOptional({ enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true }) cashReceiptType?: ExpenseCashReceiptType | null;
+  @ApiPropertyOptional({ type: Boolean, nullable: true }) isBusinessExpense?: boolean | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) businessId?: string | null;
+  @ApiPropertyOptional({ enum: [...EXPENSE_PROOF_OPTIONS], nullable: true }) proofType?: ExpenseProofType | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) inputVatAmount?: number | null;
+}
+
 export class AiDraftItemDto {
   @ApiPropertyOptional({ type: Boolean }) userExcluded?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) sourceRowId?: string | null;
@@ -304,6 +341,9 @@ export class AiDraftItemDto {
 
   @ApiPropertyOptional({ enum: [...EXPENSE_CASH_RECEIPT_OPTIONS], nullable: true })
   prepaidReceiptType?: (typeof EXPENSE_CASH_RECEIPT_OPTIONS)[number] | null;
+
+  @ApiPropertyOptional({ type: AiExpenseTaxInfoDto, nullable: true })
+  taxInfo?: AiExpenseTaxInfoDto | null;
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   prepaidReceiptAmount?: number | null;
@@ -397,4 +437,9 @@ export class AiChatResponseDto {
 
   @ApiProperty()
   remainingCredits!: number;
+}
+
+export class AiTranscribeResponseDto {
+  @ApiProperty({ description: '음성에서 변환된 텍스트' })
+  text!: string;
 }

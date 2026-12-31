@@ -224,7 +224,6 @@ export class AiActionApplyService {
         const nextCategoryId = input.field === 'categoryId' ? input.value : rule.categoryId;
         const nextAssetId = input.field === 'assetId' ? input.value : input.field === 'cardId' ? null : rule.assetId;
         const nextCardId = input.field === 'cardId' ? input.value : input.field === 'assetId' ? null : rule.cardId;
-        const nextStartMonth = input.month ?? rule.startMonth;
         await this.budget.updateRecurringRule(
           auth,
           ledgerId,
@@ -238,7 +237,6 @@ export class AiActionApplyService {
             cardId: nextCardId,
             assetId: nextAssetId,
             categoryId: nextCategoryId,
-            startMonth: nextStartMonth,
             day: nextDay,
             monthOffset: rule.monthOffset,
             incomeType: rule.incomeType,

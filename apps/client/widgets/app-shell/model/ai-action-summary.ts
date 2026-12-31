@@ -74,6 +74,8 @@ export const actionSummary = (item: AiActionReviewDto): Summary => {
     return { operation, title: value, amount: formatWon(Number(item.defaultBudget ?? 0)), detail: (item.categoryType === 'saving_investment' ? '저축성' : '소비성') + ' · 기본 예산' };
   if (kind === 'invite') return { operation, title: value, detail: item.inviteEmail ?? undefined };
   if (kind === 'ledgerDefault') return { operation, title: value === 'last' ? '마지막으로 본 가계부' : '현재 가계부' };
+  if (kind === 'themeChange') return { operation, title: value === 'dark' ? '다크 모드' : value === 'light' ? '라이트 모드' : '시스템 설정' };
+  if (kind === 'openProfile') return { operation, title: '내 정보' };
   if (kind === 'charge') return { operation, title: Number(value).toLocaleString('ko-KR') + ' 크레딧' };
   if (kind === 'planChange') return { operation, title: PLAN_OPTIONS.find((plan) => plan.code === value)?.name ?? '플랜 선택' };
   if (kind === 'taxToggle') return { operation: '세무 기록 설정', title: value === 'true' ? '세무 기록 켜기' : '세무 기록 끄기' };

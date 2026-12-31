@@ -1,7 +1,9 @@
 'use client';
 
 import { Badge, Button, cn } from '@repo/ui-core';
-import { ArrowDown, ArrowUp, GripVertical, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+
+import type { AssetIconComponent } from '../model/asset-icons';
 
 import { getReorderShiftY, usePointerReorder } from '@/shared/lib';
 
@@ -15,11 +17,68 @@ export type ReorderGroupItem = {
 export type ReorderGroup = {
   key: string;
   label: string;
-  icon: LucideIcon;
+  icon: AssetIconComponent;
   tint: string;
   iconColor: string;
   unitLabel: string;
   items: readonly ReorderGroupItem[];
+};
+
+/**
+ * AI가 제안한 순서 문자열(`A > B > ...`) 또는 대상 ID + 위치 숫자(`"1"`)를
+ * 같은 유형(그룹)별 ID 초안 맵으로 변환한다.
+ */
+export const resolveGroupedOrderDraft = (groups: readonly ReorderGroup[], proposedText: string | null | undefined, targetId?: string | null): Record<string, string[]> => {
+  const drafts: Record<string, string[]> = {};
+  for (const group of groups) {
+    drafts[group.key] = group.items.map((item) => item.id);
+  }
+  const trimmed = proposedText?.trim();
+  if (!trimmed) return drafts;
+
+  if (targetId && /^[1-9]\d*$/.test(trimmed)) {
+    for (const group of groups) {
+      const ids = drafts[group.key] ?? [];
+      const fromIndex = ids.indexOf(targetId);
+      if (fromIndex < 0) continue;
+      const toIndex = Math.min(Number(trimmed), ids.length) - 1;
+      const reordered = [...ids];
+      const [moved] = reordered.splice(fromIndex, 1);
+      if (moved) {
+        reordered.splice(toIndex, 0, moved);
+        drafts[group.key] = reordered;
+      }
+      return drafts;
+    }
+    return drafts;
+  }
+
+  const tokens = trimmed
+    .split(/[\n,>→]+/)
+    .map((token) => token.replace(/^\d+[.)]\s*/, '').trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return drafts;
+
+  for (const group of groups) {
+    const defaultIds = drafts[group.key] ?? [];
+    const byName = new Map(group.items.map((item) => [item.name.trim(), item.id]));
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      const matchedId = byName.get(token);
+      if (matchedId && !seen.has(matchedId)) {
+        ordered.push(matchedId);
+        seen.add(matchedId);
+      }
+    }
+    if (ordered.length > 0) {
+      for (const id of defaultIds) {
+        if (!seen.has(id)) ordered.push(id);
+      }
+      drafts[group.key] = ordered;
+    }
+  }
+  return drafts;
 };
 
 /**

@@ -39,6 +39,8 @@ export const ACTION_LABELS = {
   ledgerDelete: '가계부 삭제',
   ledgerLeave: '가계부 나가기',
   ledgerDefault: '기본 가계부 지정',
+  themeChange: '화면 테마 변경',
+  openProfile: '내 정보 열기',
   invite: '구성원 초대',
   reinvite: '구성원 재초대',
   memberRole: '구성원 권한 변경',
@@ -148,6 +150,7 @@ export class AiActionReviewDto extends AiActionDto {
   @ApiPropertyOptional() after?: string;
   @ApiPropertyOptional() version?: string;
   @ApiPropertyOptional() quantity?: boolean;
+  @ApiPropertyOptional({ enum: ['income', 'expense'] }) ruleKind?: 'income' | 'expense';
 }
 
 export { BATCH_APPLICABLE_ACTION_KINDS, type BatchApplicableActionKind };

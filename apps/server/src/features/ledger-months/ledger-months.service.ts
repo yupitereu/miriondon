@@ -184,12 +184,7 @@ export class LedgerMonthsService {
     const currentMonthDate = toMonthDate(current.year, current.month);
     if (monthDate <= currentMonthDate) throw new ConflictException('미래 월 장부만 삭제할 수 있어요.');
 
-    const months = await tx
-      .select({ id: ledgerMonths.id, month: ledgerMonths.month })
-      .from(ledgerMonths)
-      .where(eq(ledgerMonths.ledgerId, ledgerId))
-      .orderBy(desc(ledgerMonths.month))
-      .limit(2);
+    const months = await tx.select({ id: ledgerMonths.id, month: ledgerMonths.month }).from(ledgerMonths).where(eq(ledgerMonths.ledgerId, ledgerId)).orderBy(desc(ledgerMonths.month)).limit(2);
     const latest = months[0];
     if (!latest || latest.month !== monthDate) throw new ConflictException('가장 마지막 미래 월 장부만 삭제할 수 있어요.');
     if (months.length < 2) throw new ConflictException('유일한 월 장부는 삭제할 수 없어요.');
@@ -237,10 +232,10 @@ export class LedgerMonthsService {
       }
     }
 
-    for (const template of budgetTemplates) {
+    const budgetRows = budgetTemplates.map((template) => {
       const budgetId = randomUUID();
       const budgetCipher = this.crypto.encrypt(key, template.amount, `ledger:${ledgerId}:monthly_budgets:${budgetId}:budget:${nameVersion}`, nameVersion);
-      await tx.insert(monthlyBudgets).values({
+      return {
         id: budgetId,
         ledgerId,
         monthId,
@@ -249,8 +244,9 @@ export class LedgerMonthsService {
         version: BigInt(1),
         createdAt: now,
         updatedAt: now
-      });
-    }
+      };
+    });
+    if (budgetRows.length) await tx.insert(monthlyBudgets).values(budgetRows);
 
     return result;
   }

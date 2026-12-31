@@ -538,11 +538,11 @@ describe('IncomesService', () => {
     expect(receivedKeep.assetSet).not.toHaveBeenCalled();
   });
 
-  it('rejects recurring income creation before rule startMonth (I14)', async () => {
+  it('rejects recurring income creation when rule is not active', async () => {
     const references = new Map<unknown, unknown>([
       [ledgerMembers, { id: 'member-1' }],
       [assets, { id: 'asset-1', ownerMemberId: 'member-1', subtype: 'bank_account', status: 'active' }],
-      [recurringRules, { id: 'rule-1', kind: 'income', startMonth: '2026-12-01' }]
+      [recurringRules, { id: 'rule-1', kind: 'income', status: 'paused', ownerMemberId: 'member-1', assetId: 'asset-1' }]
     ]);
     const db = {
       orm: {

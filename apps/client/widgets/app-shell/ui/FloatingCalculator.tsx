@@ -1,12 +1,12 @@
 'use client';
 
-import { Button, cn } from '@repo/ui-core';
-import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Scaling, Trash2, X } from 'lucide-react';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { Button, cn, useOverlayBackButtonCallback } from '@repo/ui-core';
+import { ArrowLeft, Calculator, Check, Copy, Delete, History, Maximize2, Minus, MousePointerClick, Trash2, X } from 'lucide-react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { startAmountPicker } from '../model/amount-picker';
-import { calculate, formatCalculation } from '../model/calculator';
+import { calculate, calculatorKeys as keys, formatCalculation, formatExpression as display } from '../model/calculator';
 import { useCalculatorSurface } from '../model/useCalculatorSurface';
 
 import './calculator.css';
@@ -34,12 +34,6 @@ function readHistory(key: string): string[] {
   }
 }
 
-const keys = ['AC', '(', ')', '⌫', '7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', '%', '+'];
-const display = (value: string) =>
-  value
-    .replaceAll('*', '×')
-    .replaceAll('/', '÷')
-    .replace(/\d+(?:\.\d*)?/g, (n) => n.replace(/^\d+/, (i) => i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')));
 const sizeKey = 'miriondon:calculator:size';
 const minWidth = 240;
 const defaultWidth = 288;
@@ -58,13 +52,11 @@ const readSize = () => {
 };
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
 
-export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger: RefObject<(() => void) | null> }) {
+export function FloatingCalculator({ scope, trigger, embedded = false }: { scope?: string; trigger?: RefObject<(() => void) | null>; embedded?: boolean }) {
   const [preferredWidth, setSize] = useState(readSize);
-  const [sizeMenu, setSizeMenu] = useState<Point | null>(null);
-  const sizeButton = useRef<HTMLButtonElement>(null);
-  const sizePanel = useRef<HTMLDivElement>(null);
   const storageKey = scope ? 'miriondon:calculator:history:' + scope : null;
   const [state, setState] = useState<Session>(() => {
+    if (embedded) return { ...empty, mode: 'full' };
     if (scope && last?.scope === scope) return last.session;
     return storageKey ? { ...empty, history: readHistory(storageKey) } : empty;
   });
@@ -93,7 +85,7 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   useEffect(() => () => dragCleanup.current?.(), []);
   const cornerResize = useRef<{ startX: number; startY: number; startWidth: number } | null>(null);
   const [resizing, setResizing] = useState(false);
-  const surface = useCalculatorSurface(mode !== 'closed');
+  const surface = useCalculatorSurface(!embedded && mode !== 'closed');
   const [expandedIn, setExpandedIn] = useState<typeof surface>(null);
   const host = surface?.host;
   const prevHost = useRef<HTMLElement | undefined>(undefined);
@@ -101,7 +93,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
     const previous = prevHost.current;
     prevHost.current = host;
     if (!previous || !host || previous === host || host === document.body || mode === 'closed') return;
-    setSizeMenu(null);
     setPicked(null);
     setPast(false);
     setMessage('');
@@ -130,7 +121,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       const y = rect.height ? rect.top : Number.parseFloat(panel.current.style.top);
       if (Number.isFinite(x) && Number.isFinite(y)) patch({ position: { x, y } });
     }
-    setSizeMenu(null);
     setPicked(null);
     setPast(false);
     setMessage('');
@@ -139,17 +129,18 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   };
   const available = surface ? surface.bottom - surface.top : 0;
   const limit = Math.max(minWidth, Math.floor(Math.min(maxWidth, surface ? surface.right - surface.left : maxWidth, minWidth + ((available - minHeight) * 6) / 7)));
-  const size = Math.min(preferredWidth, limit);
-  const compact = available < heightFor(minWidth) || surface?.keyboard;
-  const mini = !picking && (mode === 'mini' || (compact && expandedIn !== surface));
+  const size = embedded ? defaultWidth : Math.min(preferredWidth, limit);
+  const compact = !embedded && (available < heightFor(minWidth) || surface?.keyboard);
+  const mini = !embedded && !picking && (mode === 'mini' || (compact && expandedIn !== surface));
   const toggle = () => changeMode(mode === 'full' && !mini && !picking ? 'mini' : 'full');
   useImperativeHandle(trigger, () => toggle);
   useEffect(() => {
     last = scope ? { scope, session: state } : undefined;
   }, [state, scope]);
   useEffect(() => {
-    if (!picking || !host) return;
-    return startAmountPicker(host, (amount, key) =>
+    const pickerHost = embedded ? document.body : host;
+    if (!picking || !pickerHost) return;
+    return startAmountPicker(pickerHost, (amount, key) =>
       setPicked((prev) => {
         if (!prev) return null;
         const next = new Map(prev);
@@ -158,7 +149,7 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
         return next;
       })
     );
-  }, [picking, host]);
+  }, [embedded, picking, host]);
 
   const press = (key: string) => {
     setMessage('');
@@ -193,7 +184,18 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   };
 
   const height = picking ? Math.min(52, Math.max(44, available)) : mini ? 44 : Math.max(44, Math.min(heightFor(size), available));
-  const visible = mode !== 'closed' && !surface?.suppressed && available >= height;
+  const visible = embedded ? true : mode !== 'closed' && !surface?.suppressed && available >= height;
+  useOverlayBackButtonCallback(embedded ? picking || past : visible, () => {
+    if (picking) {
+      changeMode('full');
+      return;
+    }
+    if (past) {
+      setPast(false);
+      return;
+    }
+    if (!embedded) changeMode('closed');
+  });
   useLayoutEffect(() => {
     const field = formula.current;
     if (!field) return;
@@ -215,45 +217,21 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
   // 브라우저 최상위 레이어를 사용하되 DOM은 최상위 모달 안에 유지해 외부 클릭으로 처리되지 않게 한다.
   useLayoutEffect(() => {
     const node = panel.current;
-    if (!visible || !node) return;
+    if (embedded || !visible || !node) return;
     node.showPopover?.();
     return () => {
       if (node.isConnected) node.hidePopover?.();
     };
-  }, [host, visible]);
-  // 슬라이더는 별도 레이어에 고정해 계산기가 커져도 손가락 아래 트랙이 움직이지 않게 한다.
-  useLayoutEffect(() => {
-    const node = sizePanel.current;
-    if (!node || !sizeMenu) return;
-    node.showPopover?.();
-    node.querySelector('input')?.focus({ preventScroll: true });
-    const dismiss = (e: Event) => {
-      if (e.target instanceof Node && !node.contains(e.target) && !sizeButton.current?.contains(e.target)) setSizeMenu(null);
-    };
-    document.addEventListener('pointerdown', dismiss, true);
-    document.addEventListener('focusin', dismiss, true);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss, true);
-      document.removeEventListener('focusin', dismiss, true);
-      if (node.isConnected) node.hidePopover?.();
-    };
-  }, [sizeMenu, host, mini, visible]);
+  }, [embedded, host, visible]);
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-      if (sizeMenu) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          setSizeMenu(null);
-          sizeButton.current?.focus();
-        }
-        return;
-      }
+      if (embedded && !picking && !panel.current?.contains(document.activeElement)) return;
       if (e.target !== formula.current && e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable=true]')) return;
       if (e.key === 'Escape') {
         if (mini && !panel.current?.contains(document.activeElement)) return;
+        if (embedded && !picking && !past) return;
         e.preventDefault();
         e.stopPropagation();
         if (picking) changeMode('full');
@@ -277,21 +255,22 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
-  if (!surface || !host) return null;
-  const width = Math.min(surface.right - surface.left, picking ? 290 : mini ? 236 : size);
+  if (!embedded && (!surface || !host)) return null;
+  const width = embedded ? defaultWidth : Math.min(surface!.right - surface!.left, picking ? 290 : mini ? 236 : size);
   // 선택 막대는 계산기 헤더 위치에 맞춰 펼치고, 원래 계산기의 위치와 따로 이동한다.
   const startPicking = () => {
-    setPickerPosition({ x: left, y: top });
+    if (!embedded) setPickerPosition({ x: left, y: top });
     setMessage('');
     setPicked(new Map());
   };
   const anchor = picking ? pickerPosition : position;
   // 최소화하면 전체 계산기의 왼쪽 위 기준점을 유지한다. 사용자가 옮긴 좌표도 화면 안으로 먼저 보정한다.
-  const baseWidth = Math.min(size, surface.right - surface.left);
-  const baseHeight = Math.min(heightFor(size), available);
-  const left = clamp(anchor?.x ?? surface.right - baseWidth, surface.left, surface.right - width);
-  const top = clamp(anchor?.y ?? surface.bottom - baseHeight, surface.dragTop, surface.dragBottom - height);
+  const baseWidth = embedded ? defaultWidth : Math.min(size, surface!.right - surface!.left);
+  const baseHeight = embedded ? heightFor(defaultWidth) : Math.min(heightFor(size), available);
+  const left = embedded ? 0 : clamp(anchor?.x ?? surface!.right - baseWidth, surface!.left, surface!.right - width);
+  const top = embedded ? 0 : clamp(anchor?.y ?? surface!.bottom - baseHeight, surface!.dragTop, surface!.dragBottom - height);
   const resize = (next: number) => {
+    if (!surface) return;
     const clamped = clamp(Math.round(next), minWidth, limit);
     patch({ position: { x: clamp(left, surface.left, surface.right - clamped), y: clamp(top, surface.dragTop, surface.dragBottom - heightFor(clamped)) } });
     setSize(clamped);
@@ -301,21 +280,15 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       // 저장이 차단된 환경에서도 크기 조절은 허용한다.
     }
   };
-  const sizePercent = Math.round((size / defaultWidth) * 100);
-  const sliderPct = limit > minWidth ? Math.round(((size - minWidth) / (limit - minWidth)) * 100) : 0;
-  const sizeMenuWidth = 232;
-  const sizeMenuHeight = 88;
   const headerDrag = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target instanceof Node && sizePanel.current?.contains(e.target)) return;
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (button && !button.hasAttribute('data-calculator-restore')) return;
       dragCleanup.current?.();
       suppressClick.current = false;
       const current = { offsetX: e.clientX - left, offsetY: e.clientY - top, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, moved: false };
       drag.current = current;
-      if (!button) setSizeMenu(null);
       const isPicking = picking;
       const stop = () => {
         window.removeEventListener('pointermove', onMove);
@@ -330,7 +303,6 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
           if (Math.hypot(move.clientX - current.startX, move.clientY - current.startY) < 5) return;
           current.moved = true;
           suppressClick.current = true;
-          setSizeMenu(null);
         }
         const point = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
         if (isPicking) setPickerPosition(point);
@@ -346,354 +318,298 @@ export function FloatingCalculator({ scope, trigger }: { scope?: string; trigger
       window.addEventListener('pointercancel', onEnd);
     }
   };
+  const calculatorPanel = (
+    <div
+      ref={panel}
+      popover={!embedded && typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined}
+      role="region"
+      aria-label="계산기"
+      data-calculator=""
+      style={embedded ? undefined : { left, top, width, height }}
+      className={cn(
+        'overflow-hidden rounded-2xl border border-border-strong bg-surface-elevated text-sm text-foreground tabular-nums',
+        embedded ? cn('w-full shadow-lg shadow-primary/5', picking ? 'h-[52px]' : 'h-[352px]') : 'pointer-events-auto fixed inset-auto z-[60] m-0 shadow-xl',
+        resizing && 'select-none'
+      )}
+    >
+      {picking ? (
+        <div
+          aria-label={embedded ? undefined : '계산기 이동'}
+          className={cn('flex h-full items-center gap-1 rounded-2xl bg-primary/10 pr-1 pl-3 ring-2 ring-primary ring-inset', !embedded && 'cursor-grab touch-none active:cursor-grabbing')}
+          {...(embedded ? {} : headerDrag)}
+        >
+          <div className="min-w-0 flex-1 truncate text-xs font-semibold select-none" aria-live="polite">
+            {picked.size ? (
+              <>
+                {picked.size}건 · 합계 {combined === null ? '…' : formatCalculation(combined)}
+              </>
+            ) : expression ? (
+              '기존 ' + result + ' · 금액 선택'
+            ) : (
+              '화면에서 금액을 누르세요'
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="선택한 금액 적용"
+            disabled={!picked.size}
+            className={cn(icon, 'bg-primary text-primary-foreground disabled:opacity-40')}
+            onClick={() => {
+              setFinished(false);
+              patch({ expression: preview });
+              changeMode('full');
+            }}
+          >
+            <Check className="size-4" />
+          </button>
+          <button type="button" className={icon} aria-label="금액 선택 취소" onClick={() => changeMode('full')}>
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : mini ? (
+        <div className="flex h-full touch-none items-center px-1" {...headerDrag}>
+          <button type="button" aria-label="화면에서 금액 선택" className={icon} onClick={startPicking}>
+            <MousePointerClick className="size-4" />
+          </button>
+          <button
+            type="button"
+            draggable={false}
+            data-calculator-restore=""
+            aria-label="계산기 복원"
+            className="flex min-w-0 flex-1 cursor-grab touch-none items-center justify-end gap-2 font-bold text-primary select-none active:cursor-grabbing"
+            onClick={(e) => {
+              if (suppressClick.current) {
+                suppressClick.current = false;
+                e.preventDefault();
+                return;
+              }
+              changeMode('full');
+            }}
+          >
+            <span className="truncate">{result}</span>
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <Maximize2 aria-hidden="true" className="size-4" />
+            </span>
+          </button>
+          <button type="button" className={icon} aria-label="계산기 닫기" onClick={() => changeMode('closed')}>
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <div className={cn('h-full', !embedded && height < minHeight && 'overflow-y-auto overscroll-contain')}>
+          <div className="flex h-full min-h-[294px] flex-col gap-1 px-3 pt-1 pb-3">
+            <div className={cn('flex h-9 items-center select-none', !embedded && 'cursor-grab touch-none active:cursor-grabbing')} {...(embedded ? {} : headerDrag)}>
+              <strong className={cn('flex-1 whitespace-nowrap pl-1 text-sm font-semibold text-foreground', size < defaultWidth && 'text-xs')}>
+                {past ? (size < defaultWidth ? '기록' : '계산 기록') : '계산기'}
+              </strong>
+              <button type="button" aria-label="계산 기록" aria-pressed={past} className={icon} onClick={() => setPast(!past)}>
+                <History className="size-4" />
+              </button>
+              {!embedded && (
+                <>
+                  <button type="button" aria-label="계산기 최소화" className={icon} onClick={() => changeMode('mini')}>
+                    <Minus className="size-4" />
+                  </button>
+                  <button type="button" aria-label="계산기 닫기" className={icon} onClick={() => changeMode('closed')}>
+                    <X className="size-4" />
+                  </button>
+                </>
+              )}
+            </div>
+            {past ? (
+              <>
+                <div className="min-h-0 flex-1 overflow-auto">
+                  {history.length ? (
+                    history.map((h) => (
+                      <div key={h} className="flex items-center gap-2 border-b border-border">
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 break-all rounded-lg py-2 text-right hover:bg-accent"
+                          onClick={() => {
+                            setFinished(false);
+                            setMessage('');
+                            patch({ expression: h });
+                            setPast(false);
+                          }}
+                        >
+                          {display(h)}
+                          <strong className="block text-primary">{formatCalculation(calculate(h)!)}</strong>
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(icon, 'hover:text-destructive')}
+                          aria-label={display(h) + ' 기록 삭제'}
+                          onClick={() => patch({ history: history.filter((entry) => entry !== h) })}
+                        >
+                          <Trash2 aria-hidden="true" className="size-4" />
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2.5 px-4 text-center">
+                      <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-muted/70 text-muted-foreground">
+                        <History aria-hidden="true" className="size-5" />
+                      </span>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-foreground">아직 계산 기록이 없어요.</p>
+                        <p className="text-xs leading-relaxed text-muted-foreground break-keep">
+                          = 버튼으로 계산한 식이
+                          <br />
+                          여기에 자동으로 저장돼요.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <Button type="button" className="mt-1 h-10 w-full shrink-0 gap-2" onClick={() => setPast(false)}>
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  계산기로 돌아가기
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl bg-muted/60 px-2 py-1">
+                  {/* iOS 입력 확대를 줄이기 위해 16px을 유지하고, 축소한 만큼 너비와 높이를 보정한다. */}
+                  <div className="relative h-7">
+                    <input
+                      ref={formula}
+                      aria-label="계산식"
+                      inputMode="none"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="0"
+                      value={display(expression)}
+                      onPointerUp={(event) => {
+                        tapX.current = event.clientX;
+                      }}
+                      onClick={(event) => {
+                        setFinished(false);
+                        const x = tapX.current ?? event.clientX;
+                        tapX.current = null;
+                        const field = event.currentTarget;
+                        // 모바일 브라우저가 끝 여백 터치를 마지막 숫자 앞에 놓는 경우만 보정한다.
+                        if (event.detail === 1 && field.selectionStart === field.selectionEnd && field.scrollWidth <= field.clientWidth && x >= field.getBoundingClientRect().right - 5)
+                          field.setSelectionRange(field.value.length, field.value.length);
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value.replaceAll(',', '').replaceAll('×', '*').replaceAll('÷', '/');
+                        if (raw.length > 180 || /[^0-9+*/%.()-]/.test(raw)) return;
+                        pendingCaret.current = e.target.value.slice(0, e.target.selectionStart ?? 0).replaceAll(',', '').length;
+                        setFinished(false);
+                        setMessage('');
+                        patch({ expression: raw });
+                      }}
+                      className="absolute top-0 left-0 h-8 w-[calc(100%/0.875)] origin-top-left scale-[0.875] rounded-md bg-transparent px-1 text-right text-[16px] text-foreground caret-primary focus:bg-background focus:outline-1 focus:outline-primary"
+                    />
+                  </div>
+                  {message && <span className="block text-right text-xs text-muted-foreground">{message}</span>}
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      aria-label="결과 복사"
+                      disabled={total === null}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(result.replaceAll(',', ''));
+                          setMessage('복사했어요');
+                        } catch {
+                          setMessage('복사할 수 없어요');
+                        }
+                      }}
+                      className={icon}
+                    >
+                      <Copy className="size-4" />
+                    </button>
+                    <output className={cn('flex-1 overflow-x-auto text-right font-bold', size >= 312 ? 'text-2xl' : 'text-xl')}>{result}</output>
+                  </div>
+                </div>
+                <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-5 gap-1">
+                  {keys.map((k) => (
+                    <button
+                      type="button"
+                      key={k}
+                      aria-label={k === '⌫' ? '한 자리 지우기' : undefined}
+                      className={cn(
+                        'flex items-center justify-center rounded-lg font-semibold hover:bg-accent active:bg-primary/20',
+                        /^[0-9.]$/.test(k) ? cn('bg-muted/50', size >= 312 ? 'text-lg' : 'text-base') : cn('bg-primary/5 text-primary', size >= 312 && 'text-base')
+                      )}
+                      onClick={() => press(k)}
+                    >
+                      {k === '⌫' ? <Delete className="size-4" /> : display(k)}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid shrink-0 grid-cols-4 gap-1">
+                  <button
+                    type="button"
+                    className={cn(
+                      'col-span-3 flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary/10 px-1 text-xs font-bold text-primary hover:bg-primary/15',
+                      size >= 312 ? 'h-10' : 'h-9'
+                    )}
+                    onClick={startPicking}
+                  >
+                    <MousePointerClick className="size-3.5 shrink-0" />
+                    화면에서 금액 선택
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="계산 결과"
+                    className={cn('col-span-1 rounded-lg bg-primary text-lg font-bold text-primary-foreground', size >= 312 ? 'h-10' : 'h-9')}
+                    onClick={() => press('=')}
+                  >
+                    =
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+          {!embedded && limit > minWidth && (
+            <span
+              role="presentation"
+              aria-hidden="true"
+              title="드래그하여 크기 조절"
+              className="absolute right-0 bottom-0 flex size-6 cursor-nwse-resize touch-none items-end justify-end p-1 text-muted-foreground/50 transition-colors hover:text-primary"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setResizing(true);
+                cornerResize.current = { startX: e.clientX, startY: e.clientY, startWidth: size };
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const active = cornerResize.current;
+                if (!active || !e.currentTarget.hasPointerCapture?.(e.pointerId)) return;
+                const dx = e.clientX - active.startX;
+                const dy = ((e.clientY - active.startY) * 6) / 7;
+                const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+                resize(active.startWidth + delta);
+              }}
+              onLostPointerCapture={() => {
+                cornerResize.current = null;
+                setResizing(false);
+              }}
+            >
+              <svg viewBox="0 0 10 10" className="size-2.5 fill-none stroke-current" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M9 3.5 3.5 9M9 7 7 9" />
+              </svg>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  if (embedded) return calculatorPanel;
   return (
     <>
-      {surface.header &&
+      {surface!.header &&
         createPortal(
           <div data-calculator="" className="absolute -top-1 right-7">
             <CalculatorButton onClick={toggle} />
           </div>,
-          surface.header
+          surface!.header
         )}
-      {visible &&
-        createPortal(
-          <div
-            ref={panel}
-            popover={typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined}
-            role="region"
-            aria-label="계산기"
-            data-calculator=""
-            style={{ left, top, width, height }}
-            className={cn(
-              'pointer-events-auto fixed inset-auto z-[60] m-0 overflow-hidden rounded-2xl border border-border-strong bg-surface-elevated text-sm text-foreground shadow-xl tabular-nums',
-              resizing && 'select-none'
-            )}
-          >
-            {picking ? (
-              <div
-                aria-label="계산기 이동"
-                className="flex h-full cursor-grab touch-none items-center gap-1 rounded-2xl bg-primary/10 pr-1 pl-3 ring-2 ring-primary ring-inset active:cursor-grabbing"
-                {...headerDrag}
-              >
-                <div className="min-w-0 flex-1 truncate text-xs font-semibold select-none" aria-live="polite">
-                  {picked.size ? (
-                    <>
-                      {picked.size}건 · 합계 {combined === null ? '…' : formatCalculation(combined)}
-                    </>
-                  ) : expression ? (
-                    '기존 ' + result + ' · 금액 선택'
-                  ) : (
-                    '화면에서 금액을 누르세요'
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="선택한 금액 적용"
-                  disabled={!picked.size}
-                  className={cn(icon, 'bg-primary text-primary-foreground disabled:opacity-40')}
-                  onClick={() => {
-                    setFinished(false);
-                    patch({ expression: preview });
-                    changeMode('full');
-                  }}
-                >
-                  <Check className="size-4" />
-                </button>
-                <button type="button" className={icon} aria-label="금액 선택 취소" onClick={() => changeMode('full')}>
-                  <X className="size-4" />
-                </button>
-              </div>
-            ) : mini ? (
-              <div className="flex h-full touch-none items-center px-1" {...headerDrag}>
-                <button type="button" aria-label="화면에서 금액 선택" className={icon} onClick={startPicking}>
-                  <MousePointerClick className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  draggable={false}
-                  data-calculator-restore=""
-                  aria-label="계산기 복원"
-                  className="flex min-w-0 flex-1 cursor-grab touch-none items-center justify-end gap-2 font-bold text-primary select-none active:cursor-grabbing"
-                  onClick={(e) => {
-                    if (suppressClick.current) {
-                      suppressClick.current = false;
-                      e.preventDefault();
-                      return;
-                    }
-                    changeMode('full');
-                  }}
-                >
-                  <span className="truncate">{result}</span>
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                    <Maximize2 aria-hidden="true" className="size-4" />
-                  </span>
-                </button>
-                <button type="button" className={icon} aria-label="계산기 닫기" onClick={() => changeMode('closed')}>
-                  <X className="size-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="h-full overflow-y-auto overscroll-contain">
-                <div className="flex h-full min-h-[294px] flex-col gap-1 px-3 pt-1 pb-3">
-                  <div className="flex h-9 cursor-grab touch-none items-center select-none active:cursor-grabbing" {...headerDrag}>
-                    {past ? (
-                      <strong className={cn('flex-1 whitespace-nowrap', size < defaultWidth && 'text-xs')}>{size < defaultWidth ? '기록' : '계산 기록'}</strong>
-                    ) : (
-                      <span className="flex-1" />
-                    )}
-                    <button
-                      type="button"
-                      ref={sizeButton}
-                      aria-label="계산기 크기 조절"
-                      aria-expanded={!!sizeMenu}
-                      className={cn(icon, sizeMenu && 'bg-primary/10 text-primary')}
-                      onClick={() => {
-                        if (sizeMenu) {
-                          setSizeMenu(null);
-                          return;
-                        }
-                        const openBelow = top + 42 + sizeMenuHeight <= surface.bottom;
-                        setSizeMenu({
-                          x: left + width - sizeMenuWidth,
-                          y: openBelow ? top + 42 : top - sizeMenuHeight - 6
-                        });
-                      }}
-                    >
-                      <Scaling className="size-4" />
-                    </button>
-                    {sizeMenu && (
-                      <div
-                        ref={sizePanel}
-                        data-calculator=""
-                        popover={typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined}
-                        style={{
-                          left: clamp(sizeMenu.x, surface.left, surface.right - sizeMenuWidth),
-                          top: clamp(sizeMenu.y, surface.top, surface.bottom - sizeMenuHeight)
-                        }}
-                        className="pointer-events-auto fixed inset-auto z-[61] m-0 w-[232px] rounded-xl border border-border-strong bg-surface-elevated px-3.5 py-2.5 text-xs text-foreground shadow-lg"
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <strong>크기 조절</strong>
-                          <button
-                            type="button"
-                            disabled={size === Math.min(defaultWidth, limit)}
-                            className="h-6 cursor-pointer rounded-md px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-ring"
-                            onClick={() => resize(Math.min(defaultWidth, limit))}
-                          >
-                            기본 크기
-                          </button>
-                        </div>
-                        <input
-                          type="range"
-                          aria-label="계산기 너비"
-                          aria-valuetext={`${sizePercent}% (${size}픽셀)`}
-                          min={minWidth}
-                          max={limit}
-                          step={1}
-                          value={size}
-                          disabled={limit === minWidth}
-                          onChange={(e) => resize(e.target.valueAsNumber)}
-                          style={{ '--calc-size-pct': `${sliderPct}%` } as CSSProperties}
-                          className="calc-size-slider block h-8 w-full cursor-pointer touch-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        />
-                        {limit === minWidth && <p className="mt-0.5 text-[11px] text-muted-foreground">현재 화면에서는 더 크게 조절할 수 없어요.</p>}
-                      </div>
-                    )}
-                    <button type="button" aria-label="계산 기록" aria-pressed={past} className={icon} onClick={() => setPast(!past)}>
-                      <History className="size-4" />
-                    </button>
-                    <button type="button" aria-label="계산기 최소화" className={icon} onClick={() => changeMode('mini')}>
-                      <Minus className="size-4" />
-                    </button>
-                    <button type="button" aria-label="계산기 닫기" className={icon} onClick={() => changeMode('closed')}>
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                  {past ? (
-                    <>
-                      <div className="min-h-0 flex-1 overflow-auto">
-                        {history.length ? (
-                          history.map((h) => (
-                            <div key={h} className="flex items-center gap-2 border-b border-border">
-                              <button
-                                type="button"
-                                className="min-w-0 flex-1 break-all rounded-lg py-2 text-right hover:bg-accent"
-                                onClick={() => {
-                                  setFinished(false);
-                                  setMessage('');
-                                  patch({ expression: h });
-                                  setPast(false);
-                                }}
-                              >
-                                {display(h)}
-                                <strong className="block text-primary">{formatCalculation(calculate(h)!)}</strong>
-                              </button>
-                              <button
-                                type="button"
-                                className={cn(icon, 'hover:text-destructive')}
-                                aria-label={display(h) + ' 기록 삭제'}
-                                onClick={() => patch({ history: history.filter((entry) => entry !== h) })}
-                              >
-                                <Trash2 aria-hidden="true" className="size-4" />
-                              </button>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="flex h-full flex-col items-center justify-center gap-2.5 px-4 text-center">
-                            <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-muted/70 text-muted-foreground">
-                              <History aria-hidden="true" className="size-5" />
-                            </span>
-                            <div className="space-y-1">
-                              <p className="text-sm font-semibold text-foreground">아직 계산 기록이 없어요.</p>
-                              <p className="text-xs leading-relaxed text-muted-foreground break-keep">
-                                = 버튼으로 계산한 식이
-                                <br />
-                                여기에 자동으로 저장돼요.
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <Button type="button" className="mt-1 h-10 w-full shrink-0 gap-2" onClick={() => setPast(false)}>
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                        계산기로 돌아가기
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="rounded-xl bg-muted/60 px-2 py-1">
-                        {/* iOS 입력 확대를 줄이기 위해 16px을 유지하고, 축소한 만큼 너비와 높이를 보정한다. */}
-                        <div className="relative h-7">
-                          <input
-                            ref={formula}
-                            aria-label="계산식"
-                            inputMode="none"
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="0"
-                            value={display(expression)}
-                            onPointerUp={(event) => {
-                              tapX.current = event.clientX;
-                            }}
-                            onClick={(event) => {
-                              setFinished(false);
-                              const x = tapX.current ?? event.clientX;
-                              tapX.current = null;
-                              const field = event.currentTarget;
-                              // 모바일 브라우저가 끝 여백 터치를 마지막 숫자 앞에 놓는 경우만 보정한다.
-                              if (event.detail === 1 && field.selectionStart === field.selectionEnd && field.scrollWidth <= field.clientWidth && x >= field.getBoundingClientRect().right - 5)
-                                field.setSelectionRange(field.value.length, field.value.length);
-                            }}
-                            onChange={(e) => {
-                              const raw = e.target.value.replaceAll(',', '').replaceAll('×', '*').replaceAll('÷', '/');
-                              if (raw.length > 180 || /[^0-9+*/%.()-]/.test(raw)) return;
-                              pendingCaret.current = e.target.value.slice(0, e.target.selectionStart ?? 0).replaceAll(',', '').length;
-                              setFinished(false);
-                              setMessage('');
-                              patch({ expression: raw });
-                            }}
-                            className="absolute top-0 left-0 h-8 w-[calc(100%/0.875)] origin-top-left scale-[0.875] rounded-md bg-transparent px-1 text-right text-[16px] text-foreground caret-primary focus:bg-background focus:outline-1 focus:outline-primary"
-                          />
-                        </div>
-                        {message && <span className="block text-right text-xs text-muted-foreground">{message}</span>}
-                        <div className="flex items-center">
-                          <button
-                            type="button"
-                            aria-label="결과 복사"
-                            disabled={total === null}
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(result.replaceAll(',', ''));
-                                setMessage('복사했어요');
-                              } catch {
-                                setMessage('복사할 수 없어요');
-                              }
-                            }}
-                            className={icon}
-                          >
-                            <Copy className="size-4" />
-                          </button>
-                          <output className={cn('flex-1 overflow-x-auto text-right font-bold', size >= 312 ? 'text-2xl' : 'text-xl')}>{result}</output>
-                        </div>
-                      </div>
-                      <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-5 gap-1">
-                        {keys.map((k) => (
-                          <button
-                            type="button"
-                            key={k}
-                            aria-label={k === '⌫' ? '한 자리 지우기' : undefined}
-                            className={cn(
-                              'flex items-center justify-center rounded-lg font-semibold hover:bg-accent active:bg-primary/20',
-                              /^[0-9.]$/.test(k) ? cn('bg-muted/50', size >= 312 ? 'text-lg' : 'text-base') : cn('bg-primary/5 text-primary', size >= 312 && 'text-base')
-                            )}
-                            onClick={() => press(k)}
-                          >
-                            {k === '⌫' ? <Delete className="size-4" /> : display(k)}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="grid shrink-0 grid-cols-4 gap-1">
-                        <button
-                          type="button"
-                          className={cn(
-                            'col-span-3 flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary/10 px-1 text-xs font-bold text-primary hover:bg-primary/15',
-                            size >= 312 ? 'h-10' : 'h-9'
-                          )}
-                          onClick={startPicking}
-                        >
-                          <MousePointerClick className="size-3.5 shrink-0" />
-                          화면에서 금액 선택
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="계산 결과"
-                          className={cn('col-span-1 rounded-lg bg-primary text-lg font-bold text-primary-foreground', size >= 312 ? 'h-10' : 'h-9')}
-                          onClick={() => press('=')}
-                        >
-                          =
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-                {limit > minWidth && (
-                  <span
-                    role="presentation"
-                    aria-hidden="true"
-                    title="드래그하여 크기 조절"
-                    className="absolute right-0.5 bottom-0.5 flex size-4 cursor-nwse-resize touch-none items-end justify-end p-0.5 text-muted-foreground/50 transition-colors hover:text-primary"
-                    onPointerDown={(e) => {
-                      if (e.button !== 0) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSizeMenu(null);
-                      setResizing(true);
-                      cornerResize.current = { startX: e.clientX, startY: e.clientY, startWidth: size };
-                      e.currentTarget.setPointerCapture?.(e.pointerId);
-                    }}
-                    onPointerMove={(e) => {
-                      const active = cornerResize.current;
-                      if (!active || !e.currentTarget.hasPointerCapture?.(e.pointerId)) return;
-                      const dx = e.clientX - active.startX;
-                      const dy = ((e.clientY - active.startY) * 6) / 7;
-                      const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-                      resize(active.startWidth + delta);
-                    }}
-                    onLostPointerCapture={() => {
-                      cornerResize.current = null;
-                      setResizing(false);
-                    }}
-                  >
-                    <svg viewBox="0 0 10 10" className="size-2.5 fill-none stroke-current" strokeWidth="1.5" strokeLinecap="round">
-                      <path d="M9 3.5 3.5 9M9 7 7 9" />
-                    </svg>
-                  </span>
-                )}
-              </div>
-            )}
-          </div>,
-          host
-        )}
+      {visible && createPortal(calculatorPanel, host!)}
     </>
   );
 }

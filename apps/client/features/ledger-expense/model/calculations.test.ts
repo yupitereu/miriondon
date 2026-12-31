@@ -6,10 +6,13 @@ import {
   computeExpenseBodyBalanceDeltas,
   computeExpensePreview,
   distributeInstallmentRemainingPrincipal,
+  toExpenseFormDraft,
   toExpenseMutationPayload,
   validateExpenseDraftDetailed
 } from './calculations';
 import type { ExpenseFormDraft, ResolvedPaymentMethod } from './types';
+
+import type { ExpenseOccurrenceRecordDto } from '@/shared/types';
 
 const cardMethod: ResolvedPaymentMethod = {
   key: 'card:card-1',
@@ -373,7 +376,7 @@ describe('installment calculations & validation', () => {
 it('선불금과 현금영수증 발급액을 지출·분류·실적에 중복 반영하지 않는다', () => {
   const draft = makeInstallmentDraft({
     paymentPlan: 'lump-sum',
-    paymentAmount: 40680,
+    paymentAmount: 37220,
     prepaidAmount: 3460,
     prepaidReceiptType: '소득공제용',
     prepaidReceiptAmount: 2000,
@@ -388,8 +391,39 @@ it('선불금과 현금영수증 발급액을 지출·분류·실적에 중복 �
     splits: [{ grossAmount: '37220' }]
   });
   expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
-  expect(validateExpenseDraftDetailed({ ...draft, splits: [{ ...draft.splits[0]!, amount: 40680 }] }, methods, memberNames).fieldErrors.splitAmounts.s).toBe(true);
+  expect(validateExpenseDraftDetailed({ ...draft, prepaidAmount: -1 }, methods, memberNames).fieldErrors.prepaidAmount).toBe(true);
   expect(validateExpenseDraftDetailed({ ...draft, prepaidReceiptAmount: 3461 }, methods, memberNames).fieldErrors.prepaidReceiptAmount).toBe(true);
+
+  const multiDiscountDraft = makeInstallmentDraft({
+    paymentPlan: 'lump-sum',
+    paymentAmount: 5500,
+    cardDiscount: 500,
+    discountPerformanceRule: 'actual_paid',
+    splits: [
+      { id: 's1', categoryId: 'cat-1', amount: 3500, discount: 0, installmentFee: 0 },
+      { id: 's2', categoryId: 'cat-2', amount: 2000, discount: 0, installmentFee: 0 }
+    ]
+  });
+  expect(toExpenseMutationPayload(multiDiscountDraft, methods, []).splits).toEqual([
+    { categoryId: 'cat-1', grossAmount: '3500', discountAmount: '318', feeAmount: '0' },
+    { categoryId: 'cat-2', grossAmount: '2000', discountAmount: '182', feeAmount: '0' }
+  ]);
+});
+
+it.each([
+  { name: '소수점 나머지가 큰 분류 우선', amounts: [7000, 3000], total: 2, expected: [1, 1] },
+  { name: '나머지 동률이면 승인액이 큰 분류 우선', amounts: [1000, 3000], total: 2, expected: [0, 2] },
+  { name: '나머지와 승인액이 같으면 첫 분류 우선', amounts: [2000, 2000], total: 1, expected: [1, 0] }
+])('단건 지출 저장 시 할인 배분은 $name', ({ amounts, total, expected }) => {
+  const draft = makeInstallmentDraft({
+    paymentPlan: 'lump-sum',
+    paymentAmount: amounts.reduce((sum, amount) => sum + amount, 0),
+    cardDiscount: total,
+    discountPerformanceRule: 'actual_paid',
+    splits: amounts.map((amount, index) => ({ id: `split-${index}`, categoryId: `category-${index}`, amount, discount: 0, installmentFee: 0 }))
+  });
+
+  expect(toExpenseMutationPayload(draft, methods, []).splits.map((split) => split.discountAmount)).toEqual(expected.map(String));
 });
 
 it('할부 반영월 미리보기와 저장값은 거래월부터 회차별로 계산한다', () => {
@@ -413,4 +447,69 @@ it.each([
   const patch = applyExpenseAssistantPatch(original, { field: 'cardPoints', mode: 'set', value: String(points) });
   expect(patch).toEqual({ cardPoints: points });
   expect(toExpenseMutationPayload({ ...original, ...patch }, methods, [])).toEqual({ ...toExpenseMutationPayload(original, methods, []), cardPoints: String(points) });
+});
+
+it.each(['lump-sum', 'installment'] as const)('기존 %s 메모 수정 시 승인 금액·선불금·분류 배분을 유지한다', (plan) => {
+  const isInstallment = plan === 'installment';
+  const approvedAmount = isInstallment ? '11000' : '5500';
+  const amounts = [
+    { categoryId: 'cat-1', grossAmount: '3500', discountAmount: isInstallment ? '0' : '500', feeAmount: '0' },
+    { categoryId: 'cat-2', grossAmount: '2000', discountAmount: '0', feeAmount: isInstallment ? '400' : '0' }
+  ];
+  const record: ExpenseOccurrenceRecordDto = {
+    id: 'occurrence-1',
+    expenseId: 'expense-1',
+    version: '1',
+    expenseVersion: '1',
+    transactionDate: '2026-12-13',
+    budgetMonth: '2026-12',
+    scheduledOn: null,
+    merchant: '테스트 지출',
+    memo: null,
+    approvedAmount,
+    cardDiscount: isInstallment ? '0' : '500',
+    discountPerformanceRule: isInstallment ? null : 'actual_paid',
+    cardPoints: null,
+    prepaidAmount: '1000',
+    prepaidReceiptType: '소득공제용',
+    prepaidReceiptAmount: '800',
+    cardId: cardMethod.cardId,
+    assetId: null,
+    ownerMemberId: 'member-1',
+    userMemberId: 'member-1',
+    paymentAssetId: 'asset-pay',
+    fundingAssetId: 'asset-fund',
+    status: 'needs_preparation',
+    sourceKind: 'manual',
+    sourceRuleId: null,
+    installmentNo: isInstallment ? 1 : null,
+    installmentTotalCount: isInstallment ? 2 : null,
+    installmentKind: isInstallment ? 'interest_bearing' : null,
+    installmentInitialNo: isInstallment ? 1 : null,
+    installmentPrincipal: isInstallment ? '5500' : '0',
+    installmentFee: isInstallment ? '400' : '0',
+    payableAmount: isInstallment ? '5900' : '5000',
+    installmentFixedPrincipalSum: '0',
+    installmentRemainingEditableCount: isInstallment ? 2 : 0,
+    hasLockedSiblingRounds: false,
+    performanceState: 'included',
+    splits: amounts.map((row, index) => ({ ...row, id: `split-${index}`, receivableShare: '0', taxFacts: null })),
+    recoveries: []
+  };
+  const draft = { ...toExpenseFormDraft(record, { year: 2026, month: 12 }), memo: '메모 수정' };
+
+  expect(validateExpenseDraftDetailed(draft, methods, memberNames).errors).toEqual([]);
+  expect(toExpenseMutationPayload(draft, methods, [])).toMatchObject({
+    memo: '메모 수정',
+    approvedAmount,
+    cardDiscount: record.cardDiscount,
+    prepaidAmount: '1000',
+    prepaidReceiptAmount: '800',
+    ...(isInstallment ? { installmentPrincipal: '5500', installmentFee: '400' } : {}),
+    splits: amounts
+  });
+
+  const changed = isInstallment ? { ...draft, installmentFee: 550 } : { ...draft, cardDiscount: 550 };
+  const adjustment = isInstallment ? 'feeAmount' : 'discountAmount';
+  expect(toExpenseMutationPayload(changed, methods, []).splits.map((split) => split[adjustment])).toEqual(['350', '200']);
 });

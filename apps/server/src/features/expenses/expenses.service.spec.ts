@@ -7,6 +7,7 @@ import {
   cards,
   categories,
   expenseOccurrences,
+  expenseSplits,
   expenses,
   fundAdjustments,
   installments,
@@ -15,7 +16,7 @@ import {
   receivables
 } from '../../infra/database/schema';
 
-import { resolvePaymentMethod } from './expense-payment';
+import { computeRoundPerformanceAmount, resolvePaymentMethod } from './expense-payment';
 import { ExpensesService } from './expenses.service';
 
 const makeCryptoMock = () => ({
@@ -38,7 +39,7 @@ const makeTotalsMock = () => ({
 const auth = { userId: 'user-1', sessionId: 'session-1' } as never;
 
 describe('ExpensesService', () => {
-  it('할인 실적 기준은 실적 조건이 있는 카드에만 요구한다', async () => {
+  const makeCardExpenseCase = async () => {
     const db = {
       orm: {
         select: jest.fn().mockReturnValue({
@@ -69,28 +70,58 @@ describe('ExpensesService', () => {
       splits: [{ categoryId: 'cat-1', grossAmount: '10000', discountAmount: '1000', feeAmount: '0' }],
       recoveries: []
     };
-    expect(method.kind).toBe('card');
-    await expect(service['assertValidExpenseInput']('ledger-1', input, method)).resolves.toBeUndefined();
     if (method.kind !== 'card') throw new Error('카드 결제수단이 아닙니다.');
-    await expect(service['assertValidExpenseInput']('ledger-1', input, { ...method, hasPerformanceCondition: true })).rejects.toThrow('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
-    await expect(
-      service['assertValidExpenseInput'](
-        'ledger-1',
-        { ...input, sourceKind: 'recurring', sourceRuleId: 'rule-1' },
-        { ...method, hasPerformanceCondition: true }
-      )
-    ).resolves.toBeUndefined();
     const zeroInput = {
       ...input,
       approvedAmount: '0',
       cardDiscount: '0',
       splits: [{ categoryId: 'cat-1', grossAmount: '0', discountAmount: '0', feeAmount: '0' }]
     };
-    await expect(service['assertValidExpenseInput']('ledger-1', zeroInput, method)).rejects.toThrow('결제 금액을 0원보다 크게 입력해 주세요.');
-    await expect(
-      service['assertValidExpenseInput']('ledger-1', { ...zeroInput, sourceKind: 'recurring', sourceRuleId: 'rule-1' }, method)
-    ).resolves.toBeUndefined();
+    return { service, input, zeroInput, method: { ...method, paymentAssetId: 'asset-pay', defaultFundingAssetId: 'asset-fund' } };
+  };
+
+  it('할인 실적 기준은 실적 조건이 있는 카드에만 요구한다', async () => {
+    const { service, input, method } = await makeCardExpenseCase();
+    await expect(service['assertValidExpenseInput']('ledger-1', input, method)).resolves.toBeUndefined();
+    await expect(service['assertValidExpenseInput']('ledger-1', input, { ...method, hasPerformanceCondition: true })).rejects.toThrow('할인 거래의 카드 실적 반영 방식을 선택해 주세요.');
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...input, sourceKind: 'recurring', sourceRuleId: 'rule-1' }, { ...method, hasPerformanceCondition: true })).resolves.toBeUndefined();
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...input, discountPerformanceRule: 'actual_paid' }, { ...method, hasPerformanceCondition: true })).resolves.toBeUndefined();
   });
+
+  it.each([
+    ['approved_amount', 'included', 10000],
+    ['actual_paid', 'included', 9000],
+    ['excluded', 'excluded', 0]
+  ] as const)('일시불 10,000원에서 1,000원 할인 시 %s 기준으로 실적을 계산한다', (discountPerformanceRule, performanceState, performanceAmount) => {
+    expect(
+      computeRoundPerformanceAmount({
+        includeInCardPerformance: true,
+        performanceRuleConfirmed: true,
+        discountPerformanceRule,
+        installmentRule: null,
+        isInstallment: false,
+        installmentNo: 1,
+        installmentCount: 1,
+        installmentPrincipal: 10000,
+        approvedAmount: 10000,
+        discountAmount: 1000,
+        payableAmount: 9000
+      })
+    ).toEqual({ performanceState, performanceAmount });
+  });
+
+  it('납부 준비 상태에서는 일반 지출과 고정 지출 모두 0원 등록을 허용한다', async () => {
+    const { service, zeroInput, method } = await makeCardExpenseCase();
+    await expect(service['assertValidExpenseInput']('ledger-1', zeroInput, method)).resolves.toBeUndefined();
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, sourceKind: 'recurring', sourceRuleId: 'rule-1' }, method)).resolves.toBeUndefined();
+  });
+
+  it.each(['pending', 'paid'] as const)('실결제액 0원인 신규 지출은 출금계좌와 결제계좌가 같을 때만 %s 상태를 허용한다', async (status) => {
+    const { service, zeroInput, method } = await makeCardExpenseCase();
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, status }, method)).rejects.toThrow('출금계좌와 결제계좌가 다른 0원 지출은 납부 준비 상태로 등록해 주세요.');
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, status, fundingAssetId: method.paymentAssetId }, method)).resolves.toBeUndefined();
+  });
+
   it('creates an installment expense with occurrences across months and marks dirty months', async () => {
     const insertedTables: Array<{ table: unknown; values: unknown }> = [];
     const tx = {
@@ -601,6 +632,9 @@ describe('ExpensesService', () => {
     const tx = {
       select: jest.fn().mockReturnValue({
         from: jest.fn((table: unknown) => {
+          if (table === expenseSplits) {
+            return { where: jest.fn().mockResolvedValue([{ id: 'split-1', categoryId: 'cat-1', grossCipher: Buffer.from(currentOcc.principal) }]) };
+          }
           if (table === installments) {
             return { where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([{ totalCount, initialNo, kind: 'interest_free' }]) }) };
           }
@@ -657,6 +691,7 @@ describe('ExpensesService', () => {
                       status: currentOcc.status,
                       budgetMonth: currentOcc.budgetMonth,
                       scheduledOn: '2026-12-13',
+                      performanceState: 'included',
                       version: 1n
                     }
                   ])
@@ -747,6 +782,46 @@ describe('ExpensesService', () => {
     expect(test.updatedMonths.sort()).toEqual(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01']);
     expect(test.updatedPrincipals.map((row) => row.principal)).toEqual(['100000']);
     expect(test.totals.markExpenseMonthsDirty).toHaveBeenCalledWith(test.tx, 'ledger-1', expect.arrayContaining(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']));
+  });
+
+  it('메모만 수정하면 개별 조정한 후속 할부 회차의 원금과 분류를 다시 저장하지 않는다', async () => {
+    const test = setupUpdate(1, 3, 1, [
+      { id: 'occ-1', installmentNo: 1, status: 'needs_preparation', principal: '100000', budgetMonth: '2026-12-01' },
+      { id: 'occ-2', installmentNo: 2, status: 'needs_preparation', principal: '80000', budgetMonth: '2027-01-01' },
+      { id: 'occ-3', installmentNo: 3, status: 'needs_preparation', principal: '120000', budgetMonth: '2027-02-01' }
+    ]);
+
+    await test.service.updateExpense(
+      auth,
+      'ledger-1',
+      'occ-1',
+      {
+        cardId: 'card-1',
+        assetId: null,
+        userMemberId: 'member-1',
+        transactionDate: '2026-12-13',
+        budgetMonth: '2026-12',
+        merchant: '할부 거래',
+        memo: '메모 수정',
+        approvedAmount: '300000',
+        cardDiscount: '0',
+        paymentPlan: 'installment',
+        installmentKind: 'interest_free',
+        installmentMonths: 3,
+        installmentRound: 1,
+        installmentPrincipal: '100000',
+        installmentFee: '0',
+        status: 'needs_preparation',
+        includeInCardPerformance: true,
+        splits: [{ categoryId: 'cat-1', grossAmount: '100000', discountAmount: '0', feeAmount: '0' }],
+        recoveries: [],
+        version: '1'
+      },
+      'secret'
+    );
+
+    expect(test.updatedPrincipals.map((row) => row.principal)).toEqual(['100000']);
+    expect(test.tx.delete.mock.calls.filter(([table]) => table === expenseSplits)).toHaveLength(1);
   });
 
   it('converts a plan to one payment, extends it and rejects a locked sibling (S22, S31)', async () => {
@@ -931,7 +1006,7 @@ describe('ExpensesService', () => {
         includeInCardPerformance: false,
         splits: [{ categoryId: 'cat-1', grossAmount: '50000', discountAmount: '0', feeAmount: '0' }],
         recoveries: [],
-        adjustmentReflections: [{ assetId: 'asset-pay', sourceAssetId: 'asset-fund', delta: -50000 }]
+        adjustmentReflections: [{ assetId: 'asset-pay', sourceAssetId: 'asset-fund', delta: '-50000' }]
       },
       'secret'
     );

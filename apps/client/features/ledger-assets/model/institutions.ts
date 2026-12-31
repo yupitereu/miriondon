@@ -47,14 +47,55 @@ const SECURITIES = [
   '신영증권'
 ] as const;
 
-const INSURERS = ['삼성생명', '한화생명', '교보생명', '미래에셋생명', '신한라이프', 'KB라이프', '삼성화재', '현대해상', 'DB손해보험', 'KB손해보험'] as const;
+const INSURERS = [
+  // 생명보험
+  '삼성생명',
+  '한화생명',
+  '교보생명',
+  '미래에셋생명',
+  '동양생명',
+  '신한라이프',
+  'KB라이프',
+  'NH농협생명',
+  '흥국생명',
+  '라이나생명',
+  'AIA생명',
+  '하나생명',
+  'KDB생명',
+  'DB생명',
+  'ABL생명',
+  'iM라이프',
+  'IBK연금보험',
+  '푸본현대생명',
+  '메트라이프생명',
+  '처브라이프생명',
+  'BNP파리바카디프생명',
+  '교보라이프플래닛',
+  // 손해보험
+  '삼성화재',
+  '현대해상',
+  'DB손해보험',
+  'KB손해보험',
+  '메리츠화재',
+  '한화손해보험',
+  '흥국화재',
+  'NH농협손해보험',
+  '롯데손해보험',
+  '예별손해보험',
+  '하나손해보험',
+  '카카오페이손해보험',
+  '캐롯손해보험',
+  'AIG손해보험',
+  'AXA손해보험',
+  '라이나손해보험'
+] as const;
 
 const CRYPTO_EXCHANGES = ['업비트', '빗썸', '코인원', '코빗', '고팍스', '바이낸스', '코인베이스', '바이비트', 'OKX'] as const;
 
 export const getInstitutionSuggestions = (subtype: string): readonly string[] => {
   switch (subtype) {
     case 'stock_bond_fund':
-      return SECURITIES;
+      return [...SECURITIES, ...BANKS];
     case 'pension':
       return [...SECURITIES, ...BANKS, ...INSURERS];
     case 'insurance':

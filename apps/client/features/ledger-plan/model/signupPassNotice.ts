@@ -109,7 +109,7 @@ export const useSignupPassNotice = ({ passes, pathname }: { passes: readonly Pro
   const pass = findAvailableSignupPass(passes);
   const isUrgent = pass ? isSignupPassUrgent(pass.expiresAt) : false;
   const currentStage: SignupPassDismissStage = isUrgent ? 'urgent' : 'initial';
-  const hiddenByRoute = Boolean(pathname?.startsWith('/settings/ledger'));
+  const hiddenByRoute = Boolean(pathname?.startsWith('/settings/ledger') || pathname?.startsWith('/settings/plan'));
   const dismissedForCurrentStage = Boolean(
     pass &&
       dismissRecord &&

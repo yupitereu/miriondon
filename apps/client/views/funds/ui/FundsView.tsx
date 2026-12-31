@@ -38,12 +38,13 @@ import {
   TabsTrigger,
   cn
 } from '@repo/ui-core';
-import { ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, HelpCircle, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import type { LedgerSummary } from '@/entities/ledger';
+import { PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { toPaymentStatusCode } from '@/features/ledger-expense';
 import {
+  AdjustmentCreateDialog,
   AdjustmentEditDialog,
   FUND_STATUS_ORDER,
   buildFundsReflectionDialogConfig,
@@ -128,6 +129,7 @@ const EMPTY_STATE_COPY: Record<ExpensePaymentStatusLabel, { title: string; descr
 
 export type FundsViewProps = {
   data: FundsMonthlyResponseDto;
+  paymentMethodVisuals?: ReadonlyMap<string, PaymentMethodVisual>;
   periodMonth: PeriodMonthValue;
   onChangePeriodMonth: (next: PeriodMonthValue) => void;
   getMonthCellStatus?: (target: { year: number; month?: number }) => PeriodCellStatus | undefined;
@@ -151,6 +153,7 @@ export type FundsViewProps = {
 /** 납부 관리 화면의 상태 탭, 계좌별 현황, 검색/필터 및 일괄 상태 전이 다이얼로그를 렌더링한다. */
 export const FundsView = ({
   data,
+  paymentMethodVisuals,
   periodMonth,
   onChangePeriodMonth,
   getMonthCellStatus,
@@ -188,6 +191,7 @@ export const FundsView = ({
     accountId: '',
     sourceAssetId: null
   });
+  const [createAdjustOpen, setCreateAdjustOpen] = useState(false);
   const [prepareConfirmOpen, setPrepareConfirmOpen] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
@@ -313,9 +317,19 @@ export const FundsView = ({
   const summaryRawTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.total, 0), [summaryGroups]);
   const summaryNeededTotal = useMemo(() => summaryGroups.reduce((sum, g) => sum + g.needed, 0), [summaryGroups]);
 
+  const renderMethodOption = (option: string): ReactNode => {
+    const visual = paymentMethodVisuals?.get(option);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
+
   const filterGroups = [
-    { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames },
-    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods }
+    { key: 'account', label: '결제 계좌', options: accountOptions, selected: selectedAccountNames, onChange: setSelectedAccountNames, renderOption: renderMethodOption },
+    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods, renderOption: renderMethodOption }
   ] as const;
 
   const handleToggleItem = (id: string) => {
@@ -379,12 +393,7 @@ export const FundsView = ({
   };
 
   const handleSaveAdjustment = async (assetId: string, sourceAssetId: string | null, nextAmount: number, memo: string) => {
-    try {
-      await onSaveAdjustment(assetId, sourceAssetId, nextAmount, memo);
-      setAdjustDialogState((prev) => ({ ...prev, open: false }));
-    } catch {
-      setAdjustDialogState((prev) => ({ ...prev, open: false }));
-    }
+    await onSaveAdjustment(assetId, sourceAssetId, nextAmount, memo);
   };
 
   const handleDirectStatusTransition = (targetStatus: ExpensePaymentStatusLabel) => {
@@ -414,6 +423,23 @@ export const FundsView = ({
       setReleaseTargetStatus(targetStatus);
       setReleaseDialogOpen(true);
     }
+  };
+
+  const handleGroupStatusTransition = (targetStatus: '납부 대기' | '납부 완료') => {
+    if (adjustingTransactions.length === 0) return;
+    if (targetStatus === '납부 완료' && adjustingTransactions.some((item) => isFutureIsoDate(item.transactionDate))) {
+      void dialog.alert({
+        title: '납부 완료로 변경할 수 없어요',
+        description: '미래 거래일이 포함된 내역은 납부 완료로 변경할 수 없어요.'
+      });
+      return;
+    }
+    const targetIds = new Set(adjustingTransactions.map((item) => item.id));
+    setReviewTarget(null);
+    setExcludedIds(new Set(visibleItems.filter((item) => !targetIds.has(item.id)).map((item) => item.id)));
+    setAdjustDialogState((prev) => ({ ...prev, open: false }));
+    if (targetStatus === '납부 대기') setPrepareConfirmOpen(true);
+    else setCompleteConfirmOpen(true);
   };
 
   const openAccountDetails = (group: FundAccountGroupSummary) => setAdjustDialogState({ open: true, accountId: group.account.id, sourceAssetId: group.sourceAssetId });
@@ -592,7 +618,7 @@ export const FundsView = ({
         badge={<span className="rounded-full bg-hero-foreground/15 px-2 py-0.5 text-[11px] font-semibold text-hero-foreground tabular-nums">{summaryByStatus['납부 준비'].count}건</span>}
         action={
           hasActiveFilters ? (
-            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">필터 적용 중</span>
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span>
           ) : null
         }
         value={formatWon(allPrepareNeededTotal)}
@@ -714,7 +740,14 @@ export const FundsView = ({
                           className="flex w-full cursor-pointer flex-col gap-1.5 px-list-x py-list-y text-left text-xs tabular-nums transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           <span className="flex items-center justify-between gap-2">
-                            <span className="min-w-0 font-bold leading-relaxed text-foreground break-words">{getAccountFlowLabel(group)}</span>
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 font-bold leading-relaxed text-foreground break-words">
+                              <span>{getAccountFlowLabel(group)}</span>
+                              {group.count === 0 && group.adjustment !== 0 ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  조정 잔액
+                                </Badge>
+                              ) : null}
+                            </span>
                             <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-primary">
                               {formatWon(group.needed)}
                               <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -731,7 +764,7 @@ export const FundsView = ({
 
                   {/* Tablet/PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
@@ -762,7 +795,16 @@ export const FundsView = ({
                           }}
                           className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">{getAccountFlowLabel(group)}</td>
+                          <td className="px-4 py-list-y font-bold leading-relaxed text-foreground">
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                              <span>{getAccountFlowLabel(group)}</span>
+                              {group.count === 0 && group.adjustment !== 0 ? (
+                                <Badge size="sm" variant="warning" className="shrink-0">
+                                  조정 잔액
+                                </Badge>
+                              ) : null}
+                            </span>
+                          </td>
                           <td className="px-3 py-list-y text-right font-semibold text-foreground whitespace-nowrap">{formatWon(group.total)}</td>
                           <td className={cn('px-3 py-list-y text-right whitespace-nowrap', getAdjustmentTextClass(group.adjustment))}>{formatSignedWon(group.adjustment)}</td>
                           <td className="px-4 py-list-y text-right text-sm font-extrabold text-primary whitespace-nowrap">{formatWon(group.needed)}</td>
@@ -788,7 +830,7 @@ export const FundsView = ({
 
                   {/* Tablet/PC Table (>= 768px) */}
                   <table className="hidden w-full border-collapse text-xs md:table lg:text-sm">
-                    <thead className="bg-muted/45 text-xs text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-list-y text-left font-medium">
                           결제 계좌 · 현금
@@ -813,6 +855,14 @@ export const FundsView = ({
                   </table>
                 </>
               )}
+              {activeStatus === '납부 준비' && data.sourceAccounts.some((acc) => !acc.isCash) && data.accounts.length > 1 ? (
+                <div className="flex justify-end border-t border-border/70 bg-muted/20 px-4 py-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setCreateAdjustOpen(true)} className="gap-1 bg-card">
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    <span>조정 추가</span>
+                  </Button>
+                </div>
+              ) : null}
             </div>
             </div>
           </div>
@@ -841,7 +891,7 @@ export const FundsView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -873,6 +923,7 @@ export const FundsView = ({
                 label={group.label}
                 options={group.options}
                 selected={group.selected}
+                renderOption={group.renderOption}
                 onChange={(next) => {
                   group.onChange(next);
                   setExcludedIds(new Set());
@@ -968,9 +1019,9 @@ export const FundsView = ({
             {/* Tablet/PC Table (>= 768px) */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th className="w-12 py-0 pl-1 pr-0 text-left">
+                    <th className="w-10 py-0 pl-1 pr-0 text-left">
                       <Checkbox
                         aria-label="전체 선택"
                         checked={visibleItems.length > 0 && selectedItems.length === visibleItems.length}
@@ -978,18 +1029,25 @@ export const FundsView = ({
                         onCheckedChange={(checked) => handleToggleSelectAllVisible(checked === true)}
                       />
                     </th>
-                    <th className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
+                    <th className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap">거래일</th>
                     <th className="px-3 py-3 text-left font-medium">내역</th>
-                    <th className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">결제 수단</th>
-                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">송금 계좌</th>
-                    <th className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36">결제 계좌 · 현금</th>
-                    <th className="w-24 py-3 pl-3 pr-4 text-right font-medium whitespace-nowrap lg:w-28">금액</th>
+                    <th className="w-32 px-2 py-3 text-left font-medium whitespace-nowrap xl:w-40 xl:px-3">결제 수단</th>
+                    <th className="w-36 px-2 py-3 text-left font-medium whitespace-nowrap xl:hidden">송금 · 결제 계좌</th>
+                    <th className="hidden w-36 px-3 py-3 text-left font-medium whitespace-nowrap xl:table-cell">송금 계좌</th>
+                    <th className="hidden w-36 px-3 py-3 text-left font-medium whitespace-nowrap xl:table-cell">결제 계좌</th>
+                    <th className="w-24 py-3 pl-2 pr-4 text-right font-medium whitespace-nowrap">금액</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {visibleItems.map((item) => {
-                    const accountName = accountById.get(item.paymentAssetId)?.name ?? '결제 계좌';
+                    const paymentAccount = accountById.get(item.paymentAssetId);
+                    const accountName = paymentAccount?.name ?? '결제 계좌';
+                    const paymentAccountKind = paymentAccount?.isCash ? 'cash' : 'account';
+                    const paymentAccountAssetKind = sourceAccountById.get(item.paymentAssetId)?.kind;
                     const fundingAccountName = getFundingAccountName(item.fundingAssetId);
+                    const fundingSourceAccount = item.fundingAssetId ? sourceAccountById.get(item.fundingAssetId) : undefined;
+                    const fundingAccountKind = fundingSourceAccount?.subtype === 'cash' ? 'cash' : 'account';
+                    const fundingAccountAssetKind = fundingSourceAccount?.kind;
                     const checked = !excludedIds.has(item.id);
                     const amount = Number(item.amount) || 0;
 
@@ -1005,10 +1063,52 @@ export const FundsView = ({
                             {item.memo ? <span className="truncate text-xs text-muted-foreground">{item.memo}</span> : null}
                           </div>
                         </td>
-                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{item.paymentMethod}</td>
-                        <td className="truncate px-3 py-4 text-xs text-muted-foreground whitespace-nowrap">{fundingAccountName}</td>
-                        <td className="truncate px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap">{accountName}</td>
-                        <td className="py-4 pl-3 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
+                        <td className="px-2 py-4 text-xs text-muted-foreground whitespace-nowrap xl:px-3">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            {(() => {
+                              const visual = paymentMethodVisuals?.get(item.paymentMethod);
+                              return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            })()}
+                            <span className="truncate">{item.paymentMethod}</span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-4 text-xs whitespace-nowrap xl:hidden">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            {fundingAccountName === accountName ? (
+                              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                                <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
+                                <span className="truncate">{accountName}</span>
+                              </span>
+                            ) : (
+                              <>
+                                <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-muted-foreground">
+                                  {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} assetKind={fundingAccountAssetKind} /> : null}
+                                  <span className="truncate">{fundingAccountName}</span>
+                                </span>
+                                <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                                  <span aria-hidden="true" className="text-muted-foreground">
+                                    →
+                                  </span>
+                                  <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
+                                  <span className="truncate">{accountName}</span>
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                        <td className="hidden px-3 py-4 text-xs text-muted-foreground whitespace-nowrap xl:table-cell">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            {fundingAccountName !== '미지정' && fundingAccountName !== '계좌 정보 없음' ? <PaymentMethodIcon kind={fundingAccountKind} assetKind={fundingAccountAssetKind} /> : null}
+                            <span className="truncate">{fundingAccountName}</span>
+                          </span>
+                        </td>
+                        <td className="hidden px-3 py-4 text-xs font-semibold text-foreground whitespace-nowrap xl:table-cell">
+                          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                            <PaymentMethodIcon kind={paymentAccountKind} assetKind={paymentAccountAssetKind} />
+                            <span className="truncate">{accountName}</span>
+                          </span>
+                        </td>
+                        <td className="py-4 pl-2 pr-4 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">{formatWon(amount)}</td>
                       </tr>
                     );
                   })}
@@ -1040,7 +1140,22 @@ export const FundsView = ({
         transactions={adjustingTransactions}
         isPending={isAdjustmentPending}
         onSave={(assetId, sourceAssetId, nextAdj, memo) => void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo)}
+        onStatusTransition={handleGroupStatusTransition}
       />
+
+      {createAdjustOpen ? (
+        <AdjustmentCreateDialog
+          open={createAdjustOpen}
+          onOpenChange={setCreateAdjustOpen}
+          sourceAccounts={data.sourceAccounts}
+          paymentAccounts={data.accounts}
+          adjustments={data.adjustments}
+          isPending={isAdjustmentPending}
+          onSave={(assetId, sourceAssetId, nextAdj, memo) => {
+            void handleSaveAdjustment(assetId, sourceAssetId, nextAdj, memo).then(() => setCreateAdjustOpen(false));
+          }}
+        />
+      ) : null}
 
       {activeReflectionConfig ? (
         <BalanceReflectionDialog
@@ -1095,6 +1210,7 @@ export const FundsView = ({
                 label={group.label}
                 options={group.options}
                 selected={group.selected}
+                renderOption={group.renderOption}
                 onChange={(next) => {
                   group.onChange(next);
                   setExcludedIds(new Set());

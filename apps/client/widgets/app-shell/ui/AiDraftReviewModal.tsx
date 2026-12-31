@@ -43,6 +43,8 @@ import {
   toExpenseMutationPayload,
   toPrepaidDraft,
   toPrepaidPayload,
+  toTaxFactsPayload,
+  type ExpenseTaxInfo,
   toPaymentStatusCode,
   toPaymentStatusLabel,
   type ExpenseFormContext,
@@ -61,7 +63,7 @@ import {
   type IncomeEditorDraft
 } from '@/features/ledger-income';
 import { showValidationAlert } from '@/shared/lib';
-import type { ExpensesMonthlyResponseDto, AiDraftItemDto, CreateExpenseRequest, CreateIncomeRequest, UpdateExpenseRequest } from '@/shared/types';
+import type { AffectedMonthIncomeSummaryDto, ExpensesMonthlyResponseDto, AiDraftItemDto, CreateExpenseRequest, CreateIncomeRequest, UpdateExpenseRequest } from '@/shared/types';
 import { BalanceReflectionDialog, type BalanceReflectionItem, type RenderSecondaryActions } from '@/shared/ui';
 
 export type AiDraftReviewItem = AiDraftItemDto & {
@@ -98,7 +100,6 @@ const formatMonthDay = (isoDate: string) => {
 
 const MISSING_REASON_LABELS: Record<string, string> = {
   day: '예정일 확인',
-  startMonth: '시작월 확인',
   payer: '사용처/지급처 확인',
   incomeType: '수입 종류 확인',
   tax: '세무 정보 확인',
@@ -152,7 +153,7 @@ export const getDraftMissingFields = (item: AiDraftReviewItem): string[] => {
     if (item.recoveries?.length) missing.push('recovery');
     if (item.reviewNote) missing.push('statement');
     if (item.cardId && item.hasPerformanceCondition !== false && item.includeInCardPerformance == null && !hasUnresolvedDuplicate) missing.push('performance');
-    if (item.cardId && item.cardDiscount && item.hasPerformanceCondition !== false && item.includeInCardPerformance === true) missing.push('discount');
+    if (item.cardId && item.cardDiscount && item.hasPerformanceCondition !== false && item.includeInCardPerformance === true && !item.discountPerformanceRule) missing.push('discount');
     if (!item.cardId && !item.assetId) missing.push('paymentMethod');
   } else {
     if (!item.assetId) missing.push('asset');
@@ -167,6 +168,20 @@ const reviewRowClassName = (excluded: boolean, needsReview: boolean) =>
     'relative overflow-hidden rounded-xl border border-border-strong border-l-[3px]',
     excluded ? 'border-l-border-strong bg-muted/35' : needsReview ? 'border-l-warning bg-card' : 'border-l-positive bg-card'
   );
+
+const toExpenseTaxInfoFromAi = (raw?: AiDraftItemDto['taxInfo']): ExpenseTaxInfo | undefined => {
+  if (!raw) return undefined;
+  const info: ExpenseTaxInfo = {
+    ...(raw.taxScope ? { taxScope: raw.taxScope } : {}),
+    ...(raw.yearEndTaxType ? { yearEndTaxType: raw.yearEndTaxType } : {}),
+    ...(raw.cashReceiptType ? { cashReceiptType: raw.cashReceiptType } : {}),
+    ...(raw.isBusinessExpense ? { isBusinessExpense: true } : {}),
+    ...(raw.businessId ? { businessId: raw.businessId } : {}),
+    ...(raw.proofType ? { proofType: raw.proofType } : {}),
+    ...(typeof raw.inputVatAmount === 'number' && raw.inputVatAmount > 0 ? { inputVatAmount: raw.inputVatAmount } : {})
+  };
+  return Object.keys(info).length ? info : undefined;
+};
 
 const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormContext): ExpenseFormDraft => {
   // 수정 초안의 원본 ID·버전과 적립값을 유지해 재편집 후에도 같은 거래를 갱신한다.
@@ -184,11 +199,12 @@ const toExpenseDraftFromAiItem = (item: AiDraftReviewItem, context: ExpenseFormC
     id: item.id,
     mode: 'create',
     sourceKind: 'payment_assist',
-    paymentAmount: item.amount == null ? null : item.amount + (item.prepaidAmount ?? 0),
+    paymentAmount: item.amount == null ? null : item.amount,
     cardDiscount: item.cardDiscount ?? 0,
     prepaidAmount: item.prepaidAmount,
     prepaidReceiptType: item.prepaidReceiptType,
     prepaidReceiptAmount: item.prepaidReceiptAmount,
+    taxInfo: toExpenseTaxInfoFromAi(item.taxInfo),
     cardPoints: item.cardPoints ?? null,
     merchant: item.title,
     memo: item.memo ?? '',
@@ -304,6 +320,7 @@ export const AiDraftReviewModal = ({
   progress,
   importMode = false,
   onChangeItems,
+  onIncomeBudgetChanged,
   onClose
 }: {
   open: boolean;
@@ -312,6 +329,7 @@ export const AiDraftReviewModal = ({
   progress?: ReactNode;
   importMode?: boolean;
   onChangeItems: (next: AiDraftReviewItem[]) => void;
+  onIncomeBudgetChanged?: (affectedMonths: AffectedMonthIncomeSummaryDto[], preferredMonthKey: string, role: string) => void;
   onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
@@ -459,6 +477,8 @@ export const AiDraftReviewModal = ({
     let savedAnyExpense = false;
     let savedAnyIncome = false;
     let savedRule = false;
+    const affectedMonthsByKey = new Map<string, AffectedMonthIncomeSummaryDto>();
+    let lastIncomeBudgetMonth = '';
     const versions = new Map<string, string>();
     let failedCount = 0;
 
@@ -493,6 +513,7 @@ export const AiDraftReviewModal = ({
               if (target.cardId && target.hasPerformanceCondition !== false && target.includeInCardPerformance == null) throw new Error('카드 실적 포함 여부를 선택해 주세요.');
               const amountStr = String(target.amount!);
               const budgetMonth = target.date.slice(0, 7);
+              const taxFacts = toTaxFactsPayload(toExpenseTaxInfoFromAi(target.taxInfo));
               payload = {
                 cardId: target.cardId ?? null,
                 assetId: target.cardId ? null : (target.assetId ?? null),
@@ -511,8 +532,14 @@ export const AiDraftReviewModal = ({
                 discountPerformanceRule: target.cardDiscount && target.includeInCardPerformance === false ? 'excluded' : (target.discountPerformanceRule ?? null),
                 sourceKind: 'payment_assist',
                 splits: target.splits?.length
-                  ? target.splits.map((split) => ({ categoryId: split.categoryId!, grossAmount: String(split.amount), discountAmount: String(split.discount), feeAmount: '0' }))
-                  : [{ categoryId: target.categoryId!, grossAmount: amountStr, discountAmount: String(target.cardDiscount ?? 0), feeAmount: '0' }],
+                  ? target.splits.map((split, index) => ({
+                      categoryId: split.categoryId!,
+                      grossAmount: String(split.amount),
+                      discountAmount: String(split.discount),
+                      feeAmount: '0',
+                      ...(index === 0 && taxFacts ? { taxFacts } : {})
+                    }))
+                  : [{ categoryId: target.categoryId!, grossAmount: amountStr, discountAmount: String(target.cardDiscount ?? 0), feeAmount: '0', ...(taxFacts ? { taxFacts } : {}) }],
                 recoveries: []
               };
             }
@@ -545,6 +572,8 @@ export const AiDraftReviewModal = ({
           const input = single ? payload : { ...payload, reflectAccountBalance: version ? true : undefined, balanceAccountVersion: version, previousBalanceAccountVersion: priorVersion };
           if (draft?.existing && (!draft.id || !draft.version || !target.incomePayload)) throw new Error('수정할 수입을 다시 확인해 주세요.');
           const result = draft?.existing ? await updateIncomeRequest(ledgerId, draft.id!, { ...input, version: draft.version! }) : await createIncomeRequest(ledgerId, input);
+          for (const summary of result.affectedMonths ?? []) affectedMonthsByKey.set(summary.month, summary);
+          lastIncomeBudgetMonth = payload.budgetMonth;
           if (result.adjustedAccount) {
             versions.set(result.adjustedAccount.id, result.adjustedAccount.version);
             // 입금 계좌 변경 시 서버가 양쪽 버전을 한 번씩 증가시키고 새 계좌만 반환한다.
@@ -613,6 +642,10 @@ export const AiDraftReviewModal = ({
     setSaving(false);
     setReflection(null);
     onChangeItems(nextItems);
+
+    if (affectedMonthsByKey.size > 0 && onIncomeBudgetChanged) {
+      onIncomeBudgetChanged(Array.from(affectedMonthsByKey.values()), lastIncomeBudgetMonth, incomeContext?.role ?? 'member');
+    }
 
     if (failedCount > 0) {
       if (single) {
@@ -717,12 +750,7 @@ export const AiDraftReviewModal = ({
                       </Badge>
                     ) : null}
                   </span>
-                  {row.recurring && (
-                    <span className="text-xs text-muted-foreground">
-                      {missing.includes('startMonth') ? <Badge variant="destructive">시작월 확인</Badge> : row.recurring.startMonth + '부터'}
-                      {row.recurring.monthOffset ? ' · 익월 예산' : ''}
-                    </span>
-                  )}
+                  {row.recurring?.monthOffset ? <span className="text-xs text-muted-foreground">익월 예산</span> : null}
                   {row.memo ? <span className="truncate text-xs text-muted-foreground">{row.memo}</span> : null}
                   {!isExpense && row.payer ? <span className="truncate text-xs text-muted-foreground">{row.payer}</span> : null}
                 </span>
@@ -739,12 +767,12 @@ export const AiDraftReviewModal = ({
               }
               metadata={
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  {row.memberId && memberNamesById.has(row.memberId) ? (
+                  {memberNamesById.size > 1 && row.memberId && memberNamesById.has(row.memberId) ? (
                     <>
                       <MemberAvatar ledgerId={ledgerId} memberId={row.memberId} size="xs" variant="avatar" />
                       <span className="shrink-0 whitespace-nowrap">{memberNamesById.get(row.memberId)}</span>
                     </>
-                  ) : row.memberName ? (
+                  ) : memberNamesById.size > 1 && row.memberName ? (
                     <span className="shrink-0 whitespace-nowrap">{row.memberName}</span>
                   ) : null}
                   {(row.cardId || row.assetId) && row.paymentMethodName ? <span className="min-w-0 truncate">{row.paymentMethodName}</span> : null}
@@ -1091,6 +1119,7 @@ export const AiDraftReviewModal = ({
               prepaidAmount: savedDraft.prepaidAmount,
               prepaidReceiptType: savedDraft.prepaidReceiptType,
               prepaidReceiptAmount: savedDraft.prepaidReceiptAmount,
+              taxInfo: savedDraft.taxInfo ?? null,
               cardPoints: savedDraft.cardPoints,
               date: dateIso || editingExpense.draft.viewedMonth.year + '-' + String(editingExpense.draft.viewedMonth.month).padStart(2, '0') + '-01',
               title: savedDraft.merchant.trim(),

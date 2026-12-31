@@ -61,7 +61,7 @@ export const configureApp = (app: INestApplication): { corsOrigins: string[]; sw
     }
   });
   app.use((req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Permissions-Policy', 'browsing-topics=(), camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     const middleware = swaggerEnabled && (req.path === '/docs' || req.path.startsWith('/docs/')) ? swaggerCsp : apiCsp;
     middleware(req, res, next);
   });

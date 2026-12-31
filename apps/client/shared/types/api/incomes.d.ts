@@ -12,6 +12,7 @@ export interface IncomeMemberBusinessDto {
 export interface IncomeMemberTaxProfileDto {
   isWorker: boolean;
   isBusiness: boolean;
+  isFreelancer?: boolean;
   businesses: IncomeMemberBusinessDto[];
 }
 
@@ -24,6 +25,7 @@ export interface IncomeDepositAccountDto {
   id: string;
   name: string;
   ownerMemberId: string;
+  kind?: string;
   subtype: string;
   status: string;
 }
@@ -98,6 +100,7 @@ export interface IncomesMonthlyResponseDto {
   depositAccounts: IncomeDepositAccountDto[];
   relatedAssets: IncomeRelatedAssetDto[];
   incomes: IncomeRecordDto[];
+  monthlyBudgetTotal?: number;
 }
 
 export interface AffectedMonthIncomeSummaryDto {

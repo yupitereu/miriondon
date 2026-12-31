@@ -223,7 +223,7 @@ describe('ReceivablesView', () => {
     fireEvent.click(screen.getByRole('button', { name: '회수 완료' }));
 
     const dialogEl = screen.getByRole('dialog');
-    fireEvent.click(within(dialogEl).getByRole('checkbox', { name: /실제 계좌 잔액에 반영하기/ }));
+    fireEvent.click(within(dialogEl).getByRole('checkbox', { name: /계좌 전체 선택/ }));
     fireEvent.click(within(dialogEl).getByRole('button', { name: '회수 완료' }));
 
     expect(onConfirmBulkReceive).toHaveBeenCalledTimes(1);

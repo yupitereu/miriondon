@@ -14,11 +14,11 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle, cn } from '@repo/ui-core';
-import { ChevronRight, PieChart, Plus, Settings, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, PieChart, Plus, Repeat, SlidersHorizontal, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, shouldShowLedgerMember, type LedgerSummary } from '@/entities/ledger';
 import { INCOME_STATUS_LABELS, INCOME_STATUS_OPTIONS, IncomeKindIcon, getIncomeKindLabel, netIncomeRecord, sumIncomeItemDtos } from '@/features/ledger-income';
 import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
@@ -26,6 +26,13 @@ import type { IncomeRecordDto, IncomesMonthlyResponseDto, LedgerMemberProfileDto
 import { AppShell } from '@/widgets/app-shell';
 
 const formatDate = (date: string | null) => (date ? date.slice(5).replace('-', '.') : '—');
+
+const formatCompactWon = (amount: number) => {
+  const abs = Math.abs(amount);
+  if (abs >= 100_000_000) return `${(abs / 100_000_000).toFixed(abs % 100_000_000 === 0 ? 0 : 1)}억`;
+  if (abs >= 10_000) return `${(abs / 10_000).toFixed(abs % 10_000 === 0 ? 0 : 1)}만`;
+  return formatWon(abs);
+};
 
 const statusBadge = (status: IncomeRecordDto['status']) => (
   <PaymentStatusChip tone={status === 'received' ? 'done' : 'scheduled'} label={INCOME_STATUS_LABELS[status]} />
@@ -43,6 +50,11 @@ export type IncomeViewProps = {
   onAddIncome: () => void;
   onEditIncome: (record: IncomeRecordDto) => void;
   onOpenFixedSettings: () => void;
+  activeCategoryCount?: number;
+  defaultBudgetTotal?: number;
+  fixedIncomeCount?: number;
+  fixedIncomeTotal?: number;
+  highlightedIncomeId?: string | null;
   overlays?: ReactNode;
 };
 
@@ -58,6 +70,11 @@ export const IncomeView = ({
   onAddIncome,
   onEditIncome,
   onOpenFixedSettings,
+  activeCategoryCount,
+  defaultBudgetTotal,
+  fixedIncomeCount,
+  fixedIncomeTotal = 0,
+  highlightedIncomeId,
   overlays
 }: IncomeViewProps) => {
   const [search, setSearch] = useState('');
@@ -89,9 +106,13 @@ export const IncomeView = ({
     </span>
   );
 
+  const activeMemberIds = useMemo(() => memberProfiles.map((member) => member.id), [memberProfiles]);
+  const monthIncomes = data.incomes;
+  const showMemberColumn = memberProfiles.length > 1 || monthIncomes.some((record) => shouldShowLedgerMember(activeMemberIds, record.ownerMemberId));
+
   const filters = [
     { label: '분류', options: INCOME_KINDS, selected: kinds, onChange: setKinds, renderOption: renderKindOption },
-    { label: '구성원', options: ownerOptions, selected: owners, onChange: setOwners, renderOption: renderOwnerOption },
+    ...(showMemberColumn ? [{ label: '구성원', options: ownerOptions, selected: owners, onChange: setOwners, renderOption: renderOwnerOption }] : []),
     { label: '입금 상태', options: INCOME_STATUS_OPTIONS, selected: statuses, onChange: setStatuses, renderOption: renderStatusOption }
   ];
 
@@ -99,7 +120,6 @@ export const IncomeView = ({
   const query = search.trim().toLowerCase();
   const activeFilters = Boolean(query || filterCount);
 
-  const monthIncomes = data.incomes;
   const visibleIncomes = useMemo(
     () =>
       monthIncomes
@@ -123,6 +143,54 @@ export const IncomeView = ({
   const paymentTotal = visibleIncomes.reduce((sum, record) => sum + sumIncomeItemDtos(record.payments), 0);
   const deductionTotal = visibleIncomes.reduce((sum, record) => sum + sumIncomeItemDtos(record.deductions), 0);
   const recurringTotal = visibleIncomes.filter((record) => record.recurring).reduce((sum, record) => sum + netIncomeRecord(record), 0);
+
+  const monthIncomeTotal = monthIncomes.reduce((sum, record) => sum + netIncomeRecord(record), 0);
+  const monthlyBudgetTotal = data.monthlyBudgetTotal;
+  const budgetDiff = typeof monthlyBudgetTotal === 'number' ? monthIncomeTotal - monthlyBudgetTotal : null;
+  const budgetMobileValue =
+    budgetDiff === null
+      ? `${periodMonth.month}월 배분`
+      : monthIncomeTotal === 0 && monthlyBudgetTotal === 0
+        ? '수입 없음'
+        : budgetDiff === 0
+          ? '수입 일치'
+          : budgetDiff > 0
+            ? `추가 배정 ${formatCompactWon(budgetDiff)}`
+            : `초과 배정 ${formatCompactWon(-budgetDiff)}`;
+  const budgetDesktopValue =
+    budgetDiff === null
+      ? `${periodMonth.month}월 예산 조정`
+      : monthIncomeTotal === 0 && monthlyBudgetTotal === 0
+        ? '수입 없음'
+        : budgetDiff === 0
+          ? '수입과 일치'
+          : budgetDiff > 0
+            ? `추가 배정 ${formatWon(budgetDiff)}`
+            : `초과 배정 ${formatWon(-budgetDiff)}`;
+  const defaultBudgetDiff =
+    typeof defaultBudgetTotal === 'number' && typeof fixedIncomeCount === 'number' && fixedIncomeCount > 0 ? fixedIncomeTotal - defaultBudgetTotal : null;
+  const categoryMobileValue =
+    defaultBudgetDiff === null
+      ? activeCategoryCount == null
+        ? '기본 예산'
+        : `${activeCategoryCount}개`
+      : defaultBudgetDiff === 0
+        ? '예산 일치'
+        : defaultBudgetDiff > 0
+          ? `추가 배정 ${formatCompactWon(defaultBudgetDiff)}`
+          : `초과 배정 ${formatCompactWon(-defaultBudgetDiff)}`;
+  const categoryDesktopValue =
+    defaultBudgetDiff === null
+      ? activeCategoryCount == null
+        ? '분류·기본 예산'
+        : `분류 ${activeCategoryCount}개`
+      : defaultBudgetDiff === 0
+        ? '고정 수입과 일치'
+        : defaultBudgetDiff > 0
+          ? `추가 배정 ${formatWon(defaultBudgetDiff)}`
+          : `초과 배정 ${formatWon(-defaultBudgetDiff)}`;
+  const fixedMobileValue = fixedIncomeCount == null ? '반복 설정' : fixedIncomeCount === 0 ? '0건' : `${fixedIncomeCount}건(${formatCompactWon(fixedIncomeTotal)})`;
+  const fixedDesktopValue = fixedIncomeCount == null ? '반복 수입 설정' : fixedIncomeCount === 0 ? '등록 없음' : `${fixedIncomeCount}건(${formatWon(fixedIncomeTotal)})`;
 
   const summaryGroups = [
     [
@@ -179,23 +247,77 @@ export const IncomeView = ({
         }))}
       />
 
-      <Link
-        href={`/income/budget?month=${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`}
-        className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border-strong bg-card p-3 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] lg:p-4"
-      >
-        <div className="flex min-w-0 items-center gap-2.5 lg:gap-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-income-tint text-income lg:size-10">
-            <PieChart aria-hidden="true" className="size-4 lg:size-5" />
-          </span>
-          <div className="min-w-0 flex flex-col gap-0.5">
-            <span className="truncate text-xs font-bold text-foreground md:text-sm">월 예산 관리</span>
-            <span className="truncate text-[11px] font-semibold text-muted-foreground md:text-xs">{periodMonth.month}월 수입에 맞춰 분류별 예산을 조정해요</span>
+      <section aria-label="수입 세부 관리 이동" className="grid grid-cols-3 gap-2 md:gap-3">
+        <Link
+          href="/settings/budget"
+          className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-positive/20 bg-linear-to-b from-positive-tint/35 to-card p-2.5 text-left transition-colors hover:border-positive/45 hover:from-positive-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15">
+              <Tags aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive" />
           </div>
-        </div>
-        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary lg:size-7">
-          <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-        </span>
-      </Link>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15 md:inline-flex">
+              <Tags aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">분류·기본 예산</span>
+              <span className="text-[11px] font-semibold leading-snug text-positive tabular-nums break-keep md:hidden">{categoryMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-positive tabular-nums md:inline">{categoryDesktopValue}</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive md:block" />
+        </Link>
+
+        <Link
+          href={`/income/budget?month=${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`}
+          className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-2.5 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15">
+              <PieChart aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15 md:inline-flex">
+              <PieChart aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">{periodMonth.month}월 예산</span>
+              <span className="text-[11px] font-semibold leading-snug text-income tabular-nums break-keep md:hidden">{budgetMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-income tabular-nums md:inline">{budgetDesktopValue}</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income md:block" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={onOpenFixedSettings}
+          className="group flex min-w-0 cursor-pointer flex-col justify-between gap-2 rounded-xl border border-warning/25 bg-linear-to-b from-warning-tint/35 to-card p-2.5 text-left transition-colors hover:border-warning/50 hover:from-warning-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5"
+        >
+          <div className="flex w-full items-center justify-between gap-1 md:hidden">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-warning-tint text-warning ring-1 ring-inset ring-warning/20">
+              <Repeat aria-hidden="true" className="size-3.5" />
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-warning" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-warning-tint text-warning ring-1 ring-inset ring-warning/20 md:inline-flex">
+              <Repeat aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">고정 수입</span>
+              <span className="text-[11px] font-semibold leading-snug text-warning tabular-nums break-keep md:hidden">{fixedMobileValue}</span>
+              <span className="hidden truncate text-xs font-semibold text-warning tabular-nums md:inline">{fixedDesktopValue}</span>
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-warning md:block" />
+        </button>
+      </section>
 
       <SearchFilterToolbar
         ariaLabel="수입 검색 및 필터"
@@ -207,7 +329,7 @@ export const IncomeView = ({
             onClick={() => setFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              filterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -233,16 +355,9 @@ export const IncomeView = ({
           title="수입 목록"
           count={visibleIncomes.length}
           trailing={
-            <>
-              <Button variant="outline" size="sm" aria-label="고정 수입 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0" onClick={onOpenFixedSettings}>
-                <Settings />
-                <span className="md:hidden">고정</span>
-                <span className="hidden md:inline">고정 수입</span>
-              </Button>
-              <Button variant="income" size="sm" onClick={onAddIncome}>
-                <Plus className="size-4" /> 추가
-              </Button>
-            </>
+            <Button variant="income" size="sm" onClick={onAddIncome}>
+              <Plus className="size-4" /> 추가
+            </Button>
           }
         />
         {visibleIncomes.length ? (
@@ -262,20 +377,30 @@ export const IncomeView = ({
                   <ul className="divide-y divide-border">
                     {dateItems.map((record) => {
                       const owner = memberById.get(record.ownerMemberId);
-                      const depositAccountName = accountById.get(record.assetId)?.name ?? null;
+                      const depositAccount = accountById.get(record.assetId);
+                      const depositAccountName = depositAccount?.name ?? null;
+                      const depositAccountKind = depositAccount?.subtype === 'cash' ? 'cash' : 'account';
                       return (
                         <li key={record.id}>
                           <button
                             type="button"
                             onClick={() => onEditIncome(record)}
-                            className="flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                            data-highlighted={record.id === highlightedIncomeId || undefined}
+                            className={cn(
+                              'flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary',
+                              record.id === highlightedIncomeId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25'
+                            )}
                           >
                             <IncomeKindIcon kind={record.incomeType} size="sm" withChip />
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="truncate text-sm font-bold text-foreground">{record.title}</span>
-                              {record.payer && record.title !== record.payer ? <span className="truncate text-xs leading-snug text-muted-foreground">{record.payer}</span> : null}
+                              <span className="truncate text-sm font-bold text-foreground">{record.payer || record.title}</span>
+                              {record.payer && record.title && record.title !== record.payer ? <span className="truncate text-xs leading-snug text-muted-foreground">{record.title}</span> : null}
                               <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                                {owner ? <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" /> : null}
+                                {owner && shouldShowLedgerMember(activeMemberIds, record.ownerMemberId) ? (
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
+                                ) : depositAccountName ? (
+                                  <PaymentMethodIcon kind={depositAccountKind} assetKind={depositAccount?.kind} />
+                                ) : null}
                                 <span className="truncate">{depositAccountName ?? '—'}</span>
                               </div>
                             </div>
@@ -294,24 +419,29 @@ export const IncomeView = ({
             </div>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th scope="col" className="w-16 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap lg:w-16">
                       입금일
                     </th>
-                    <th scope="col" className="w-28 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap xl:w-28">
                       분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium text-muted-foreground">
                       내용
                     </th>
-                    <th scope="col" className="w-36 px-3 py-3 text-left font-medium text-muted-foreground whitespace-nowrap lg:w-44">
-                      입금 계좌 · 구성원
+                    <th scope="col" className="w-32 px-3 py-3 text-left font-medium text-muted-foreground whitespace-nowrap lg:w-36 xl:w-44">
+                      입금 계좌
                     </th>
-                    <th scope="col" className="w-28 px-3 py-3 text-right font-medium text-muted-foreground whitespace-nowrap">
+                    {showMemberColumn ? (
+                      <th scope="col" className="w-14 px-2 py-3 text-center font-medium text-muted-foreground whitespace-nowrap xl:w-24">
+                        구성원
+                      </th>
+                    ) : null}
+                    <th scope="col" className="w-24 px-3 py-3 text-right font-medium text-muted-foreground whitespace-nowrap lg:w-28">
                       실수령액
                     </th>
-                    <th scope="col" className="w-16 py-3 pr-4 pl-2 text-center font-medium text-muted-foreground whitespace-nowrap">
+                    <th scope="col" className="w-12 py-3 pr-4 pl-2 text-center font-medium text-muted-foreground whitespace-nowrap lg:w-16">
                       상태
                     </th>
                   </tr>
@@ -320,32 +450,54 @@ export const IncomeView = ({
                   {visibleIncomes.map((record) => {
                     const kindLabel = getIncomeKindLabel(record.incomeType);
                     const owner = memberById.get(record.ownerMemberId);
-                    const depositAccountName = accountById.get(record.assetId)?.name ?? null;
+                    const depositAccount = accountById.get(record.assetId);
+                    const depositAccountName = depositAccount?.name ?? null;
+                    const depositAccountKind = depositAccount?.subtype === 'cash' ? 'cash' : 'account';
                     return (
-                      <tr key={record.id} onClick={() => onEditIncome(record)} className="cursor-pointer transition-colors hover:bg-muted/40">
+                      <tr
+                        key={record.id}
+                        onClick={() => onEditIncome(record)}
+                        data-highlighted={record.id === highlightedIncomeId || undefined}
+                        className={cn('cursor-pointer transition-colors duration-500 hover:bg-muted/40', record.id === highlightedIncomeId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25')}
+                      >
                         <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{formatDate(record.paymentDate)}</td>
                         <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground whitespace-nowrap">
-                          <div className="inline-flex items-center justify-center gap-1.5">
+                          <span className="inline-flex justify-center xl:hidden">
+                            <IncomeKindIcon kind={record.incomeType} size="xs" withChip />
+                          </span>
+                          <div className="hidden items-center justify-center gap-1.5 xl:inline-flex">
                             <IncomeKindIcon kind={record.incomeType} size="xs" withChip decorative />
                             <span>{kindLabel}</span>
                           </div>
                         </td>
                         <td className="min-w-0 px-3 py-4">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="block truncate font-bold text-foreground">{record.title}</span>
-                            {record.payer && record.title !== record.payer ? <span className="truncate text-xs text-muted-foreground">{record.payer}</span> : null}
+                            <span className="block truncate font-bold text-foreground">{record.payer || record.title}</span>
+                            {record.payer && record.title && record.title !== record.payer ? <span className="truncate text-xs text-muted-foreground">{record.title}</span> : null}
                           </div>
                         </td>
                         <td className="min-w-0 px-3 py-4">
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <p className="truncate text-xs font-medium text-foreground">{depositAccountName ?? '—'}</p>
-                            {owner ? (
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" />
-                              </div>
-                            ) : null}
-                          </div>
+                          <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+                            {depositAccountName ? <PaymentMethodIcon kind={depositAccountKind} assetKind={depositAccount?.kind} /> : null}
+                            <span className="truncate">{depositAccountName ?? '—'}</span>
+                          </p>
                         </td>
+                        {showMemberColumn ? (
+                          <td className="px-2 py-4 text-center whitespace-nowrap">
+                            {owner ? (
+                              <>
+                                <span className="inline-flex justify-center xl:hidden">
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="avatar" />
+                                </span>
+                                <span className="hidden justify-center xl:inline-flex">
+                                  <MemberAvatar ledgerId={activeLedgerId} memberId={owner.id} size="xs" variant="compact" />
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        ) : null}
                         <td className="px-3 py-4 text-right whitespace-nowrap tabular-nums">
                           <strong className="font-extrabold text-income">{formatWon(netIncomeRecord(record))}</strong>
                         </td>

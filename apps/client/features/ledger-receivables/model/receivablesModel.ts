@@ -4,7 +4,6 @@ import type { ExpenseOccurrenceRecordDto, LedgerMemberProfileDto, ReceivableEntr
 
 export type ReceivableTabKey = 'waiting' | 'completed';
 
-export const UNREGISTERED_SOURCE_ACCOUNT_ID = '__unregistered__' as const;
 export const UNREGISTERED_SOURCE_ACCOUNT_LABEL = '가계부에 등록되지 않은 계좌' as const;
 
 export type ReceivableTotals = {

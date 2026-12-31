@@ -8,7 +8,7 @@ import { insertMonthSchedule, planMonth, scheduledDate } from './month-schedule'
 const instant = new Date('2026-12-31T15:00:00.000Z');
 const key = Buffer.alloc(32);
 const month = '2027-01-01';
-const base = { startMonth: '2026-12-01', dayOfMonth: 31, version: 1n, assetId: 'account', titleCipher: Buffer.from('정기'), payerCipher: null, ownerMemberId: 'owner' };
+const base = { dayOfMonth: 31, version: 1n, assetId: 'account', titleCipher: Buffer.from('정기'), payerCipher: null, ownerMemberId: 'owner' };
 const salary = { ...base, id: 'salary', kind: 'income', incomeType: 'other_receipt', incomeMonthOffset: 1, incomeDetailsCipher: null };
 const rent = { ...base, id: 'rent', kind: 'expense', categoryId: 'category', expenseAmountCipher: Buffer.from('5000'), expenseDetailsCipher: null, cardId: null };
 
@@ -22,7 +22,7 @@ const fixture = () => {
       ]
     ],
     [incomes, []],
-    [recurringRules, [salary, rent, { ...rent, id: 'duplicate' }, { ...salary, id: 'future', startMonth: month }]],
+    [recurringRules, [salary, rent, { ...rent, id: 'duplicate' }]],
     [recurringIncomeItems, [{ id: 'line', ruleId: 'salary', itemType: 'payment', labelCipher: Buffer.from('급여'), amountCipher: Buffer.from('100'), taxClassCipher: null, sortOrder: 0 }]],
     [assets, [{ id: 'account', subtype: 'bank_account', status: 'active', ownerMemberId: 'owner' }]]
   ]);
@@ -62,11 +62,11 @@ it('creates only previewed transactions with independent item and split rows', a
   expect(plan.preview).toMatchObject({ incomeCount: 1, expenseCount: 1, installmentCount: 1 });
   const crypto = { encrypt: (_: Buffer, value: string) => Buffer.from(value), decrypt: (_: Buffer, value: Buffer) => value.toString() };
   await insertMonthSchedule(tx, crypto as never, key, 1, 'ledger', month, instant, plan.rules);
-  expect(saved.get(incomes)).toMatchObject({ budgetMonth: month, paymentDate: '2026-12-31', sourceRuleId: 'salary', status: 'pending', createdAt: instant });
+  expect(saved.get(incomes)).toMatchObject([{ budgetMonth: month, paymentDate: '2026-12-31', sourceRuleId: 'salary', status: 'pending', createdAt: instant }]);
   expect(saved.get(incomeItems)).toMatchObject([{ amountCipher: Buffer.from('100') }]);
-  expect(saved.get(expenses)).toMatchObject({ sourceKind: 'recurring', transactionDate: '2027-01-31' });
-  expect(saved.get(expenseOccurrences)).toMatchObject({ sourceRuleId: 'rent', status: 'pending', budgetMonth: month, payableCipher: Buffer.from('5000') });
-  expect(saved.get(expenseSplits)).toMatchObject({ categoryId: 'category', grossCipher: Buffer.from('5000') });
+  expect(saved.get(expenses)).toMatchObject([{ sourceKind: 'recurring', transactionDate: '2027-01-31' }]);
+  expect(saved.get(expenseOccurrences)).toMatchObject([{ sourceRuleId: 'rent', status: 'pending', budgetMonth: month, payableCipher: Buffer.from('5000') }]);
+  expect(saved.get(expenseSplits)).toMatchObject([{ categoryId: 'category', grossCipher: Buffer.from('5000') }]);
   rows.set(recurringRules, [salary, { ...rent, version: 2n }]);
   expect((await planMonth(tx, 'ledger', month, false, key)).preview.previewToken).not.toBe(plan.preview.previewToken);
 });

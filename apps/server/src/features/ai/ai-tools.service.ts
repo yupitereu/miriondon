@@ -23,6 +23,7 @@ import {
   installments,
   ledgerInvitations,
   ledgerMembers,
+  ledgers,
   receivableReceipts,
   receivables
 } from '../../infra/database/schema';
@@ -30,6 +31,7 @@ import { AssetsService } from '../assets/assets.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { hasCardPerformanceCondition } from '../expenses/expense-payment';
 import { decodePrepaidDetails, validPrepaidReceipt } from '../expenses/expense-prepaid';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { FundsService } from '../funds/funds.service';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
@@ -42,7 +44,7 @@ import { matchExpenseDuplicates, type ExistingExpenseCandidate } from './ai-expe
 import { resolveExpenseSplits } from './ai-expense-splits';
 import { productGuideTopics, readProductGuide } from './ai-product-guide';
 import { AiRulesService } from './ai-rules.service';
-import type { AiIncomeLineDto, AiDraftItemDto, AiDuplicateCandidateDto, AiModelDraftItem } from './ai.dto';
+import type { AiDraftItemDto, AiDuplicateCandidateDto, AiExpenseTaxInfoDto, AiIncomeLineDto, AiModelDraftItem } from './ai.dto';
 
 export type AiToolDefinition = {
   type: 'function';
@@ -207,7 +209,7 @@ export const AI_READ_TOOLS: readonly AiToolDefinition[] = [
     type: 'function',
     name: 'get_incomes',
     description:
-      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 제목·지급처(query, 공백과 기호 무시), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day와 startMonth를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
+      '특정 연·월 또는 연 전체(month=null)의 개별 수입 내역(지급·공제 세부 항목, 과세/비과세, 입금 상태, 입금 계좌, 귀속월, 상세 정보)을 구성원(memberName), 제목·지급처(query, 공백과 기호 무시), 소득유형(incomeType), 입금상태(status)로 조회합니다. 기존 수입을 고정 수입으로 만들 때 반드시 조회하고, 원본이 명확하면 sourceIncomeId에 id를 지정하세요. 미지정 일정은 day를 null로 두세요. 원본 명세·계좌·지급일은 자동 계승합니다. 모호하면 초안 없이 질문하세요.',
     strict: true,
     parameters: {
       type: 'object',
@@ -411,7 +413,6 @@ export type IncomeSource = {
   assetId: string;
   incomeType: AiDraftItemDto['incomeType'];
   day: number | null;
-  startMonth: string;
   monthOffset: number;
   items: AiIncomeLineDto[];
   details?: Record<string, unknown>;
@@ -419,7 +420,6 @@ export type IncomeSource = {
 export type ExpenseSource = {
   merchant: string;
   day: number;
-  startMonth: string;
   amount: number;
   memberId: string;
   categoryId: string | null;
@@ -464,27 +464,52 @@ export class AiToolsService {
   }
 
   private async loadMemberNamesMap(ledgerId: string, key: Buffer) {
-    const memberRows = await this.db.orm
-      .select({
-        id: ledgerMembers.id,
-        userId: ledgerMembers.userId,
-        displayNameCipher: ledgerMembers.displayNameCipher,
-        role: ledgerMembers.role,
-        status: ledgerMembers.status
-      })
-      .from(ledgerMembers)
-      .where(and(eq(ledgerMembers.ledgerId, ledgerId), isNull(ledgerMembers.hiddenAt)));
+    const [[ledgerRow], memberRows] = await Promise.all([
+      this.db.orm.select({ taxRecordingEnabled: ledgers.taxRecordingEnabled }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
+      this.db.orm
+        .select({
+          id: ledgerMembers.id,
+          userId: ledgerMembers.userId,
+          displayNameCipher: ledgerMembers.displayNameCipher,
+          taxProfileCipher: ledgerMembers.taxProfileCipher,
+          role: ledgerMembers.role,
+          status: ledgerMembers.status
+        })
+        .from(ledgerMembers)
+        .where(and(eq(ledgerMembers.ledgerId, ledgerId), isNull(ledgerMembers.hiddenAt)))
+    ]);
 
     const map = new Map<string, string>();
+    const taxProfiles = new Map<string, { isWorker: boolean; isFreelancer: boolean; isBusiness: boolean; businesses: { id: string; name: string; active: boolean }[] }>();
     for (const row of memberRows) {
       map.set(row.id, sanitize(this.decryptText(key, ledgerId, 'ledger_members', row.id, 'display_name', row.displayNameCipher) ?? '구성원', 40));
+      const rawTaxText = this.decryptText(key, ledgerId, 'ledger_members', row.id, 'tax_profile', row.taxProfileCipher);
+      if (rawTaxText) {
+        try {
+          const parsed = JSON.parse(rawTaxText) as {
+            taxStatus?: string;
+            isWorker?: boolean;
+            isBusiness?: boolean;
+            isFreelancer?: boolean;
+            businesses?: { id: string; name: string; active: boolean }[];
+          };
+          const businesses = Array.isArray(parsed.businesses) ? parsed.businesses : [];
+          const hasActiveBusiness = businesses.some((business) => business.active);
+          const isWorker = parsed.taxStatus === '근로자' || (parsed.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(parsed.isWorker);
+          const isBusiness = hasActiveBusiness || Boolean(parsed.isBusiness);
+          const isFreelancer = Boolean(parsed.isFreelancer);
+          taxProfiles.set(row.id, { isWorker, isFreelancer, isBusiness, businesses });
+        } catch {
+          // 손상된 세무 프로필은 무시한다.
+        }
+      }
     }
-    return { memberRows, memberNames: map };
+    return { memberRows, memberNames: map, memberTaxProfiles: taxProfiles, taxRecordingEnabled: Boolean(ledgerRow?.taxRecordingEnabled) };
   }
 
   async loadBaseContext(currentUserId: string, ledgerId: string, ledgerName: string, key: Buffer) {
     const { year, month } = getKstYearMonth();
-    const [{ memberRows, memberNames }, categoryRows, assetRows, cardRows, { rules: preferences }] = await Promise.all([
+    const [{ memberRows, memberNames, memberTaxProfiles, taxRecordingEnabled = false }, categoryRows, assetRows, cardRows, { rules: preferences }] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
       this.db.orm
         .select({ id: categories.id, name: categories.name })
@@ -541,12 +566,30 @@ export class AiToolsService {
     return {
       preferences: { shared: preferences.shared, personal: preferences.personal },
       ledgerName: sanitize(ledgerName, 60),
+      taxRecordingEnabled,
       today: getKstDateParts(new Date()).iso,
       currentMonth: `${year}년 ${month}월`,
       myMemberName: myMember ? (memberNames.get(myMember.id) ?? null) : null,
       members: memberRows
         .filter((m) => m.status === 'joined' || m.status === 'pending' || m.status === 'unjoined')
-        .map((m) => ({ name: memberNames.get(m.id) ?? '구성원', role: m.role, status: m.status })),
+        .map((m) => {
+          const profile = taxRecordingEnabled ? memberTaxProfiles?.get(m.id) : undefined;
+          return {
+            name: memberNames.get(m.id) ?? '구성원',
+            role: m.role,
+            status: m.status,
+            ...(profile
+              ? {
+                  taxProfile: {
+                    isWorker: profile.isWorker,
+                    isFreelancer: profile.isFreelancer,
+                    isBusiness: profile.isBusiness,
+                    businesses: profile.businesses.filter((b) => b.active).map((b) => b.name)
+                  }
+                }
+              : {})
+          };
+        }),
       categories: categoryRows.map((row) => sanitize(row.name, 40)).filter(Boolean),
       assets: (() => {
         const currentMemberId = memberRows.find((m) => m.userId === currentUserId)?.id ?? null;
@@ -642,7 +685,7 @@ export class AiToolsService {
       case 'get_annual_summary': {
         const parsed = yearArgsSchema.safeParse(args);
         if (!parsed.success) return { error: '연도 인자가 올바르지 않습니다.' };
-        return this.getAnnualSummary(auth, ledgerId, secret, parsed.data.year);
+        return this.getAnnualSummary(auth, ledgerId, key, secret, parsed.data.year);
       }
       case 'get_cards_summary': {
         const parsed = monthArgsSchema.safeParse(args);
@@ -798,7 +841,6 @@ export class AiToolsService {
         amount: r.amount,
         day: r.day,
         monthOffset: r.monthOffset,
-        startMonth: r.startMonth,
         paymentMethod: r.cardId ? (cardNames.get(r.cardId) ?? '카드') : r.assetId ? (assetNames.get(r.assetId) ?? '계좌') : null,
         fundingAccountName: r.fundingAssetId ? (assetNames.get(r.fundingAssetId) ?? null) : null,
         categoryName: r.categoryId ? (categoryNames.get(r.categoryId) ?? null) : null,
@@ -912,7 +954,6 @@ export class AiToolsService {
       accounts: funds.accounts.map((acc) => ({
         name: sanitize(acc.name, 60),
         isCash: acc.isCash,
-        sameAsLivingBudget: acc.sameAsLivingBudget,
         balance: Number(acc.balance) || 0,
         adjustment: Number(acc.adjustment) || 0,
         ...(acc.adjustmentMemo ? { adjustmentMemo: sanitize(acc.adjustmentMemo, 80) } : {})
@@ -945,9 +986,12 @@ export class AiToolsService {
     };
   }
 
-  private async getAnnualSummary(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string, year?: number | null) {
+  private async getAnnualSummary(auth: AuthenticatedRequest['authenticated'], ledgerId: string, key: Buffer, secret: string, year?: number | null) {
     const targetYear = year ?? getKstYearMonth().year;
-    const annual = await this.settlementAnnual.getAnnual(auth, ledgerId, { year: targetYear }, secret);
+    const [annual, { memberNames }] = await Promise.all([
+      this.settlementAnnual.getAnnual(auth, ledgerId, { year: targetYear }, secret),
+      this.loadMemberNamesMap(ledgerId, key)
+    ]);
     const categoryNames = new Map(annual.categories.map((c) => [c.id, sanitize(c.name, 40)]));
 
     const incomeByMonth = new Map<number, number>();
@@ -974,6 +1018,19 @@ export class AiToolsService {
       totalExpense: byCategory.reduce((sum, c) => sum + c.expense, 0),
       totalBudget: byCategory.reduce((sum, c) => sum + c.budget, 0),
       totalNetIncome: monthlySeries.reduce((sum, m) => sum + m.netIncome, 0),
+      expenseStructure: {
+        fixedSpent: annual.expenseStructure.fixedSpent,
+        variableSpent: annual.expenseStructure.variableSpent,
+        installmentSpent: annual.expenseStructure.installmentSpent,
+        byMember: Object.entries(annual.expenseStructure.byMemberId)
+          .filter(([, entry]) => entry.fixedSpent !== 0 || entry.variableSpent !== 0 || entry.installmentSpent !== 0)
+          .map(([memberId, entry]) => ({
+            memberName: memberNames.get(memberId) ?? '구성원',
+            fixedSpent: entry.fixedSpent,
+            variableSpent: entry.variableSpent,
+            installmentSpent: entry.installmentSpent
+          }))
+      },
       monthlySeries,
       byCategory
     };
@@ -1122,6 +1179,19 @@ export class AiToolsService {
       totalRemainingBudget: totalBudget + totalCarryOver - totalExpense,
       totalNetIncome,
       byNature,
+      expenseStructure: {
+        fixedSpent: monthly.expenseStructure.fixedSpent,
+        variableSpent: monthly.expenseStructure.variableSpent,
+        installmentSpent: monthly.expenseStructure.installmentSpent,
+        byMember: Object.entries(monthly.expenseStructure.byMemberId)
+          .filter(([, entry]) => entry.fixedSpent !== 0 || entry.variableSpent !== 0 || entry.installmentSpent !== 0)
+          .map(([memberId, entry]) => ({
+            memberName: memberNames.get(memberId) ?? '구성원',
+            fixedSpent: entry.fixedSpent,
+            variableSpent: entry.variableSpent,
+            installmentSpent: entry.installmentSpent
+          }))
+      },
       byCategory,
       expenseByMember,
       incomeByMember,
@@ -1201,13 +1271,15 @@ export class AiToolsService {
 
     type DecryptedSplit = { categoryName: string; amount: number; taxFacts: Record<string, unknown> | null };
     const splitsByOcc = new Map<string, DecryptedSplit[]>();
+    const discountByOcc = new Map<string, number>();
     for (const split of splitRows) {
       const catName = categoryMap.get(split.categoryId);
       if (!catName) continue;
       const gross = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'gross', split.grossCipher) ?? 0);
       const discount = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'discount', split.discountCipher) ?? 0);
       const fee = Number(this.decryptText(key, ledgerId, 'expense_splits', split.id, 'fee', split.feeCipher) ?? 0);
-      const net = (Number.isFinite(gross) ? gross : 0) - (Number.isFinite(discount) ? discount : 0) + (Number.isFinite(fee) ? fee : 0);
+      const safeDiscount = Number.isFinite(discount) ? discount : 0;
+      const net = (Number.isFinite(gross) ? gross : 0) - safeDiscount + (Number.isFinite(fee) ? fee : 0);
       let taxFacts: Record<string, unknown> | null = null;
       const taxRaw = this.decryptText(key, ledgerId, 'expense_splits', split.id, 'tax_facts', split.taxFactsCipher);
       if (taxRaw) {
@@ -1221,6 +1293,9 @@ export class AiToolsService {
       const list = splitsByOcc.get(split.occurrenceId) ?? [];
       list.push({ categoryName: catName, amount: net, taxFacts });
       splitsByOcc.set(split.occurrenceId, list);
+      if (split.discountCipher != null) {
+        discountByOcc.set(split.occurrenceId, (discountByOcc.get(split.occurrenceId) ?? 0) + safeDiscount);
+      }
     }
 
     const mapped = rows
@@ -1230,7 +1305,8 @@ export class AiToolsService {
         const description = sanitize(this.decryptText(key, ledgerId, 'expenses', expense.id, 'description', expense.descriptionCipher) ?? '', 80);
         const payable = Number(this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'payable', occurrence.payableCipher) ?? 0);
         const approvedAmount = Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'approved_amount', expense.approvedAmountCipher) ?? 0);
-        const discountAmount = Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'discount_amount', expense.discountAmountCipher) ?? 0);
+        const discountAmount =
+          discountByOcc.get(occurrence.id) ?? Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'discount_amount', expense.discountAmountCipher) ?? 0);
         const feeAmount = Number(this.decryptText(key, ledgerId, 'expense_occurrences', occurrence.id, 'fee', occurrence.feeCipher) ?? 0);
         const occSplits = splitsByOcc.get(occurrence.id) ?? [];
         const categoriesList = [...new Set(occSplits.map((s) => s.categoryName))];
@@ -1242,6 +1318,8 @@ export class AiToolsService {
         const effectiveAmount = categoryFilter ? (matchedCategoryAmount ?? 0) : Number.isFinite(payable) ? payable : 0;
         const taxFactsList = occSplits.map((s) => s.taxFacts).filter((t): t is Record<string, unknown> => Boolean(t));
 
+        const occurrencePointsRaw = readOccurrenceCardPoints(occurrence, expense, (cipher, table, rowId, field) => this.decryptText(key, ledgerId, table, rowId, field, cipher));
+
         return {
           id: occurrence.id,
           ...(recurringRange ? { recurringIdentity: JSON.stringify([expense.userMemberId, expense.cardId, expense.assetId]) } : {}),
@@ -1250,7 +1328,7 @@ export class AiToolsService {
           ...(description ? { description } : {}),
           ...(memo ? { memo } : {}),
           amount: effectiveAmount,
-          ...(expense.cardPointsCipher ? { cardPoints: Number(this.decryptText(key, ledgerId, 'expenses', expense.id, 'card_points', expense.cardPointsCipher)) } : {}),
+          ...(occurrencePointsRaw !== null ? { cardPoints: Number(occurrencePointsRaw) } : {}),
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', expense.id, 'prepaid_details', expense.prepaidDetailsCipher)),
           ...(Number.isFinite(approvedAmount) && approvedAmount > 0 && approvedAmount !== effectiveAmount ? { approvedAmount } : {}),
           ...(Number.isFinite(discountAmount) && discountAmount > 0 ? { discountAmount } : {}),
@@ -1285,7 +1363,6 @@ export class AiToolsService {
         expenseSources.set(item.id, {
           merchant: item.merchant,
           day: Number(item.date.slice(-2)),
-          startMonth: occurrence.budgetMonth.slice(0, 7),
           amount: item.approvedAmount ?? item.amount,
           memberId: expense.userMemberId,
           categoryId: categories.size === 1 ? [...categories][0]! : null,
@@ -1460,7 +1537,6 @@ export class AiToolsService {
           assetId: row.assetId,
           incomeType: row.incomeType as IncomeSource['incomeType'],
           day: row.paymentDate ? Number(row.paymentDate.slice(-2)) : null,
-          startMonth: (row.paymentDate ?? row.budgetMonth).slice(0, 7),
           monthOffset: row.paymentDate ? monthIndex(row.budgetMonth) - monthIndex(row.paymentDate) : 0,
           items: sourceLines.get(row.id) ?? [],
           details
@@ -1695,7 +1771,7 @@ export class AiToolsService {
     incomeSources: ReadonlyMap<string, IncomeSource> = new Map()
   ): Promise<AiDraftItemDto[]> {
     const todayIso = getKstDateParts(new Date()).iso;
-    const [{ memberRows, memberNames }, categoryRows, cardRows, assetRows] = await Promise.all([
+    const [{ memberRows, memberNames, memberTaxProfiles, taxRecordingEnabled = false }, categoryRows, cardRows, assetRows] = await Promise.all([
       this.loadMemberNamesMap(ledgerId, key),
       this.db.orm
         .select({ id: categories.id, name: categories.name })
@@ -1784,6 +1860,7 @@ export class AiToolsService {
           payableCipher: expenseOccurrences.payableCipher,
           budgetMonth: expenseOccurrences.budgetMonth,
           installmentNo: expenseOccurrences.installmentNo,
+          occurrenceCardPointsCipher: expenseOccurrences.cardPointsCipher,
           discountAmountCipher: expenses.discountAmountCipher,
           prepaidDetailsCipher: expenses.prepaidDetailsCipher,
           cardPointsCipher: expenses.cardPointsCipher,
@@ -1811,15 +1888,20 @@ export class AiToolsService {
       const occIds = existingRows.map((r) => r.occurrenceId);
       const splitRows = occIds.length
         ? await this.db.orm
-            .select({ occurrenceId: expenseSplits.occurrenceId, categoryId: expenseSplits.categoryId })
+            .select({ id: expenseSplits.id, occurrenceId: expenseSplits.occurrenceId, categoryId: expenseSplits.categoryId, discountCipher: expenseSplits.discountCipher })
             .from(expenseSplits)
             .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occIds)))
         : [];
       const firstCategoryByOcc = new Map<string, string>();
+      const splitDiscountByOcc = new Map<string, number>();
       for (const sp of splitRows) {
         if (!firstCategoryByOcc.has(sp.occurrenceId)) {
           const catName = categoryById.get(sp.categoryId);
           if (catName) firstCategoryByOcc.set(sp.occurrenceId, catName);
+        }
+        if (sp.discountCipher != null) {
+          const splitDiscount = Number(this.decryptText(key, ledgerId, 'expense_splits', sp.id, 'discount', sp.discountCipher) ?? 0);
+          splitDiscountByOcc.set(sp.occurrenceId, (splitDiscountByOcc.get(sp.occurrenceId) ?? 0) + (Number.isFinite(splitDiscount) ? splitDiscount : 0));
         }
       }
 
@@ -1845,8 +1927,16 @@ export class AiToolsService {
           budgetMonth: row.budgetMonth.slice(0, 7),
           installmentNo: row.installmentNo,
           ...decodePrepaidDetails(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'prepaid_details', row.prepaidDetailsCipher)),
-          cardPoints: row.cardPointsCipher ? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'card_points', row.cardPointsCipher)) : null,
-          cardDiscount: Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'discount_amount', row.discountAmountCipher) ?? 0)
+          cardPoints: (() => {
+            const raw = readOccurrenceCardPoints(
+              { id: row.occurrenceId, installmentNo: row.installmentNo, cardPointsCipher: row.occurrenceCardPointsCipher },
+              { id: row.expenseId, cardPointsCipher: row.cardPointsCipher },
+              (cipher, table, rowId, field) => this.decryptText(key, ledgerId, table, rowId, field, cipher)
+            );
+            return raw != null ? Number(raw) : null;
+          })(),
+          cardDiscount:
+            splitDiscountByOcc.get(row.occurrenceId) ?? Number(this.decryptText(key, ledgerId, 'expenses', row.expenseId, 'discount_amount', row.discountAmountCipher) ?? 0)
         });
       }
     }
@@ -1912,6 +2002,52 @@ export class AiToolsService {
       }
     }
 
+    const resolveExpenseTaxInfo = (
+      rawTaxInfo: AiModelDraftItem['taxInfo'],
+      ownerId: string | null,
+      isCard: boolean,
+      totalAmount: number | null
+    ): AiExpenseTaxInfoDto | undefined => {
+      if (!taxRecordingEnabled || !rawTaxInfo || !ownerId) return undefined;
+      const profile = memberTaxProfiles?.get(ownerId);
+      if (!profile) return undefined;
+      const wantsFreelancer = profile.isFreelancer && rawTaxInfo.taxScope === 'freelancer';
+      if (wantsFreelancer) {
+        const allowedProof =
+          rawTaxInfo.proofType === '신용·체크카드' || rawTaxInfo.proofType === '현금영수증(지출증빙)' || rawTaxInfo.proofType === '간이영수증·기타' ? rawTaxInfo.proofType : undefined;
+        return {
+          taxScope: 'freelancer',
+          isBusinessExpense: true,
+          ...(allowedProof ? { proofType: allowedProof } : {})
+        };
+      }
+      const wantsBusiness = profile.isBusiness && (rawTaxInfo.taxScope === 'business' || rawTaxInfo.isBusinessExpense === true);
+      if (wantsBusiness) {
+        const activeBusinesses = profile.businesses.filter((b) => b.active);
+        const matchedBusiness = rawTaxInfo.businessName ? matchByName(activeBusinesses, rawTaxInfo.businessName) : activeBusinesses.length === 1 ? activeBusinesses[0] : null;
+        const vat =
+          typeof rawTaxInfo.inputVatAmount === 'number' && rawTaxInfo.inputVatAmount > 0 && (totalAmount == null || rawTaxInfo.inputVatAmount <= totalAmount)
+            ? rawTaxInfo.inputVatAmount
+            : null;
+        return {
+          taxScope: 'business',
+          isBusinessExpense: true,
+          ...(matchedBusiness ? { businessId: matchedBusiness.id } : {}),
+          ...(rawTaxInfo.proofType ? { proofType: rawTaxInfo.proofType } : {}),
+          ...(vat !== null ? { inputVatAmount: vat } : {})
+        };
+      }
+      if (!profile.isWorker) return undefined;
+      const yearEndTaxType = rawTaxInfo.yearEndTaxType ?? null;
+      const cashReceiptType = !isCard ? (rawTaxInfo.cashReceiptType ?? null) : null;
+      if (!yearEndTaxType && !cashReceiptType) return undefined;
+      return {
+        taxScope: 'worker',
+        ...(yearEndTaxType ? { yearEndTaxType } : {}),
+        ...(cashReceiptType ? { cashReceiptType } : {})
+      };
+    };
+
     const existingIncomeById = new Map(existingIncomes.map((inc) => [inc.id, inc]));
 
     return rawDrafts.map((raw, idx) => {
@@ -1947,7 +2083,6 @@ export class AiToolsService {
         const recurring = {
           ...raw.recurring,
           day: raw.recurring.day ?? original?.day ?? null,
-          startMonth: raw.recurring.startMonth ?? original?.startMonth ?? todayIso.slice(0, 7),
           monthOffset: incomeSource ? (incomeSource.monthOffset === 1 ? 1 : 0) : raw.recurring.monthOffset
         };
         const match = isExpense && !source ? matchDraftCard(activeCards.filter(ownerFilter(raw)), raw) : null;
@@ -1962,7 +2097,6 @@ export class AiToolsService {
             : matchByName(isExpense ? activeAssets.filter(ownerFilter(raw)) : activeAssets, raw.paymentMethodName);
         const category = source ? activeCategories.find((c) => c.id === source.categoryId) : isExpense ? matchByName(activeCategories, raw.categoryName) : null;
         if (!recurring.day) missingFields.push('day');
-        if (!recurring.startMonth) missingFields.push('startMonth');
         if (!isExpense && !(incomeSource?.incomeType ?? raw.incomeType)) missingFields.push('incomeType');
         if (!asset && !card) missingFields.push(isExpense ? 'paymentMethod' : 'asset');
         if (isExpense && !category) missingFields.push('category');
@@ -1986,7 +2120,7 @@ export class AiToolsService {
           incomeItems,
           incomeDetails: incomeSource?.details,
           reviewNote,
-          date: recurring.startMonth ?? '',
+          date: '',
           title,
           amount,
           categoryId: category?.id ?? null,
@@ -2000,6 +2134,12 @@ export class AiToolsService {
           cardPoints: card ? (source ? source.points : raw.cardPoints) : null,
           includeInCardPerformance: performance === false ? false : card ? (source ? source.performance : raw.includeInCardPerformance) : null,
           hasPerformanceCondition: performance,
+          ...(isExpense
+            ? (() => {
+                const resolvedTaxInfo = resolveExpenseTaxInfo(raw.taxInfo, card?.ownerMemberId ?? asset?.ownerMemberId ?? matchedMember?.id ?? null, Boolean(card), amount);
+                return resolvedTaxInfo ? { taxInfo: resolvedTaxInfo } : {};
+              })()
+            : {}),
           memo: null,
           status: isExpense ? 'needs_preparation' : 'pending',
           incomeType: isExpense ? null : (incomeSource?.incomeType ?? raw.incomeType),
@@ -2011,10 +2151,12 @@ export class AiToolsService {
 
       if (raw.kind === 'expense') {
         const { splits, reviewNote: splitNote } = resolveExpenseSplits(raw, activeCategories);
-        const receiptValid = validPrepaidReceipt({
+        const prepaidReceiptType = taxRecordingEnabled && raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null;
+        const prepaidReceiptAmount = taxRecordingEnabled && raw.prepaidAmount && prepaidReceiptType && prepaidReceiptType !== '미발급' ? (raw.prepaidReceiptAmount ?? null) : null;
+        const receiptValid = !taxRecordingEnabled || validPrepaidReceipt({
           prepaidAmount: String(raw.prepaidAmount ?? 0),
-          prepaidReceiptType: raw.prepaidReceiptType,
-          prepaidReceiptAmount: String(raw.prepaidReceiptAmount ?? 0)
+          prepaidReceiptType,
+          prepaidReceiptAmount: String(prepaidReceiptAmount ?? 0)
         });
         const reviewNote = raw.reviewNote ?? splitNote ?? (receiptValid ? undefined : '선불금 현금영수증 발급 유형과 발급 금액을 확인해 주세요.');
         const matchedCategory = splits ? null : matchByName(activeCategories, raw.categoryName);
@@ -2075,8 +2217,12 @@ export class AiToolsService {
               }
             : {}),
           prepaidAmount: raw.prepaidAmount ?? null,
-          prepaidReceiptType: raw.prepaidAmount ? (raw.prepaidReceiptType ?? null) : null,
-          prepaidReceiptAmount: raw.prepaidAmount && raw.prepaidReceiptType !== '미발급' ? (raw.prepaidReceiptAmount ?? null) : null,
+          prepaidReceiptType,
+          prepaidReceiptAmount,
+          ...(() => {
+            const resolvedTaxInfo = resolveExpenseTaxInfo(raw.taxInfo, matchedCard?.ownerMemberId ?? matchedAsset?.ownerMemberId ?? memberId, Boolean(matchedCard), amount);
+            return resolvedTaxInfo ? { taxInfo: resolvedTaxInfo } : {};
+          })(),
           cardPoints: raw.cardPoints ?? null,
           date,
           title,

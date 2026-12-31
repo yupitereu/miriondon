@@ -14,7 +14,7 @@ import { CardDetailsFields } from './CardDetailsFields';
 import { CardPlateStylePicker } from './CardPlateStylePicker';
 import { getCardPaymentDayOptions } from './cardPaymentDayOptions';
 
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { InstitutionLogo, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import { showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
 import type { LedgerSettingsResponseDto } from '@/shared/types';
@@ -27,12 +27,14 @@ export const CardEditDialog = ({
   proposal,
   card,
   settings,
+  onSaved,
   onClose
 }: {
   confirmDeleteOnOpen?: boolean;
   proposal?: { field: string; value: string };
   card: LedgerCard;
   settings: LedgerSettingsResponseDto;
+  onSaved?: (info: { id: string; label: string }) => void;
   onClose: () => void;
 }) => {
   const ledgerId = settings.ledger.id;
@@ -117,7 +119,8 @@ export const CardEditDialog = ({
     onSuccess: async () => {
       onClose();
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId] })]);
-      toast({ title: '카드 정보를 저장했어요' });
+      if (onSaved) onSaved({ id: card.id, label: form.name.trim() || card.name });
+      else toast({ title: '카드 정보를 저장했어요' });
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -238,7 +241,7 @@ export const CardEditDialog = ({
           const day = Number(form.paymentDay);
           const fields = [
             ...(!form.name.trim() ? ['name'] : []),
-            ...(!/^\d{4}$/.test(form.lastFour) ? ['lastFour'] : []),
+            ...(!/^(?:\d{4})?$/.test(form.lastFour) ? ['lastFour'] : []),
             ...(!paymentAccountOptions.some((account) => account.value === form.paymentAssetId) ? ['paymentAssetId'] : []),
             ...(!isDebit && form.paymentDay !== '' && (!Number.isInteger(day) || day < 1 || day > 31) ? ['paymentDay'] : [])
           ];
@@ -246,7 +249,7 @@ export const CardEditDialog = ({
             setInvalid(fields);
             const messages: Record<string, string> = {
               name: '카드 표시명을 입력해 주세요.',
-              lastFour: '카드 번호 마지막 4자리를 입력해 주세요.',
+              lastFour: '카드 번호 마지막 4자리는 숫자 4자리로 입력하거나 비워 주세요.',
               paymentAssetId: '카드 소유자가 가진 계좌를 선택해 주세요.',
               paymentDay: '결제일은 1일부터 31일 사이로 입력해 주세요.'
             };
@@ -257,6 +260,17 @@ export const CardEditDialog = ({
         }}
       >
         <div className="flex flex-col gap-3">
+          {card.issuer ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/35 px-3 py-2">
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <InstitutionLogo name={card.issuer} size="sm" />
+                <span className="truncate text-sm font-semibold text-foreground">{card.issuer}</span>
+              </span>
+              <Badge variant="neutral" className="shrink-0">
+                {isDebit ? '체크카드' : '신용카드'}
+              </Badge>
+            </div>
+          ) : null}
           {isInactive ? (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5">
               <div className="min-w-0">

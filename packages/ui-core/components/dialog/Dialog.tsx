@@ -3,22 +3,35 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
-import { ComponentProps } from 'react';
+import { ComponentProps, useRef } from 'react';
 
+import { OverlayBackButton, OverlayCloseProvider } from '../../lib/overlay-back-button';
 import { cn } from '../../lib/utils';
 import { Icon } from '../icon/Icon';
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = ({ onOpenChange, ...props }: ComponentProps<typeof DialogPrimitive.Root>) => (
+  <OverlayCloseProvider onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root onOpenChange={onOpenChange} {...props} />
+  </OverlayCloseProvider>
+);
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
 
 const DialogOverlay = ({ className, ...props }: ComponentProps<typeof DialogPrimitive.Overlay>) => {
-  return <DialogPrimitive.Overlay className={cn('fixed inset-0 z-50 bg-black/50 transition-opacity data-[state=closed]:opacity-0', className)} {...props} />;
+  return (
+    <DialogPrimitive.Overlay
+      className={cn(
+        'fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-sheet-overlay-in data-[state=closed]:animate-sheet-overlay-out motion-reduce:animate-none',
+        className
+      )}
+      {...props}
+    />
+  );
 };
 
 const dialogContentVariants = cva(
-  'group/dialog fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl border border-border-strong bg-surface-elevated p-dialog-padding text-popover-foreground shadow-lg focus:outline-none',
+  'group/dialog fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl border border-border-strong bg-surface-elevated p-dialog-padding text-popover-foreground shadow-lg focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out motion-reduce:animate-none',
   {
     variants: {
       size: {
@@ -38,11 +51,18 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   preventOutsideDismiss?: boolean;
 }
 
-const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: DialogContentProps) => {
+const DialogContent = ({ className, size = 'md', children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ref, ...props }: DialogContentProps) => {
+  const internalRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={(node) => {
+          internalRef.current = node;
+          if (typeof ref === 'function') ref(node);
+          else if (ref) ref.current = node;
+        }}
         data-dialog=""
         data-size={size ?? 'md'}
         className={cn(dialogContentVariants({ size }), className)}
@@ -64,6 +84,7 @@ const DialogContent = ({ className, size = 'md', children, showCloseButton = tru
         }}
         {...props}
       >
+        <OverlayBackButton contentRef={internalRef} />
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close

@@ -23,6 +23,7 @@ import {
 } from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { decodePrepaidDetails } from '../expenses/expense-prepaid';
+import { readOccurrenceCardPoints } from '../expenses/occurrence-card-points';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 
 import type {
@@ -150,6 +151,7 @@ export class ReceivablesService {
             name,
             ownerMemberId: asset.ownerMemberId,
             isCash: asset.subtype === 'cash',
+            kind: asset.kind,
             subtype: asset.subtype,
             balance: decrypt(asset.balanceCipher, 'assets', asset.id, 'balance') ?? '0',
             version: asset.version.toString()
@@ -265,7 +267,7 @@ export class ReceivablesService {
         const memo = decrypt(expense.memoCipher, 'expenses', expense.id, 'memo');
         const approvedAmount = decrypt(expense.approvedAmountCipher, 'expenses', expense.id, 'approved_amount') ?? '0';
         const cardDiscount = decrypt(expense.discountAmountCipher, 'expenses', expense.id, 'discount_amount') ?? '0';
-        const cardPoints = decrypt(expense.cardPointsCipher, 'expenses', expense.id, 'card_points');
+        const cardPoints = readOccurrenceCardPoints(occurrence, expense, decrypt);
         const principal = decrypt(occurrence.principalCipher, 'expense_occurrences', occurrence.id, 'principal') ?? '0';
         const fee = decrypt(occurrence.feeCipher, 'expense_occurrences', occurrence.id, 'fee') ?? '0';
         const payable = decrypt(occurrence.payableCipher, 'expense_occurrences', occurrence.id, 'payable') ?? '0';

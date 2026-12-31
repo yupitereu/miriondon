@@ -1,14 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  getEndOfKstDayMs,
-  PWA_INSTALL_DISMISSED_UNTIL_KEY,
-  buildKakaoExternalBrowserUrl,
-  detectPwaInstallEnvironment,
-  dismissPwaBanner,
-  isPwaBannerDismissed
-} from '../model/pwa-install';
+import { getEndOfKstDayMs, PWA_INSTALL_DISMISSED_UNTIL_KEY, buildKakaoExternalBrowserUrl, detectPwaInstallEnvironment, dismissPwaBanner, isPwaBannerDismissed } from '../model/pwa-install';
 import { resetPwaInstallPromptStateForTest } from '../model/usePwaInstall';
 
 import { PwaInstallBanner } from './PwaInstallBanner';
@@ -147,9 +140,7 @@ describe('pwa-install environment detection', () => {
     expect(isPwaBannerDismissed(storage, Date.parse('2026-12-20T23:59:59+09:00'))).toBe(true);
     expect(isPwaBannerDismissed(storage, endOfDay)).toBe(false);
 
-    expect(buildKakaoExternalBrowserUrl('https://miriondon.com/settlement/monthly')).toBe(
-      'kakaotalk://web/openExternal?url=https%3A%2F%2Fmiriondon.com%2Fsettlement%2Fmonthly'
-    );
+    expect(buildKakaoExternalBrowserUrl('https://miriondon.com/settlement/monthly')).toBe('kakaotalk://web/openExternal?url=https%3A%2F%2Fmiriondon.com%2Fsettlement%2Fmonthly');
     expect(buildKakaoExternalBrowserUrl('javascript:alert(1)')).toBeNull();
   });
 });
@@ -171,7 +162,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     render(
       <>
         <PwaInstallBanner />
-        <PwaInstallMenuButton variant="card" />
+        <PwaInstallMenuButton variant="sheet" />
       </>
     );
 
@@ -185,6 +176,41 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     expect(screen.queryByRole('region', { name: '앱 설치 안내' })).toBeNull();
     expect(localStorage.getItem(PWA_INSTALL_DISMISSED_UNTIL_KEY)).not.toBeNull();
     expect(screen.getByText('홈 화면에 앱 추가')).toBeTruthy();
+  });
+
+  it('설치 이벤트 없는 Android Chrome에서도 배너와 전체 메뉴를 표시하고 다음 날 배너를 복구한다', () => {
+    setUserAgent('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/135.0.0.0 Mobile Safari/537.36');
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-30T23:59:59+09:00'));
+      render(
+        <>
+          <PwaInstallBanner />
+          <PwaInstallMenuButton variant="sheet" />
+        </>
+      );
+      expect(screen.getByText('방법 보기')).toBeTruthy();
+      fireEvent.click(screen.getByLabelText('오늘 하루 앱 설치 안내 닫기'));
+      expect(screen.queryByText('방법 보기')).toBeNull();
+      expect(screen.getByText('홈 화면에 앱 추가')).toBeTruthy();
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(screen.getByText('방법 보기')).toBeTruthy();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('Android 플랫폼 힌트가 있으면 데스크톱 UA에서도 설치 방법을 표시한다', () => {
+    expect(detectPwaInstallEnvironment({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/135', platformHint: 'Android', isStandalone: false, hasNativePrompt: false }).mode).toBe('android-guide');
+  });
+
+  it('모바일 전체 메뉴는 기기를 판별할 수 없어도 설치 가이드로 연결한다', () => {
+    setUserAgent('Unknown');
+    render(<PwaInstallMenuButton variant="sheet" />);
+    expect(screen.getByRole('link', { name: '앱 설치 방법' }).getAttribute('href')).toBe('/guides/install');
   });
 
   it('shows in-app browser guidance with external browser button for Android KakaoTalk', async () => {
@@ -222,7 +248,7 @@ describe('PwaInstallBanner and PwaInstallMenuButton', () => {
     render(
       <>
         <PwaInstallBanner />
-        <PwaInstallMenuButton variant="card" />
+        <PwaInstallMenuButton variant="sheet" />
       </>
     );
 

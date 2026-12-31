@@ -1,8 +1,9 @@
 'use client';
 
 import { FilterMultiSelect, type PeriodMonthValue } from '@repo/ui-composition';
-import { Card, CardContent, CardHeader, CardTitle, cn } from '@repo/ui-core';
-import { ChevronDown } from 'lucide-react';
+import { Badge, Card, CardContent, CardHeader, CardTitle, Switch, cn } from '@repo/ui-core';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, CreditCard } from 'lucide-react';
 import { useState } from 'react';
 
 import type { SettlementCardItem } from '../../model/monthly-settlement-data';
@@ -10,7 +11,8 @@ import type { SettlementCardItem } from '../../model/monthly-settlement-data';
 import { MonthlyCardPayments } from './MonthlyCardPayments';
 
 import { CardPerformanceCard } from '@/entities/card';
-import { MemberAvatar } from '@/entities/ledger';
+import { hasMultipleLedgerMembers, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles } from '@/entities/ledger';
+import { CardEditDialog } from '@/features/ledger-assets';
 import { formatWon, useStoredJson } from '@/shared/lib';
 
 const isUnusedCard = (card: SettlementCardItem): boolean => {
@@ -94,15 +96,18 @@ const CollapsibleBenefitSection = ({ month, visibleBenefits, totals }: { month: 
           className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
         >
           <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-            <span>합계 ({visibleBenefits.length}곳)</span>
+            <span>합계</span>
+            <Badge size="sm" variant="neutral" className="tabular-nums">
+              {visibleBenefits.length}곳
+            </Badge>
             <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
           </span>
           {renderBenefitValues(totals.discount, totals.points)}
         </button>
         {open ? (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="divide-y divide-border/70 border-t border-border">
             {visibleBenefits.map((item) => (
-              <li key={item.merchant} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+              <li key={item.merchant} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25">
                 <span className="min-w-0 flex-1 font-medium text-foreground break-keep">{item.merchant}</span>
                 <span className="shrink-0">{renderBenefitValues(item.discount, item.points)}</span>
               </li>
@@ -132,23 +137,31 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
           className="flex w-full cursor-pointer items-center justify-between gap-2 bg-muted/40 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/70"
         >
           <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-            <span>합계 ({items.length}건)</span>
+            <span>합계</span>
+            <Badge size="sm" variant="neutral" className="tabular-nums">
+              {items.length}건
+            </Badge>
             <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
           </span>
           <span className="font-bold text-foreground tabular-nums">{formatWon(totalAmount)}</span>
         </button>
         {open ? (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="divide-y divide-border/70 border-t border-border">
             {items.map((item) => (
-              <li key={item.occurrenceId} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
+              <li key={item.occurrenceId} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
-                    <span className="font-medium text-foreground break-keep">{item.merchant}</span>
+                    <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
+                    <span className={cn('font-medium break-keep', item.planned ? 'text-muted-foreground' : 'text-foreground')}>{item.merchant}</span>
+                    {item.planned && (
+                      <Badge size="sm" variant="neutral">
+                        예정
+                      </Badge>
+                    )}
                   </div>
                   {item.payableAmount !== item.performanceAmount ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">결제액 {formatWon(item.payableAmount)}</p> : null}
                 </div>
-                <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatWon(item.performanceAmount)}</span>
+                <span className={cn('shrink-0 tabular-nums', item.planned ? 'text-muted-foreground' : 'font-semibold text-foreground')}>{formatWon(item.performanceAmount)}</span>
               </li>
             ))}
           </ul>
@@ -159,6 +172,12 @@ const CollapsiblePerformanceSection = ({ month, items }: { month: number; items:
 };
 
 const parseBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
+
+const parseBooleanMap = (parsed: unknown): Record<string, boolean> | null => {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const entries = Object.entries(parsed as Record<string, unknown>).filter(([, value]) => typeof value === 'boolean');
+  return Object.fromEntries(entries) as Record<string, boolean>;
+};
 
 export const MonthlyCardStatusSection = ({
   ledgerId,
@@ -177,9 +196,28 @@ export const MonthlyCardStatusSection = ({
   periodMonth: PeriodMonthValue;
   previousMonth: PeriodMonthValue;
 }) => {
+  const [includePlannedByCard, setIncludePlannedByCard] = useStoredJson<Record<string, boolean>>(
+    ledgerId ? `miriondon:settlement:include-planned-by-card:${ledgerId}` : '',
+    {},
+    parseBooleanMap
+  );
   const [unusedOpen, setUnusedOpen] = useStoredJson<boolean>(ledgerId ? `miriondon:settlement:unused-cards-open:${ledgerId}` : '', false, parseBoolean);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const memberProfiles = useLedgerMemberProfiles(ledgerId);
+  const showCardOwner = hasMultipleLedgerMembers(memberProfiles.data?.profiles ?? []);
+  const settingsQuery = useQuery({
+    ...ledgerSettingsQueryOptions(ledgerId),
+    enabled: Boolean(ledgerId && editingCardId)
+  });
+  const editingCard = editingCardId ? (settingsQuery.data?.cards.find((item) => item.id === editingCardId) ?? null) : null;
 
   const renderCard = (card: SettlementCardItem) => {
+    // 실적 기준만 바꾸고 적용 혜택과 카드 청구액은 유지한다. 분기·연간 실적은 월별 내역 합산으로 대체할 수 없다.
+    const items = card.performanceItems ?? [];
+    const hasPlanned = items.some((item) => item.planned) || card.rules.some((rule) => rule.amountThroughToday !== undefined);
+    const cardIncludePlanned = includePlannedByCard[card.id] ?? true;
+    const showActual = !cardIncludePlanned && hasPlanned;
+    const visibleItems = showActual ? items.filter((item) => !item.planned) : items;
     const visibleBenefits = card.merchantBenefits.filter((item) => item.discount > 0 || item.points > 0);
     const benefitTotals = getBenefitTotals(visibleBenefits);
     const hasRecordedBenefit = benefitTotals.discount > 0 || benefitTotals.points > 0;
@@ -197,18 +235,30 @@ export const MonthlyCardStatusSection = ({
           plateLabel: card.plateLabel,
           kind: card.cardType,
           tiers: card.tiers,
-          rules: card.rules,
+          rules: showActual ? card.rules.map((rule) => (rule.amountThroughToday === undefined ? rule : { ...rule, currentAmount: rule.amountThroughToday })) : card.rules,
           needsReview: card.needsReview,
           benefitDescription: card.benefitDescription,
           officialUrl: card.officialUrl,
-          meta: (
-            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-              <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" />
-              <span>{card.lastFour}</span>
-            </span>
-          ),
-          totalAmount: card.currentPerformance
+          meta: showCardOwner ? <MemberAvatar ledgerId={ledgerId} memberId={card.ownerMemberId} size="xs" variant="compact" /> : undefined,
+          totalAmount: showActual && items.length ? visibleItems.reduce((sum, item) => sum + item.performanceAmount, 0) : card.currentPerformance
         }}
+        performanceHeaderAction={
+          hasPlanned ? (
+            <label
+              className="relative z-20 inline-flex cursor-pointer items-center gap-1 select-none"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Switch
+                aria-label={`${card.name} 예정 지출 포함`}
+                checked={cardIncludePlanned}
+                onCheckedChange={(checked) => setIncludePlannedByCard((prev) => ({ ...prev, [card.id]: checked }))}
+                wrapperClassName="min-h-0 min-w-0"
+                className="relative !h-4 !w-7 p-[2px] after:absolute after:-inset-2 [&>span]:!size-3 [&>span[data-state=checked]]:!translate-x-3"
+              />
+              <span className="text-[11px] font-medium text-muted-foreground">예정 포함</span>
+            </label>
+          ) : undefined
+        }
         paymentSummary={card.cardType === 'credit' ? <MonthlyCardPayments cardName={card.name} period={periodMonth} bills={card.bills} /> : undefined}
         benefitSummary={
           hasRecordedBenefit ? (
@@ -219,8 +269,9 @@ export const MonthlyCardStatusSection = ({
           ) : undefined
         }
         benefitDetails={hasRecordedBenefit ? <CollapsibleBenefitSection month={periodMonth.month} visibleBenefits={visibleBenefits} totals={benefitTotals} /> : undefined}
-        performanceDetails={card.performanceItems?.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={card.performanceItems} /> : undefined}
+        performanceDetails={visibleItems.length ? <CollapsiblePerformanceSection month={periodMonth.month} items={visibleItems} /> : undefined}
         period={{ month: periodMonth.month, previousMonth: previousMonth.month, previousAmount: card.previousPerformance }}
+        onEditCard={() => setEditingCardId(card.id)}
       />
     );
   };
@@ -254,16 +305,30 @@ export const MonthlyCardStatusSection = ({
           <>
             {activeCards.length ? renderCardGrid(activeCards) : <p className="py-2 text-center text-sm text-muted-foreground">이번 달 사용 내역이 있는 카드가 없어요.</p>}
             {unusedCards.length ? (
-              <div className="border-t border-border">
+              <div className="pt-1">
                 <button
                   type="button"
                   aria-expanded={unusedOpen}
                   aria-controls="monthly-unused-cards"
                   onClick={() => setUnusedOpen((open) => !open)}
-                  className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-semibold text-primary"
+                  className={cn(
+                    'flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                    unusedOpen ? 'border-primary/35 bg-primary-tint/50' : 'border-border-strong/80 bg-background/80 hover:border-primary/35 hover:bg-primary-tint/35'
+                  )}
                 >
-                  <span>미사용 카드 ({unusedCards.length}장)</span>
-                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-200', unusedOpen && 'rotate-180')} />
+                  <span className="inline-flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary">
+                      <CreditCard aria-hidden="true" className="size-3.5" />
+                    </span>
+                    <span className="truncate text-sm font-bold text-foreground">미사용 카드</span>
+                    <Badge size="sm" variant="wine" className="shrink-0 tabular-nums">
+                      {unusedCards.length}장
+                    </Badge>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                    <span>{unusedOpen ? '접기' : '펼치기'}</span>
+                    <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform duration-200', unusedOpen && 'rotate-180')} />
+                  </span>
                 </button>
                 <div
                   id="monthly-unused-cards"
@@ -274,7 +339,7 @@ export const MonthlyCardStatusSection = ({
                   )}
                 >
                   <div className="min-h-0 overflow-hidden" inert={!unusedOpen || undefined}>
-                    <div className="pt-1">{renderCardGrid(unusedCards)}</div>
+                    <div className="pt-3">{renderCardGrid(unusedCards)}</div>
                   </div>
                 </div>
               </div>
@@ -284,6 +349,7 @@ export const MonthlyCardStatusSection = ({
           <p className="py-4 text-center text-sm text-muted-foreground">조건에 맞는 카드가 없어요.</p>
         )}
       </CardContent>
+      {editingCard && settingsQuery.data ? <CardEditDialog card={editingCard} settings={settingsQuery.data} onClose={() => setEditingCardId(null)} /> : null}
     </Card>
   );
 };

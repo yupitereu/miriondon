@@ -12,7 +12,7 @@ import {
   dialog,
   toast
 } from '@repo/ui-composition';
-import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NoticeBox } from '@repo/ui-core';
+import { Button, NoticeBox } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { type ReactNode, useState } from 'react';
@@ -21,10 +21,6 @@ import { resolveExpenseTaxMeta, type ExpenseMethodKind } from '../model/expense-
 import { sumIncomeLines } from '../model/income-templates';
 import {
   createInitialRecurringRuleForm,
-  countReceivedMonths,
-  formatDisplayMonth,
-  formatYearMonth,
-  parseYearMonth,
   buildRecurringPayload,
   saveRecurringRuleRequest,
   type RecurringSubmission,
@@ -36,19 +32,12 @@ import { resolveIncomeTaxMeta } from './IncomeTaxSection';
 import { RecurringExpenseFields } from './RecurringExpenseFields';
 import { RecurringIncomeFields, type RecurringIncomeLineErrors } from './RecurringIncomeFields';
 
-import { assetStatesQueryKey, getAssetBalance, updateAssetState, useAssetStates } from '@/entities/asset';
-import { useLedgerMemberProfiles, useLedgerMonthKeys, type MemberTaxProfile } from '@/entities/ledger';
+import { updateAssetState } from '@/entities/asset';
+import { useLedgerMemberProfiles, type MemberTaxProfile } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
-import { formatWon, showValidationAlert, useAssistantConfirmation } from '@/shared/lib';
+import { showValidationAlert, useAssistantConfirmation, useStoredJson } from '@/shared/lib';
 import type { LedgerSettingsResponseDto, OnboardingTaxProfileResponseDto } from '@/shared/types';
-import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useUnsavedChanges } from '@/shared/ui';
-
-const EMPTY_MONTH_KEYS: readonly string[] = [];
-
-const getCreateNoticeText = (kind: '수입' | '지출', applyNow: boolean, startMonth: { year: number; month: number }) =>
-  applyNow
-    ? `적용 시작월(${formatDisplayMonth(formatYearMonth(startMonth))}) 이후 생성된 ${kind} 내역에 바로 추가되고, 신규 생성 월 장부에 자동 반영돼요.`
-    : `추가된 고정 ${kind}은 신규 생성 월 장부에 자동 반영돼요.`;
+import { AiChatEntryBanner, type AiChatEntrySource, FormSecondaryActions, type RenderSecondaryActions, useDeferredOverlayClose, useUnsavedChanges } from '@/shared/ui';
 
 const cardHasPerformanceCondition = (card?: LedgerSettingsResponseDto['cards'][number]) =>
   Boolean(
@@ -58,6 +47,14 @@ const cardHasPerformanceCondition = (card?: LedgerSettingsResponseDto['cards'][n
   );
 
 /** 고정 수입·고정 지출 규칙 추가/수정 모달. */
+const INCOME_TAX_OPEN_KEY = 'miriondon:tax-section-open';
+const parseStoredBoolean = (parsed: unknown): boolean | null => (typeof parsed === 'boolean' ? parsed : null);
+
+const getDefaultDepositPaymentMethod = (assets: LedgerSettingsResponseDto['assets'], ownerMemberId: string) => {
+  const match = assets.find((asset) => !asset.inactive && asset.ownerMemberId === ownerMemberId && asset.kind === 'cash_account' && asset.subtype === 'bank_account');
+  return match ? `asset:${match.id}` : 'none';
+};
+
 export const RecurringRuleDialog = ({
   settings,
   kind,
@@ -65,6 +62,7 @@ export const RecurringRuleDialog = ({
   confirmDeleteOnOpen,
   proposal,
   review,
+  onSaved,
   onClose,
   onOpenAssistant: openAssistant
 }: {
@@ -82,13 +80,13 @@ export const RecurringRuleDialog = ({
     onApply: (submission: RecurringSubmission) => void;
     note?: string;
   };
+  onSaved?: (info: { id: string; isEdit: boolean; label: string }) => void;
   onClose: () => void;
   onOpenAssistant?: ((source?: AiChatEntrySource) => void) | null;
 }) => {
   const { id: ledgerId, memberId, taxEnabled } = settings.ledger;
   const queryClient = useQueryClient();
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
-  const assetStates = useAssetStates(ledgerId);
 
   const personalTaxProfile = useQuery({
     queryKey: ['profile', 'tax'],
@@ -96,17 +94,15 @@ export const RecurringRuleDialog = ({
     queryFn: async () => (await apiClient.get<OnboardingTaxProfileResponseDto>('/profile/tax')).data
   });
 
-  const ledgerMonthKeysQuery = useLedgerMonthKeys(ledgerId);
-  const createdMonthKeys = ledgerMonthKeysQuery.data?.createdMonthKeys ?? EMPTY_MONTH_KEYS;
   const [baseline] = useState(() => {
     if (review) return review.form;
     const initial = createInitialRecurringRuleForm({ kind, memberId, rule });
-    const latestMonth = createdMonthKeys.at(-1);
     const defaultCategoryId = !rule && kind === 'expense' ? settings.categories.find((category) => category.status === 'active')?.id : undefined;
+    const defaultPaymentMethod = !rule && kind === 'income' ? getDefaultDepositPaymentMethod(settings.assets, initial.ownerMemberId) : undefined;
     return {
       ...initial,
-      ...(!rule && latestMonth ? { startMonth: parseYearMonth(latestMonth) } : {}),
-      ...(defaultCategoryId ? { categoryId: defaultCategoryId } : {})
+      ...(defaultCategoryId ? { categoryId: defaultCategoryId } : {}),
+      ...(defaultPaymentMethod ? { paymentMethod: defaultPaymentMethod } : {})
     };
   });
   // 바뀐 값으로 바로 열어도 변경 여부는 저장된 원본과 비교한다.
@@ -119,12 +115,15 @@ export const RecurringRuleDialog = ({
     return baseline;
   });
   const initialFormJson = JSON.stringify(baseline);
-  const [incomeTaxOpen, setIncomeTaxOpen] = useState(() => Boolean(rule?.incomeDetails && Object.keys(rule.incomeDetails).length > 0));
+  const [storedIncomeTaxOpen, setStoredIncomeTaxOpen] = useStoredJson<boolean | null>(INCOME_TAX_OPEN_KEY, null, parseStoredBoolean);
+  const [incomeTaxForced, setIncomeTaxForced] = useState(false);
+  const incomeTaxOpen = incomeTaxForced || (storedIncomeTaxOpen ?? false);
+  const handleIncomeTaxOpenChange = (nextOpen: boolean) => {
+    setIncomeTaxForced(false);
+    setStoredIncomeTaxOpen(nextOpen);
+  };
   const [discountExpanded, setDiscountExpanded] = useState(() => Number(form.discountAmount ?? 0) > 0);
   const [pointsExpanded, setPointsExpanded] = useState(() => Number(form.cardPoints ?? 0) > 0);
-  const [applyToExistingMonths, setApplyToExistingMonths] = useState(review?.applyToExistingMonths ?? false);
-  const [pendingBalanceConfirmation, setPendingBalanceConfirmation] = useState(false);
-  const [reflectBackfillBalance, setReflectBackfillBalance] = useState(true);
 
   const [invalid, setInvalid] = useState<string[]>(() => {
     if (!review || rule) return [];
@@ -146,10 +145,6 @@ export const RecurringRuleDialog = ({
   const hasChanges = Boolean(nextStatus) || JSON.stringify(form) !== initialFormJson;
   useUnsavedChanges(hasChanges);
 
-  const latestMonth = createdMonthKeys.at(-1);
-  const startMonth = !review && !rule && latestMonth && !createdMonthKeys.includes(formatYearMonth(form.startMonth)) ? parseYearMonth(latestMonth) : form.startMonth;
-  const formWithAvailableStartMonth = startMonth === form.startMonth ? form : { ...form, startMonth };
-
   const owners = (memberProfiles.data?.profiles ?? []).map(({ id, name }) => ({ id, name }));
   const ownerNameMap = new Map((memberProfiles.data?.profiles ?? []).map((profile) => [profile.id, profile.name]));
 
@@ -167,7 +162,10 @@ export const RecurringRuleDialog = ({
 
   const ownerTaxProfile = resolveOwnerTaxProfile(form.ownerMemberId);
   const retainedRecordBusinessId = typeof rule?.incomeDetails?.businessId === 'string' ? rule.incomeDetails.businessId : undefined;
-  const incomeTaxEnabled = kind === 'income' && taxEnabled && form.incomeType !== INCOME_TYPE_LABELS.other_receipt;
+  const hasIncomeOwnerTaxEligibility = Boolean(
+    (ownerTaxProfile?.taxStatus && ownerTaxProfile.taxStatus !== '해당 없음') || ownerTaxProfile?.isFreelancer || ownerTaxProfile?.businesses.some((b) => b.active)
+  );
+  const incomeTaxEnabled = kind === 'income' && taxEnabled && form.incomeType !== INCOME_TYPE_LABELS.other_receipt && hasIncomeOwnerTaxEligibility;
   const taxMeta = resolveIncomeTaxMeta({
     kind: form.incomeType,
     taxEnabled: incomeTaxEnabled,
@@ -226,26 +224,6 @@ export const RecurringRuleDialog = ({
   const incomePaymentTotal = sumIncomeLines(form.payments);
   const incomeDeductionTotal = sumIncomeLines(form.deductions);
   const incomeNetTotal = incomePaymentTotal - incomeDeductionTotal;
-  const startMonthIsValid = createdMonthKeys.includes(formatYearMonth(startMonth));
-  const backfillMonthCount = countReceivedMonths(createdMonthKeys, formWithAvailableStartMonth);
-  const backfillBalanceDelta = incomeNetTotal * backfillMonthCount;
-  const backfillAssetId = form.paymentMethod.startsWith('asset:') ? form.paymentMethod.slice('asset:'.length) : '';
-  const backfillAsset = settings.assets.find((asset) => asset.id === backfillAssetId);
-  const backfillAssetState = backfillAssetId ? assetStates.data?.[backfillAssetId] : undefined;
-  const backfillBalance = getAssetBalance(backfillAssetState);
-  const canReflectBackfill = Boolean(
-    applyToExistingMonths &&
-    kind === 'income' &&
-    backfillMonthCount > 0 &&
-    backfillBalanceDelta > 0 &&
-    Number.isSafeInteger(backfillBalanceDelta) &&
-    backfillAsset &&
-    !backfillAsset.inactive &&
-    backfillAsset.subtype === 'bank_account' &&
-    backfillAssetState &&
-    backfillBalance !== null &&
-    (settings.ledger.role === 'owner' || settings.ledger.role === 'admin' || backfillAsset.ownerMemberId === settings.ledger.memberId)
-  );
 
   const customPaymentNameErrors = new Set(form.payments.filter((row) => !row.templateCode && !row.label.trim()).map((row) => row.id));
   const customPaymentAmountErrors = new Set(
@@ -277,43 +255,39 @@ export const RecurringRuleDialog = ({
 
   // 다건 검토에서는 규칙을 저장하지 않고 수정안만 반환한다. 단건은 저장 성공 후에 검토 완료를 알린다.
   const applying = review && !review.directSave;
-  const prepare = (reflectBalance = false, status?: string): RecurringSubmission => ({
-    form: formWithAvailableStartMonth,
-    payload: buildRecurringPayload(settings, kind, formWithAvailableStartMonth, taxMeta.showEmploymentField),
+  const prepare = (status?: string): RecurringSubmission => ({
+    form,
+    payload: buildRecurringPayload(settings, kind, form, taxMeta.showEmploymentField),
     existing: rule ? { id: rule.id, status: status ?? rule.status, version: rule.version } : undefined,
-    applyToExistingMonths: !rule && kind === 'income' && applyToExistingMonths,
-    balanceAccountVersion: reflectBalance ? backfillAssetState?.version : undefined
+    applyToExistingMonths: false
   });
 
   const save = useMutation({
-    mutationFn: (action?: 'active' | 'paused' | 'deleted' | { reflectBalance: boolean }) =>
-      saveRecurringRuleRequest(ledgerId, kind, prepare(typeof action === 'object' && action.reflectBalance, typeof action === 'string' ? action : undefined)),
+    mutationFn: (action?: 'active' | 'paused' | 'deleted') => saveRecurringRuleRequest(ledgerId, kind, prepare(action)),
     onSuccess: async (result, action) => {
       if (result.adjustedAccount) await updateAssetState(queryClient, ledgerId, result.adjustedAccount);
-      const statusOverride = typeof action === 'string' ? action : undefined;
-      if (review?.directSave) review.onApply(prepare(typeof action === 'object' && action.reflectBalance));
+      const statusOverride = action;
+      if (review?.directSave) review.onApply(prepare());
       else onClose();
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }),
-        ...(kind === 'income' && !rule && applyToExistingMonths
-          ? [queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'incomes'] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })]
-          : [])
-      ]);
+      await queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] });
 
       if (statusOverride === 'deleted') {
-        void dialog.alert({ title: '고정 거래를 삭제했어요', description: '신규 생성 월부터 자동 생성을 멈추며, 이미 생성된 월의 내역은 유지돼요.' });
+        toast({ title: kind === 'income' ? '고정 수입을 삭제했어요' : '고정 지출을 삭제했어요' });
         return;
       }
 
-      toast({
-        title: rule ? (kind === 'income' ? '고정 수입을 수정했어요' : '고정 지출을 수정했어요') : kind === 'income' ? '고정 수입을 추가했어요' : '고정 지출을 추가했어요'
-      });
-    },
-    onError: (error, action) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return;
-      if (axios.isAxiosError(error) && error.response?.status === 409 && typeof action === 'object' && action.reflectBalance) {
-        void queryClient.invalidateQueries({ queryKey: assetStatesQueryKey(ledgerId) });
+      const savedId = (result as { id?: string }).id ?? rule?.id;
+      const savedLabel = form.payer.trim() || form.title.trim() || (kind === 'income' ? '고정 수입' : '고정 지출');
+      if (onSaved && savedId) {
+        onSaved({ id: savedId, isEdit: Boolean(rule), label: savedLabel });
+      } else {
+        toast({
+          title: rule ? (kind === 'income' ? '고정 수입을 수정했어요' : '고정 지출을 수정했어요') : kind === 'income' ? '고정 수입을 추가했어요' : '고정 지출을 추가했어요'
+        });
       }
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401) return;
       const serverMessage =
         axios.isAxiosError(error) && error.response?.status === 400 && typeof (error.response.data as { message?: unknown } | undefined)?.message === 'string'
           ? (error.response.data as { message: string }).message
@@ -327,7 +301,6 @@ export const RecurringRuleDialog = ({
 
   const submit = async () => {
     if (!review && rule && !hasChanges) return;
-    if (!startMonthIsValid) return;
     const day = form.day;
     const errors: Array<{ field: string; message: string }> = [
       ...(!form.payer.trim() ? [{ field: 'payer', message: kind === 'income' ? '지급처를 입력해 주세요.' : '사용처를 입력해 주세요.' }] : []),
@@ -364,7 +337,7 @@ export const RecurringRuleDialog = ({
     ];
     if (errors.length) {
       if (errors.some(({ field }) => field === 'employment' || field === 'invalidServiceRange' || field.startsWith('detail:'))) {
-        setIncomeTaxOpen(true);
+        setIncomeTaxForced(true);
       }
 
       setInvalid(errors.map(({ field }) => field));
@@ -376,26 +349,18 @@ export const RecurringRuleDialog = ({
     }
 
     const displayLabel = form.title.trim() || form.payer.trim();
-    const applyNowChecked = !rule && kind === 'income' && applyToExistingMonths;
     const ok =
       review ||
       (await dialog.confirm({
         title: `'${displayLabel}' 고정 ${kind === 'income' ? '수입' : '지출'}을 ${statusAction ?? (rule ? '저장' : '추가')}할까요?`,
         description: rule
-          ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 생성된 월의 내역은 바뀌지 않아요.'
-          : applyNowChecked
-            ? `신규 생성 월부터 자동 추가하며, ${formatDisplayMonth(formatYearMonth(startMonth))} 이후 수입 내역에도 바로 추가해요.`
-            : '신규 생성 월부터 자동 추가하며, 이미 생성된 월의 내역은 바뀌지 않아요.',
+          ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 등록된 내역은 바뀌지 않아요.'
+          : '신규 생성 월부터 자동 추가하며, 이미 등록된 내역은 바뀌지 않아요.',
         confirmText: statusAction ?? (rule ? '저장' : '추가'),
         cancelText: '취소'
       }));
     if (!ok) return;
 
-    if (!applying && kind === 'income' && !rule && applyToExistingMonths && backfillBalanceDelta > 0) {
-      setReflectBackfillBalance(canReflectBackfill);
-      setPendingBalanceConfirmation(true);
-      return;
-    }
     if (applying) review.onApply(prepare());
     else save.mutate(nextStatus);
   };
@@ -403,10 +368,10 @@ export const RecurringRuleDialog = ({
   const handleDelete = async (closeOnCancel = false) => {
     if (!rule) return;
 
-    const displayLabel = rule.title || rule.payer || (kind === 'income' ? '고정 수입' : '고정 지출');
+    const displayLabel = rule.payer || rule.title || (kind === 'income' ? '고정 수입' : '고정 지출');
     const ok = await dialog.confirm({
       title: `'${displayLabel}' 고정 ${kind === 'income' ? '수입' : '지출'}을 삭제할까요?`,
-      description: '신규 생성 월부터 자동 생성을 멈춰요. 이미 생성된 월의 내역은 그대로 유지돼요.',
+      description: '신규 생성 월부터 자동 생성을 멈춰요. 이미 등록된 내역은 그대로 유지돼요.',
       confirmText: '삭제',
       variant: 'destructive'
     });
@@ -418,11 +383,12 @@ export const RecurringRuleDialog = ({
   };
 
   useAssistantConfirmation(confirmDeleteOnOpen && rule && !review ? () => void handleDelete(true) : undefined);
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   const title = rule ? (kind === 'income' ? '고정 수입 수정' : '고정 지출 수정') : kind === 'income' ? '고정 수입 추가' : '고정 지출 추가';
   const description = kind === 'income' ? '신규 생성 월 장부에 입금 예정 수입으로 자동 추가할 기본 구성을 설정해요.' : '신규 생성 월 장부에 예정 지출로 자동 추가할 기본 구성을 설정해요.';
 
   return (
-    <ResponsiveOverlay open onOpenChange={(open) => !open && onClose()}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(open) => !open && requestClose()}>
       <ResponsiveOverlayContent size="lg" preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
@@ -432,49 +398,32 @@ export const RecurringRuleDialog = ({
         <ResponsiveOverlayBody>
           {review?.content}
           {review?.note && <NoticeBox>{review.note}</NoticeBox>}
-          {review && !startMonthIsValid && createdMonthKeys.length > 0 && <NoticeBox>생성된 장부 중 적용 시작월을 선택해 주세요.</NoticeBox>}
           <div className="flex min-w-0 flex-col gap-3.5">
             {!rule && openAssistant ? (
               <AiChatEntryBanner
                 source={kind === 'income' ? 'fixed-income' : 'fixed-expense'}
-                prompt={kind === 'income' ? '고정 수입도 AI 채팅으로 등록할 수 있어요' : '고정 지출도 AI 채팅으로 등록할 수 있어요'}
+                prompt={kind === 'income' ? '매달 받는 돈, 채팅 한 줄로 초안 만들기' : '매달 나가는 돈, 채팅 한 줄로 초안 만들기'}
                 isDirty={() => hasChanges}
                 onBeforeNavigate={onClose}
                 onOpenAssistant={openAssistant}
               />
             ) : null}
 
-            {ledgerMonthKeysQuery.isLoading ? (
-              <NoticeBox variant="info" className="text-xs">
-                장부 월 목록을 불러오고 있어요.
-              </NoticeBox>
-            ) : null}
-            {ledgerMonthKeysQuery.isError ? (
-              <NoticeBox variant="info" className="text-xs">
-                장부 월 목록을 불러오지 못했어요. 다시 시도해 주세요.
-              </NoticeBox>
-            ) : null}
-            {ledgerMonthKeysQuery.isSuccess && createdMonthKeys.length === 0 ? (
-              <NoticeBox variant="info" className="text-xs">
-                먼저 결산에서 장부 월을 생성한 뒤 고정 거래를 등록할 수 있어요.
-              </NoticeBox>
-            ) : null}
-
             {kind === 'income' ? (
               <RecurringIncomeFields
                 manualEntry={!review && !rule}
                 ledgerId={settings.ledger.id}
-                form={formWithAvailableStartMonth}
-                createdMonthKeys={createdMonthKeys}
+                form={form}
                 setForm={setForm}
                 owners={owners}
                 activeAccounts={incomeDepositAccounts}
+                resolveDefaultPaymentMethod={!rule ? (ownerMemberId) => getDefaultDepositPaymentMethod(settings.assets, ownerMemberId) : undefined}
                 relatedAssets={incomeRelatedAssets}
                 taxEnabled={incomeTaxEnabled}
                 ownerTaxProfile={ownerTaxProfile}
                 retainedRecordBusinessId={retainedRecordBusinessId}
                 incomeTaxOpen={incomeTaxOpen}
-                onIncomeTaxOpenChange={setIncomeTaxOpen}
+                onIncomeTaxOpenChange={handleIncomeTaxOpenChange}
                 incomeNetTotal={incomeNetTotal}
                 invalid={invalid}
                 lineErrors={incomeLineErrors}
@@ -483,8 +432,7 @@ export const RecurringRuleDialog = ({
             ) : (
               <RecurringExpenseFields
                 ledgerId={settings.ledger.id}
-                form={formWithAvailableStartMonth}
-                createdMonthKeys={createdMonthKeys}
+                form={form}
                 setForm={setForm}
                 owners={owners}
                 ownerNameMap={ownerNameMap}
@@ -520,28 +468,10 @@ export const RecurringRuleDialog = ({
               />
             )}
 
-            {!rule ? (
-              kind === 'income' ? (
-                <Checkbox
-                  wrapperClassName="flex w-full rounded-xl border border-border bg-card px-3.5 py-3"
-                  checked={applyToExistingMonths}
-                  onCheckedChange={(checked) => setApplyToExistingMonths(checked === true)}
-                  label={`적용 시작월(${formatDisplayMonth(formatYearMonth(startMonth))}) 이후 수입 내역에도 바로 추가`}
-                />
-              ) : (
-                <Checkbox
-                  wrapperClassName="flex w-full rounded-xl border border-border bg-card px-3.5 py-3"
-                  disabled
-                  checked={false}
-                  label={`적용 시작월(${formatDisplayMonth(formatYearMonth(startMonth))}) 이후 지출 내역에도 바로 추가`}
-                />
-              )
-            ) : null}
-
             <NoticeBox variant="info" className="text-xs">
               {rule
-                ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 생성된 월의 내역은 바뀌지 않아요.'
-                : getCreateNoticeText(kind === 'income' ? '수입' : '지출', kind === 'income' && applyToExistingMonths, startMonth)}
+                ? '수정한 내용은 신규 생성 월부터 적용해요. 이미 등록된 내역은 바뀌지 않아요.'
+                : `추가된 고정 ${kind === 'income' ? '수입' : '지출'}은 신규 생성 월 장부에 자동 반영돼요.`}
             </NoticeBox>
           </div>
         </ResponsiveOverlayBody>
@@ -556,71 +486,12 @@ export const RecurringRuleDialog = ({
           <Button
             type="button"
             variant={kind === 'income' ? 'income' : 'expense'}
-            disabled={save.isPending || ledgerMonthKeysQuery.isLoading || ledgerMonthKeysQuery.isError || !startMonthIsValid || (!review && Boolean(rule) && !hasChanges)}
+            disabled={save.isPending || (!review && Boolean(rule) && !hasChanges)}
             onClick={() => void submit()}
           >
             {save.isPending ? '저장 중...' : applying ? '적용' : statusAction ? statusAction : rule || review ? '저장' : '추가'}
           </Button>
         </ResponsiveOverlayFooter>
-        {pendingBalanceConfirmation ? (
-          <Dialog open onOpenChange={(nextOpen) => !nextOpen && !save.isPending && setPendingBalanceConfirmation(false)}>
-            <DialogContent size="md" className="gap-0" onEscapeKeyDown={(event) => save.isPending && event.preventDefault()}>
-              <DialogHeader className="gap-2">
-                <DialogTitle>계좌 잔액에 반영할까요?</DialogTitle>
-                <DialogDescription>시작월 이후 생성할 입금 완료 수입의 잔액 반영 여부를 선택해 주세요.</DialogDescription>
-              </DialogHeader>
-              <DialogBody className="mt-4">
-                <section className="rounded-xl border border-border bg-card p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-foreground">{form.title.trim() || form.payer.trim() || '고정 수입'}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {backfillMonthCount}개월 입금 완료 수입 · {backfillAsset?.name ?? '입금 계좌 없음'}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-sm font-bold tabular-nums text-income">{formatWon(backfillBalanceDelta)}</p>
-                  </div>
-                  <div className="mt-2 border-t border-border/70 pt-1.5">
-                    <Checkbox
-                      label="계좌 잔액에 반영"
-                      disabled={!canReflectBackfill}
-                      checked={canReflectBackfill && reflectBackfillBalance}
-                      onCheckedChange={(checked) => setReflectBackfillBalance(checked === true)}
-                    />
-                    {canReflectBackfill && reflectBackfillBalance && backfillBalance !== null ? (
-                      <div className="mt-1 rounded-md border border-border bg-muted/50 p-2.5">
-                        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 tabular-nums">
-                          <span className="min-w-0 break-all text-left text-sm font-semibold">{formatWon(backfillBalance)}</span>
-                          <span aria-hidden="true" className="text-muted-foreground">
-                            →
-                          </span>
-                          <span className="min-w-0 break-all text-right text-base font-extrabold text-income">{formatWon(backfillBalance + backfillBalanceDelta)}</span>
-                        </div>
-                      </div>
-                    ) : null}
-                    {!canReflectBackfill ? <p className="mt-1 text-xs text-muted-foreground">입출금 계좌 잔액을 조회할 수 없어 내역만 추가할 수 있어요.</p> : null}
-                  </div>
-                </section>
-              </DialogBody>
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setPendingBalanceConfirmation(false)}>
-                  취소
-                </Button>
-                <Button
-                  type="button"
-                  variant="income"
-                  disabled={save.isPending}
-                  onClick={() => {
-                    setPendingBalanceConfirmation(false);
-                    save.mutate({ reflectBalance: canReflectBackfill && reflectBackfillBalance });
-                  }}
-                >
-                  {save.isPending ? '저장 중...' : applying ? '적용' : '저장'}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        ) : null}
       </ResponsiveOverlayContent>
     </ResponsiveOverlay>
   );

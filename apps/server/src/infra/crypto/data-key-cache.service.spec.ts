@@ -60,7 +60,9 @@ describe('DataKeyCacheService', () => {
   it('rejects a substituted cached ciphertext and invalid cache context', async () => {
     const ledger = { ...context, scope: { kind: 'ledger' as const, id: ledgerOne } };
     await service.getKey(ledger);
-    const [key, value] = [...cached.entries()][0];
+    const [entry] = cached.entries();
+    if (!entry) throw new Error('캐시된 키가 없습니다.');
+    const [key, value] = entry;
     cached.set(key, Buffer.from(value, 'base64').subarray(0, 20).toString('base64'));
     await expect(service.getKey(ledger)).rejects.toThrow();
     await expect(service.getKey({ ...ledger, scope: { kind: 'account', id: ledgerOne } })).rejects.toThrow('Account scope');

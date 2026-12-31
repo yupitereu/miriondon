@@ -526,6 +526,76 @@
       "when": 1798270100000,
       "tag": "0074_other_asset_membership_gift_card",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798319100000,
+      "tag": "0075_card_plate_colors",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798319300000,
+      "tag": "0076_card_plate_neutral_grays",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798319500000,
+      "tag": "0077_card_plate_more_colors",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798329817853,
+      "tag": "0078_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798332046538,
+      "tag": "0079_monthly_expense_structure",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798421600000,
+      "tag": "0080_move_physical_assets_to_other_asset",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798444320000,
+      "tag": "0081_drop_recurring_rules_start_month",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798486680000,
+      "tag": "0082_add_recurring_rules_holiday_adjustment",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798500960000,
+      "tag": "0083_allow_cash_in_savings_deposit",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798586400000,
+      "tag": "0084_add_occurrence_card_points",
+      "breakpoints": true
     }
   ]
 }

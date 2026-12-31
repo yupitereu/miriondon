@@ -1,6 +1,6 @@
 'use client';
 
-import { CATEGORY_NATURE_LABELS, EXPENSE_PAYMENT_STATUS_LABELS, EXPENSE_PAYMENT_STATUS_OPTIONS, type ExpensePaymentStatusLabel } from '@repo/domain';
+import { CATEGORY_NATURE_LABELS, EXPENSE_PAYMENT_STATUS_LABELS, EXPENSE_PAYMENT_STATUS_OPTIONS, getKstDateParts, type ExpensePaymentStatusLabel } from '@repo/domain';
 import {
   EmptyState,
   FilterChipGroup,
@@ -16,16 +16,23 @@ import {
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Badge, Button, Card, SearchInput, Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn } from '@repo/ui-core';
-import { CalendarRange, ChevronRight, HandCoins, Plus, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
+import { CalendarRange, ChevronDown, ChevronRight, HandCoins, Lock, Plus, Repeat, SlidersHorizontal, WalletCards } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { MemberAvatar, type LedgerSummary } from '@/entities/ledger';
+import { MemberAvatar, PaymentMethodIcon, shouldShowLedgerMember, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { LedgerMonthPicker } from '@/features/settlement-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, ExpensesMonthlyResponseDto, LedgerMemberProfileDto } from '@/shared/types';
 import { AppShell } from '@/widgets/app-shell';
+
+const formatCompactWon = (amount: number) => {
+  const abs = Math.abs(amount);
+  if (abs >= 100_000_000) return `${(abs / 100_000_000).toFixed(abs % 100_000_000 === 0 ? 0 : 1)}억`;
+  if (abs >= 10_000) return `${(abs / 10_000).toFixed(abs % 10_000 === 0 ? 0 : 1)}만`;
+  return formatWon(abs);
+};
 
 type ExpenseKind = 'regular' | 'fixed' | 'installment';
 
@@ -52,6 +59,7 @@ type ExpenseRowViewModel = {
   categories: string[];
   savingLivingAmount: number;
   installmentLabel?: string;
+  paymentMethodKey: string;
   paymentMethodLabel: string;
   userMemberId: string;
   userName: string;
@@ -65,23 +73,30 @@ type ExpenseRowViewModel = {
   beforeDiscountAmount: number;
 };
 
-const renderExpenseAmount = ({ livingAmount, actualPaidAmount, recoveryTargetTotal }: ExpenseRowViewModel) => (
-  <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-    <span className="text-sm font-extrabold text-expense">{formatWon(livingAmount)}</span>
-    {recoveryTargetTotal > 0 ? (
-      <div className="flex flex-col items-end text-[11px] font-medium leading-tight text-muted-foreground">
-        <span>실결제 {formatWon(actualPaidAmount)}</span>
-        <span>회수 총액 {formatWon(recoveryTargetTotal)}</span>
-      </div>
-    ) : null}
-  </div>
-);
+const renderExpenseAmount = ({ record, livingAmount, recoveryTargetTotal, monthlyDiscount }: ExpenseRowViewModel, muted = false) => {
+  const cardPoints = Number(record.cardPoints ?? 0);
+  const benefitParts: string[] = [];
+  if (monthlyDiscount > 0) benefitParts.push(`할인 ${formatWon(monthlyDiscount)}`);
+  if (Number.isFinite(cardPoints) && cardPoints > 0) benefitParts.push(`적립 ${cardPoints.toLocaleString('ko-KR')}P`);
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+      <span className={cn('text-sm font-extrabold', muted ? 'text-expense/70' : 'text-expense')}>{formatWon(livingAmount)}</span>
+      {benefitParts.length > 0 || recoveryTargetTotal > 0 ? (
+        <div className="flex flex-col items-end text-[11px] font-medium leading-tight text-muted-foreground">
+          {benefitParts.length > 0 ? <span className="whitespace-nowrap">{benefitParts.join(' · ')}</span> : null}
+          {recoveryTargetTotal > 0 ? <span className="whitespace-nowrap">회수 {formatWon(recoveryTargetTotal)}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const formatDateLabel = (date: string) => (date.length >= 10 ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—');
 
 const renderInstallmentBadge = (installmentLabel?: string) =>
   installmentLabel ? (
-    <Badge variant="wine" className="shrink-0 tabular-nums" aria-label={`할부 ${installmentLabel}회차`}>
+    <Badge variant="wine" className="shrink-0 tabular-nums" aria-label={installmentLabel === '선결제' ? '할부 선결제' : `할부 ${installmentLabel}회차`}>
       {installmentLabel}
     </Badge>
   ) : null;
@@ -97,10 +112,63 @@ export type ExpensesViewProps = {
   onLedgerChange: (ledgerId: string) => void;
   onAddExpense: () => void;
   onEditExpense: (record: ExpenseOccurrenceRecordDto) => void;
+  fixedExpenseCount?: number;
+  fixedExpenseTotal?: number;
+  highlightedExpenseId?: string | null;
   overlays?: ReactNode;
 };
 
 /** 월별 지출 요약, 3종 관리 이동 카드, 다중 필터 및 지출 목록을 렌더링한다. */
+const UpcomingAccordion = ({ open, children }: { open: boolean; children: ReactNode }) => {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const prevOpenRef = useRef(open);
+  const [initialStyle] = useState(() => ({ height: open ? 'auto' : '0px' }));
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    const inner = innerRef.current;
+    if (!outer || !inner) return;
+    if (prevOpenRef.current === open) return;
+    prevOpenRef.current = open;
+
+    if (open) {
+      outer.style.height = '0px';
+      void outer.offsetHeight;
+      const targetHeight = `${inner.scrollHeight}px`;
+      const raf = requestAnimationFrame(() => {
+        outer.style.height = targetHeight;
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    outer.style.height = `${inner.scrollHeight}px`;
+    void outer.offsetHeight;
+    const raf = requestAnimationFrame(() => {
+      outer.style.height = '0px';
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  return (
+    <div
+      ref={outerRef}
+      aria-hidden={!open}
+      style={initialStyle}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'height' && open && outerRef.current) {
+          outerRef.current.style.height = 'auto';
+        }
+      }}
+      className={cn('overflow-hidden transition-[height,opacity] duration-200 ease-out motion-reduce:transition-none', open ? 'opacity-100' : 'opacity-0')}
+    >
+      <div ref={innerRef} inert={!open || undefined}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
 export const ExpensesView = ({
   data,
   memberProfiles,
@@ -112,6 +180,9 @@ export const ExpensesView = ({
   onLedgerChange,
   onAddExpense,
   onEditExpense,
+  fixedExpenseCount,
+  fixedExpenseTotal = 0,
+  highlightedExpenseId,
   overlays
 }: ExpensesViewProps) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -121,6 +192,7 @@ export const ExpensesView = ({
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(() => new Set());
   const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(() => new Set());
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [upcomingExpanded, setUpcomingExpanded] = useState(false);
 
   const categoryById = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
   const categoryByName = useMemo(() => new Map(data.categories.map((c) => [c.name, c])), [data.categories]);
@@ -130,15 +202,19 @@ export const ExpensesView = ({
 
   const rows = useMemo<ExpenseRowViewModel[]>(() => {
     const viewedMonthPrefix = `${periodMonth.year}-${String(periodMonth.month).padStart(2, '0')}`;
+    const seenApprovalExpenseIds = new Set<string>();
     return data.expenses.map((record) => {
       const isInstallment = record.installmentNo !== null;
-      const kind: ExpenseKind = isInstallment ? 'installment' : record.sourceKind === 'recurring' ? 'fixed' : 'regular';
-      const installmentLabel = isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}` : undefined;
+      const isInstallmentPayoff = typeof record.installmentTotalCount === 'number' && record.installmentTotalCount >= 2 && record.installmentNo === null;
+      const kind: ExpenseKind = isInstallment || isInstallmentPayoff ? 'installment' : record.sourceKind === 'recurring' ? 'fixed' : 'regular';
+      const installmentLabel = isInstallmentPayoff ? '선결제' : isInstallment && record.installmentTotalCount ? `${record.installmentNo}/${record.installmentTotalCount}` : undefined;
       const categoryItems = record.splits.map((s) => categoryById.get(s.categoryId)).filter((c): c is NonNullable<typeof c> => Boolean(c));
       const categoryNames = Array.from(new Set(categoryItems.map((c) => c.name)));
       const card = record.cardId ? cardById.get(record.cardId) : undefined;
       const asset = record.assetId ? accountById.get(record.assetId) : undefined;
-      const paymentMethodLabel = card ? card.displayName : (asset?.name ?? '결제 수단');
+      const isPrivateAsset = !card && Boolean(record.assetId) && !asset;
+      const paymentMethodKey = card ? `card:${card.id}` : asset ? `account:${asset.id}` : isPrivateAsset ? 'private-asset' : 'unknown';
+      const paymentMethodLabel = card ? card.displayName : asset ? asset.name : isPrivateAsset ? '비공개 자산' : '결제 수단';
       const userName = memberById.get(record.userMemberId)?.name ?? '구성원';
       const statusLabel = EXPENSE_PAYMENT_STATUS_LABELS[record.status];
 
@@ -146,7 +222,8 @@ export const ExpensesView = ({
       const totalDiscount = Number(record.cardDiscount) || 0;
       const months = Math.max(2, record.installmentTotalCount ?? 3);
       const round = record.installmentNo ?? 1;
-      const monthlyDiscount = isInstallment ? Math.floor(totalDiscount / months) + (round === 1 ? totalDiscount % months : 0) : totalDiscount;
+      const splitDiscount = record.splits.reduce((sum, split) => sum + (Number(split.discountAmount) || 0), 0);
+      const monthlyDiscount = record.splits.length > 0 ? splitDiscount : isInstallment ? Math.floor(totalDiscount / months) + (round === 1 ? totalDiscount % months : 0) : totalDiscount;
       const payable = Number(record.payableAmount) || 0;
       const recoveryTargetTotal = record.recoveries.reduce((sum, rec) => sum + (Number(rec.targetAmount) || 0), 0);
       const uncollectedAmount = record.recoveries.reduce((sum, rec) => sum + Math.max(0, (Number(rec.targetAmount) || 0) - (Number(rec.receivedAmount) || 0)), 0);
@@ -163,6 +240,12 @@ export const ExpensesView = ({
             ? Math.min(livingAmount, Math.round((rawSavingSplitTotal * livingAmount) / payable))
             : Math.min(livingAmount, rawSavingSplitTotal);
       const isApprovalMonth = record.transactionDate.startsWith(viewedMonthPrefix);
+      const countApprovedOnce =
+        !isInstallment && !isInstallmentPayoff
+          ? true
+          : isApprovalMonth && !seenApprovalExpenseIds.has(record.expenseId)
+            ? (seenApprovalExpenseIds.add(record.expenseId), true)
+            : false;
 
       return {
         record,
@@ -171,6 +254,7 @@ export const ExpensesView = ({
         categories: categoryNames.length > 0 ? categoryNames : ['기타'],
         savingLivingAmount,
         installmentLabel,
+        paymentMethodKey,
         paymentMethodLabel,
         userMemberId: record.userMemberId,
         userName,
@@ -179,7 +263,7 @@ export const ExpensesView = ({
         livingAmount,
         uncollectedAmount,
         recoveryTargetTotal,
-        approvedForMonth: !isInstallment || isApprovalMonth ? approved : 0,
+        approvedForMonth: countApprovedOnce ? approved : 0,
         monthlyDiscount,
         beforeDiscountAmount: payable + monthlyDiscount
       };
@@ -198,14 +282,53 @@ export const ExpensesView = ({
     [data.categories, rows]
   );
 
-  const methodOptions = useMemo(
-    () =>
-      mergeFilterOptions(
-        [...data.cards.filter((c) => c.status === 'active').map((c) => c.displayName), ...data.accounts.filter((a) => a.status === 'active').map((a) => a.name)],
-        rows.map((item) => item.paymentMethodLabel)
-      ),
-    [data.cards, data.accounts, rows]
-  );
+  const methodMetaByKey = useMemo(() => {
+    const map = new Map<string, { label: string; ownerMemberId?: string; visual?: PaymentMethodVisual }>();
+    for (const card of data.cards) {
+      map.set(`card:${card.id}`, {
+        label: card.displayName,
+        ownerMemberId: card.ownerMemberId,
+        visual: {
+          kind: 'card',
+          issuer: card.issuer,
+          plateColor: card.plateColor ?? null,
+          plateOrientation: card.plateOrientation ?? 'vertical'
+        }
+      });
+    }
+    for (const account of data.accounts) {
+      map.set(`account:${account.id}`, {
+        label: account.name,
+        ownerMemberId: account.ownerMemberId,
+        visual: { kind: account.subtype === 'cash' ? 'cash' : 'account', assetKind: account.kind }
+      });
+    }
+    return map;
+  }, [data.cards, data.accounts]);
+
+  const methodOptions = useMemo(() => {
+    const base = [
+      ...data.cards.filter((c) => c.status === 'active').map((c) => `card:${c.id}`),
+      ...data.accounts.filter((a) => a.status === 'active').map((a) => `account:${a.id}`)
+    ];
+    return mergeFilterOptions(
+      base,
+      rows.map((item) => item.paymentMethodKey)
+    );
+  }, [data.cards, data.accounts, rows]);
+
+  const duplicateMethodLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const key of methodOptions) {
+      const label = methodMetaByKey.get(key)?.label ?? (key === 'private-asset' ? '비공개 자산' : key === 'unknown' ? '결제 수단' : key);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [label, count] of counts) {
+      if (count > 1) dups.add(label);
+    }
+    return dups;
+  }, [methodOptions, methodMetaByKey]);
 
   const userOptions = useMemo(
     () =>
@@ -247,7 +370,10 @@ export const ExpensesView = ({
                 return <CategoryIconChip key={categoryName} name={categoryName} iconKey={meta?.iconKey} color={colorValue} className="ring-2 ring-card" />;
               })}
               {extraCount > 0 ? (
-                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-2 ring-card tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-2 ring-card tabular-nums"
+                >
                   +{extraCount}
                 </span>
               ) : null}
@@ -265,13 +391,47 @@ export const ExpensesView = ({
     return member ? <MemberAvatar ledgerId={activeLedgerId} memberId={member.id} size="xs" variant="compact" /> : <span>{option}</span>;
   };
 
+  const renderMethodOption = (option: string): ReactNode => {
+    if (option === 'private-asset') {
+      return (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="truncate">비공개 자산</span>
+        </span>
+      );
+    }
+    const meta = methodMetaByKey.get(option);
+    const label = meta?.label ?? (option === 'unknown' ? '결제 수단' : option);
+    const showOwner = duplicateMethodLabels.has(label) && Boolean(meta?.ownerMemberId);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {meta?.visual ? <PaymentMethodIcon kind={meta.visual.kind} assetKind={meta.visual.assetKind} issuer={meta.visual.issuer} label={label} plateColor={meta.visual.plateColor} plateOrientation={meta.visual.plateOrientation} /> : null}
+        <span className="truncate">{label}</span>
+        {showOwner && meta?.ownerMemberId ? <MemberAvatar ledgerId={activeLedgerId} memberId={meta.ownerMemberId} size="xs" variant="avatar" /> : null}
+      </span>
+    );
+  };
+
+  const renderStatusOption = (option: string): ReactNode => {
+    const tone = STATUS_CHIP_TONE[option as ExpensePaymentStatusLabel];
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {tone ? <PaymentStatusChip tone={tone} label={option} decorative /> : null}
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
+
+  const activeMemberIds = useMemo(() => (memberProfiles.length > 0 ? memberProfiles : data.members).map((member) => member.id), [data.members, memberProfiles]);
+  const showMemberColumn = memberProfiles.length > 1 || data.members.length > 1 || rows.some((item) => shouldShowLedgerMember(activeMemberIds, item.userMemberId));
+
   const filterGroups = [
     { key: 'kind', label: '구분', options: KIND_FILTER_OPTIONS, selected: selectedKinds, onChange: setSelectedKinds },
     { key: 'category', label: '지출 분류', options: categoryOptions, selected: selectedCategories, onChange: setSelectedCategories, renderOption: renderCategoryOption },
-    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods },
-    { key: 'user', label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption },
-    { key: 'status', label: '납부 상태', options: EXPENSE_PAYMENT_STATUS_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses }
-  ] as const;
+    { key: 'method', label: '결제 수단', options: methodOptions, selected: selectedMethods, onChange: setSelectedMethods, renderOption: renderMethodOption },
+    ...(showMemberColumn ? [{ key: 'user' as const, label: '실사용자', options: userOptions, selected: selectedUsers, onChange: setSelectedUsers, renderOption: renderUserOption }] : []),
+    { key: 'status', label: '납부 상태', options: EXPENSE_PAYMENT_STATUS_OPTIONS, selected: selectedStatuses, onChange: setSelectedStatuses, renderOption: renderStatusOption }
+  ];
 
   const handleResetDetailFilters = () => {
     setSelectedKinds(new Set());
@@ -292,7 +452,7 @@ export const ExpensesView = ({
       .filter((item) => {
         if (selectedKinds.size > 0 && !selectedKinds.has(EXPENSE_KIND_LABELS[item.kind])) return false;
         if (selectedCategories.size > 0 && !item.categories.some((cat) => selectedCategories.has(cat))) return false;
-        if (selectedMethods.size > 0 && !selectedMethods.has(item.paymentMethodLabel)) return false;
+        if (selectedMethods.size > 0 && !selectedMethods.has(item.paymentMethodKey)) return false;
         if (selectedUsers.size > 0 && !selectedUsers.has(item.userName)) return false;
         if (selectedStatuses.size > 0 && !selectedStatuses.has(item.statusLabel)) return false;
         if (!q) return true;
@@ -300,6 +460,16 @@ export const ExpensesView = ({
       })
       .sort((a, b) => b.record.transactionDate.localeCompare(a.record.transactionDate));
   }, [rows, selectedKinds, selectedCategories, selectedMethods, selectedUsers, selectedStatuses, searchQuery]);
+
+  const todayKst = getKstDateParts();
+  const todayKey = `${todayKst.year}-${String(todayKst.month).padStart(2, '0')}-${String(todayKst.day).padStart(2, '0')}`;
+  const upcomingExpenses = useMemo(
+    () => filteredExpenses.filter((item) => item.record.transactionDate > todayKey).sort((a, b) => a.record.transactionDate.localeCompare(b.record.transactionDate)),
+    [filteredExpenses, todayKey]
+  );
+  const completedExpenses = useMemo(() => filteredExpenses.filter((item) => item.record.transactionDate <= todayKey), [filteredExpenses, todayKey]);
+  const upcomingExpenseTotal = upcomingExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
+  const isUpcomingOpen = upcomingExpanded || hasActiveFilters || completedExpenses.length === 0;
 
   const livingExpenseTotal = filteredExpenses.reduce((sum, item) => sum + item.livingAmount, 0);
   const savingLivingTotal = filteredExpenses.reduce((sum, item) => sum + item.savingLivingAmount, 0);
@@ -315,15 +485,17 @@ export const ExpensesView = ({
     { approved: 0, beforeDiscount: 0, discount: 0, recovery: 0 }
   );
 
-  const navCards = [
+  const subNavCards = [
     {
       href: '/funds',
       label: '납부 관리',
       mobileValue: `준비 필요 ${prepareCount}건`,
       desktopValue: `준비 필요 ${prepareCount}건`,
       icon: WalletCards,
-      iconClass: 'bg-primary-tint text-primary',
-      valueClass: 'text-primary'
+      cardClass: 'border-primary/20 bg-linear-to-b from-primary-tint/35 to-card hover:border-primary/45 hover:from-primary-tint/55',
+      iconClass: 'bg-primary-tint text-primary ring-1 ring-inset ring-primary/15',
+      valueClass: 'text-primary',
+      chevronClass: 'group-hover:text-primary'
     },
     {
       href: '/installments',
@@ -331,17 +503,21 @@ export const ExpensesView = ({
       mobileValue: `진행중 ${data.activeInstallmentCount}건`,
       desktopValue: `진행중 ${data.activeInstallmentCount}건`,
       icon: CalendarRange,
-      iconClass: 'bg-muted text-foreground',
-      valueClass: 'text-muted-foreground'
+      cardClass: 'border-border/80 bg-linear-to-b from-muted/35 to-card hover:border-border-strong hover:from-muted/55',
+      iconClass: 'bg-muted text-foreground ring-1 ring-inset ring-border/70',
+      valueClass: 'text-muted-foreground',
+      chevronClass: 'group-hover:text-foreground'
     },
     {
-      href: '/receivables',
-      label: '1/N 정산',
-      mobileValue: formatWon(totalUncollected),
-      desktopValue: `미회수 ${formatWon(totalUncollected)}`,
-      icon: HandCoins,
-      iconClass: 'bg-positive-tint text-positive',
-      valueClass: 'text-positive'
+      href: '/expenses/fixed',
+      label: '고정 지출',
+      mobileValue: fixedExpenseCount == null ? '반복 설정' : fixedExpenseCount === 0 ? '0건' : `${fixedExpenseCount}건(${formatCompactWon(fixedExpenseTotal)})`,
+      desktopValue: fixedExpenseCount == null ? '반복 지출 설정' : fixedExpenseCount === 0 ? '등록 없음' : `${fixedExpenseCount}건(${formatWon(fixedExpenseTotal)})`,
+      icon: Repeat,
+      cardClass: 'border-warning/25 bg-linear-to-b from-warning-tint/35 to-card hover:border-warning/50 hover:from-warning-tint/55',
+      iconClass: 'bg-warning-tint text-warning ring-1 ring-inset ring-warning/20',
+      valueClass: 'text-warning',
+      chevronClass: 'group-hover:text-warning'
     }
   ] as const;
 
@@ -409,40 +585,59 @@ export const ExpensesView = ({
         ]}
       />
 
-      {/* 상단 3종 지출 관리 이동 카드 */}
-      <section aria-label="지출 세부 관리 이동" className="grid grid-cols-3 gap-2 md:gap-3">
-        {navCards.map((item) => {
-          const NavIcon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-strong bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] md:flex-row md:items-center md:gap-2 md:p-3 lg:gap-3 lg:p-4"
-            >
-              <div className="flex w-full items-center justify-between gap-1 md:hidden">
-                <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
-                  <NavIcon className="size-3.5" />
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-              </div>
-
-              <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
-                <span className={cn('hidden size-8 shrink-0 items-center justify-center rounded-xl md:inline-flex lg:size-10', item.iconClass)}>
-                  <NavIcon className="size-4 lg:size-5" />
-                </span>
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
-                  <span className={cn('text-[11px] font-semibold leading-snug break-keep tabular-nums md:hidden', item.valueClass)}>{item.mobileValue}</span>
-                  <span className={cn('hidden truncate text-xs font-semibold tabular-nums md:inline', item.valueClass)}>{item.desktopValue}</span>
+      {/* 상단 지출 관리 이동 카드: 모바일 핵심 3종 + 1/N 얇은 1줄, PC 4열 1줄 */}
+      <section aria-label="지출 세부 관리 이동" className="flex flex-col gap-2 md:gap-3 lg:grid lg:grid-cols-4">
+        <div className="grid grid-cols-3 gap-2 md:gap-3 lg:contents">
+          {subNavCards.map((item) => {
+            const NavIcon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  'group flex min-w-0 flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:flex-row md:items-center md:gap-2.5 md:p-3.5',
+                  item.cardClass
+                )}
+              >
+                <div className="flex w-full items-center justify-between gap-1 md:hidden">
+                  <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
+                    <NavIcon className="size-3.5" />
+                  </span>
+                  <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5', item.chevronClass)} />
                 </div>
-              </div>
 
-              <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary md:inline-flex lg:size-7">
-                <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-              </span>
-            </Link>
-          );
-        })}
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+                  <span className={cn('hidden size-9 shrink-0 items-center justify-center rounded-lg md:inline-flex', item.iconClass)}>
+                    <NavIcon className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
+                    <span className={cn('text-[11px] font-semibold leading-snug break-keep tabular-nums md:hidden', item.valueClass)}>{item.mobileValue}</span>
+                    <span className={cn('hidden truncate text-xs font-semibold tabular-nums md:inline', item.valueClass)}>{item.desktopValue}</span>
+                  </div>
+                </div>
+
+                <ChevronRight className={cn('hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block', item.chevronClass)} />
+              </Link>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/receivables"
+          className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-positive/20 bg-linear-to-b from-positive-tint/35 to-card px-3 py-2 text-left transition-colors hover:border-positive/45 hover:from-positive-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary lg:p-3.5"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-positive-tint text-positive ring-1 ring-inset ring-positive/15 lg:size-9">
+              <HandCoins className="size-3.5 lg:size-4" />
+            </span>
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-2 lg:flex-col lg:items-start lg:gap-0.5">
+              <span className="truncate text-xs font-bold text-foreground md:text-sm">1/N 정산</span>
+              <span className="shrink-0 text-[11px] font-semibold text-positive tabular-nums md:text-xs">미회수 {formatWon(totalUncollected)}</span>
+            </div>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-positive" />
+        </Link>
       </section>
 
       <SearchFilterToolbar
@@ -455,7 +650,7 @@ export const ExpensesView = ({
             onClick={() => setMobileFilterOpen(true)}
             className={cn(
               'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-              selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+              selectedFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
             )}
           >
             <SlidersHorizontal className="size-4 shrink-0" />
@@ -489,18 +684,9 @@ export const ExpensesView = ({
           title="지출 목록"
           count={filteredExpenses.length}
           trailing={
-            <>
-              <Button asChild variant="outline" size="sm" aria-label="고정 지출 설정" className="relative px-3 after:absolute after:-inset-y-1.5 after:inset-x-0">
-                <Link href="/settings/fixed#fixed-expense">
-                  <Settings />
-                  <span className="md:hidden">고정</span>
-                  <span className="hidden md:inline">고정 지출</span>
-                </Link>
-              </Button>
-              <Button variant="expense" size="sm" onClick={onAddExpense}>
-                <Plus className="size-4" /> 추가
-              </Button>
-            </>
+            <Button variant="expense" size="sm" onClick={onAddExpense}>
+              <Plus className="size-4" /> 추가
+            </Button>
           }
         />
 
@@ -520,8 +706,88 @@ export const ExpensesView = ({
           <>
             {/* Mobile Date-Grouped Rows (< 768px) */}
             <div className="md:hidden">
+              {upcomingExpenses.length > 0 ? (
+                <section aria-label="남은 예정 지출" className={cn(completedExpenses.length > 0 && 'border-b-2 border-border-strong/45')}>
+                  <button
+                    type="button"
+                    aria-expanded={isUpcomingOpen}
+                    onClick={() => setUpcomingExpanded((prev) => !prev)}
+                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 border-b border-border/70 bg-muted/35 px-list-x py-2.5 text-left transition-colors hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Badge variant="neutral" size="sm">
+                        예정
+                      </Badge>
+                      <span className="truncate text-xs font-bold text-foreground/80">남은 예정 지출</span>
+                      <span className="text-xs font-semibold text-muted-foreground tabular-nums">{upcomingExpenses.length}건</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-extrabold text-expense/75 tabular-nums">{formatWon(upcomingExpenseTotal)}</span>
+                      <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none', isUpcomingOpen && 'rotate-180')} />
+                    </div>
+                  </button>
+
+                  <UpcomingAccordion open={isUpcomingOpen}>
+                      {Array.from(
+                        upcomingExpenses.reduce((groups, item) => {
+                          const list = groups.get(item.dateLabel) ?? [];
+                          list.push(item);
+                          groups.set(item.dateLabel, list);
+                          return groups;
+                        }, new Map<string, ExpenseRowViewModel[]>())
+                      ).map(([dateLabel, dateItems]) => (
+                        <section key={`upcoming-${dateLabel}`} aria-label={`${dateLabel} 예정 지출 내역`} className="border-t border-border/70 first:border-t-0">
+                          <div className="border-b border-border/50 bg-muted/45 px-list-x py-1.5 text-xs font-semibold text-muted-foreground tabular-nums">{dateLabel} 예정</div>
+                          <div className="divide-y divide-border/70">
+                            {dateItems.map((item) => (
+                              <button
+                                key={item.record.id}
+                                type="button"
+                                onClick={() => onEditExpense(item.record)}
+                                data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                                className={cn(
+                                  'flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary',
+                                  item.record.id === highlightedExpenseId ? 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25' : 'bg-muted/20'
+                                )}
+                              >
+                                <span className="opacity-75">{renderCategoryIconStack(item.categories)}</span>
+                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <span className="truncate text-sm font-semibold text-foreground/70">{item.record.merchant}</span>
+                                    <Badge variant="neutral" size="sm" className="shrink-0">
+                                      예정
+                                    </Badge>
+                                    {renderInstallmentBadge(item.installmentLabel)}
+                                  </div>
+                                  {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground/85">{item.record.memo}</span> : null}
+                                  <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground/85">
+                                    {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? (
+                                      <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                                    ) : item.paymentMethodKey === 'private-asset' ? (
+                                      <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                                    ) : (() => {
+                                      const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                                      return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                                    })()}
+                                    <span className="truncate">{item.paymentMethodLabel}</span>
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  {renderExpenseAmount(item, true)}
+                                  {renderExpenseStatus(item.statusLabel)}
+                                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/50" />
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      ))}
+                  </UpcomingAccordion>
+                </section>
+              ) : null}
+
               {Array.from(
-                filteredExpenses.reduce((groups, item) => {
+                completedExpenses.reduce((groups, item) => {
                   const list = groups.get(item.dateLabel) ?? [];
                   list.push(item);
                   groups.set(item.dateLabel, list);
@@ -536,7 +802,11 @@ export const ExpensesView = ({
                         key={item.record.id}
                         type="button"
                         onClick={() => onEditExpense(item.record)}
-                        className="flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary"
+                        data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                        className={cn(
+                          'flex min-h-21 w-full cursor-pointer items-center gap-3 px-list-x py-list-y text-left transition-colors duration-500 hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-primary',
+                          item.record.id === highlightedExpenseId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25'
+                        )}
                       >
                         {renderCategoryIconStack(item.categories)}
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -546,7 +816,12 @@ export const ExpensesView = ({
                           </div>
                           {item.record.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{item.record.memo}</span> : null}
                           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                            {shouldShowLedgerMember(activeMemberIds, item.userMemberId) ? (
+                              <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                            ) : (() => {
+                              const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                              return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                            })()}
                             <span className="truncate">{item.paymentMethodLabel}</span>
                           </div>
                         </div>
@@ -562,37 +837,141 @@ export const ExpensesView = ({
               ))}
             </div>
 
-            {/* Tablet / PC Table (>= 768px) */}
+            {/* Tablet / PC Table (>= 768px) — 예정 지출과 결제 내역을 같은 thead 아래에 정렬 */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full table-fixed border-collapse text-sm">
-                <thead>
+                <thead className="bg-muted/30">
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th scope="col" className="w-16 px-2 py-3 text-center font-medium whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap lg:w-16">
                       날짜
                     </th>
-                    <th scope="col" className="w-28 px-2 py-3 text-center font-medium whitespace-nowrap">
+                    <th scope="col" className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap xl:w-28">
                       분류
                     </th>
                     <th scope="col" className="px-3 py-3 text-left font-medium">
                       내역
                     </th>
-                    <th scope="col" className="w-36 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-44">
-                      지출 수단 · 구성원
+                    <th scope="col" className="w-32 px-3 py-3 text-left font-medium whitespace-nowrap lg:w-36 xl:w-44">
+                      지출 수단
                     </th>
-                    <th scope="col" className="w-28 px-3 py-3 text-right font-medium whitespace-nowrap">
+                    {showMemberColumn ? (
+                      <th scope="col" className="w-14 px-2 py-3 text-center font-medium whitespace-nowrap xl:w-24">
+                        실사용자
+                      </th>
+                    ) : null}
+                    <th scope="col" className="w-32 px-3 py-3 text-right font-medium whitespace-nowrap lg:w-36">
                       지출 금액
                     </th>
-                    <th scope="col" className="w-16 py-3 pl-2 pr-4 text-center font-medium whitespace-nowrap">
+                    <th scope="col" className="w-12 py-3 pl-2 pr-4 text-center font-medium whitespace-nowrap lg:w-16">
                       상태
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filteredExpenses.map((item) => (
-                    <tr key={item.record.id} onClick={() => onEditExpense(item.record)} className="cursor-pointer transition-colors hover:bg-muted/40">
+                  {upcomingExpenses.length > 0 ? (
+                    <tr className="bg-muted/35 hover:bg-muted/55">
+                      <td colSpan={showMemberColumn ? 7 : 6} className="p-0">
+                        <button
+                          type="button"
+                          aria-expanded={isUpcomingOpen}
+                          onClick={() => setUpcomingExpanded((prev) => !prev)}
+                          className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Badge variant="neutral" size="sm">
+                              예정
+                            </Badge>
+                            <span className="text-xs font-bold text-foreground/80">남은 예정 지출</span>
+                            <span className="text-xs font-semibold text-muted-foreground tabular-nums">{upcomingExpenses.length}건</span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-sm font-extrabold text-expense/75 tabular-nums">{formatWon(upcomingExpenseTotal)}</span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={cn('size-4 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none', isUpcomingOpen && 'rotate-180')}
+                            />
+                          </div>
+                        </button>
+                      </td>
+                    </tr>
+                  ) : null}
+
+                  {isUpcomingOpen
+                    ? upcomingExpenses.map((item) => (
+                        <tr
+                          key={item.record.id}
+                          onClick={() => onEditExpense(item.record)}
+                          data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                          className={cn(
+                            'cursor-pointer transition-colors duration-500 hover:bg-muted/40 animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none',
+                            item.record.id === highlightedExpenseId ? 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25' : 'bg-muted/20'
+                          )}
+                        >
+                          <td className="px-2 py-3.5 text-center text-xs font-semibold text-muted-foreground tabular-nums whitespace-nowrap">{item.dateLabel}</td>
+                          <td className="px-2 py-3.5 text-center align-middle text-xs font-medium text-foreground/75">
+                            <div className="flex justify-center opacity-80 xl:hidden">{renderCategoryIconStack(item.categories)}</div>
+                            <div className="hidden flex-col items-start gap-1 pl-1 opacity-80 xl:flex">
+                              {item.categories.map((category) => (
+                                <span key={category} className="inline-flex max-w-full min-w-0">
+                                  {renderCategoryChip(category, 'xs')}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="min-w-0 px-3 py-3.5">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-semibold text-foreground/70">{item.record.merchant}</span>
+                                <Badge variant="neutral" size="sm" className="shrink-0">
+                                  예정
+                                </Badge>
+                                {renderInstallmentBadge(item.installmentLabel)}
+                              </div>
+                              {item.record.memo ? <span className="truncate text-xs text-muted-foreground/85">{item.record.memo}</span> : null}
+                            </div>
+                          </td>
+                          <td className="min-w-0 px-3 py-3.5">
+                            <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground/70">
+                              {item.paymentMethodKey === 'private-asset' ? (
+                                <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                              ) : (() => {
+                                const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                                return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                              })()}
+                              <span className="truncate">{item.paymentMethodLabel}</span>
+                            </p>
+                          </td>
+                          {showMemberColumn ? (
+                            <td className="px-2 py-3.5 text-center whitespace-nowrap opacity-85">
+                              <span className="inline-flex justify-center xl:hidden">
+                                <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                              </span>
+                              <span className="hidden justify-center xl:inline-flex">
+                                <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="compact" />
+                              </span>
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-3.5 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item, true)}</td>
+                          <td className="py-3.5 pl-2 pr-4 text-center whitespace-nowrap">{renderExpenseStatus(item.statusLabel)}</td>
+                        </tr>
+                      ))
+                    : null}
+
+                  {completedExpenses.map((item, index) => (
+                    <tr
+                      key={item.record.id}
+                      onClick={() => onEditExpense(item.record)}
+                      data-highlighted={item.record.id === highlightedExpenseId || undefined}
+                      className={cn(
+                        'cursor-pointer transition-colors duration-500 hover:bg-muted/40',
+                        index === 0 && upcomingExpenses.length > 0 && 'border-t-2 border-border-strong/50',
+                        item.record.id === highlightedExpenseId && 'bg-primary-tint/70 ring-1 ring-inset ring-primary/25'
+                      )}
+                    >
                       <td className="px-2 py-4 text-center text-xs font-semibold text-foreground/70 tabular-nums whitespace-nowrap">{item.dateLabel}</td>
                       <td className="px-2 py-4 text-center align-middle text-xs font-medium text-foreground">
-                        <div className="flex flex-col items-start gap-1 pl-1">
+                        <div className="flex justify-center xl:hidden">{renderCategoryIconStack(item.categories)}</div>
+                        <div className="hidden flex-col items-start gap-1 pl-1 xl:flex">
                           {item.categories.map((category) => (
                             <span key={category} className="inline-flex max-w-full min-w-0">
                               {renderCategoryChip(category, 'xs')}
@@ -610,13 +989,24 @@ export const ExpensesView = ({
                         </div>
                       </td>
                       <td className="min-w-0 px-3 py-4">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <p className="truncate text-xs font-medium text-foreground">{item.paymentMethodLabel}</p>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="compact" />
-                          </div>
-                        </div>
+                        <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+                          {(() => {
+                            const visual = methodMetaByKey.get(item.paymentMethodKey)?.visual;
+                            return visual ? <PaymentMethodIcon kind={visual.kind} assetKind={visual.assetKind} issuer={visual.issuer} label={item.paymentMethodLabel} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                          })()}
+                          <span className="truncate">{item.paymentMethodLabel}</span>
+                        </p>
                       </td>
+                      {showMemberColumn ? (
+                        <td className="px-2 py-4 text-center whitespace-nowrap">
+                          <span className="inline-flex justify-center xl:hidden">
+                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="avatar" />
+                          </span>
+                          <span className="hidden justify-center xl:inline-flex">
+                            <MemberAvatar ledgerId={activeLedgerId} memberId={item.userMemberId} size="xs" variant="compact" />
+                          </span>
+                        </td>
+                      ) : null}
                       <td className="px-3 py-4 text-right tabular-nums whitespace-nowrap">{renderExpenseAmount(item)}</td>
                       <td className="py-4 pl-2 pr-4 text-center whitespace-nowrap">{renderExpenseStatus(item.statusLabel)}</td>
                     </tr>
@@ -633,7 +1023,7 @@ export const ExpensesView = ({
         <SheetContent side="bottom">
           <SheetHeader>
             <SheetTitle>상세 검색</SheetTitle>
-            <SheetDescription>분류·결제 수단·실사용자·납부 상태를 선택해 좁혀 볼 수 있어요.</SheetDescription>
+            <SheetDescription>{showMemberColumn ? '분류·결제 수단·실사용자·납부 상태를 선택해 좁혀 볼 수 있어요.' : '분류·결제 수단·납부 상태를 선택해 좁혀 볼 수 있어요.'}</SheetDescription>
           </SheetHeader>
           <SheetBody className="max-h-[60dvh] gap-4 overflow-y-auto pb-1">
             {filterGroups.map((group) => (

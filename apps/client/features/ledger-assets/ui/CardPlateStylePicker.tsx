@@ -1,7 +1,7 @@
 'use client';
 
-import { CARD_PLATE_COLOR_OPTIONS, CARD_PLATE_LABEL_MAX_LENGTH, CARD_PLATE_ORIENTATION_OPTIONS, type CardPlateColor, type CardPlateOrientation } from '@repo/domain';
-import { cn } from '@repo/ui-core';
+import { CARD_PLATE_COLOR_OPTIONS, CARD_PLATE_LABEL_LINE_MAX_LENGTH, CARD_PLATE_ORIENTATION_OPTIONS, type CardPlateColor, type CardPlateOrientation } from '@repo/domain';
+import { Input, cn } from '@repo/ui-core';
 import { Check, RectangleHorizontal, RectangleVertical } from 'lucide-react';
 import { useId } from 'react';
 
@@ -31,8 +31,16 @@ export const CardPlateStylePicker = ({
   onOrientationChange: (orientation: CardPlateOrientation) => void;
   onLabelChange: (label: string) => void;
 }) => {
-  const labelInputId = useId();
+  const labelLine1Id = useId();
+  const labelLine2Id = useId();
   const issuerDefault = getIssuerPlateStyle(issuer);
+  const [line1 = '', line2 = ''] = label.replace(/\r\n/g, '\n').split('\n');
+
+  const updateLabelLines = (nextLine1: string, nextLine2: string) => {
+    const clean1 = nextLine1.replace(/[\r\n]/g, '').slice(0, CARD_PLATE_LABEL_LINE_MAX_LENGTH);
+    const clean2 = nextLine2.replace(/[\r\n]/g, '').slice(0, CARD_PLATE_LABEL_LINE_MAX_LENGTH);
+    onLabelChange(clean2 ? `${clean1}\n${clean2}` : clean1);
+  };
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
@@ -70,31 +78,39 @@ export const CardPlateStylePicker = ({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={labelInputId} className="text-[11px] font-medium text-muted-foreground">
-          플레이트 레이블 <span className="text-muted-foreground/70">(최대 2줄 · 비워두면 {issuerDefault.brandShort})</span>
-        </label>
-        <textarea
-          id={labelInputId}
-          rows={2}
-          maxLength={CARD_PLATE_LABEL_MAX_LENGTH}
-          placeholder={`예: ${issuerDefault.brandShort}\n생활비`}
-          value={label}
-          onChange={(event) => {
-            const next = event.target.value.replace(/\r\n/g, '\n').split('\n').slice(0, 2).join('\n');
-            onLabelChange(next);
-          }}
-          className="flex w-full resize-none rounded-lg border border-border-strong bg-card px-3 py-2 text-sm leading-snug text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            플레이트 레이블 <span className="text-muted-foreground/70">(줄당 최대 {CARD_PLATE_LABEL_LINE_MAX_LENGTH}자 · 비워두면 {issuerDefault.brandShort})</span>
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Input
+            id={labelLine1Id}
+            aria-label="플레이트 레이블 첫째 줄"
+            maxLength={CARD_PLATE_LABEL_LINE_MAX_LENGTH}
+            placeholder={`1줄 (예: ${issuerDefault.brandShort})`}
+            value={line1}
+            onChange={(event) => updateLabelLines(event.target.value, line2)}
+          />
+          <Input
+            id={labelLine2Id}
+            aria-label="플레이트 레이블 둘째 줄"
+            maxLength={CARD_PLATE_LABEL_LINE_MAX_LENGTH}
+            placeholder="2줄 (예: 생활비)"
+            value={line2}
+            onChange={(event) => updateLabelLines(line1, event.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-muted-foreground">색상</span>
-        <div role="group" aria-label="카드 플레이트 색상" className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-muted-foreground">색상</span>
           <button
             type="button"
-            aria-label="카드사 기본 색상"
+            aria-label="카드사 컬러"
             aria-pressed={color === null}
-            title="카드사 기본"
+            title="카드사 컬러"
             onClick={() => onColorChange(null)}
             className={cn(
               'relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border bg-card px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
@@ -102,9 +118,20 @@ export const CardPlateStylePicker = ({
             )}
           >
             <span className={cn('size-3.5 rounded-full bg-linear-to-br ring-1 ring-inset', issuerDefault.isLight ? 'ring-slate-900/15' : 'ring-white/25', issuerDefault.gradientClass)} />
-            <span>기본</span>
+            <span>카드사 컬러</span>
           </button>
-          {CARD_PLATE_COLOR_OPTIONS.map((option) => {
+        </div>
+        <div role="group" aria-label="카드 플레이트 색상" className="grid w-full grid-cols-6 justify-items-center gap-y-2.5 sm:grid-cols-9 md:grid-cols-12">
+          {(
+            [
+              'obsidian', 'charcoal', 'slate', 'ash', 'cloud', 'silver', 'pearl', 'sand', 'champagne',
+              'espresso', 'bronze', 'tangerine', 'amber', 'mustard', 'lemon', 'lime', 'olive', 'forest',
+              'wine', 'rose', 'crimson', 'scarlet', 'coral', 'blush', 'plum', 'violet', 'lavender',
+              'navy', 'indigo', 'ocean', 'sky', 'aqua', 'teal', 'emerald', 'mint', 'sage'
+            ] as const
+          ).map((value) => {
+            const option = CARD_PLATE_COLOR_OPTIONS.find((item) => item.value === value);
+            if (!option) return null;
             const preset = CARD_PLATE_PRESETS[option.value];
             const active = color === option.value;
             return (

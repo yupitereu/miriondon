@@ -1,16 +1,122 @@
 'use client';
 
-import { Badge, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@repo/ui-core';
+import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
+import { Badge, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
+import { Banknote, BookText, Vault } from 'lucide-react';
 
 import { MemberAvatar } from './MemberAvatar';
+
+import { CARD_PLATE_PRESETS, getIssuerPlateStyle } from '@/entities/card';
+
+export type PaymentMethodVisual = {
+  kind: 'card' | 'account' | 'cash';
+  assetKind?: string;
+  issuer?: string;
+  plateColor?: string | null;
+  plateOrientation?: CardPlateOrientation;
+};
 
 export type PaymentMethodSelectOption = {
   value: string;
   label: string;
   ownerMemberId?: string | null;
   kind?: 'card' | 'account' | 'cash';
+  assetKind?: string;
   recommended?: boolean;
+  issuer?: string;
+  plateColor?: string | null;
+  plateOrientation?: CardPlateOrientation;
 };
+
+export const PaymentMethodIcon = ({
+  kind,
+  assetKind,
+  issuer,
+  label,
+  plateColor,
+  plateOrientation
+}: {
+  kind?: 'card' | 'account' | 'cash';
+  assetKind?: string;
+  issuer?: string;
+  label?: string;
+  plateColor?: string | null;
+  plateOrientation?: CardPlateOrientation;
+}) => {
+  if (kind === 'card') {
+    const issuerStyle = getIssuerPlateStyle(issuer || label);
+    const preset = plateColor && plateColor in CARD_PLATE_PRESETS ? CARD_PLATE_PRESETS[plateColor as CardPlateColor] : null;
+    const style = preset ?? issuerStyle;
+    const isHorizontal = plateOrientation === 'horizontal';
+
+    return (
+      <span className="inline-flex h-5 w-[22px] shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          className={cn(
+            'relative inline-flex rounded-[2px] bg-linear-to-br shadow-2xs ring-1 ring-inset',
+            style.isLight ? 'ring-slate-900/15' : 'ring-white/25',
+            style.gradientClass,
+            isHorizontal ? 'h-[13px] w-[20px]' : 'h-[19px] w-[13px]'
+          )}
+        >
+          <span
+            className={cn(
+              'absolute rounded-[0.5px]',
+              style.isLight ? 'bg-slate-900/20' : 'bg-white/40',
+              isHorizontal ? 'top-1/2 right-1 h-[3px] w-[4px] -translate-y-1/2' : 'top-[3px] left-1/2 h-[4px] w-[3px] -translate-x-1/2'
+            )}
+          />
+        </span>
+      </span>
+    );
+  }
+
+  if (kind === 'account') {
+    const isSavings = assetKind === 'savings_deposit';
+    const Icon = isSavings ? Vault : BookText;
+    return (
+      <span className="inline-flex h-5 w-[22px] shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          className={cn(
+            'inline-flex size-5 items-center justify-center rounded-md ring-1 ring-inset',
+            isSavings ? 'bg-positive-tint text-positive ring-positive/15' : 'bg-primary-tint text-primary ring-primary/15'
+          )}
+        >
+          <Icon className="size-3" />
+        </span>
+      </span>
+    );
+  }
+
+  if (kind === 'cash') {
+    const isSavings = assetKind === 'savings_deposit';
+    return (
+      <span className="inline-flex h-5 w-[22px] shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          className={cn(
+            'inline-flex size-5 items-center justify-center rounded-md ring-1 ring-inset',
+            isSavings ? 'bg-positive-tint text-positive ring-positive/15' : 'bg-primary-tint text-primary ring-primary/15'
+          )}
+        >
+          <Banknote className="size-3" />
+        </span>
+      </span>
+    );
+  }
+
+  return null;
+};
+
+const renderOptionIcon = (option: PaymentMethodSelectOption) => (
+  <PaymentMethodIcon
+    kind={option.kind}
+    assetKind={option.assetKind}
+    issuer={option.issuer}
+    label={option.label}
+    plateColor={option.plateColor}
+    plateOrientation={option.plateOrientation}
+  />
+);
 
 const renderOptionLabel = (option: PaymentMethodSelectOption, ownerPrefix: string) => {
   const match = option.kind === 'card' ? option.label.match(/^(.*?)(\([^)]+\))$/) : null;
@@ -70,7 +176,7 @@ export const PaymentMethodSelect = ({
     }
     return 0;
   });
-  const shouldGroupByOwner = orderedGroups.length > 1;
+  const shouldGroupByOwner = orderedGroups.filter(([ownerKey]) => Boolean(ownerKey)).length > 1;
 
   const renderItem = (option: PaymentMethodSelectOption, list: readonly PaymentMethodSelectOption[], groupedMode: boolean) => {
     const hasDuplicateLabel = !groupedMode && list.some((other) => other.value !== option.value && other.label === option.label);
@@ -79,8 +185,8 @@ export const PaymentMethodSelect = ({
 
     return (
       <SelectItem key={option.value} value={option.value}>
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          {!groupedMode && option.ownerMemberId ? <MemberAvatar ledgerId={ledgerId} memberId={option.ownerMemberId} size="xs" variant="avatar" /> : null}
+        <span className="inline-flex min-w-0 items-center gap-2">
+          {renderOptionIcon(option)}
           <span className="truncate">{renderOptionLabel(option, ownerPrefix)}</span>
           {option.recommended ? (
             <Badge variant="wine" size="sm" className="shrink-0">

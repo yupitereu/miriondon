@@ -13,7 +13,7 @@ import { AssetDeactivationBlockDialog } from './AssetDeactivationBlockDialog';
 import { AssetDetailsFields } from './AssetDetailsFields';
 
 import { assetStatesQueryKey, assetsOverviewQueryKey, getAssetBalance, updateAssetState } from '@/entities/asset';
-import { useLedgerMemberProfiles } from '@/entities/ledger';
+import { hasLedgerSettingsMultipleParticipants, useLedgerMemberProfiles } from '@/entities/ledger';
 import { apiClient } from '@/shared/api';
 import { useAssistantConfirmation } from '@/shared/lib';
 import type { AssetStateDto, LedgerAssetUpdatedDto, LedgerSettingsResponseDto } from '@/shared/types';
@@ -27,6 +27,7 @@ export const AssetEditDialog = ({
   asset,
   assetState,
   settings,
+  onSaved,
   onClose
 }: {
   confirmDeleteOnOpen?: boolean;
@@ -34,11 +35,12 @@ export const AssetEditDialog = ({
   asset: Asset;
   assetState: AssetStateDto;
   settings: LedgerSettingsResponseDto;
+  onSaved?: (info: { id: string; label: string; isLiability: boolean }) => void;
   onClose: () => void;
 }) => {
   const ledgerId = settings.ledger.id;
   const queryClient = useQueryClient();
-  const canSwitchBankAccountKind = asset.subtype === 'bank_account' && (asset.kind === 'cash_account' || asset.kind === 'savings_deposit');
+  const canSwitchLiquidAccountKind = (asset.subtype === 'bank_account' || asset.subtype === 'cash') && (asset.kind === 'cash_account' || asset.kind === 'savings_deposit');
   const [kind, setKind] = useState(asset.kind);
   const [ownerMemberId, setOwnerMemberId] = useState(asset.ownerMemberId);
   const [initialVersion] = useState(assetState.version);
@@ -50,7 +52,9 @@ export const AssetEditDialog = ({
   const [deactivationBlock, setDeactivationBlock] = useState<AssetDeactivationBlockInfo | null>(null);
   const memberProfiles = useLedgerMemberProfiles(ledgerId);
   const profileById = new Map(memberProfiles.data?.profiles.map((profile) => [profile.id, profile]) ?? []);
-  const canTogglePrivate = asset.ownerMemberId === settings.ledger.memberId;
+  const canTogglePrivate =
+    (hasLedgerSettingsMultipleParticipants(settings) || Boolean(asset.isPrivate)) && asset.ownerMemberId === settings.ledger.memberId && ownerMemberId === settings.ledger.memberId;
+  const canChangeOwner = settings.ledger.role !== 'member' && !asset.isPrivate && !isPrivate && [...settings.members, ...settings.outsiders].length > 1;
   const hasChanges =
     kind !== asset.kind ||
     name.trim() !== asset.name ||
@@ -96,7 +100,8 @@ export const AssetEditDialog = ({
       }),
     onSuccess: async ({ data }) => {
       await applyAssetSettings(data.version);
-      toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
+      if (onSaved) onSaved({ id: asset.id, label: name.trim() || asset.name, isLiability: kind === 'liability' });
+      else toast({ title: asset.kind === 'liability' ? '부채 정보를 저장했어요' : '자산 정보를 저장했어요' });
     },
     onError: (error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) return;
@@ -253,16 +258,16 @@ export const AssetEditDialog = ({
         <AssetDetailsFields
           ledgerId={ledgerId}
           value={{ kind, subtype: asset.subtype, ownerMemberId, name, institution, memo }}
-          kindOptions={canSwitchBankAccountKind ? ASSET_GROUPS.filter((group) => group.value === 'cash_account' || group.value === 'savings_deposit') : ASSET_GROUPS}
+          kindOptions={canSwitchLiquidAccountKind ? ASSET_GROUPS.filter((group) => group.value === 'cash_account' || group.value === 'savings_deposit') : ASSET_GROUPS}
           subtypeOptions={ASSET_SUBTYPES[kind] ?? []}
           ownerOptions={owners}
-          kindDisabled={!canSwitchBankAccountKind}
+          kindDisabled={!canSwitchLiquidAccountKind}
           subtypeDisabled
-          ownerDisabled
+          ownerDisabled={!canChangeOwner}
           nameInvalid={nameInvalid}
           isEdit
           onChangeKind={(nextKind) => {
-            if (canSwitchBankAccountKind) setKind(nextKind);
+            if (canSwitchLiquidAccountKind) setKind(nextKind);
           }}
           onChangeSubtype={() => {}}
           onChangeOwner={setOwnerMemberId}
@@ -285,11 +290,30 @@ export const AssetEditDialog = ({
                   description={
                     privateBlocked
                       ? '연결된 카드 또는 고정 거래가 있어 비공개로 전환할 수 없어요.'
-                      : '나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래·결산·AI에서 제외돼요.'
+                      : '나만 자산 관리·현황에서 볼 수 있고 기본 자산 합계·거래 선택·AI에서 제외돼요. 기존 지출·회수 내역의 계좌명은 다른 구성원에게 ‘비공개 자산’으로 표시돼요.'
                   }
                   checked={isPrivate}
                   disabled={busy || privateBlocked}
-                  onCheckedChange={(checked) => setIsPrivate(checked === true)}
+                  onCheckedChange={(checked) => {
+                    const nextChecked = checked === true;
+                    if (!asset.isPrivate && nextChecked) {
+                      void (async () => {
+                        const confirmed = await dialog.confirm({
+                          title: '비공개 자산으로 전환할까요?',
+                          description:
+                            '이 자산으로 기록된 기존 지출·회수 내역의 계좌명은 다른 구성원에게 ‘비공개 자산’으로 표시돼요. 기존 내역을 그대로 공개하고 싶다면 취소 후, 같은 세부유형의 새로운 비공개 자산을 추가해 주세요.',
+                          confirmText: '비공개로 전환',
+                          cancelText: '취소'
+                        });
+                        if (!confirmed) return;
+                        setIsPrivate(true);
+                        setOwnerMemberId(asset.ownerMemberId);
+                      })();
+                      return;
+                    }
+                    setIsPrivate(nextChecked);
+                    if (nextChecked) setOwnerMemberId(asset.ownerMemberId);
+                  }}
                 />
               </div>
             );

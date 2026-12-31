@@ -88,3 +88,10 @@ export const formatCalculation = (value: number): string => {
 
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 12 }).format(roundResult(value));
 };
+
+export const calculatorKeys = ['AC', '(', ')', '⌫', '7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', '%', '+'];
+export const formatExpression = (value: string) =>
+  value
+    .replaceAll('*', '×')
+    .replaceAll('/', '÷')
+    .replace(/\d+(?:\.\d*)?/g, (n) => n.replace(/^\d+/, (i) => i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')));

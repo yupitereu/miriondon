@@ -65,7 +65,7 @@ describe('AssetsService shared asset states', () => {
     };
     const insert = jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) });
     const tx = { update: () => ({ set: () => ({ where: () => ({ returning: async () => [{ id: stock.id }] }) }) }), insert };
-    const dbFor = (row: typeof account) => ({
+    const dbFor = (row: typeof account | typeof stock) => ({
       orm: {
         select: () => ({ from: () => ({ where: () => ({ limit: async () => [row] }) }) }),
         transaction: async (run: (transaction: typeof tx) => Promise<unknown>) => run(tx)

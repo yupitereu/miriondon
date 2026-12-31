@@ -1,4 +1,3 @@
-import { jest } from '@jest/globals';
 import { BadRequestException, type ArgumentsHost } from '@nestjs/common';
 
 import { ServerErrorFilter } from './server-error.filter';
@@ -19,7 +18,7 @@ const makeHost = (req: Record<string, unknown>) => {
 describe('ServerErrorFilter', () => {
   it('4xx HttpException은 DB 기록과 메일 알림 없이 응답만 전달한다', async () => {
     const insert = jest.fn();
-    const sendServerErrorAlert = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const sendServerErrorAlert = jest.fn(async () => undefined);
     const filter = new ServerErrorFilter({ orm: { insert } } as never, { sendServerErrorAlert } as never);
     const { host, status, json } = makeHost({ method: 'POST', originalUrl: '/feedback' });
 
@@ -32,10 +31,10 @@ describe('ServerErrorFilter', () => {
   });
 
   it('500 예외는 쿼리스트링을 제거해 DB에 저장하고 쿨다운 동안 중복 메일을 막는다', async () => {
-    const returning = jest.fn<() => Promise<Array<{ id: string }>>>().mockResolvedValue([{ id: 'err-1' }]);
+    const returning = jest.fn(async () => [{ id: 'err-1' }]);
     const values = jest.fn().mockReturnValue({ returning });
     const insert = jest.fn().mockReturnValue({ values });
-    const sendServerErrorAlert = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const sendServerErrorAlert = jest.fn(async () => undefined);
     const filter = new ServerErrorFilter({ orm: { insert } } as never, { sendServerErrorAlert } as never);
 
     const req = {
@@ -76,7 +75,7 @@ describe('ServerErrorFilter', () => {
     const insert = jest.fn().mockImplementation(() => {
       throw new Error('connection refused');
     });
-    const sendServerErrorAlert = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const sendServerErrorAlert = jest.fn(async () => undefined);
     const filter = new ServerErrorFilter({ orm: { insert } } as never, { sendServerErrorAlert } as never);
     const { host, status, json } = makeHost({ method: 'GET', originalUrl: '/settlement/monthly' });
 

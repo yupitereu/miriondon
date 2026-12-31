@@ -3,7 +3,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getPlanSeatLimit } from '@repo/domain';
-import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
@@ -165,8 +165,9 @@ export class InvitationsService {
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.userId, auth.user.id), eq(ledgerMembers.status, 'joined'), inArray(ledgerMembers.role, ['owner', 'admin'])));
     if (!memberships.length) return [];
+    const now = new Date();
     const rows = await this.db.orm
-      .select({ member: { id: ledgerMembers.id }, ledger: { id: ledgers.id, nameCipher: ledgers.nameCipher } })
+      .selectDistinct({ member: { id: ledgerMembers.id }, ledger: { id: ledgers.id, nameCipher: ledgers.nameCipher } })
       .from(ledgerInvitations)
       .innerJoin(ledgerMembers, and(eq(ledgerMembers.id, ledgerInvitations.memberId), eq(ledgerMembers.ledgerId, ledgerInvitations.ledgerId)))
       .innerJoin(ledgers, eq(ledgers.id, ledgerInvitations.ledgerId))
@@ -178,36 +179,45 @@ export class InvitationsService {
           ),
           eq(ledgerMembers.status, 'unjoined'),
           isNull(ledgers.deletedAt),
-          or(eq(ledgerInvitations.status, 'expired'), and(eq(ledgerInvitations.status, 'pending'), lte(ledgerInvitations.expiresAt, new Date())))
+          or(eq(ledgerInvitations.status, 'expired'), and(eq(ledgerInvitations.status, 'pending'), lte(ledgerInvitations.expiresAt, now))),
+          notExists(
+            this.db.orm
+              .select({ id: ledgerInvitations.id })
+              .from(ledgerInvitations)
+              .where(
+                and(
+                  eq(ledgerInvitations.ledgerId, ledgerMembers.ledgerId),
+                  eq(ledgerInvitations.memberId, ledgerMembers.id),
+                  eq(ledgerInvitations.status, 'pending'),
+                  gt(ledgerInvitations.expiresAt, now)
+                )
+              )
+          )
         )
       );
-    const result: { ledgerId: string; memberId: string; ledgerName: string }[] = [];
-    const seen = new Set<string>();
-    for (const row of rows) {
-      if (seen.has(row.member.id)) continue;
-      const [pending] = await this.db.orm
-        .select({ id: ledgerInvitations.id })
-        .from(ledgerInvitations)
-        .where(and(eq(ledgerInvitations.ledgerId, row.ledger.id), eq(ledgerInvitations.memberId, row.member.id), eq(ledgerInvitations.status, 'pending'), gt(ledgerInvitations.expiresAt, new Date())))
-        .limit(1);
-      if (pending) continue;
-      const read = async (cipher: Buffer, table: string, id: string, field: string) => {
-        const version = this.crypto.keyVersion(cipher);
-        const key = await this.getKey('ledger', row.ledger.id, version);
-        try {
-          return this.crypto.decrypt(key, cipher, `ledger:${row.ledger.id}:${table}:${id}:${field}:${version}`);
-        } finally {
-          key.fill(0);
-        }
-      };
-      result.push({
-        ledgerId: row.ledger.id,
-        memberId: row.member.id,
-        ledgerName: await read(row.ledger.nameCipher, 'ledgers', row.ledger.id, 'name')
-      });
-      seen.add(row.member.id);
+    if (!rows.length) return [];
+    // 같은 가계부의 여러 초대에는 이름과 해당 버전의 키를 한 번만 읽는다.
+    const ledgersById = new Map(rows.map(({ ledger }) => [ledger.id, ledger]));
+    const keys = await this.db.orm
+      .select({ ledgerId: ledgerKeys.ledgerId, keyVersion: ledgerKeys.keyVersion, kmsKeyRef: ledgerKeys.kmsKeyRef, wrappedKey: ledgerKeys.wrappedKey })
+      .from(ledgerKeys)
+      .where(or(...Array.from(ledgersById.values(), (ledger) => and(eq(ledgerKeys.ledgerId, ledger.id), eq(ledgerKeys.keyVersion, this.crypto.keyVersion(ledger.nameCipher))))));
+    const names = new Map<string, string>();
+    for (const record of keys) {
+      const ledger = ledgersById.get(record.ledgerId);
+      if (!ledger) continue;
+      const key = await this.crypto.unwrap(record.kmsKeyRef, record.wrappedKey, { kind: 'ledger', id: ledger.id });
+      try {
+        names.set(ledger.id, this.crypto.decrypt(key, ledger.nameCipher, `ledger:${ledger.id}:ledgers:${ledger.id}:name:${record.keyVersion}`));
+      } finally {
+        key.fill(0);
+      }
     }
-    return result;
+    return rows.map(({ ledger, member }) => {
+      const ledgerName = names.get(ledger.id);
+      if (ledgerName === undefined) throw new ServiceUnavailableException('암호화 키를 확인할 수 없습니다.');
+      return { ledgerId: ledger.id, memberId: member.id, ledgerName };
+    });
   }
 
   async resend(auth: Auth, ledgerId: string, memberId: string, email: string) {

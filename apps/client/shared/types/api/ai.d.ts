@@ -1,3 +1,5 @@
+import type { ExpenseYearEndTaxType } from "@repo/domain";
+
 /**
  * This file was auto-generated from OpenAPI spec.
  * Do not make direct changes to the file.
@@ -20,7 +22,7 @@ export interface AiActionDto {
   defaultBudget?: string | null;
   inviteEmail?: string | null;
   field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "cardPoints" | "assetId" | "isPrivate" | null;
-  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "themeChange" | "openProfile" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
   targetId: string | null;
   month: string | null;
   value: string | null;
@@ -35,7 +37,7 @@ export interface AiActionReviewDto {
   defaultBudget?: string | null;
   inviteEmail?: string | null;
   field?: "name" | "memo" | "institution" | "day" | "amount" | "title" | "payer" | "paymentDate" | "status" | "paymentAssetId" | "fundingAssetId" | "lastFour" | "categoryId" | "cardId" | "cardPoints" | "assetId" | "isPrivate" | null;
-  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "themeChange" | "openProfile" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
   targetId: string | null;
   month: string | null;
   value: string | null;
@@ -51,6 +53,7 @@ export interface AiActionReviewDto {
   after?: string;
   version?: string;
   quantity?: boolean;
+  ruleKind?: "income" | "expense";
 }
 
 export interface AiActionApplyRequestDto {
@@ -59,7 +62,7 @@ export interface AiActionApplyRequestDto {
 
 export interface AiActionApplyItemResultDto {
   index: number;
-  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
+  kind: "assetBalance" | "assetCreate" | "assetEdit" | "assetDelete" | "assetOrder" | "cardCreate" | "cardEdit" | "cardDelete" | "cardOrder" | "expenseEdit" | "expenseDelete" | "incomeEdit" | "incomeDelete" | "ruleEdit" | "ruleDelete" | "installmentPrepay" | "installmentDelete" | "receive" | "fundStatus" | "fundAdjustment" | "confirmTransactions" | "categoryCreate" | "categoryEdit" | "categoryDelete" | "categoryDisable" | "categoryRestore" | "categoryOrder" | "defaultBudget" | "monthlyBudget" | "carryover" | "ledgerEdit" | "taxToggle" | "ledgerDelete" | "ledgerLeave" | "ledgerDefault" | "themeChange" | "openProfile" | "invite" | "reinvite" | "memberRole" | "transferOwner" | "memberRemove" | "outsiderCreate" | "outsiderEdit" | "outsiderDelete" | "memberTax" | "outsiderTax" | "aiPersonal" | "aiShared" | "trial" | "planChange" | "planSchedule" | "planCancel" | "charge";
   ok: boolean;
   message?: string;
 }
@@ -96,7 +99,7 @@ export interface AiImportProgressDto {
 }
 
 export interface AiNavigationActionDto {
-  path: "/settlement/monthly" | "/settlement/annual" | "/expenses" | "/income" | "/funds" | "/installments" | "/receivables" | "/assets" | "/settings/ledger" | "/settings/cards" | "/settings/budget" | "/settings/fixed";
+  path: "/settlement/monthly" | "/settlement/annual" | "/expenses" | "/expenses/fixed" | "/income" | "/income/budget" | "/income/fixed" | "/funds" | "/installments" | "/receivables" | "/assets" | "/settings/ledger" | "/settings/members" | "/settings/plan" | "/settings/cards" | "/settings/budget";
   label: string;
 }
 
@@ -110,8 +113,8 @@ export interface AiRecoveryDto {
 
 export interface AiRecurringDraftDto {
   day: number | null;
-  startMonth: string | null;
   monthOffset: number;
+  holidayAdjustment?: "none" | "previous_business_day" | "next_business_day";
 }
 
 export interface AiIncomeLineDto {
@@ -140,6 +143,16 @@ export interface AiDuplicateCandidateDto {
   categoryName: string | null;
 }
 
+export interface AiExpenseTaxInfoDto {
+  taxScope?: "worker" | "freelancer" | "business" | null;
+  yearEndTaxType?: ExpenseYearEndTaxType | null;
+  cashReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
+  isBusinessExpense?: boolean | null;
+  businessId?: string | null;
+  proofType?: "세금계산서" | "계산서" | "신용·체크카드" | "현금영수증(지출증빙)" | "간이영수증·기타" | null;
+  inputVatAmount?: number | null;
+}
+
 export interface AiDraftItemDto {
   userExcluded?: boolean;
   sourceRowId?: string | null;
@@ -166,6 +179,7 @@ export interface AiDraftItemDto {
   prepaidAmount?: number | null;
   prepaidReceiptType?: "소득공제용" | "지출증빙용" | "미발급" | null;
   prepaidReceiptAmount?: number | null;
+  taxInfo?: AiExpenseTaxInfoDto | null;
   id: string;
   kind: "expense" | "income";
   date: string;
@@ -239,6 +253,7 @@ export interface ChatWithAiAssistantRequest {
   })[];
   entrySource?: "expense" | "income" | "fixed-expense" | "fixed-income" | "asset";
   currentPath?: string;
+  clientRequestId?: string;
 }
 
 /** POST /ledgers/{ledgerId}/ai/chat-with-files — path params */

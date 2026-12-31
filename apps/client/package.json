@@ -21,6 +21,7 @@
     ]
   },
   "dependencies": {
+    "@hyunbinseo/holidays-kr": "5.2027.3",
     "@hookform/resolvers": "^7.0.10",
     "@repo/domain": "workspace:*",
     "@repo/ui-composition": "workspace:*",

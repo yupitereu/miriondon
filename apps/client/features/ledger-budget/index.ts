@@ -2,6 +2,7 @@ export {
   EMPLOYMENT_OPTIONS,
   INCOME_DETAIL_FIELDS,
   createDefaultIncomeLines,
+  LEGACY_TEMPLATE_CODE_MAP,
   workAllowanceLabel,
   restoreEmploymentPayments,
   resolveIncomeKind,
@@ -36,6 +37,7 @@ export { RecurringRuleDialog } from './ui/RecurringRuleDialog';
 export {
   countReceivedMonths,
   buildRecurringPayload,
+  toInitialExpenseDetails,
   toInitialIncomeDetails,
   createInitialRecurringRuleForm,
   parseYearMonth,

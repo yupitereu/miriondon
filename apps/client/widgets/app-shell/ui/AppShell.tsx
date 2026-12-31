@@ -2,7 +2,7 @@
 
 import { dialog, toast, PROFILE_AVATAR_COLORS, type ProfileAvatarColor } from '@repo/ui-composition';
 import { Button, cn } from '@repo/ui-core';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import {
 import { useTransactionConfirmations } from '../model/useTransactionConfirmations';
 
 import { AiChatPanel, useAssistantIndicator } from './AiChatPanel';
+import { ConfirmationCountBadge } from './ConfirmationCountBadge';
 import { DesktopSidebar } from './DesktopSidebar';
 import { FeedbackOverlay } from './FeedbackOverlay';
 import { CalculatorButton, FloatingCalculator } from './FloatingCalculator';
@@ -32,7 +33,7 @@ import { SignupPassBanner, useSignupPassNotice } from '@/features/ledger-plan';
 import { PersonalProfileOverlay, useDefaultLedgerSave } from '@/features/personal-profile';
 import { PwaInstallBanner } from '@/features/pwa-install';
 import { apiAssetUrl } from '@/shared/api';
-import { useAssistantReview } from '@/shared/lib';
+import { applyThemeMode, isThemeMode, useAssistantReview } from '@/shared/lib';
 import type { AiChatEntrySource } from '@/shared/ui';
 
 const OpenAssistantContext = createContext<((source?: AiChatEntrySource) => void) | null>(null);
@@ -110,6 +111,7 @@ export const AppShell = ({
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantSource, setAssistantSource] = useState<AiChatEntrySource | null>(null);
   const avatarHints = useProfileAvatarHints();
@@ -161,14 +163,34 @@ export const AppShell = ({
   const confirmationMemberProfiles = useLedgerMemberProfiles(confirmations.data ? currentLedger?.id : undefined);
   const confirmationCount = suppliedCount ?? confirmations.count;
   const defaultLedgerSave = useDefaultLedgerSave();
-  useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions'], async ({ kind, value }) => {
+  useAssistantReview(currentLedger?.id, ['ledgerDefault', 'confirmTransactions', 'themeChange', 'openProfile'], async ({ kind, value, onCompleted }) => {
     if (kind === 'confirmTransactions') return (suppliedOpen ?? confirmations.open)();
+    if (kind === 'openProfile') {
+      onCompleted?.();
+      return resolvedOnOpenProfile?.();
+    }
+    if (kind === 'themeChange') {
+      if (!isThemeMode(value)) return;
+      applyThemeMode(value);
+      onCompleted?.();
+      const label = value === 'dark' ? '다크 모드' : value === 'light' ? '라이트 모드' : '시스템 설정';
+      toast({ title: `화면 테마를 ${label}로 변경했어요` });
+      return;
+    }
     if (!currentLedger || defaultLedgerSave.isPending) return;
     const next = value === 'last' ? null : currentLedger.id;
     const label = next === null ? '마지막으로 본 가계부' : currentLedger.name;
-    if (ledgerProfile.data?.defaultLedgerId === next) return void dialog.alert({ title: '이미 기본 진입 가계부로 설정되어 있어요.' });
+    if (ledgerProfile.data?.defaultLedgerId === next) {
+      onCompleted?.();
+      return void dialog.alert({ title: '이미 기본 진입 가계부로 설정되어 있어요.' });
+    }
     if (await dialog.confirm({ title: '기본 진입 가계부를 변경할까요?', description: `다음에 앱을 열면 ‘${label}’부터 보여드려요.`, confirmText: '변경' })) {
-      defaultLedgerSave.mutate(next, { onSuccess: () => toast({ title: '기본 진입 가계부를 변경했어요.' }) });
+      defaultLedgerSave.mutate(next, {
+        onSuccess: () => {
+          onCompleted?.();
+          toast({ title: '기본 진입 가계부를 변경했어요.' });
+        }
+      });
     }
   });
 
@@ -217,8 +239,6 @@ export const AppShell = ({
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
         onOpenFeedback={() => setFeedbackOpen(true)}
-        confirmationCount={confirmationCount}
-        onOpenConfirmations={onOpenConfirmations}
         assistantOpen={assistantOpen}
         assistantIndicator={assistantIndicator}
         onToggleAssistant={toggleAssistant}
@@ -240,6 +260,8 @@ export const AppShell = ({
           canCreateLedger={canCreateLedger}
           confirmationCount={confirmationCount}
           onOpenConfirmations={onOpenConfirmations}
+          moreOpen={mobileMoreOpen}
+          onOpenMore={() => setMobileMoreOpen(true)}
         />
 
         {/* Tablet & PC Header (>= 768px) — 사이드바(236px) + 본문(1684px) = 1920px(FHD 100% · UHD 50%) */}
@@ -268,6 +290,18 @@ export const AppShell = ({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {calculatorButton}
+              {confirmationCount > 0 && onOpenConfirmations ? (
+                <button
+                  type="button"
+                  title="확인할 거래"
+                  aria-label={`확인할 거래 (${confirmationCount}건)`}
+                  onClick={onOpenConfirmations}
+                  className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <ClipboardCheck aria-hidden="true" className="size-4.5 text-primary" />
+                  <ConfirmationCountBadge count={confirmationCount} placement="header" />
+                </button>
+              ) : null}
               {resolvedDesktopActions}
             </div>
           </div>
@@ -324,6 +358,9 @@ export const AppShell = ({
               <Link href="/" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 서비스 소개
               </Link>
+              <Link href="/guides" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
+                기능 가이드
+              </Link>
               <Link href="/terms" className="inline-flex min-h-8 items-center transition-colors hover:text-foreground">
                 이용약관
               </Link>
@@ -352,6 +389,8 @@ export const AppShell = ({
         profile={resolvedProfile}
         onOpenProfile={resolvedOnOpenProfile}
         onOpenFeedback={() => setFeedbackOpen(true)}
+        moreOpen={mobileMoreOpen}
+        onMoreOpenChange={setMobileMoreOpen}
       />
 
       {useSessionProfile && !onOpenProfile && session.data ? (

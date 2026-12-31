@@ -30,7 +30,7 @@ export type ExpensesQueryInput = z.infer<typeof expensesQuerySchema>;
 
 export const expenseTaxFactsSchema = z
   .object({
-    taxScope: z.enum(['worker', 'business']).optional(),
+    taxScope: z.enum(['worker', 'freelancer', 'business']).optional(),
     yearEndTaxType: z.enum(EXPENSE_YEAR_END_TAX_OPTIONS).optional(),
     cashReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).optional(),
     isBusinessExpense: z.boolean().optional(),
@@ -147,8 +147,8 @@ export const deleteExpenseQuerySchema = z.object({
 export type DeleteExpenseQueryInput = z.infer<typeof deleteExpenseQuerySchema>;
 
 export class ExpenseTaxFactsDto {
-  @ApiPropertyOptional({ enum: ['worker', 'business'] })
-  taxScope?: 'worker' | 'business';
+  @ApiPropertyOptional({ enum: ['worker', 'freelancer', 'business'] })
+  taxScope?: 'worker' | 'freelancer' | 'business';
 
   @ApiPropertyOptional({ enum: [...EXPENSE_YEAR_END_TAX_OPTIONS] })
   yearEndTaxType?: (typeof EXPENSE_YEAR_END_TAX_OPTIONS)[number];
@@ -369,6 +369,9 @@ export class ExpenseMemberTaxProfileDto {
   @ApiProperty({ type: Boolean })
   isBusiness!: boolean;
 
+  @ApiPropertyOptional({ type: Boolean })
+  isFreelancer?: boolean;
+
   @ApiProperty({ type: [ExpenseMemberBusinessDto] })
   businesses!: ExpenseMemberBusinessDto[];
 }
@@ -390,6 +393,15 @@ export class ExpenseCardOptionDto {
 
   @ApiProperty()
   lastFour!: string;
+
+  @ApiPropertyOptional()
+  issuer?: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  plateColor?: string | null;
+
+  @ApiPropertyOptional({ enum: ['vertical', 'horizontal'] })
+  plateOrientation?: 'vertical' | 'horizontal';
 
   @ApiProperty({ enum: ['credit', 'debit'] })
   cardType!: 'credit' | 'debit';

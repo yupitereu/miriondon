@@ -67,7 +67,7 @@ export interface SettlementInitialCarryoverDto {
 export interface SettlementCategoryBudgetDto {
   id: string;
   name: string;
-  nature: 'consumption' | 'saving';
+  nature: "consumption" | "saving";
   color?: number;
   iconKey?: string;
   budget: number;
@@ -89,7 +89,7 @@ export interface SettlementAccountPaymentItemDto {
   name: string;
   amount: number;
   date: string;
-  kind: 'card' | 'transfer';
+  kind: "card" | "transfer";
 }
 
 export interface SettlementAccountPaymentDto {
@@ -116,6 +116,7 @@ export interface SettlementCardMerchantBenefitDto {
 }
 
 export interface SettlementCardPerformanceItemDto {
+  planned?: boolean;
   occurrenceId: string;
   transactionDate: string;
   merchant: string;
@@ -146,6 +147,7 @@ export interface SettlementCardRuleDto {
   periodCaption?: string;
   isNoCondition?: boolean;
   applied?: SettlementCardAppliedRuleDto;
+  amountThroughToday?: number | null;
   currentAmount: number | null;
   tiers: SettlementCardTierDto[];
 }
@@ -156,9 +158,9 @@ export interface SettlementCardItemDto {
   issuer: string;
   lastFour: string;
   plateColor?: string | null;
-  plateOrientation?: 'vertical' | 'horizontal';
+  plateOrientation?: "vertical" | "horizontal";
   plateLabel?: string | null;
-  cardType: 'credit' | 'debit';
+  cardType: "credit" | "debit";
   ownerMemberId: string;
   needsReview: boolean;
   officialUrl?: string;
@@ -167,7 +169,7 @@ export interface SettlementCardItemDto {
   previousPerformance: number | null;
   bills: SettlementCardBillDto[];
   merchantBenefits: SettlementCardMerchantBenefitDto[];
-  performanceItems?: SettlementCardPerformanceItemDto[];
+  performanceItems: SettlementCardPerformanceItemDto[];
   rules: SettlementCardRuleDto[];
   tiers: SettlementCardTierDto[];
 }
@@ -190,7 +192,11 @@ export interface MonthlySettlementResponseDto {
   previousMonthExpenseByCategoryAndMember: Record<string, Record<string, number>>;
   dailyCumulativeCurrent: SettlementDailyPointDto[];
   dailyCumulativePrevious: SettlementDailyPointDto[];
+  dailyCumulativeCurrentByMemberId: Record<string, SettlementDailyPointDto[]>;
+  dailyCumulativePreviousByMemberId: Record<string, SettlementDailyPointDto[]>;
   plannedSpent: number;
+  expenseCount?: number;
+  expenseCountByMemberId?: Record<string, number>;
   expenseStructure: SettlementExpenseStructureDto;
   referenceDay: number;
   accountPayments: SettlementAccountPaymentDto[];
@@ -206,7 +212,7 @@ export interface SettlementMonthlyIncomeTotalsDto {
 export interface AnnualSettlementCategoryDto {
   id: string;
   name: string;
-  nature: 'consumption' | 'saving';
+  nature: "consumption" | "saving";
   color?: number;
   iconKey?: string;
 }
@@ -242,10 +248,18 @@ export interface AnnualSettlementIncomeItemDto {
   month: number;
   ownerMemberId: string;
   kind: string;
-  status: 'received' | 'pending';
+  payer?: string | null;
+  status: "received" | "pending";
   isFixed: boolean;
   payments: SettlementIncomeLineDto[];
   deductions: SettlementIncomeLineDto[];
+}
+
+export interface AnnualSettlementPreviousIncomeTotalDto {
+  month: number;
+  ownerMemberId: string;
+  kind: string;
+  net: number;
 }
 
 export interface AnnualSettlementResponseDto {
@@ -256,17 +270,29 @@ export interface AnnualSettlementResponseDto {
   categories: AnnualSettlementCategoryDto[];
   budgets: AnnualSettlementBudgetItemDto[];
   annualTotals: AnnualSettlementCategoryTotalDto[];
-  previousYearTotals: AnnualSettlementCategoryTotalDto[];
   expenses: AnnualSettlementExpenseItemDto[];
   expenseStructure: SettlementExpenseStructureDto;
   incomes: AnnualSettlementIncomeItemDto[];
   monthlyIncomeTotals: SettlementMonthlyIncomeTotalsDto[];
   previousYearExpenses: AnnualSettlementExpenseItemDto[];
-  previousYearIncomes: AnnualSettlementIncomeItemDto[];
+  previousYearIncomes: AnnualSettlementPreviousIncomeTotalDto[];
   previousYearMonthlyIncomeTotals: SettlementMonthlyIncomeTotalsDto[];
   hasCards: boolean;
   hasMonthBudgets: boolean;
   onboarding: SettlementOnboardingStateDto;
+}
+
+export interface SettlementFixedExpenseRuleDto {
+  id: string;
+  title: string;
+  day: number;
+  amount: number;
+  discountAmount: number;
+  monthlyAmount: number;
+}
+
+export interface SettlementFixedExpensesResponseDto {
+  rules: SettlementFixedExpenseRuleDto[];
 }
 
 export interface SettlementInitialCarryoverChangeDto {
@@ -355,6 +381,11 @@ export interface GetAnnualSettlementQuery {
   year?: number;
 }
 
+/** GET /ledgers/{ledgerId}/settlement/annual/fixed-expenses — path params */
+export interface GetAnnualSettlementFixedExpensesParams {
+  ledgerId: string;
+}
+
 /** PATCH /ledgers/{ledgerId}/settlement/monthly/budgets — path params */
 export interface UpdateMonthlyBudgetsParams {
   ledgerId: string;
@@ -382,6 +413,6 @@ export interface UpdateSettlementOnboardingGuideParams {
 
 /** PATCH /ledgers/{ledgerId}/settlement/onboarding — request body */
 export interface UpdateSettlementOnboardingGuideRequest {
-  checkedSteps?: ('members' | 'cards' | 'fixed' | 'budget')[];
+  checkedSteps?: ("members" | "cards" | "fixed" | "budget")[];
   dismissed?: boolean;
 }

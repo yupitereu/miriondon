@@ -252,6 +252,9 @@ export class IncomeMemberTaxProfileDto {
   @ApiProperty({ type: Boolean })
   isBusiness!: boolean;
 
+  @ApiPropertyOptional({ type: Boolean })
+  isFreelancer?: boolean;
+
   @ApiProperty({ type: [IncomeMemberBusinessDto] })
   businesses!: IncomeMemberBusinessDto[];
 }
@@ -273,6 +276,9 @@ export class IncomeDepositAccountDto {
 
   @ApiProperty()
   ownerMemberId!: string;
+
+  @ApiPropertyOptional()
+  kind?: string;
 
   @ApiProperty()
   subtype!: string;
@@ -331,6 +337,9 @@ export class IncomesMonthlyResponseDto {
 
   @ApiProperty({ type: [IncomeRecordDto] })
   incomes!: IncomeRecordDto[];
+
+  @ApiProperty()
+  monthlyBudgetTotal!: number;
 }
 
 export class AffectedMonthIncomeSummaryDto {

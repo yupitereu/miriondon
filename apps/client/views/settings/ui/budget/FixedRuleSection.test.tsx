@@ -22,7 +22,6 @@ const makeRule = (overrides: Partial<Rule>): Rule => ({
   cardId: 'c1',
   assetId: null,
   categoryId: 'cat1',
-  startMonth: '2026-01',
   day: 10,
   monthOffset: 0,
   incomeType: null,
@@ -142,5 +141,27 @@ describe('FixedRuleSection filters', () => {
     for (let i = 0; i < positions.length - 1; i += 1) {
       expect(positions[i]!.compareDocumentPosition(positions[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+
+  it('hides member filter, column, and avatars when showMember is false', () => {
+    render(
+      <FixedRuleSection
+        ledgerId="l1"
+        kind="expense"
+        rules={[rules[0]!]}
+        resolveMember={(id) => ({ id, name: '영희' })}
+        resolveBadgeLabel={() => '구독'}
+        resolveMethodLabel={() => '현대카드'}
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+        showMember={false}
+      />
+    );
+
+    expect(screen.queryByRole('columnheader', { name: '실사용자' })).toBeNull();
+    expect(screen.queryByText('영희')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '고정 지출 상세 검색' }));
+    expect(screen.queryByText('실사용자')).toBeNull();
   });
 });

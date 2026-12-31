@@ -167,8 +167,6 @@ export const FeedbackOverlay = ({ open, pathname, onOpenChange }: { open: boolea
     }
   });
 
-  if (!open) return null;
-
   return (
     <ResponsiveOverlay
       open={open}

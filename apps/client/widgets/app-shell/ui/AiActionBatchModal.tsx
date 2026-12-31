@@ -141,17 +141,17 @@ export const AiActionBatchModal = ({
           <ResponsiveOverlayTitle>변경 작업 일괄 검토</ResponsiveOverlayTitle>
           <ResponsiveOverlayDescription>적용할 항목을 확인한 뒤 한 번에 반영할 수 있어요.</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
+        <div className="flex shrink-0 items-center justify-between gap-3">
+          <Checkbox
+            label="전체 선택"
+            checked={allSelected}
+            disabled={pending}
+            onCheckedChange={(checked) => setSelected(new Set(checked === true ? candidates.map((c) => c.index) : []))}
+          />
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">{selected.size}건 선택</span>
+        </div>
         <ResponsiveOverlayBody className="flex flex-col gap-3">
-          <div className="flex shrink-0 items-center justify-between gap-3">
-            <Checkbox
-              label="전체 선택"
-              checked={allSelected}
-              disabled={pending}
-              onCheckedChange={(checked) => setSelected(new Set(checked === true ? candidates.map((c) => c.index) : []))}
-            />
-            <span className="text-xs font-medium text-muted-foreground tabular-nums">{selected.size}건 선택</span>
-          </div>
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <ul className="shrink-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
             {candidates.map(({ index, item }) => {
               const { operation, title, detail, amount, changes } = actionSummary(item);
               const removal = item.kind.endsWith('Delete');

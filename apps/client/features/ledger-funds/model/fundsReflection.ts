@@ -1,6 +1,5 @@
 import {
   getFundAccountGroupKey,
-  requiresAccountTransfer,
   type FundAccountGroupSummary,
   type FundAdjustmentReflection,
   type FundBalanceReflection
@@ -82,7 +81,7 @@ export const buildFundsReflectionDialogConfig = ({
       const defaultSourceId = resolvePrepareSourceId(group, nonCashSources);
       const defaultSource = eligibleSources.find((acc) => acc.id === defaultSourceId) ?? eligibleSources[0];
 
-      const isSameAccountGroup = !requiresAccountTransfer(group.account) || group.sourceAssetId === group.account.id;
+      const isSameAccountGroup = group.sourceAssetId === null || group.sourceAssetId === group.account.id;
       const detail = group.adjustment !== 0 ? `조정 ${formatSignedWon(group.adjustment)}` : undefined;
       if (!canTransfer || !defaultSource) {
         return {
@@ -238,7 +237,7 @@ export const buildFundsReflectionDialogConfig = ({
   const items: BalanceReflectionItem[] = groups.map((group) => {
     const groupKey = getFundAccountGroupKey(group);
     const eligibleTargets = getEligibleTargets(group);
-    const isSameAccountGroup = !isFromCompleted && (!requiresAccountTransfer(group.account) || group.sourceAssetId === group.account.id);
+    const isSameAccountGroup = !isFromCompleted && (group.sourceAssetId === null || group.sourceAssetId === group.account.id);
     const defaultTargetId = resolveReleaseTargetId(group, eligibleTargets);
     const defaultTarget = eligibleTargets.find((acc) => acc.id === defaultTargetId) ?? eligibleTargets[0];
     const canSync = group.total > 0 && eligibleTargets.length > 0 && Boolean(defaultTarget);

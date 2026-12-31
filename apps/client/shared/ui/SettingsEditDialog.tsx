@@ -10,6 +10,8 @@ import {
 import { Button, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui-core';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { useDeferredOverlayClose } from './useDeferredOverlayClose';
+
 export const SettingsEditDialog = ({
   title,
   description,
@@ -30,41 +32,45 @@ export const SettingsEditDialog = ({
   children: ReactNode;
   onClose: () => void;
   onSave: () => void;
-}) => (
-  <ResponsiveOverlay
-    open
-    onOpenChange={(open) => {
-      if (!open && !saving) onClose();
-    }}
-  >
-    <ResponsiveOverlayContent size={size} preventOutsideDismiss {...(description ? {} : { 'aria-describedby': undefined })}>
-      <form
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!saving && !saveDisabled) onSave();
-        }}
-      >
-        <ResponsiveOverlayHeader>
-          <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
-          {description ? <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription> : null}
-        </ResponsiveOverlayHeader>
-        <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
-          {children}
-        </ResponsiveOverlayBody>
-        <ResponsiveOverlayFooter>
-          {secondaryAction ? <div className="mr-auto">{secondaryAction}</div> : null}
-          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-            취소
-          </Button>
-          <Button type="submit" disabled={saving || saveDisabled}>
-            {saving ? '저장 중…' : '저장'}
-          </Button>
-        </ResponsiveOverlayFooter>
-      </form>
-    </ResponsiveOverlayContent>
-  </ResponsiveOverlay>
-);
+}) => {
+  const { open, requestClose } = useDeferredOverlayClose(onClose);
+
+  return (
+    <ResponsiveOverlay
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !saving) requestClose();
+      }}
+    >
+      <ResponsiveOverlayContent size={size} preventOutsideDismiss {...(description ? {} : { 'aria-describedby': undefined })}>
+        <form
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!saving && !saveDisabled) onSave();
+          }}
+        >
+          <ResponsiveOverlayHeader>
+            <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
+            {description ? <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription> : null}
+          </ResponsiveOverlayHeader>
+          <ResponsiveOverlayBody sheetClassName="gap-4" dialogClassName="gap-4">
+            {children}
+          </ResponsiveOverlayBody>
+          <ResponsiveOverlayFooter>
+            {secondaryAction ? <div className="mr-auto">{secondaryAction}</div> : null}
+            <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>
+              취소
+            </Button>
+            <Button type="submit" disabled={saving || saveDisabled}>
+              {saving ? '저장 중…' : '저장'}
+            </Button>
+          </ResponsiveOverlayFooter>
+        </form>
+      </ResponsiveOverlayContent>
+    </ResponsiveOverlay>
+  );
+};
 
 export const SettingsTextField = ({ label, id, ...input }: ComponentProps<typeof Input> & { label: string }) => (
   <FormField label={label} id={id}>

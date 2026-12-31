@@ -45,7 +45,7 @@ import {
 import { CalendarRange, ChevronDown, ChevronRight, HelpCircle, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import type { LedgerSummary } from '@/entities/ledger';
+import { PaymentMethodIcon, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import {
   PrepayInstallmentDialog,
   computeInstallmentPlanSummary,
@@ -82,6 +82,7 @@ const STATUS_CHIP_TONE: Record<ExpensePaymentStatusLabel, PaymentStatusChipTone>
 
 export type InstallmentsViewProps = {
   data: InstallmentsResponseDto;
+  paymentMethodVisuals?: ReadonlyMap<string, PaymentMethodVisual>;
   initialTab?: InstallmentTabKey;
   currentPeriod: PeriodMonthValue;
   ledgers: LedgerSummary[];
@@ -99,6 +100,7 @@ export type InstallmentsViewProps = {
 /** 할부 현황 화면의 요약, 월별 청구 예정, 진행/완료 탭 및 선결제·삭제 기능을 렌더링한다. */
 export const InstallmentsView = ({
   data,
+  paymentMethodVisuals,
   initialTab,
   currentPeriod,
   ledgers,
@@ -137,6 +139,16 @@ export const InstallmentsView = ({
   });
 
   const currentYmString = `${currentPeriod.year}.${String(currentPeriod.month).padStart(2, '0')}`;
+
+  const renderMethodOption = (option: string) => {
+    const visual = paymentMethodVisuals?.get(option);
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        {visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={option} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null}
+        <span className="truncate">{option}</span>
+      </span>
+    );
+  };
 
   const cardOptions = useMemo(
     () =>
@@ -423,8 +435,14 @@ export const InstallmentsView = ({
                 ) : null}
               </span>
               {plan.memo ? <span className="truncate text-xs leading-snug text-muted-foreground">{plan.memo}</span> : null}
-              <span className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground tabular-nums">
-                {plan.paymentMethod} · {plan.totalMonths}개월 {interestLabel}
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-tight text-muted-foreground tabular-nums">
+                {(() => {
+                  const visual = paymentMethodVisuals?.get(plan.paymentMethod);
+                  return visual ? <PaymentMethodIcon kind={visual.kind} issuer={visual.issuer} label={plan.paymentMethod} plateColor={visual.plateColor} plateOrientation={visual.plateOrientation} /> : null;
+                })()}
+                <span className="truncate">
+                  {plan.paymentMethod} · {plan.totalMonths}개월 {interestLabel}
+                </span>
               </span>
             </span>
 
@@ -508,7 +526,7 @@ export const InstallmentsView = ({
                         <span className="mt-0.5 flex items-baseline justify-between gap-2 tabular-nums">
                           <span className="min-w-0 text-[11px] text-muted-foreground">
                             <span>원금 {formatWon(basePrincipal)}</span>
-                            {feeDiff !== 0 ? <span className="ml-1.5 text-warning">· 수수료 {formatSignedWon(feeDiff)}</span> : null}
+                            {feeDiff > 0 ? <span className="ml-1.5 text-warning">· 수수료 {formatSignedWon(feeDiff)}</span> : feeDiff < 0 ? <span className="ml-1.5 text-primary">· 할인 {formatWon(Math.abs(feeDiff))}</span> : null}
                           </span>
                           <span className="shrink-0 text-xs font-semibold text-foreground">{formatWon(amount)}</span>
                         </span>
@@ -543,7 +561,7 @@ export const InstallmentsView = ({
                             <td className="px-2 py-2 text-right text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatWon(basePrincipal)}</td>
                             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                               <span className="text-xs font-semibold text-foreground">{formatWon(amount)}</span>
-                              {feeDiff !== 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : null}
+                              {feeDiff > 0 ? <span className="block text-[11px] font-medium text-warning">수수료 {formatSignedWon(feeDiff)}</span> : feeDiff < 0 ? <span className="block text-[11px] font-medium text-primary">할인 {formatWon(Math.abs(feeDiff))}</span> : null}
                             </td>
                             <td className="py-2 pl-2 pr-7 text-center">
                               <PaymentStatusChip tone={STATUS_CHIP_TONE[statusLabel]} label={statusLabel} className="size-5 [&_svg]:size-3" />
@@ -735,9 +753,13 @@ export const InstallmentsView = ({
                               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="flex min-w-0 items-center gap-1.5">
                                   <span className="truncate text-xs font-medium text-foreground">{plan.merchant}</span>
-                                  <Badge variant="neutral" size="sm" className="shrink-0 tabular-nums">
-                                    {round.roundNumber}/{round.totalMonths}
-                                    <span className="sr-only">회차</span>
+                                  <Badge variant={round.roundLabel ? 'wine' : 'neutral'} size="sm" className="shrink-0 tabular-nums">
+                                    {round.roundLabel ?? (
+                                      <>
+                                        {round.roundNumber}/{round.totalMonths}
+                                        <span className="sr-only">회차</span>
+                                      </>
+                                    )}
                                   </Badge>
                                 </span>
 
@@ -809,7 +831,7 @@ export const InstallmentsView = ({
               onClick={() => setMobileFilterOpen(true)}
               className={cn(
                 'inline-flex min-h-control-md shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors md:hidden',
-                detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border-strong bg-card font-semibold text-foreground hover:bg-accent/40'
+                detailFilterCount > 0 ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-card font-semibold text-foreground hover:bg-muted/40'
               )}
             >
               <SlidersHorizontal className="size-4 shrink-0" />
@@ -854,7 +876,7 @@ export const InstallmentsView = ({
                   </div>
                 </div>
               ) : null}
-              <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
+              <FilterMultiSelect label="결제 수단" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} renderOption={renderMethodOption} />
               {hasActiveFilters ? <FilterResetButton onClick={handleResetFilters} /> : null}
             </>
           }
@@ -865,7 +887,7 @@ export const InstallmentsView = ({
             <button
               type="button"
               onClick={() => setMobileFilterOpen(true)}
-              className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent/40"
+              className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted/40"
             >
               <CalendarRange className="size-3.5 shrink-0 text-primary" />
               <span className="truncate tabular-nums">완료 기간 · {formatDateRangeLabel(completedDateRange)}</span>
@@ -959,7 +981,7 @@ export const InstallmentsView = ({
               </div>
             ) : null}
 
-            <FilterChipGroup label="결제 수단" mode="multi" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} />
+            <FilterChipGroup label="결제 수단" mode="multi" options={cardOptions} selected={selectedCards} onChange={setSelectedCards} renderOption={renderMethodOption} />
           </SheetBody>
           <SheetFooter className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" size="lg" onClick={handleResetDetailFilters}>

@@ -11,7 +11,7 @@ import { expenseSheetRows } from './ai-expense-sheet';
 import { IMPORT_BATCH_SIZE, MAX_IMPORT_ROWS, parseTransactionTable, parseSpreadsheet, statementCardSuffix, statementNumber, statementText, type StatementRow } from './ai-transaction-table';
 import type { AiModelDraftItem } from './ai.dto';
 
-export const MAX_AI_ATTACHMENTS = 5;
+export const MAX_AI_ATTACHMENTS = 10;
 export const MAX_AI_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 export const MAX_AI_ATTACHMENTS_TOTAL_BYTES = 4 * 1024 * 1024;
 const MAX_EXTRACTED_TEXT_CHARS = 24_000;

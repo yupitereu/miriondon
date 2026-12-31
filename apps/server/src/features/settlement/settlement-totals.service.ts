@@ -27,11 +27,13 @@ type DbTransaction = Parameters<Parameters<DatabaseService['orm']['transaction']
 type MonthlySource = { id: string; month: string; totalsVersion: bigint };
 type CategoryTotal = { categoryId: string; budget: number; expense: number; expenseByMemberId: Record<string, number> };
 type AnnualCategoryTotal = CategoryTotal;
+type Structure = { fixedSpent: number; variableSpent: number; installmentSpent: number };
+type ExpenseBucket = { categoryId: string; expense: number; expenseByMemberId: Record<string, number>; structure: Record<string, Structure> };
 type IncomeMemberTotal = { payments: number; deductions: number; net: number; paymentCount: number; deductionCount: number };
 type MonthlyIncomeTotal = { month: string; byMemberId: Record<string, IncomeMemberTotal> };
 
 // 월별 배분 또는 연간 합산 규칙을 바꾸면 올려 두 캐시를 자동 재생성한다.
-const CATEGORY_TOTALS_CALCULATION_VERSION = 1;
+const CATEGORY_TOTALS_CALCULATION_VERSION = 2;
 // 월별 지급·공제 합산 규칙을 바꾸면 올려 수입 캐시를 자동 재생성한다.
 const MONTHLY_INCOME_TOTALS_CALCULATION_VERSION = 1;
 
@@ -55,10 +57,10 @@ export class SettlementTotalsService {
     if (!uniqueMonths.length) return;
 
     const now = new Date();
-    for (const budgetMonth of uniqueMonths) {
-      await tx
-        .insert(monthlyIncomeTotals)
-        .values({
+    await tx
+      .insert(monthlyIncomeTotals)
+      .values(
+        uniqueMonths.map((budgetMonth) => ({
           id: randomUUID(),
           ledgerId,
           budgetMonth,
@@ -67,15 +69,15 @@ export class SettlementTotalsService {
           calculatedVersion: BigInt(0),
           calculationVersion: 0,
           updatedAt: now
-        })
-        .onConflictDoUpdate({
-          target: [monthlyIncomeTotals.ledgerId, monthlyIncomeTotals.budgetMonth],
-          set: {
-            sourceVersion: sql`${monthlyIncomeTotals.sourceVersion} + 1`,
-            updatedAt: now
-          }
-        });
-    }
+        }))
+      )
+      .onConflictDoUpdate({
+        target: [monthlyIncomeTotals.ledgerId, monthlyIncomeTotals.budgetMonth],
+        set: {
+          sourceVersion: sql`${monthlyIncomeTotals.sourceVersion} + 1`,
+          updatedAt: now
+        }
+      });
   }
 
   /** 지출 원본 변경 시 해당 예산 반영월의 월별 분류 합계 캐시 세대를 증가시킨다. */
@@ -93,98 +95,73 @@ export class SettlementTotalsService {
 
   /** 지정한 월의 원본이 바뀌었을 때만 월별 분류 합계를 다시 만든다. */
   async ensureMonthlyTotals(ledgerId: string, months: MonthlySource[], key: Buffer, keyVersion: number) {
-    for (const month of months) await this.refreshMonth(ledgerId, month.id, key, keyVersion);
+    if (!months.length) return [];
+    const monthIds = months.map((month) => month.id);
+    const currentRows = await this.db.orm
+      .select({ row: monthlyCategoryTotals, totalsVersion: ledgerMonths.totalsVersion })
+      .from(monthlyCategoryTotals)
+      .innerJoin(ledgerMonths, and(eq(ledgerMonths.ledgerId, monthlyCategoryTotals.ledgerId), eq(ledgerMonths.id, monthlyCategoryTotals.monthId)))
+      .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), inArray(monthlyCategoryTotals.monthId, monthIds)));
+    const current = new Map<string, boolean>();
+    for (const { row, totalsVersion } of currentRows) {
+      if (current.get(row.monthId) !== false) current.set(row.monthId, this.isCategoryCurrent(row, totalsVersion, keyVersion));
+    }
+
+    // 검증한 행을 그대로 반환하고, 변경된 월만 잠금 안에서 재검증·교체한다.
+    const rows = currentRows.flatMap(({ row }) => (current.get(row.monthId) ? [row] : []));
+    for (const id of monthIds) {
+      if (!current.get(id)) rows.push(...(await this.refreshMonth(ledgerId, id, key, keyVersion)));
+    }
+    return rows;
   }
 
   /** 월별 구성원별 수입 합계를 원본 세대에 맞춰 재생성한다. */
   async ensureMonthlyIncomeTotals(ledgerId: string, months: string[], key: Buffer, keyVersion: number): Promise<MonthlyIncomeTotal[]> {
+    const uniqueMonths = Array.from(new Set(months)).sort();
+    if (!uniqueMonths.length) return [];
+
+    // 최신 캐시를 미리 읽어 월마다 반복되는 트랜잭션 잠금을 피한다.
+    const caches = await this.db.orm
+      .select()
+      .from(monthlyIncomeTotals)
+      .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), inArray(monthlyIncomeTotals.budgetMonth, uniqueMonths)));
+    return this.resolveIncomeTotals(ledgerId, uniqueMonths, caches, key, keyVersion);
+  }
+
+  /** 이미 읽은 연간 수입 원본의 월과 삭제 등으로 무효화된 월을 한 번에 검증한다. */
+  async ensureMonthlyIncomeTotalsForYear(ledgerId: string, year: number, incomeRows: { budgetMonth: string }[], key: Buffer, keyVersion: number): Promise<MonthlyIncomeTotal[]> {
+    const caches = await this.db.orm
+      .select()
+      .from(monthlyIncomeTotals)
+      .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), gte(monthlyIncomeTotals.budgetMonth, `${year}-01-01`), lte(monthlyIncomeTotals.budgetMonth, `${year}-12-01`)));
+    const months = Array.from(new Set([...incomeRows, ...caches].map((row) => row.budgetMonth))).sort();
+    return this.resolveIncomeTotals(ledgerId, months, caches, key, keyVersion);
+  }
+
+  private async resolveIncomeTotals(ledgerId: string, uniqueMonths: string[], caches: (typeof monthlyIncomeTotals.$inferSelect)[], key: Buffer, keyVersion: number) {
+    const cacheByMonth = new Map(caches.map((cache) => [cache.budgetMonth, cache]));
     const totals: MonthlyIncomeTotal[] = [];
-    for (const month of Array.from(new Set(months)).sort()) {
-      totals.push(await this.refreshIncomeMonth(ledgerId, month, key, keyVersion));
+    for (const month of uniqueMonths) {
+      const cache = cacheByMonth.get(month);
+      const cached = cache && this.decodeIncomeCache(cache, ledgerId, key, keyVersion);
+      totals.push(cached ?? (await this.refreshIncomeMonth(ledgerId, month, key, keyVersion)));
     }
     return totals;
   }
 
-  /** 연도에 수입 원본 또는 무효화된 캐시가 있는 월만 조회·갱신한다. */
-  async ensureMonthlyIncomeTotalsForYear(ledgerId: string, year: number, key: Buffer, keyVersion: number): Promise<MonthlyIncomeTotal[]> {
-    const startMonth = `${year}-01-01`;
-    const endMonth = `${year}-12-01`;
-    const [incomeMonths, cacheMonths] = await Promise.all([
-      this.db.orm
-        .selectDistinct({ month: incomes.budgetMonth })
-        .from(incomes)
-        .where(and(eq(incomes.ledgerId, ledgerId), isNull(incomes.deletedAt), gte(incomes.budgetMonth, startMonth), lte(incomes.budgetMonth, endMonth))),
-      this.db.orm
-        .select({ month: monthlyIncomeTotals.budgetMonth })
-        .from(monthlyIncomeTotals)
-        .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), gte(monthlyIncomeTotals.budgetMonth, startMonth), lte(monthlyIncomeTotals.budgetMonth, endMonth)))
-    ]);
-    return this.ensureMonthlyIncomeTotals(ledgerId, [...incomeMonths.map((row) => row.month), ...cacheMonths.map((row) => row.month)], key, keyVersion);
-  }
-
   /** 월별 집계를 기준으로 연도별 분류 합계를 갱신한다. */
   async ensureAnnualTotals(ledgerId: string, year: number, months: MonthlySource[], key: Buffer, keyVersion: number) {
-    await this.ensureMonthlyTotals(ledgerId, months, key, keyVersion);
-    const refreshedMonths = months.length
-      ? await this.db.orm
-          .select({ totalsVersion: ledgerMonths.totalsVersion })
-          .from(ledgerMonths)
-          .where(
-            and(
-              eq(ledgerMonths.ledgerId, ledgerId),
-              inArray(
-                ledgerMonths.id,
-                months.map((month) => month.id)
-              )
-            )
-          )
-      : [];
-    const sourceVersion = refreshedMonths.reduce((total, month) => total + month.totalsVersion, BigInt(0));
+    const monthlyRows = await this.ensureMonthlyTotals(ledgerId, months, key, keyVersion);
+    const versions = new Map(monthlyRows.map((row) => [row.monthId, row.sourceVersion]));
+    const sourceVersion = months.reduce((total, month) => total + (versions.get(month.id) ?? month.totalsVersion), BigInt(0));
     const existing = await this.db.orm
-      .select({
-        id: annualCategoryTotals.id,
-        sourceVersion: annualCategoryTotals.sourceVersion,
-        calculationVersion: annualCategoryTotals.calculationVersion,
-        budgetCipher: annualCategoryTotals.budgetCipher,
-        expenseCipher: annualCategoryTotals.expenseCipher,
-        expenseByMemberCipher: annualCategoryTotals.expenseByMemberCipher
-      })
+      .select()
       .from(annualCategoryTotals)
       .where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.year, year)));
-    const isCurrent =
-      existing.length > 0 &&
-      existing.every((row) => {
-        if (row.sourceVersion !== sourceVersion || row.calculationVersion !== CATEGORY_TOTALS_CALCULATION_VERSION) return false;
+    const cached = this.decodeAnnualTotals(existing, sourceVersion, key, keyVersion);
+    if (cached) return cached;
 
-        try {
-          if (this.crypto.keyVersion(row.budgetCipher) !== keyVersion || this.crypto.keyVersion(row.expenseCipher) !== keyVersion || this.crypto.keyVersion(row.expenseByMemberCipher) !== keyVersion)
-            return false;
-          this.decrypt(key, row.budgetCipher, ledgerId, 'annual_category_totals', row.id, 'budget');
-          this.decrypt(key, row.expenseCipher, ledgerId, 'annual_category_totals', row.id, 'expense');
-          this.parseMemberAmounts(this.decrypt(key, row.expenseByMemberCipher, ledgerId, 'annual_category_totals', row.id, 'expense_by_member'));
-          return true;
-        } catch {
-          return false;
-        }
-      });
-    if (isCurrent) return this.readAnnualTotals(ledgerId, year, key);
-
-    const monthIds = months.map((month) => month.id);
-    const [categoryRows, monthlyRows] = await Promise.all([
-      this.db.orm.select({ id: categories.id }).from(categories).where(eq(categories.ledgerId, ledgerId)),
-      monthIds.length
-        ? this.db.orm
-            .select({
-              id: monthlyCategoryTotals.id,
-              categoryId: monthlyCategoryTotals.categoryId,
-              budgetCipher: monthlyCategoryTotals.budgetCipher,
-              expenseCipher: monthlyCategoryTotals.expenseCipher,
-              expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
-            })
-            .from(monthlyCategoryTotals)
-            .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), inArray(monthlyCategoryTotals.monthId, monthIds)))
-        : Promise.resolve([])
-    ]);
+    const categoryRows = await this.db.orm.select({ id: categories.id }).from(categories).where(eq(categories.ledgerId, ledgerId));
     const totals = new Map<string, CategoryTotal>(categoryRows.map((category) => [category.id, { categoryId: category.id, budget: 0, expense: 0, expenseByMemberId: {} }]));
     for (const row of monthlyRows) {
       const total = totals.get(row.categoryId) ?? { categoryId: row.categoryId, budget: 0, expense: 0, expenseByMemberId: {} };
@@ -197,9 +174,9 @@ export class SettlementTotalsService {
     const now = new Date();
     await this.db.orm.transaction(async (tx) => {
       await tx.delete(annualCategoryTotals).where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.year, year)));
-      for (const total of Array.from(totals.values())) {
+      const rows = Array.from(totals.values()).map((total) => {
         const id = randomUUID();
-        await tx.insert(annualCategoryTotals).values({
+        return {
           id,
           ledgerId,
           year,
@@ -210,28 +187,22 @@ export class SettlementTotalsService {
           sourceVersion,
           calculationVersion: CATEGORY_TOTALS_CALCULATION_VERSION,
           updatedAt: now
-        });
-      }
+        };
+      });
+      if (rows.length) await tx.insert(annualCategoryTotals).values(rows);
     });
 
-    return this.readAnnualTotals(ledgerId, year, key);
+    return Array.from(totals.values(), (total) => ({
+      ...total,
+      budget: parseAmount(String(total.budget)),
+      expense: parseAmount(String(total.expense)),
+      expenseByMemberId: Object.fromEntries(Object.entries(total.expenseByMemberId).filter(([, value]) => Number.isSafeInteger(value)))
+    }));
   }
 
   /** 지정한 월들의 분류별 월 예산·지출·구성원별 지출 합계를 읽는다. */
-  async readMonthlyTotals(ledgerId: string, months: MonthlySource[], key: Buffer) {
-    const monthIds = months.map((month) => month.id);
-    if (monthIds.length === 0) return [] as Array<CategoryTotal & { monthId: string }>;
-    const rows = await this.db.orm
-      .select({
-        id: monthlyCategoryTotals.id,
-        monthId: monthlyCategoryTotals.monthId,
-        categoryId: monthlyCategoryTotals.categoryId,
-        budgetCipher: monthlyCategoryTotals.budgetCipher,
-        expenseCipher: monthlyCategoryTotals.expenseCipher,
-        expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
-      })
-      .from(monthlyCategoryTotals)
-      .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), inArray(monthlyCategoryTotals.monthId, monthIds)));
+  async readMonthlyTotals(ledgerId: string, months: MonthlySource[], key: Buffer, keyVersion: number) {
+    const rows = await this.ensureMonthlyTotals(ledgerId, months, key, keyVersion);
     return rows.map((row) => ({
       monthId: row.monthId,
       categoryId: row.categoryId,
@@ -276,15 +247,29 @@ export class SettlementTotalsService {
       priorYears.set(year, rows);
     }
 
+    // 이전 연도는 월별 원본 세대 합과 연간 캐시를 한 번에 비교한다. 변경된 연도만 월별 집계를 점검한다.
+    const years = Array.from(priorYears.keys());
+    const annualRows = years.length
+      ? await this.db.orm
+          .select()
+          .from(annualCategoryTotals)
+          .where(and(eq(annualCategoryTotals.ledgerId, ledgerId), inArray(annualCategoryTotals.year, years)))
+      : [];
+    const byYear = new Map<number, typeof annualRows>();
+    for (const row of annualRows) {
+      const group = byYear.get(row.year) ?? [];
+      group.push(row);
+      byYear.set(row.year, group);
+    }
     const carry = new Map<string, number>();
     for (const [year, months] of Array.from(priorYears.entries())) {
-      const totals = await this.ensureAnnualTotals(ledgerId, year, months, key, keyVersion);
+      const sourceVersion = months.reduce((sum, month) => sum + month.totalsVersion, BigInt(0));
+      const totals = this.decodeAnnualTotals(byYear.get(year) ?? [], sourceVersion, key, keyVersion) ?? (await this.ensureAnnualTotals(ledgerId, year, months, key, keyVersion));
       for (const total of totals) carry.set(total.categoryId, (carry.get(total.categoryId) ?? 0) + total.budget - total.expense);
     }
 
     const targetYearMonths = allPriorMonths.filter((month) => Number.parseInt(month.month.slice(0, 4), 10) === targetYear);
-    await this.ensureMonthlyTotals(ledgerId, targetYearMonths, key, keyVersion);
-    const currentYearTotals = await this.readMonthlyTotals(ledgerId, targetYearMonths, key);
+    const currentYearTotals = await this.readMonthlyTotals(ledgerId, targetYearMonths, key, keyVersion);
     for (const total of currentYearTotals) carry.set(total.categoryId, (carry.get(total.categoryId) ?? 0) + total.budget - total.expense);
 
     const initialCarryovers = await this.readInitialCarryovers(ledgerId, key);
@@ -295,38 +280,131 @@ export class SettlementTotalsService {
     return { carry, initialCarryovers };
   }
 
+  /** 이미 생성된 월은 캐시에서 읽고, 월 생성 전 등록된 거래만 별도로 배분한다. */
+  async readAnnualExpenses(ledgerId: string, year: number, months: MonthlySource[], key: Buffer, keyVersion: number, includeStructure: boolean) {
+    const dates = new Map(months.map((month) => [month.id, month.month]));
+    const prepared = new Set(dates.values());
+    const missing = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}-01`).filter((date) => !prepared.has(date));
+    const [rows, unprepared] = await Promise.all([this.ensureMonthlyTotals(ledgerId, months, key, keyVersion), this.readExpenseBuckets(this.db.orm, ledgerId, missing, key)]);
+    const items: { month: number; categoryId: string; ownerMemberId: string; amount: number }[] = [];
+    const structure: Structure & { byMemberId: Record<string, Structure> } = { fixedSpent: 0, variableSpent: 0, installmentSpent: 0, byMemberId: {} };
+    const add = (date: string, categoryId: string, amounts: Record<string, number>, members: Record<string, Structure>) => {
+      const month = Number(date.slice(5, 7));
+      for (const [ownerMemberId, amount] of Object.entries(amounts)) {
+        items.push({ month, categoryId, ownerMemberId, amount });
+        if (!includeStructure) continue;
+        const parts = members[ownerMemberId];
+        const bucket = (structure.byMemberId[ownerMemberId] ??= { fixedSpent: 0, variableSpent: 0, installmentSpent: 0 });
+        for (const field of ['fixedSpent', 'variableSpent', 'installmentSpent'] as const) {
+          if (!parts || !Number.isSafeInteger(parts[field])) throw new Error('Invalid expense structure');
+          structure[field] += parts[field];
+          bucket[field] += parts[field];
+        }
+      }
+    };
+    for (const row of rows) {
+      const date = dates.get(row.monthId);
+      if (!date) continue;
+      const amounts = this.parseMemberAmounts(this.decrypt(key, row.expenseByMemberCipher, ledgerId, 'monthly_category_totals', row.id, 'expense_by_member'));
+      if (!Object.keys(amounts).length) continue;
+      const members = includeStructure ? JSON.parse(this.decrypt(key, row.expenseStructureCipher, ledgerId, 'monthly_category_totals', row.id, 'expense_structure') ?? '{}') : {};
+      add(date, row.categoryId, amounts, members);
+    }
+    for (const [date, buckets] of Array.from(unprepared)) for (const bucket of Array.from(buckets.values())) add(date, bucket.categoryId, bucket.expenseByMemberId, bucket.structure);
+    items.sort((a, b) => a.month - b.month || a.categoryId.localeCompare(b.categoryId) || a.ownerMemberId.localeCompare(b.ownerMemberId));
+    return { items, structure };
+  }
+
+  /** 회수액을 배분한 같은 금액으로 구성원별 지출과 고정·변동·할부 구조를 만든다. */
+  private async readExpenseBuckets(tx: DbTransaction | DatabaseService['orm'], ledgerId: string, months: string[], key: Buffer) {
+    const result = new Map<string, Map<string, ExpenseBucket>>();
+    if (!months.length) return result;
+    const occurrenceRows = await tx
+      .select({
+        id: expenseOccurrences.id,
+        month: expenseOccurrences.budgetMonth,
+        sourceKind: expenses.sourceKind,
+        installmentNo: expenseOccurrences.installmentNo,
+        ownerMemberId: expenses.ownerMemberId
+      })
+      .from(expenseOccurrences)
+      .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
+      .where(and(eq(expenseOccurrences.ledgerId, ledgerId), inArray(expenseOccurrences.budgetMonth, months), isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt)));
+    const occurrenceIds = occurrenceRows.map((row) => row.id);
+    const [splitRows, receivableRows] = occurrenceIds.length
+      ? await Promise.all([
+          tx
+            .select({
+              id: expenseSplits.id,
+              occurrenceId: expenseSplits.occurrenceId,
+              categoryId: expenseSplits.categoryId,
+              grossCipher: expenseSplits.grossCipher,
+              discountCipher: expenseSplits.discountCipher,
+              feeCipher: expenseSplits.feeCipher
+            })
+            .from(expenseSplits)
+            .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds)))
+            .orderBy(asc(expenseSplits.occurrenceId), asc(expenseSplits.allocationOrder)),
+          tx
+            .select({ id: receivables.id, occurrenceId: receivables.occurrenceId, targetCipher: receivables.targetCipher })
+            .from(receivables)
+            .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occurrenceIds), eq(receivables.state, 'active')))
+        ])
+      : [[], []];
+    const byOccurrence = new Map(occurrenceRows.map((row) => [row.id, row]));
+    const splitsByOccurrence = new Map<string, OccurrenceCategorySplit[]>();
+    for (const split of splitRows) {
+      const amount =
+        parseAmount(this.decrypt(key, split.grossCipher, ledgerId, 'expense_splits', split.id, 'gross')) -
+        parseAmount(this.decrypt(key, split.discountCipher, ledgerId, 'expense_splits', split.id, 'discount')) +
+        parseAmount(this.decrypt(key, split.feeCipher, ledgerId, 'expense_splits', split.id, 'fee'));
+      const list = splitsByOccurrence.get(split.occurrenceId) ?? [];
+      list.push({ categoryId: split.categoryId, amount });
+      splitsByOccurrence.set(split.occurrenceId, list);
+    }
+    const receivableTargetByOccurrence = new Map<string, number>();
+    for (const rec of receivableRows) {
+      const target = parseAmount(this.decrypt(key, rec.targetCipher, ledgerId, 'receivables', rec.id, 'target'));
+      receivableTargetByOccurrence.set(rec.occurrenceId, (receivableTargetByOccurrence.get(rec.occurrenceId) ?? 0) + target);
+    }
+
+    for (const [id, splits] of Array.from(splitsByOccurrence)) {
+      const occurrence = byOccurrence.get(id);
+      if (!occurrence) continue;
+      const { month, ownerMemberId } = occurrence;
+      const buckets = result.get(month) ?? new Map<string, ExpenseBucket>();
+      result.set(month, buckets);
+      for (const { categoryId, amount } of allocateOccurrenceCategoryExpenses(splits, receivableTargetByOccurrence.get(id) ?? 0)) {
+        const bucket: ExpenseBucket = buckets.get(categoryId) ?? { categoryId, expense: 0, expenseByMemberId: {}, structure: {} };
+        bucket.expense += amount;
+        bucket.expenseByMemberId[ownerMemberId] = (bucket.expenseByMemberId[ownerMemberId] ?? 0) + amount;
+        const parts = (bucket.structure[ownerMemberId] ??= { fixedSpent: 0, variableSpent: 0, installmentSpent: 0 });
+        if (occurrence.sourceKind === 'recurring') parts.fixedSpent += amount;
+        else {
+          parts.variableSpent += amount;
+          if (occurrence.installmentNo !== null) parts.installmentSpent += amount;
+        }
+        buckets.set(categoryId, bucket);
+      }
+    }
+    return result;
+  }
+
   private async refreshMonth(ledgerId: string, monthId: string, key: Buffer, keyVersion: number) {
-    await this.db.orm.transaction(async (tx) => {
+    return this.db.orm.transaction(async (tx) => {
       const [month] = await tx
         .select({ id: ledgerMonths.id, month: ledgerMonths.month, totalsVersion: ledgerMonths.totalsVersion })
         .from(ledgerMonths)
         .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.id, monthId)))
         .for('update')
         .limit(1);
-      if (!month) return;
+      if (!month) return [];
 
       const existing = await tx
-        .select({
-          sourceVersion: monthlyCategoryTotals.sourceVersion,
-          calculationVersion: monthlyCategoryTotals.calculationVersion,
-          budgetCipher: monthlyCategoryTotals.budgetCipher,
-          expenseCipher: monthlyCategoryTotals.expenseCipher,
-          expenseByMemberCipher: monthlyCategoryTotals.expenseByMemberCipher
-        })
+        .select()
         .from(monthlyCategoryTotals)
         .where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), eq(monthlyCategoryTotals.monthId, monthId)));
-      if (
-        existing.length > 0 &&
-        existing.every(
-          (row) =>
-            row.sourceVersion === month.totalsVersion &&
-            row.calculationVersion === CATEGORY_TOTALS_CALCULATION_VERSION &&
-            this.crypto.keyVersion(row.budgetCipher) === keyVersion &&
-            this.crypto.keyVersion(row.expenseCipher) === keyVersion &&
-            this.crypto.keyVersion(row.expenseByMemberCipher) === keyVersion
-        )
-      )
-        return;
+      if (existing.length && existing.every((row) => this.isCategoryCurrent(row, month.totalsVersion, keyVersion))) return existing;
 
       const [categoryRows, budgetRows, occurrenceRows] = await Promise.all([
         tx.select({ id: categories.id }).from(categories).where(eq(categories.ledgerId, ledgerId)),
@@ -334,69 +412,27 @@ export class SettlementTotalsService {
           .select({ id: monthlyBudgets.id, categoryId: monthlyBudgets.categoryId, budgetCipher: monthlyBudgets.budgetCipher })
           .from(monthlyBudgets)
           .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, monthId))),
-        tx
-          .select({ id: expenseOccurrences.id, ownerMemberId: expenses.ownerMemberId })
-          .from(expenseOccurrences)
-          .innerJoin(expenses, and(eq(expenses.ledgerId, expenseOccurrences.ledgerId), eq(expenses.id, expenseOccurrences.expenseId)))
-          .where(and(eq(expenseOccurrences.ledgerId, ledgerId), eq(expenseOccurrences.budgetMonth, month.month), isNull(expenseOccurrences.deletedAt), isNull(expenses.deletedAt)))
+        this.readExpenseBuckets(tx, ledgerId, [month.month], key)
       ]);
-      const occurrenceIds = occurrenceRows.map((row) => row.id);
-      const [splitRows, receivableRows] = occurrenceIds.length
-        ? await Promise.all([
-            tx
-              .select({
-                id: expenseSplits.id,
-                occurrenceId: expenseSplits.occurrenceId,
-                categoryId: expenseSplits.categoryId,
-                grossCipher: expenseSplits.grossCipher,
-                discountCipher: expenseSplits.discountCipher,
-                feeCipher: expenseSplits.feeCipher
-              })
-              .from(expenseSplits)
-              .where(and(eq(expenseSplits.ledgerId, ledgerId), inArray(expenseSplits.occurrenceId, occurrenceIds))),
-            tx
-              .select({ id: receivables.id, occurrenceId: receivables.occurrenceId, targetCipher: receivables.targetCipher })
-              .from(receivables)
-              .where(and(eq(receivables.ledgerId, ledgerId), inArray(receivables.occurrenceId, occurrenceIds), eq(receivables.state, 'active')))
-          ])
-        : [[], []];
-      const memberByOccurrence = new Map(occurrenceRows.map((row) => [row.id, row.ownerMemberId]));
-      const splitsByOccurrence = new Map<string, OccurrenceCategorySplit[]>();
-      for (const split of splitRows) {
-        const amount =
-          parseAmount(this.decrypt(key, split.grossCipher, ledgerId, 'expense_splits', split.id, 'gross')) -
-          parseAmount(this.decrypt(key, split.discountCipher, ledgerId, 'expense_splits', split.id, 'discount')) +
-          parseAmount(this.decrypt(key, split.feeCipher, ledgerId, 'expense_splits', split.id, 'fee'));
-        const list = splitsByOccurrence.get(split.occurrenceId) ?? [];
-        list.push({ categoryId: split.categoryId, amount });
-        splitsByOccurrence.set(split.occurrenceId, list);
-      }
-      const receivableTargetByOccurrence = new Map<string, number>();
-      for (const rec of receivableRows) {
-        const target = parseAmount(this.decrypt(key, rec.targetCipher, ledgerId, 'receivables', rec.id, 'target'));
-        receivableTargetByOccurrence.set(rec.occurrenceId, (receivableTargetByOccurrence.get(rec.occurrenceId) ?? 0) + target);
-      }
       const totals = new Map<string, CategoryTotal>(categoryRows.map((category) => [category.id, { categoryId: category.id, budget: 0, expense: 0, expenseByMemberId: {} }]));
       for (const budget of budgetRows) {
         const total = totals.get(budget.categoryId);
         if (total) total.budget += parseAmount(this.decrypt(key, budget.budgetCipher, ledgerId, 'monthly_budgets', budget.id, 'budget'));
       }
-      for (const [occurrenceId, splits] of splitsByOccurrence.entries()) {
-        const memberId = memberByOccurrence.get(occurrenceId);
-        const allocated = allocateOccurrenceCategoryExpenses(splits, receivableTargetByOccurrence.get(occurrenceId) ?? 0);
-        for (const split of allocated) {
-          const total = totals.get(split.categoryId) ?? { categoryId: split.categoryId, budget: 0, expense: 0, expenseByMemberId: {} };
-          total.expense += split.amount;
-          if (memberId) total.expenseByMemberId[memberId] = (total.expenseByMemberId[memberId] ?? 0) + split.amount;
-          totals.set(split.categoryId, total);
+      const buckets = occurrenceRows.get(month.month);
+      for (const total of Array.from(totals.values())) {
+        const bucket = buckets?.get(total.categoryId);
+        if (bucket) {
+          total.expense = bucket.expense;
+          total.expenseByMemberId = bucket.expenseByMemberId;
         }
       }
 
       const now = new Date();
       await tx.delete(monthlyCategoryTotals).where(and(eq(monthlyCategoryTotals.ledgerId, ledgerId), eq(monthlyCategoryTotals.monthId, monthId)));
-      for (const total of Array.from(totals.values())) {
+      const rows = Array.from(totals.values()).map((total) => {
         const id = randomUUID();
-        await tx.insert(monthlyCategoryTotals).values({
+        return {
           id,
           ledgerId,
           monthId,
@@ -404,11 +440,14 @@ export class SettlementTotalsService {
           budgetCipher: this.encrypt(key, String(total.budget), ledgerId, 'monthly_category_totals', id, 'budget', keyVersion),
           expenseCipher: this.encrypt(key, String(total.expense), ledgerId, 'monthly_category_totals', id, 'expense', keyVersion),
           expenseByMemberCipher: this.encrypt(key, JSON.stringify(total.expenseByMemberId), ledgerId, 'monthly_category_totals', id, 'expense_by_member', keyVersion),
+          expenseStructureCipher: this.encrypt(key, JSON.stringify(buckets?.get(total.categoryId)?.structure ?? {}), ledgerId, 'monthly_category_totals', id, 'expense_structure', keyVersion),
           sourceVersion: month.totalsVersion,
           calculationVersion: CATEGORY_TOTALS_CALCULATION_VERSION,
           updatedAt: now
-        });
-      }
+        };
+      });
+      if (rows.length) await tx.insert(monthlyCategoryTotals).values(rows);
+      return rows;
     });
   }
 
@@ -420,31 +459,15 @@ export class SettlementTotalsService {
         .onConflictDoNothing({ target: [monthlyIncomeTotals.ledgerId, monthlyIncomeTotals.budgetMonth] });
 
       const [cache] = await tx
-        .select({
-          id: monthlyIncomeTotals.id,
-          totalsCipher: monthlyIncomeTotals.totalsCipher,
-          sourceVersion: monthlyIncomeTotals.sourceVersion,
-          calculatedVersion: monthlyIncomeTotals.calculatedVersion,
-          calculationVersion: monthlyIncomeTotals.calculationVersion
-        })
+        .select()
         .from(monthlyIncomeTotals)
         .where(and(eq(monthlyIncomeTotals.ledgerId, ledgerId), eq(monthlyIncomeTotals.budgetMonth, month)))
         .for('update')
         .limit(1);
       if (!cache) return { month, byMemberId: {} };
 
-      if (
-        cache.totalsCipher &&
-        cache.sourceVersion === cache.calculatedVersion &&
-        cache.calculationVersion === MONTHLY_INCOME_TOTALS_CALCULATION_VERSION &&
-        this.crypto.keyVersion(cache.totalsCipher) === keyVersion
-      ) {
-        try {
-          return { month, byMemberId: this.parseIncomeTotals(this.decrypt(key, cache.totalsCipher, ledgerId, 'monthly_income_totals', cache.id, 'totals')) };
-        } catch {
-          // 손상되거나 현재 키로 복호화할 수 없는 캐시는 원본으로 다시 만든다.
-        }
-      }
+      const cached = this.decodeIncomeCache(cache, ledgerId, key, keyVersion);
+      if (cached) return cached;
 
       const incomeRows = await tx
         .select({ id: incomes.id, ownerMemberId: incomes.ownerMemberId })
@@ -487,17 +510,60 @@ export class SettlementTotalsService {
     });
   }
 
-  private async readAnnualTotals(ledgerId: string, year: number, key: Buffer): Promise<AnnualCategoryTotal[]> {
-    const rows = await this.db.orm
-      .select()
-      .from(annualCategoryTotals)
-      .where(and(eq(annualCategoryTotals.ledgerId, ledgerId), eq(annualCategoryTotals.year, year)));
-    return rows.map((row) => ({
-      categoryId: row.categoryId,
-      budget: parseAmount(this.decrypt(key, row.budgetCipher, ledgerId, 'annual_category_totals', row.id, 'budget')),
-      expense: parseAmount(this.decrypt(key, row.expenseCipher, ledgerId, 'annual_category_totals', row.id, 'expense')),
-      expenseByMemberId: this.parseMemberAmounts(this.decrypt(key, row.expenseByMemberCipher, ledgerId, 'annual_category_totals', row.id, 'expense_by_member'))
-    }));
+  private isCategoryCurrent(
+    row: Pick<typeof monthlyCategoryTotals.$inferSelect, 'sourceVersion' | 'calculationVersion' | 'budgetCipher' | 'expenseCipher' | 'expenseByMemberCipher'> & {
+      expenseStructureCipher?: Buffer | null;
+    },
+    sourceVersion: bigint,
+    keyVersion: number
+  ) {
+    try {
+      return (
+        row.sourceVersion === sourceVersion &&
+        row.calculationVersion === CATEGORY_TOTALS_CALCULATION_VERSION &&
+        (row.expenseStructureCipher === undefined || (row.expenseStructureCipher !== null && this.crypto.keyVersion(row.expenseStructureCipher) === keyVersion)) &&
+        this.crypto.keyVersion(row.budgetCipher) === keyVersion &&
+        this.crypto.keyVersion(row.expenseCipher) === keyVersion &&
+        this.crypto.keyVersion(row.expenseByMemberCipher) === keyVersion
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private decodeIncomeCache(cache: typeof monthlyIncomeTotals.$inferSelect, ledgerId: string, key: Buffer, keyVersion: number): MonthlyIncomeTotal | null {
+    try {
+      if (
+        !cache.totalsCipher ||
+        cache.sourceVersion !== cache.calculatedVersion ||
+        cache.calculationVersion !== MONTHLY_INCOME_TOTALS_CALCULATION_VERSION ||
+        this.crypto.keyVersion(cache.totalsCipher) !== keyVersion
+      )
+        return null;
+      return { month: cache.budgetMonth, byMemberId: this.parseIncomeTotals(this.decrypt(key, cache.totalsCipher, ledgerId, 'monthly_income_totals', cache.id, 'totals')) };
+    } catch {
+      // 손상된 캐시는 잠금 후 재검증하고 원본에서 복구한다.
+      return null;
+    }
+  }
+
+  private decodeAnnualTotals(rows: (typeof annualCategoryTotals.$inferSelect)[], sourceVersion: bigint, key: Buffer, keyVersion: number): AnnualCategoryTotal[] | null {
+    if (!rows.length) return null;
+    try {
+      const totals: AnnualCategoryTotal[] = [];
+      for (const row of rows) {
+        if (!this.isCategoryCurrent(row, sourceVersion, keyVersion)) return null;
+        totals.push({
+          categoryId: row.categoryId,
+          budget: parseAmount(this.decrypt(key, row.budgetCipher, row.ledgerId, 'annual_category_totals', row.id, 'budget')),
+          expense: parseAmount(this.decrypt(key, row.expenseCipher, row.ledgerId, 'annual_category_totals', row.id, 'expense')),
+          expenseByMemberId: this.parseMemberAmounts(this.decrypt(key, row.expenseByMemberCipher, row.ledgerId, 'annual_category_totals', row.id, 'expense_by_member'))
+        });
+      }
+      return totals;
+    } catch {
+      return null;
+    }
   }
 
   private decrypt(key: Buffer, value: Buffer | null, ledgerId: string, table: string, id: string, column: string) {

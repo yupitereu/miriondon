@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { SummaryHeroCardCollapsibleGroups } from './SummaryHeroCardCollapsibleGroups';
 import { SummaryHeroCardHelp } from './SummaryHeroCardHelp';
-import { SummaryHeroCardValue } from './SummaryHeroCardValue';
+import { SummaryHeroCardValue, SummaryHeroKoreanTooltip } from './SummaryHeroCardValue';
 
 export type SummaryHeroVariant = 'hero' | 'hero-positive' | 'hero-expense' | 'hero-income';
 
@@ -110,7 +110,9 @@ export const SummaryHeroCard = ({
                 {item.label}
                 {item.helpText ? <SummaryHeroCardHelp label={item.helpLabel ?? `${item.label} 안내`} content={item.helpText} /> : null}
               </dt>
-              <dd className={cn('whitespace-nowrap text-hero-foreground', density === 'compact' ? 'font-bold sm:mt-0.5' : 'font-semibold')}>{item.value}</dd>
+              <SummaryHeroKoreanTooltip value={item.value}>
+                <dd className={cn('cursor-default whitespace-nowrap text-hero-foreground', density === 'compact' ? 'font-bold sm:mt-0.5' : 'font-semibold')}>{item.value}</dd>
+              </SummaryHeroKoreanTooltip>
             </div>
           ))}
         </dl>
@@ -135,7 +137,9 @@ export const SummaryHeroCard = ({
                     {item.label}
                     {item.helpText ? <SummaryHeroCardHelp label={item.helpLabel ?? `${item.label} 안내`} content={item.helpText} /> : null}
                   </dt>
-                  <dd className="font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+                  <SummaryHeroKoreanTooltip value={item.value}>
+                    <dd className="cursor-default font-semibold whitespace-nowrap text-hero-foreground">{item.value}</dd>
+                  </SummaryHeroKoreanTooltip>
                 </div>
               ))}
             </div>

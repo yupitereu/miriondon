@@ -1,6 +1,8 @@
 import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
 import { cn } from '@repo/ui-core';
 
+import { InstitutionLogo, resolveInstitutionLogoCode } from '@/entities/ledger';
+
 type PlateStyle = {
   gradientClass: string;
   brandShort: string;
@@ -13,17 +15,41 @@ type IssuerPlateRule = PlateStyle & {
 
 export const CARD_PLATE_PRESETS: Record<CardPlateColor, Omit<PlateStyle, 'brandShort'>> = {
   obsidian: { gradientClass: 'from-[#2C313A] via-[#1C1F26] to-[#111318]' },
+  charcoal: { gradientClass: 'from-[#4B5563] via-[#374151] to-[#1F2937]' },
   slate: { gradientClass: 'from-[#64748B] via-[#475569] to-[#334155]' },
+  ash: { gradientClass: 'from-[#94A3B8] via-[#64748B] to-[#475569]' },
+  cloud: { gradientClass: 'from-[#E2E8F0] via-[#CBD5E1] to-[#94A3B8]', isLight: true },
   silver: { gradientClass: 'from-[#F1F5F9] via-[#E2E8F0] to-[#CBD5E1]', isLight: true },
-  sand: { gradientClass: 'from-[#F5EFE6] via-[#E8DCCB] to-[#D6C3AA]', isLight: true },
-  ocean: { gradientClass: 'from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A]' },
-  indigo: { gradientClass: 'from-[#6366F1] via-[#4F46E5] to-[#312E81]' },
-  sky: { gradientClass: 'from-[#38BDF8] via-[#0284C7] to-[#0369A1]' },
-  teal: { gradientClass: 'from-[#2DD4BF] via-[#0D9488] to-[#115E59]' },
-  emerald: { gradientClass: 'from-[#34D399] via-[#059669] to-[#065F46]' },
+  pearl: { gradientClass: 'from-[#FFFFFF] via-[#F8FAFC] to-[#E2E8F0]', isLight: true },
+  espresso: { gradientClass: 'from-[#7C6855] via-[#5E4E3F] to-[#3E3126]' },
+  bronze: { gradientClass: 'from-[#B8734A] via-[#92522F] to-[#6B371B]' },
+  tangerine: { gradientClass: 'from-[#FB923C] via-[#EA580C] to-[#9A3412]' },
   amber: { gradientClass: 'from-[#FBBF24] via-[#D97706] to-[#92400E]' },
+  mustard: { gradientClass: 'from-[#FACC15] via-[#CA8A04] to-[#854D0E]' },
+  lemon: { gradientClass: 'from-[#FEF08A] via-[#FDE047] to-[#EAB308]', isLight: true },
+  champagne: { gradientClass: 'from-[#F6E6C9] via-[#E5C996] to-[#C9A465]', isLight: true },
+  sand: { gradientClass: 'from-[#F5EFE6] via-[#E8DCCB] to-[#D6C3AA]', isLight: true },
+  wine: { gradientClass: 'from-[#881337] via-[#5E1941] to-[#3B0A28]' },
   rose: { gradientClass: 'from-[#E11D48] via-[#9F1239] to-[#4C0519]' },
-  coral: { gradientClass: 'from-[#FB7185] via-[#E11D48] to-[#BE123C]' }
+  crimson: { gradientClass: 'from-[#DC2626] via-[#B91C1C] to-[#7F1D1D]' },
+  scarlet: { gradientClass: 'from-[#F87171] via-[#EF4444] to-[#DC2626]' },
+  coral: { gradientClass: 'from-[#FB7185] via-[#F43F5E] to-[#BE123C]' },
+  blush: { gradientClass: 'from-[#FCE7F3] via-[#F9A8D4] to-[#F472B6]', isLight: true },
+  plum: { gradientClass: 'from-[#9333EA] via-[#6B21A8] to-[#3B0764]' },
+  violet: { gradientClass: 'from-[#8B5CF6] via-[#6D28D9] to-[#4C1D95]' },
+  lavender: { gradientClass: 'from-[#EDE9FE] via-[#DDD6FE] to-[#C4B5FD]', isLight: true },
+  navy: { gradientClass: 'from-[#1E3A8A] via-[#172554] to-[#0B122E]' },
+  indigo: { gradientClass: 'from-[#6366F1] via-[#4F46E5] to-[#312E81]' },
+  ocean: { gradientClass: 'from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A]' },
+  sky: { gradientClass: 'from-[#38BDF8] via-[#0284C7] to-[#0369A1]' },
+  aqua: { gradientClass: 'from-[#67E8F9] via-[#06B6D4] to-[#0E7490]', isLight: true },
+  forest: { gradientClass: 'from-[#166534] via-[#14532D] to-[#052E16]' },
+  olive: { gradientClass: 'from-[#84A94B] via-[#5D7A32] to-[#3F5320]' },
+  emerald: { gradientClass: 'from-[#34D399] via-[#059669] to-[#065F46]' },
+  teal: { gradientClass: 'from-[#2DD4BF] via-[#0D9488] to-[#115E59]' },
+  lime: { gradientClass: 'from-[#A3E635] via-[#84CC16] to-[#4D7C0F]', isLight: true },
+  mint: { gradientClass: 'from-[#A7F3D0] via-[#6EE7B7] to-[#34D399]', isLight: true },
+  sage: { gradientClass: 'from-[#DCE7DC] via-[#B8CBB8] to-[#8EA88E]', isLight: true }
 };
 
 const ISSUER_PLATE_RULES: readonly IssuerPlateRule[] = [
@@ -66,7 +92,7 @@ export const getIssuerPlateStyle = (issuer?: string): PlateStyle => {
   return ISSUER_PLATE_RULES.find((rule) => rule.keywords.some((keyword) => normalized.includes(keyword))) ?? DEFAULT_PLATE_STYLE;
 };
 
-const resolvePlateStyle = (issuer?: string, color?: CardPlateColor | string | null): PlateStyle => {
+export const resolvePlateStyle = (issuer?: string, color?: CardPlateColor | string | null): PlateStyle => {
   const issuerStyle = getIssuerPlateStyle(issuer);
   if (color && color in CARD_PLATE_PRESETS) {
     const preset = CARD_PLATE_PRESETS[color as CardPlateColor];
@@ -116,6 +142,7 @@ export const MiniCardPlate = ({
   const isHorizontal = orientation === 'horizontal';
   const isLg = size === 'lg';
   const isSm = size === 'sm';
+  const hasIssuerLogo = Boolean(resolveInstitutionLogoCode(issuer));
 
   return (
     <span
@@ -131,13 +158,24 @@ export const MiniCardPlate = ({
     >
       <span className={cn('pointer-events-none absolute -top-3 -right-3 rounded-full blur-[3px]', isLg ? 'size-14' : 'size-8', isLight ? 'bg-white/55' : 'bg-white/16')} />
       <span className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t', isLight ? 'from-slate-900/5 to-transparent' : 'from-black/18 to-transparent')} />
+      {hasIssuerLogo && isHorizontal ? (
+        <InstitutionLogo
+          name={issuer}
+          showFallback={false}
+          className={cn(
+            'pointer-events-none absolute z-10',
+            isLg ? 'top-1.5 right-1.5 size-[8px]' : isSm ? 'top-[2px] right-[2px] size-[4px]' : 'top-[3px] right-[3px] size-[4.5px]'
+          )}
+        />
+      ) : null}
       {isHorizontal ? (
         <>
           <span
             className={cn(
               'relative flex w-full min-w-0 flex-col self-start text-left leading-[1.15] font-extrabold tracking-tight',
               isLight ? 'text-slate-900/80' : 'text-white/90',
-              isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]'
+              isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]',
+              hasIssuerLogo && (isLg ? 'pr-[13px]' : isSm ? 'pr-[7px]' : 'pr-[8px]')
             )}
           >
             {labelLines.map((line, index) => (
@@ -154,20 +192,13 @@ export const MiniCardPlate = ({
               )}
             />
           ) : (
-            <span
-              className={cn(
-                'pointer-events-none absolute top-1/2 right-1.5 inline-block h-[5px] w-[7px] -translate-y-1/2 rounded-[1px]',
-                isLight ? 'bg-slate-900/18' : 'bg-white/30'
-              )}
-            />
+            <span className={cn('pointer-events-none absolute top-1/2 right-1.5 inline-block h-[5px] w-[7px] -translate-y-1/2 rounded-[1px]', isLight ? 'bg-slate-900/18' : 'bg-white/30')} />
           )}
         </>
       ) : (
         <span className="relative flex w-full min-w-0 flex-col items-center">
           {isLg ? (
-            <span
-              className={cn('inline-block h-[16px] w-[12px] shrink-0 rounded-[2px] border', isLight ? 'border-slate-700/20 bg-slate-900/10' : 'border-amber-100/35 bg-amber-200/45')}
-            />
+            <span className={cn('inline-block h-[16px] w-[12px] shrink-0 rounded-[2px] border', isLight ? 'border-slate-700/20 bg-slate-900/10' : 'border-amber-100/35 bg-amber-200/45')} />
           ) : (
             <span className={cn('inline-block shrink-0 rounded-[1px]', isSm ? 'h-[7px] w-[5px]' : 'h-[8px] w-[6px]', isLight ? 'bg-slate-900/18' : 'bg-white/30')} />
           )}
@@ -186,10 +217,25 @@ export const MiniCardPlate = ({
           </span>
         </span>
       )}
-      <span className={cn('relative flex shrink-0', isHorizontal ? 'items-end justify-between gap-1' : 'flex-col items-end gap-0.5')}>
+      <span className={cn('relative flex shrink-0', isHorizontal ? 'items-end justify-between gap-1' : 'flex-col items-end gap-[1px]')}>
         {isLg && kind === 'debit' ? <span className={cn('leading-none font-bold tracking-wider uppercase', isLight ? 'text-slate-700/70' : 'text-white/65', 'text-[6px]')}>CHECK</span> : null}
-        {last4 ? (
-          <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[9px]' : isSm ? 'text-[5px]' : 'text-[6px]')}>
+        {!isHorizontal && hasIssuerLogo ? (
+          <span className="flex items-center gap-[2px]">
+            {last4 ? (
+              <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]')}>
+                {last4}
+              </span>
+            ) : null}
+            <InstitutionLogo
+              name={issuer}
+              showFallback={false}
+              className={cn(
+                isLg ? 'size-[8px]' : isSm ? 'size-[4px]' : 'size-[4.5px]'
+              )}
+            />
+          </span>
+        ) : last4 ? (
+          <span className={cn('leading-none font-bold tracking-tight tabular-nums', isLight ? 'text-slate-900/90' : 'text-white/95', isLg ? 'text-[8px]' : isSm ? 'text-[4px]' : 'text-[4.5px]')}>
             {last4}
           </span>
         ) : null}

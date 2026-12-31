@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 
@@ -10,7 +10,7 @@ import { LedgerAccessService } from '../ledger-settings/access/ledger-access.ser
 import { completeBudgetTable, describeActionReply, mergeIncomeChanges } from './ai-action-policy';
 import { AiActionsService, collectActionTargets } from './ai-actions.service';
 import { normalizeAssetCreation } from './ai-asset-draft';
-import { applyStatementAmounts, spreadsheetBatches, type ParsedAiAttachment } from './ai-attachments';
+import { applyStatementAmounts, spreadsheetBatches, type ParsedAiAttachment, type UploadedAiFile } from './ai-attachments';
 import { AiCreditsService } from './ai-credits.service';
 import { expenseSheetPlan, reconcileExpenseRows } from './ai-expense-sheet';
 import { reconcilePayslips } from './ai-payslip';
@@ -18,19 +18,37 @@ import { ATTACHMENT_DEVELOPER_PROMPT, PREFERENCES_DEVELOPER_PROMPT, STATIC_SYSTE
 import { casualNotice, prefersCasual } from './ai-reply';
 import { addUsage, extractResponseUsage, writeLocalAiTokenLog, type AiTokenUsage } from './ai-token-log';
 import { AI_READ_TOOLS, AiToolsService, type ExpenseSource, type IncomeSource } from './ai-tools.service';
-import { ALLOWED_AI_ROUTES, aiModelOutputSchema, type AiChatRequestInput, type AiChatResponseDto } from './ai.dto';
+import { ALLOWED_AI_ROUTES, aiModelOutputSchema, type AiChatRequestInput, type AiChatResponseDto, type AiTranscribeResponseDto } from './ai.dto';
 
 const AI_CHAT_TIMEOUT_MS = 90_000;
 const AI_ATTACHMENT_TIMEOUT_MS = 180_000;
 const AI_CHAT_TOTAL_TIMEOUT_MS = 240_000;
+const AI_TRANSCRIBE_TIMEOUT_MS = 30_000;
+export const MAX_AI_AUDIO_BYTES = 5 * 1024 * 1024;
 const AI_CHAT_MINUTE_LIMIT = 15;
 const MAX_TOOL_ROUNDS = 4;
+
+const resolveAudioFormat = (file: UploadedAiFile): { mimeType: string; ext: string } | null => {
+  const baseMime = (file.mimetype || '').split(';')[0]?.trim().toLowerCase() ?? '';
+  if (baseMime === 'audio/webm' || baseMime === 'video/webm') return { mimeType: 'audio/webm', ext: 'webm' };
+  if (baseMime === 'audio/mp4' || baseMime === 'video/mp4' || baseMime === 'audio/m4a' || baseMime === 'audio/x-m4a') return { mimeType: 'audio/mp4', ext: 'm4a' };
+  if (baseMime === 'audio/ogg') return { mimeType: 'audio/ogg', ext: 'ogg' };
+  if (baseMime === 'audio/mpeg' || baseMime === 'audio/mp3') return { mimeType: 'audio/mpeg', ext: 'mp3' };
+  if (baseMime === 'audio/wav' || baseMime === 'audio/x-wav') return { mimeType: 'audio/wav', ext: 'wav' };
+
+  const buf = file.buffer;
+  if (buf.length >= 4 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return { mimeType: 'audio/webm', ext: 'webm' };
+  if (buf.length >= 8 && buf.subarray(4, 8).toString('ascii') === 'ftyp') return { mimeType: 'audio/mp4', ext: 'm4a' };
+  if (buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === 'OggS') return { mimeType: 'audio/ogg', ext: 'ogg' };
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') return { mimeType: 'audio/wav', ext: 'wav' };
+  if (buf.length >= 3 && (buf.subarray(0, 3).toString('ascii') === 'ID3' || (buf[0] === 0xff && ((buf[1] ?? 0) & 0xe0) === 0xe0))) return { mimeType: 'audio/mpeg', ext: 'mp3' };
+  return null;
+};
 
 const DENIED_MONTH_MESSAGE = '월별 장부는 소유자 또는 관리자만 생성할 수 있어요.';
 const MISSING_DRAFT_FIELD_LABELS: Record<string, string> = {
   amount: '금액',
   day: '매월 실행일',
-  startMonth: '시작 연월',
   member: '구성원',
   paymentMethod: '결제수단',
   asset: '입금 계좌',
@@ -539,6 +557,64 @@ export class AiService {
       });
 
       return result;
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  /** 녹음된 음성 파일을 한국어 텍스트로 변환한다. */
+  async transcribeAudio(auth: AuthenticatedRequest['authenticated'], ledgerId: string, secret: string, file: UploadedAiFile | undefined): Promise<AiTranscribeResponseDto> {
+    const apiKey = this.config.get<string>('OPENAI_API_KEY')?.trim();
+    if (!apiKey) {
+      throw new ServiceUnavailableException('꿀이 설정이 아직 완료되지 않았어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!file?.buffer || file.buffer.length === 0) {
+      throw new BadRequestException('녹음된 음성이 비어 있어요. 다시 말씀해 주세요.');
+    }
+    if (file.buffer.length > MAX_AI_AUDIO_BYTES) {
+      throw new BadRequestException('음성 녹음은 5MB 이하만 보낼 수 있어요. 조금 더 짧게 말씀해 주세요.');
+    }
+    const format = resolveAudioFormat(file);
+    if (!format) {
+      throw new BadRequestException('지원하지 않는 음성 형식이에요.');
+    }
+
+    const { key } = await this.access.resolve(auth, ledgerId, secret);
+    const model = this.config.get<string>('OPENAI_AI_TRANSCRIBE_MODEL')?.trim() || 'gpt-4o-mini-transcribe';
+
+    try {
+      await this.enforceRateLimit(auth.user.id, ledgerId);
+      await this.credits.assertHasAvailableCredits(ledgerId);
+
+      const formData = new FormData();
+      formData.append('model', model);
+      formData.append('language', 'ko');
+      formData.append('file', new Blob([new Uint8Array(file.buffer)], { type: format.mimeType }), `voice.${format.ext}`);
+
+      const signal = AbortSignal.timeout(AI_TRANSCRIBE_TIMEOUT_MS);
+      let response: Response | undefined;
+      let payload: unknown;
+      try {
+        response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: formData,
+          signal
+        });
+        if (!response.ok) throw new Error('upstream HTTP error');
+        payload = await response.json();
+      } catch (error) {
+        const timeout = signal.aborted || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'TimeoutError') || response?.status === 504 || response?.status === 408;
+        this.logger.warn(`AI transcribe failed status=${response?.status ?? '-'} timeout=${timeout}`);
+        if (timeout) throw new HttpException('음성 변환 시간이 초과됐어요. 다시 시도해 주세요.', HttpStatus.GATEWAY_TIMEOUT);
+        throw new ServiceUnavailableException('음성을 변환하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      }
+
+      const text = typeof (payload as { text?: unknown })?.text === 'string' ? (payload as { text: string }).text.trim() : '';
+      if (!text) {
+        throw new BadRequestException('음성을 인식하지 못했어요. 조금 더 또렷하게 말씀해 주세요.');
+      }
+      return { text };
     } finally {
       key.fill(0);
     }

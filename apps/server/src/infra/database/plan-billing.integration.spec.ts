@@ -98,7 +98,7 @@ integration('plan billing PostgreSQL constraints', () => {
     await db.orm.insert(billingPeriods).values(newPeriod);
     await db.orm.insert(payments).values(makePayment({ billingPeriodId: newPeriod.id }));
     const [historicalCharge] = await db.orm.select().from(payments).where(eq(payments.id, base.id));
-    expect(historicalCharge.status).toBe('succeeded');
+    expect(historicalCharge?.status).toBe('succeeded');
   });
 
   it('allows a retry after a failed attempt and blocks retries while uncertain or successful', async () => {
@@ -168,9 +168,9 @@ integration('plan billing PostgreSQL constraints', () => {
   });
 
   it('checks the plan, subscription status and billing dates as a single state', async () => {
-    const state = { ledgerId, plan: 'basic', status: 'trial', periodStart: startedAt, anchorDay: 1, nextBillingDate: '2026-05-01' };
+    const state = { ledgerId, plan: 'plus', status: 'trial', periodStart: startedAt, anchorDay: 1, nextBillingDate: '2026-05-01' };
     for (const invalid of [
-      { ...state, plan: 'plus' },
+      { ...state, plan: 'basic' },
       { ...state, status: 'paid', nextBillingDate: null },
       { ...state, nextBillingDate: '2026-04-01' }
     ]) {

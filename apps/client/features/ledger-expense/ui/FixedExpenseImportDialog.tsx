@@ -14,12 +14,14 @@ export const FixedExpenseImportSection = ({
   rules,
   appliedRuleIds,
   selectedIds,
+  showMember = true,
   onSelectedIdsChange
 }: {
   ledgerId: string;
   rules: readonly FixedExpenseRule[];
   appliedRuleIds: readonly string[];
   selectedIds: ReadonlySet<string>;
+  showMember?: boolean;
   onSelectedIdsChange: (next: Set<string>) => void;
 }) => {
   const appliedSet = new Set(appliedRuleIds);
@@ -51,7 +53,7 @@ export const FixedExpenseImportSection = ({
               >
                 <Checkbox
                   checked={checked}
-                  aria-label={`${rule.title || rule.payer || '고정 지출'} 선택`}
+                  aria-label={`${rule.payer || rule.title || '고정 지출'} 선택`}
                   onCheckedChange={(value) => {
                     const next = new Set(selectedIds);
                     if (value === true) next.add(rule.id);
@@ -62,8 +64,11 @@ export const FixedExpenseImportSection = ({
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-semibold text-foreground">{rule.payer || rule.title || '고정 지출'}</span>
                   <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemberAvatar ledgerId={ledgerId} memberId={rule.personId ?? rule.ownerMemberId} size="xs" variant="description" />
-                    <span className="min-w-0 truncate">· 매월 {rule.day}일</span>
+                    {showMember ? <MemberAvatar ledgerId={ledgerId} memberId={rule.personId ?? rule.ownerMemberId} size="xs" variant="description" /> : null}
+                    <span className="min-w-0 truncate">
+                      {showMember ? '· ' : ''}매월 {rule.day}일
+                      {rule.payer && rule.title && rule.title !== rule.payer ? ` · ${rule.title}` : ''}
+                    </span>
                   </span>
                 </span>
                 <span className="shrink-0 text-sm font-bold text-expense tabular-nums">{formatWon(net)}</span>

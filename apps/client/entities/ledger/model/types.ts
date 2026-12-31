@@ -62,6 +62,7 @@ export type MemberBusinessRecord = {
 
 export type MemberTaxProfile = {
   taxStatus?: LedgerTaxStatus;
+  isFreelancer?: boolean;
   businesses: MemberBusinessRecord[];
 };
 

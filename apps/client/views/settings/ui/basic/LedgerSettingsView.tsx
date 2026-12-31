@@ -1,10 +1,10 @@
 'use client';
 
 import { dialog, type ProfileAvatarColor } from '@repo/ui-composition';
-import { Button, Checkbox } from '@repo/ui-core';
+import { Button, Popover, PopoverContent, PopoverTrigger, Switch } from '@repo/ui-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { ExternalLink } from 'lucide-react';
+import { ChevronRight, CircleHelp, Crown, ExternalLink, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -32,7 +32,7 @@ const EMPTY_TAX_PROFILE: MemberTaxProfile = { businesses: [] };
 /**
  * 가계부 기본 설정(이름·아이콘·세무 기록), 플랜, 참여·미참여 구성원, 가계부 삭제를 관리하는 설정 뷰.
  */
-export const LedgerSettingsView = () => {
+export const LedgerSettingsView = ({ section = 'basic' }: { section?: 'basic' | 'members' | 'plan' }) => {
   const { settings, ledgers, selectLedger: setSelectedLedgerId } = useSettingsData();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -262,8 +262,18 @@ export const LedgerSettingsView = () => {
     onSuccess: async (_response, { target, profile }) => {
       if (target.kind === 'profile') {
         queryClient.setQueryData<OnboardingTaxProfileResponseDto>(['profile', 'tax'], { profile });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['ledger-settings'] }),
+          queryClient.invalidateQueries({
+            predicate: (query) => Array.isArray(query.queryKey) && query.queryKey[0] === 'ledgers' && (query.queryKey[2] === 'expenses' || query.queryKey[2] === 'incomes')
+          })
+        ]);
       } else {
-        await queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['ledger-settings', activeLedgerId] }),
+          queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId, 'expenses'] }),
+          queryClient.invalidateQueries({ queryKey: ['ledgers', activeLedgerId, 'incomes'] })
+        ]);
       }
     },
     onError: () => {
@@ -480,10 +490,51 @@ export const LedgerSettingsView = () => {
     }
   );
 
+  const showBasic = section === 'basic';
+  const showPlan = section === 'plan';
+  const showMembers = section === 'members';
+  const planLabel = planQuery.data?.plan === 'family' ? '패밀리' : planQuery.data?.plan === 'plus' ? '플러스' : planQuery.data?.plan === 'basic' ? '베이직' : '무료';
+
   return (
     <>
       <div className="space-y-4">
-        <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        {showBasic ? (
+          <>
+            <section aria-label="가계부 관리 메뉴 이동" className="grid grid-cols-2 gap-2 md:gap-3">
+              <Link
+                href="/settings/members"
+                className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-income/20 bg-linear-to-b from-income-tint/35 to-card p-3 text-left transition-colors hover:border-income/45 hover:from-income-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-income-tint text-income ring-1 ring-inset ring-income/15 md:size-9">
+                    <Users aria-hidden="true" className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <span className="truncate text-xs font-bold text-foreground md:text-sm">구성원</span>
+                    <span className="truncate text-[11px] font-semibold text-income tabular-nums md:text-xs">{uiMembers.length + uiOutsiders.length}명</span>
+                  </div>
+                </div>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-income" />
+              </Link>
+
+              <Link
+                href="/settings/plan"
+                className="group flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-primary/20 bg-linear-to-b from-primary-tint/35 to-card p-3 text-left transition-colors hover:border-primary/45 hover:from-primary-tint/55 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary md:p-3.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary ring-1 ring-inset ring-primary/15 md:size-9">
+                    <Crown aria-hidden="true" className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <span className="truncate text-xs font-bold text-foreground md:text-sm">플랜</span>
+                    <span className="truncate text-[11px] font-semibold text-primary md:text-xs">{planLabel}</span>
+                  </div>
+                </div>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </Link>
+            </section>
+
+            <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="text-base font-bold">기본 정보</h2>
             {canManageSettings ? (
@@ -501,14 +552,14 @@ export const LedgerSettingsView = () => {
             ) : null}
           </div>
           <dl className="divide-y divide-border text-sm">
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">가계부 이름</dt>
               <dd className="flex min-w-0 items-center gap-1.5 font-semibold">
                 <LedgerIcon iconKey={resolveIconKey(current.icon)} className="size-4 shrink-0 text-primary" />
                 <span className="truncate">{current.name}</span>
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">소유자</dt>
               <dd className="flex min-w-0 items-center font-semibold">
                 {(() => {
@@ -517,7 +568,7 @@ export const LedgerSettingsView = () => {
                 })()}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">생성일</dt>
               <dd className="font-semibold tabular-nums">
                 {(() => {
@@ -526,11 +577,11 @@ export const LedgerSettingsView = () => {
                 })()}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="shrink-0 text-muted-foreground">장부 시작월</dt>
               <dd className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
                 {current.firstMonth ? (
-                  <Button asChild variant="link" size="sm" className="h-auto px-0 py-1 text-sm tabular-nums">
+                  <Button asChild variant="link" size="sm" className="h-auto min-h-0 px-0 py-0 text-sm tabular-nums">
                     <Link href={{ pathname: '/settlement/monthly', query: { month: current.firstMonth } }}>
                       <ExternalLink aria-hidden="true" className="size-3.5" />
                       {current.firstMonth.slice(0, 4)}년 {Number(current.firstMonth.slice(5))}월
@@ -541,81 +592,122 @@ export const LedgerSettingsView = () => {
                 )}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
               <dt className="text-muted-foreground">기준 통화</dt>
               <dd className="font-semibold">원 (KRW)</dd>
             </div>
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-muted-foreground">꿀이 규칙</dt>
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
+              <dt className="flex items-center gap-1 text-muted-foreground">
+                <span>AI 비서 꿀이 규칙</span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="AI 비서 꿀이 규칙 안내"
+                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <CircleHelp aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                    AI 비서 꿀이가 이 가계부에서 거래를 분석·분류할 때 따르는 공통 규칙과 내 규칙을 설정해요.
+                  </PopoverContent>
+                </Popover>
+              </dt>
               <dd>
-                <Button type="button" variant="outline" size="sm" aria-label="꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
+                <Button type="button" variant="outline" size="sm" aria-label="AI 비서 꿀이 규칙 설정" onClick={() => setRulesOpen(true)}>
                   설정
                 </Button>
               </dd>
             </div>
+            <div className="flex min-h-12 items-center justify-between gap-4 py-2">
+              <dt className="flex items-center gap-1 text-muted-foreground">
+                <span>세무정보 기록하기</span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="세무정보 기록하기 안내"
+                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <CircleHelp aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed text-foreground break-keep">
+                    추후 업데이트 예정인 연말정산·종합소득세 신고 기능에서 활용할 정보를 미리 기록해 둘 수 있어요.
+                  </PopoverContent>
+                </Popover>
+              </dt>
+              <dd className="shrink-0">
+                <Switch
+                  aria-label="세무정보 기록하기"
+                  wrapperClassName="min-h-0 min-w-0"
+                  checked={current.taxEnabled}
+                  disabled={!isOwner || saveBasic.isPending}
+                  onCheckedChange={toggleTax}
+                />
+              </dd>
+            </div>
           </dl>
-          <div className="mt-2 border-t border-border pt-3">
-            <Checkbox
-              label="세무정보 기록하기"
-              description="추후 업데이트 예정인 연말정산·종합소득세 신고 기능에서 활용할 정보를 미리 기록해 둘 수 있어요."
-              checked={current.taxEnabled}
-              disabled={!isOwner || saveBasic.isPending}
-              onCheckedChange={toggleTax}
-            />
-          </div>
         </section>
-        <LedgerPlanSection ledgerId={activeLedgerId} members={uiMembers} isOwner={isOwner} />
-        <LedgerMembersSection
-          ledgerId={activeLedgerId}
-          sectionRef={membersSectionRef}
-          members={uiMembers}
-          outsiders={uiOutsiders}
-          taxEnabled={current.taxEnabled}
-          taxProfilesByKey={taxProfilesByKey}
-          currentUserId={current.memberId}
-          canManageSettings={canManageSettings}
-          onOpenInvite={() => openInviteDialog(null)}
-          onOpenAddOutsider={() => {
-            setMemberProposal(undefined);
-            setOutsiderOpen(true);
-          }}
-          onManageMember={(member) => {
-            setMemberProposal(undefined);
-            setMemberEditor(member);
-            setMemberRole(member.role);
-            setMemberEmail(member.email);
-            setMemberEmailInvalid(false);
-          }}
-          onManageOutsider={(person) => {
-            setMemberProposal(undefined);
-            setOutsiderEditor(person);
-            setOutsiderName(person.name);
-            setOutsiderAvatarColor(parseProfileAvatarColor(person.avatarColor));
-          }}
-          onReorderMembers={async (memberIds) => {
-            await reorderMembers.mutateAsync(memberIds);
-          }}
-          reorderingMembers={reorderMembers.isPending}
-        />
-        {isOwner ? (
-          <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-bold">가계부 삭제</h2>
-              <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={deleteLedger.isPending} onClick={confirmDelete}>
-                {deleteLedger.isPending ? '삭제 중…' : '삭제'}
-              </Button>
-            </div>
-          </section>
-        ) : (
-          <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-bold">가계부 나가기</h2>
-              <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={leaveLedger.isPending} onClick={confirmLeave}>
-                {leaveLedger.isPending ? '나가는 중…' : '나가기'}
-              </Button>
-            </div>
-          </section>
-        )}
+          </>
+        ) : null}
+        {showPlan ? <LedgerPlanSection ledgerId={activeLedgerId} members={uiMembers} isOwner={isOwner} /> : null}
+        {showMembers ? (
+          <LedgerMembersSection
+            ledgerId={activeLedgerId}
+            sectionRef={membersSectionRef}
+            members={uiMembers}
+            outsiders={uiOutsiders}
+            taxEnabled={current.taxEnabled}
+            taxProfilesByKey={taxProfilesByKey}
+            currentUserId={current.memberId}
+            canManageSettings={canManageSettings}
+            onOpenInvite={() => openInviteDialog(null)}
+            onOpenAddOutsider={() => {
+              setMemberProposal(undefined);
+              setOutsiderOpen(true);
+            }}
+            onManageMember={(member) => {
+              setMemberProposal(undefined);
+              setMemberEditor(member);
+              setMemberRole(member.role);
+              setMemberEmail(member.email);
+              setMemberEmailInvalid(false);
+            }}
+            onManageOutsider={(person) => {
+              setMemberProposal(undefined);
+              setOutsiderEditor(person);
+              setOutsiderName(person.name);
+              setOutsiderAvatarColor(parseProfileAvatarColor(person.avatarColor));
+            }}
+            onReorderMembers={async (memberIds) => {
+              await reorderMembers.mutateAsync(memberIds);
+            }}
+            reorderingMembers={reorderMembers.isPending}
+          />
+        ) : null}
+        {showBasic ? (
+          isOwner ? (
+            <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-bold">가계부 삭제</h2>
+                <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={deleteLedger.isPending} onClick={confirmDelete}>
+                  {deleteLedger.isPending ? '삭제 중…' : '삭제'}
+                </Button>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-bold">가계부 나가기</h2>
+                <Button type="button" variant="outline" size="sm" className="text-destructive" disabled={leaveLedger.isPending} onClick={confirmLeave}>
+                  {leaveLedger.isPending ? '나가는 중…' : '나가기'}
+                </Button>
+              </div>
+            </section>
+          )
+        ) : null}
       </div>
 
       {rulesOpen ? (

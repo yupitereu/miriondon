@@ -1,18 +1,17 @@
 'use client';
 
 import { FilterMultiSelect } from '@repo/ui-composition';
-import { Button, Card, CardContent, cn } from '@repo/ui-core';
+import { Button, Card, CardContent } from '@repo/ui-core';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronRight, CreditCard, Repeat, Tags } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
 
 import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, MemberAvatar, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
-import { PwaInstallMenuButton } from '@/features/pwa-install';
 import type { LedgerSettingsResponseDto, ProfileSettingsDto } from '@/shared/types';
-import { AppShell, AppShellSpinner } from '@/widgets/app-shell';
+import { AppShell, AppShellSpinner, type AppNavKey } from '@/widgets/app-shell';
 
 type SettingsData = {
   settings: LedgerSettingsResponseDto;
@@ -27,17 +26,26 @@ export const useSettingsData = () => {
   if (!context) throw new Error('Settings views must be rendered within SettingsFrame.');
   return context;
 };
-const SETTING_SUB_MENU = [
-  { value: 'cards', label: '카드', icon: CreditCard, iconClass: 'bg-income-tint text-income' },
-  { value: 'fixed', label: '고정 수입 · 지출', icon: Repeat, iconClass: 'bg-warning-tint text-warning' },
-  { value: 'budget', label: '분류 · 예산', icon: Tags, iconClass: 'bg-positive-tint text-positive' }
-] as const;
+type SettingsTab = 'ledger' | 'members' | 'plan' | 'cards' | 'fixed-income' | 'fixed-expense' | 'budget';
 
-const SETTING_TAB_TITLES: Record<'ledger' | 'cards' | 'fixed' | 'budget', string> = {
+const SETTING_TAB_META: Record<SettingsTab, { activeNav: AppNavKey; back?: { label: string; ariaLabel: string; href: string } }> = {
+  ledger: { activeNav: 'settings' },
+  members: { activeNav: 'settings', back: { label: '가계부 설정', ariaLabel: '가계부 설정으로 돌아가기', href: '/settings/ledger' } },
+  plan: { activeNav: 'settings', back: { label: '가계부 설정', ariaLabel: '가계부 설정으로 돌아가기', href: '/settings/ledger' } },
+  cards: { activeNav: 'assets', back: { label: '자산 현황', ariaLabel: '자산 현황으로 돌아가기', href: '/assets' } },
+  'fixed-income': { activeNav: 'income', back: { label: '수입 내역', ariaLabel: '수입 내역으로 돌아가기', href: '/income' } },
+  'fixed-expense': { activeNav: 'expenses', back: { label: '지출 내역', ariaLabel: '지출 내역으로 돌아가기', href: '/expenses' } },
+  budget: { activeNav: 'income', back: { label: '수입 내역', ariaLabel: '수입 내역으로 돌아가기', href: '/income' } }
+};
+
+const SETTING_TAB_TITLES: Record<SettingsTab, string> = {
   ledger: '가계부 설정',
-  cards: '카드',
-  fixed: '고정 수입 · 지출',
-  budget: '분류 · 예산'
+  members: '구성원',
+  plan: '플랜',
+  cards: '카드 관리',
+  'fixed-income': '고정 수입',
+  'fixed-expense': '고정 지출',
+  budget: '분류·기본 예산'
 };
 export const resolveIconKey = (value: string): LedgerIconKey => LEDGER_ICON_OPTIONS.find((item) => item.key === value)?.key ?? 'home';
 const resolveRole = (value: string): LedgerSummary['role'] => (value === 'owner' ? '소유자' : value === 'admin' ? '관리자' : '구성원');
@@ -50,8 +58,12 @@ const toLedgerSummary = (ledger: ProfileSettingsDto['ledgers'][number], active?:
 
 export const SettingsFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
-  const activeTab = (['ledger', 'cards', 'fixed', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger';
-  const isSubPage = activeTab !== 'ledger';
+  const activeTab: SettingsTab =
+    pathname === '/income/fixed'
+      ? 'fixed-income'
+      : pathname === '/expenses/fixed'
+        ? 'fixed-expense'
+        : ((['ledger', 'members', 'plan', 'cards', 'budget'] as const).find((value) => pathname === `/settings/${value}`) ?? 'ledger');
   const profile = useRequiredLedgerProfile();
   const { selectedLedgerId, selectLedger: setSelectedLedgerId } = useLedgerSelection();
   const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set());
@@ -144,20 +156,13 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
       />
     ) : null;
 
-  const cardCount = settings.data.cards.length;
-  const fixedRuleCount = settings.data.recurringRules.length;
-  const categoryCount = settings.data.categories.length;
-  const navCards = SETTING_SUB_MENU.map((item) => {
-    const mobileValue = item.value === 'cards' ? `${cardCount}장` : item.value === 'fixed' ? `${fixedRuleCount}건` : `${categoryCount}개`;
-    const desktopValue = item.value === 'cards' ? `등록 ${cardCount}장` : item.value === 'fixed' ? `등록 ${fixedRuleCount}건` : `분류 ${categoryCount}개`;
-    return { ...item, href: `/settings/${item.value}`, mobileValue, desktopValue };
-  });
+  const tabMeta = SETTING_TAB_META[activeTab];
 
   return (
     <AppShell
-      activeNav="settings"
+      activeNav={tabMeta.activeNav}
       title={SETTING_TAB_TITLES[activeTab]}
-      back={isSubPage ? { label: '가계부 설정', ariaLabel: '가계부 설정으로 돌아가기', href: '/settings/ledger' } : undefined}
+      back={tabMeta.back}
       ledgers={shellLedgers}
       ledgerId={activeLedgerId}
       onLedgerChange={setSelectedLedgerId}
@@ -165,48 +170,9 @@ export const SettingsFrame = ({ children }: { children: ReactNode }) => {
       desktopActions={ownerFilter(false)}
     >
       <div className="flex w-full flex-col gap-5">
-        {!isSubPage ? (
-          <section aria-label="가계부 세부 설정 이동" className="grid grid-cols-3 gap-2 md:gap-3">
-            {navCards.map((item) => {
-              const NavIcon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-strong bg-card p-2.5 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/35 active:scale-[0.99] md:flex-row md:items-center md:gap-2 md:p-3 lg:gap-3 lg:p-4"
-                >
-                  <div className="flex w-full items-center justify-between gap-1 md:hidden">
-                    <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', item.iconClass)}>
-                      <NavIcon aria-hidden="true" className="size-3.5" />
-                    </span>
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                  </div>
-
-                  <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
-                    <span className={cn('hidden size-8 shrink-0 items-center justify-center rounded-xl md:inline-flex lg:size-10', item.iconClass)}>
-                      <NavIcon aria-hidden="true" className="size-4 lg:size-5" />
-                    </span>
-                    <div className="min-w-0 flex flex-col gap-0.5">
-                      <span className="truncate text-xs font-bold text-foreground md:text-sm">{item.label}</span>
-                      <span className="text-[11px] font-semibold leading-snug text-muted-foreground break-keep tabular-nums md:hidden">{item.mobileValue}</span>
-                      <span className="hidden truncate text-xs font-semibold text-muted-foreground tabular-nums md:inline">{item.desktopValue}</span>
-                    </div>
-                  </div>
-
-                  <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-colors group-hover:bg-primary-tint group-hover:text-primary md:inline-flex lg:size-7">
-                    <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5 lg:size-4" />
-                  </span>
-                </Link>
-              );
-            })}
-          </section>
-        ) : null}
-
         <SettingsContext value={{ settings: settings.data, ledgers, selectLedger: setSelectedLedgerId, selectedOwners: activeSelectedOwners }}>
           <Fragment key={activeLedgerId}>{children}</Fragment>
         </SettingsContext>
-
-        <PwaInstallMenuButton variant="card" />
       </div>
     </AppShell>
   );

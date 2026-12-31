@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { AiService, resolveReasoningEffort } from './ai.service';
@@ -444,5 +444,58 @@ describe('AiService.chat (Tool Calling)', () => {
     expect(resolveReasoningEffort([{ role: 'user', content: '지출 화면 열어줘' }])).toBe('low');
     expect(resolveReasoningEffort([{ role: 'user', content: '돈을 너무 많이 썼네?' }])).toBe('low');
     expect(resolveReasoningEffort([{ role: 'user', content: '이번달 수입 대비 지출은 몇%이고 가장 큰 지출은 뭐야?' }])).toBe('medium');
+  });
+
+  it('transcribes recorded audio via OpenAI transcriptions endpoint and zeroes ledger key', async () => {
+    const key = Buffer.alloc(32, 7);
+    const access = { resolve: jest.fn().mockResolvedValue({ row: { nameCipher: Buffer.alloc(0) }, key, nameVersion: 1 }) };
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ text: '  점심 김치찌개 9000원  ' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      { decrypt: () => '' } as never,
+      access as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      makeCreditsMock() as never,
+      {} as never
+    );
+
+    const result = await service.transcribeAudio(authMock, 'ledger-1', 'secret', {
+      originalname: 'voice.webm',
+      mimetype: 'audio/webm;codecs=opus',
+      size: 16,
+      buffer: Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4])
+    });
+
+    expect(result).toEqual({ text: '점심 김치찌개 9000원' });
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.openai.com/v1/audio/transcriptions', expect.objectContaining({ method: 'POST' }));
+    expect(key.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('rejects empty or unsupported audio before calling upstream', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch');
+    const service = new AiService(
+      new ConfigService({ OPENAI_API_KEY: 'test-key' }),
+      { decrypt: () => '' } as never,
+      { resolve: jest.fn() } as never,
+      makeRedisMock() as never,
+      makeToolsMock() as never,
+      makeCreditsMock() as never,
+      {} as never
+    );
+
+    await expect(service.transcribeAudio(authMock, 'ledger-1', 'secret', undefined)).rejects.toThrow(BadRequestException);
+    await expect(
+      service.transcribeAudio(authMock, 'ledger-1', 'secret', {
+        originalname: 'note.txt',
+        mimetype: 'text/plain',
+        size: 5,
+        buffer: Buffer.from('hello')
+      })
+    ).rejects.toThrow(BadRequestException);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

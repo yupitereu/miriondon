@@ -1,3 +1,5 @@
+import { ok } from 'node:assert/strict';
+
 import { PDFParse } from 'pdf-parse';
 
 import type { RedisService } from '../../../infra/redis/redis.service';
@@ -69,6 +71,7 @@ describe('official card source collection', () => {
       return new Response(`<html><body>${`${title} 카드 혜택 상세 안내 `.repeat(15)}</body></html>`, { headers: { 'content-type': 'text/html' } });
     });
     const result = await service.find('LONDON', []);
+    ok(result[0]);
     expect(result[0].url).toBe(pages[4]);
     expect(result).toHaveLength(5);
   });
@@ -86,6 +89,7 @@ describe('official card source collection', () => {
     });
     const pages = await service.find('바디프랜드 우리카드', []);
     expect(pages).toHaveLength(2);
+    ok(pages[0] && pages[1]);
     expect(pages[0].text).toContain('실적 제외: 아파트 관리비');
     expect(pages[0].text).toContain('카드 종류: 신용카드');
     expect(pages[0].url).not.toBe(pages[1].url);
@@ -108,6 +112,7 @@ describe('official card source collection', () => {
     const result = await service.find('테스트 카드', []);
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ url: page });
+    ok(result[0]);
     expect(result[0].text).not.toContain('무시');
     expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('evil.example'))).toBe(false);
     expect(fetchSpy.mock.calls.some(([input]) => String(input) === blocked)).toBe(false);
@@ -137,6 +142,7 @@ describe('official card source collection', () => {
         String(input).endsWith('/robots.txt') ? new Response('User-agent: *\nAllow: /') : new Response(`<body>${body}</body>`, { headers: { 'content-type': 'text/html' } })
       );
     const result = await service.find('테스트 카드', [], trace);
+    ok(result[0]);
     expect(result[0].text).toHaveLength(25000);
     expect(trace.pages).toEqual([expect.objectContaining({ url: page, selectedForAi: true, text: expect.stringContaining(body.trim()) })]);
     expect(trace.attempts).toEqual(expect.arrayContaining([expect.objectContaining({ url: page, outcome: 'http_200' })]));
@@ -154,6 +160,7 @@ describe('official card source collection', () => {
       );
     });
     const result = await service.find('예시 카드', []);
+    ok(result[0]);
     expect(result[0].text).toContain('페이지 제목: 예시 신용 상품');
     expect(result[0].text).toContain('"type":"CreditCard"');
     expect(result[0].text).toContain('"provider":"예시 카드사"');

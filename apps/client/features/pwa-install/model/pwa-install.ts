@@ -83,6 +83,7 @@ export const detectMobilePlatform = (userAgent: string, maxTouchPoints = 0, isCo
 
 export const detectPwaInstallEnvironment = ({
   userAgent,
+  platformHint,
   maxTouchPoints = 0,
   isCoarsePointer = false,
   referrer = '',
@@ -90,13 +91,14 @@ export const detectPwaInstallEnvironment = ({
   hasNativePrompt
 }: {
   userAgent: string;
+  platformHint?: string;
   maxTouchPoints?: number;
   isCoarsePointer?: boolean;
   referrer?: string;
   isStandalone: boolean;
   hasNativePrompt: boolean;
 }): PwaInstallEnvironment => {
-  const platform = detectMobilePlatform(userAgent, maxTouchPoints, isCoarsePointer);
+  const platform = platformHint === 'Android' ? 'android' : detectMobilePlatform(userAgent, maxTouchPoints, isCoarsePointer);
   const inAppBrowser = detectInAppBrowser(userAgent, platform, referrer);
   const isIosChrome = platform === 'ios' && /CriOS/i.test(userAgent);
 

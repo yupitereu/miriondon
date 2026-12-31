@@ -2,19 +2,36 @@
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
 import { SummaryHeroCard } from '@repo/ui-composition';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, CardContent, CardHeader, CardTitle, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger, cn } from '@repo/ui-core';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  cn
+} from '@repo/ui-core';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
-import { type AnnualSettlementData, type AnnualSettlementExpenseItem } from '../../model/annual-settlement-data';
+import type { AnnualSettlementData } from '../../model/annual-settlement-data';
 import { MONTHLY_CHART_COLORS, MonthlySpendingChart } from '../monthly/MonthlySpendingChart';
 import { ExpenseNatureBreakdown, ExpenseRatioModeToggle, resolveExpenseStructure, type ExpenseRatioMode } from '../shared/RatioBreakdownCard';
 
-import { AnnualBudgetExpenseCard } from './AnnualBudgetExpenseCard';
+import { AnnualBudgetExpenseCard, type AnnualFixedExpenseRule } from './AnnualBudgetExpenseCard';
 import { AnnualChart, type AnnualChartPoint } from './AnnualChart';
 import { AnnualIncomeSection } from './AnnualIncomeSection';
 
-import { getCategoryColorValue } from '@/features/ledger-budget';
+import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -36,25 +53,18 @@ const sumMonthlyIncomeTotals = (
       .map(([, amounts]) => amounts[field])
   );
 
-/** 기준월(`throughMonth`)까지의 누적 수입 − 지출 차액을 계산한다. 내역이 없으면 null을 반환한다. */
-const annualIncomeExpenseChange = (
-  incomeTotals: AnnualSettlementData['monthlyIncomeTotals'],
-  ownerMemberIds: Set<string> | null,
-  hasIncome: boolean,
-  expenses: AnnualSettlementExpenseItem[],
-  throughMonth: number | null
-) => {
-  if (throughMonth === null) return null;
-  const targetExpenses = expenses.filter((expense) => expense.month <= throughMonth);
-  const targetIncome = sumMonthlyIncomeTotals(incomeTotals, ownerMemberIds, (month) => month <= throughMonth, 'net');
-  if (!hasIncome && !targetExpenses.length) return null;
-  return targetIncome - sum(targetExpenses.map((expense) => expense.amount));
-};
-
 /**
  * 연간 결산 본문 UI: 연간 요약 히어로, 핵심 통계, 12개월 추이 차트, 카테고리별 예산·지출, 연간 수입 표를 구성한다.
  */
-export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: AnnualSettlementData; selectedOwnerMemberIds: Set<string> | null }) => {
+export const AnnualSettlementView = ({
+  data,
+  selectedOwnerMemberIds,
+  fixedExpenseRules = []
+}: {
+  data: AnnualSettlementData;
+  selectedOwnerMemberIds: Set<string> | null;
+  fixedExpenseRules?: AnnualFixedExpenseRule[];
+}) => {
   const [ratioMode, setRatioMode] = useState<ExpenseRatioMode>('category');
   const isAll = selectedOwnerMemberIds === null;
   const year = data.year;
@@ -80,7 +90,6 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   const deductionTotal =
     incomes.length && incomes.some((income) => income.deductions.length > 0) ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, () => true, 'deductions') : null;
   const expenseTotal = sumOrNull(expenses.map((expense) => expense.amount));
-  const annualBalance = annualIncomeExpenseChange(data.monthlyIncomeTotals, selectedOwnerMemberIds, incomes.length > 0, expenses, data.remainingAsOfMonth);
 
   const comparisonThroughMonth = data.remainingAsOfMonth ?? 12;
   const activeMonthCount = Math.max(1, data.createdMonths.length);
@@ -89,15 +98,15 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   const prevIncomes = data.previousYearIncomes.filter((income) => (isAll || selectedOwnerMemberIds.has(income.ownerMemberId)) && income.month <= comparisonThroughMonth);
   const prevExpenses = data.previousYearExpenses.filter((expense) => (isAll || selectedOwnerMemberIds.has(expense.ownerMemberId)) && expense.month <= comparisonThroughMonth);
 
-  const hasPrevYearData = prevIncomes.length > 0 || prevExpenses.length > 0;
   const prevAllMonthExpenses = data.previousYearExpenses.filter((expense) => isAll || selectedOwnerMemberIds.has(expense.ownerMemberId));
   const hasPrevExpenseRecords = prevAllMonthExpenses.length > 0;
   const prevIncomeTotal = prevIncomes.length ? sumMonthlyIncomeTotals(data.previousYearMonthlyIncomeTotals, selectedOwnerMemberIds, (month) => month <= comparisonThroughMonth, 'net') : null;
   const prevExpenseTotal = sumOrNull(prevExpenses.map((expense) => expense.amount));
   const currComparableIncome = comparableIncomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, (month) => month <= comparisonThroughMonth, 'net') : null;
   const currComparableExpense = sumOrNull(comparableExpenses.map((expense) => expense.amount));
-  const yoyIncomeDiff = hasPrevYearData && currComparableIncome !== null && prevIncomeTotal !== null ? currComparableIncome - prevIncomeTotal : null;
-  const yoyExpenseDiff = hasPrevYearData && currComparableExpense !== null && prevExpenseTotal !== null ? currComparableExpense - prevExpenseTotal : null;
+  const annualBalance = data.remainingAsOfMonth === null || (currComparableIncome === null && currComparableExpense === null) ? null : (currComparableIncome ?? 0) - (currComparableExpense ?? 0);
+  const yoyIncomeDiff = currComparableIncome !== null && prevIncomeTotal !== null ? currComparableIncome - prevIncomeTotal : null;
+  const yoyExpenseDiff = currComparableExpense !== null && prevExpenseTotal !== null ? currComparableExpense - prevExpenseTotal : null;
   const yoyScopeLabel = comparisonThroughMonth < 12 ? `${year - 1}년 1~${comparisonThroughMonth}월 대비` : `${year - 1}년 대비`;
 
   const annualExpenseByCategory = new Map(
@@ -113,12 +122,12 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
   const monthlyPoints = months.reduce<{ carryOver: number; items: AnnualChartPoint[] }>(
     (acc, month) => {
       const isCreated = data.createdMonths.includes(month);
-      const monthIncomes = isCreated ? incomes.filter((income) => income.month === month) : [];
-      const monthExpenses = isCreated ? expenses.filter((expense) => expense.month === month) : [];
-      const monthAllExpenses = isCreated ? data.expenses.filter((expense) => expense.month === month) : [];
+      const monthIncomes = incomes.filter((income) => income.month === month);
+      const monthExpenses = expenses.filter((expense) => expense.month === month);
+      const monthAllExpenses = data.expenses.filter((expense) => expense.month === month);
       const monthBudgets = isCreated ? data.budgets.filter((budget) => budget.month === month) : [];
-      const first = isCreated && monthIncomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, (targetMonth) => targetMonth === month, 'net') : null;
-      const second = isCreated ? sumOrNull(monthExpenses.map((expense) => expense.amount)) : null;
+      const first = monthIncomes.length ? sumMonthlyIncomeTotals(data.monthlyIncomeTotals, selectedOwnerMemberIds, (targetMonth) => targetMonth === month, 'net') : null;
+      const second = sumOrNull(monthExpenses.map((expense) => expense.amount));
       const baseBudget = isCreated && monthBudgets.length ? sum(monthBudgets.map((budget) => budget.amount)) : null;
       const initialCarry = isCreated ? sum(monthBudgets.map((budget) => budget.initialCarry)) : 0;
       const third = isAll && baseBudget !== null ? baseBudget + acc.carryOver + initialCarry : null;
@@ -165,47 +174,53 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
     .map((category, index) => ({
       id: category.id,
       name: category.name,
+      iconKey: category.iconKey,
       spent: annualExpenseByCategory.get(category.id) ?? 0,
-      color: MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))'
+      color: category.color !== undefined ? getCategoryColorValue(category.color, index) : (MONTHLY_CHART_COLORS[index % MONTHLY_CHART_COLORS.length] ?? 'hsl(var(--primary))')
     }))
     .filter((item) => item.spent > 0)
     .sort((a, b) => b.spent - a.spent);
   const totalAnnualCatSpent = annualCategoryTotals.reduce((acc, item) => acc + item.spent, 0);
   const topAnnualCategories =
-    annualCategoryTotals.length > 4
+    annualCategoryTotals.length > 6
       ? [
-          ...annualCategoryTotals.slice(0, 3),
+          ...annualCategoryTotals.slice(0, 5),
           {
             id: '__rest__',
-            name: `외 ${annualCategoryTotals.length - 3}개`,
-            spent: annualCategoryTotals.slice(3).reduce((acc, item) => acc + item.spent, 0),
+            name: `외 ${annualCategoryTotals.length - 5}개`,
+            iconKey: undefined,
+            spent: annualCategoryTotals.slice(5).reduce((acc, item) => acc + item.spent, 0),
             color: 'hsl(var(--muted-foreground) / 0.45)'
           }
         ]
       : annualCategoryTotals;
 
-  const totalBudget = data.budgets.length ? sum(data.budgets.map((entry) => entry.amount)) : null;
-  const categoryRows = data.categories.map((item, index) => {
-    const budgetEntries = data.budgets.filter((entry) => entry.categoryId === item.id);
-    const budget = budgetEntries.length ? sum(budgetEntries.map((entry) => entry.amount)) : null;
-    const spent = annualExpenseByCategory.get(item.id) ?? 0;
-    const comparableSpent = sum(comparableExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount));
-    const prevSpent = hasPrevYearData ? sum(prevExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount)) : null;
-    const yoyDiff = prevSpent !== null ? comparableSpent - prevSpent : null;
-    const avg = Math.round(spent / activeMonthCount);
-    const pct = isAll && budget && budget > 0 ? Math.round((spent / budget) * 100) : null;
-    return {
-      id: item.id,
-      name: item.name,
-      color: getCategoryColorValue(item.color, index),
-      iconKey: item.iconKey,
-      budget,
-      spent,
-      avg,
-      pct,
-      yoyDiff
-    };
-  });
+  const totalBudget = isAll && data.budgets.length ? sum(data.budgets.map((entry) => entry.amount)) : null;
+  const visibleCategoryIds = new Set([...expenses, ...prevAllMonthExpenses].map((entry) => entry.categoryId));
+  const categoryRows = data.categories
+    .map((item, index) => {
+      const budgetEntries = data.budgets.filter((entry) => entry.categoryId === item.id);
+      const budget = budgetEntries.length ? sum(budgetEntries.map((entry) => entry.amount)) : null;
+      const spent = annualExpenseByCategory.get(item.id) ?? 0;
+      const comparableSpent = sum(comparableExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount));
+      const prevSpent = prevExpenses.length ? sum(prevExpenses.filter((entry) => entry.categoryId === item.id).map((entry) => entry.amount)) : null;
+      const yoyDiff = prevSpent !== null ? comparableSpent - prevSpent : null;
+      const avg = Math.round(spent / activeMonthCount);
+      const pct = isAll && budget && budget > 0 ? Math.round((spent / budget) * 100) : null;
+      return {
+        id: item.id,
+        name: item.name,
+        nature: item.nature,
+        color: getCategoryColorValue(item.color, index),
+        iconKey: item.iconKey,
+        budget,
+        spent,
+        avg,
+        pct,
+        yoyDiff
+      };
+    })
+    .filter((row) => isAll || visibleCategoryIds.has(row.id));
 
   return (
     <div className="flex min-w-0 flex-col gap-stack-mobile lg:gap-stack-desktop">
@@ -216,9 +231,10 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           variant="hero"
           title="연간 잔액"
           titleAs="span"
+          action={!isAll ? <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-0.5 text-[11px] font-semibold text-hero-foreground">검색 결과</span> : null}
           helpLabel="연간 잔액 계산 기준 안내"
           helpText={
-            data.remainingAsOfMonth === null ? (
+            annualBalance === null ? (
               '기록된 내역 없음'
             ) : (
               <div className="space-y-3">
@@ -251,10 +267,7 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           groups={[
             {
               key: 'budget-pace',
-              items: [
-                { label: isAll ? '연간 예산' : '연간 예산 (가계부 전체)', value: amountText(totalBudget) },
-                { label: '지출률', value: spendToIncomePct === null ? '—' : `${spendToIncomePct}%` }
-              ]
+              items: [...(isAll ? [{ label: '연간 예산', value: amountText(totalBudget) }] : []), { label: '지출률', value: spendToIncomePct === null ? '—' : `${spendToIncomePct}%` }]
             },
             {
               key: 'annual-income',
@@ -275,22 +288,27 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
       </section>
 
       <section aria-label="연간 핵심 통계" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Card className="flex flex-col gap-3">
+        <Card className="flex flex-col gap-3.5">
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">연간 수입 대비 지출</h3>
+            {spendToIncomePct !== null ? (
+              <Badge variant={spendToIncomePct > 100 ? 'expense' : 'neutral'} className="font-bold tabular-nums">
+                지출 {spendToIncomePct}%
+              </Badge>
+            ) : null}
           </div>
 
-          <div className="flex flex-col gap-section-gap text-xs tabular-nums">
-            <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-3 text-xs tabular-nums">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">수입</span>
+                <span className="font-semibold text-foreground/80">수입</span>
                 <span className="font-bold text-income">{amountText(incomeTotal)}</span>
               </div>
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {safeFixedIncome > 0 && safeVariableIncome > 0 ? (
                   <>
-                    <div className="h-full bg-income transition-all" style={{ width: `${fixedIncomeBarPct}%` }} />
-                    <div className="h-full bg-positive transition-all" style={{ width: `${variableIncomeBarPct}%` }} />
+                    <div className="h-full rounded-l-full bg-income transition-all" style={{ width: `${fixedIncomeBarPct}%` }} />
+                    <div className="h-full rounded-r-full bg-positive transition-all" style={{ width: `${variableIncomeBarPct}%` }} />
                   </>
                 ) : (
                   <div className={cn('h-full rounded-full transition-all', safeVariableIncome > 0 && safeFixedIncome === 0 ? 'bg-positive' : 'bg-income')} style={{ width: `${incomeBarPct}%` }} />
@@ -310,16 +328,16 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">지출</span>
+                <span className="font-semibold text-foreground/80">지출</span>
                 <span className="font-bold text-expense">{amountText(expenseTotal)}</span>
               </div>
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {expenseStructureTotal > 0 ? (
                   <>
-                    {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all" style={{ width: `${fixedSpentBarPct}%` }} /> : null}
-                    {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all" style={{ width: `${variableSpentBarPct}%` }} /> : null}
+                    {safeFixedSpent > 0 ? <div className="h-full bg-brand-secondary transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${fixedSpentBarPct}%` }} /> : null}
+                    {safeVariableSpent > 0 ? <div className="h-full bg-expense transition-all first:rounded-l-full last:rounded-r-full" style={{ width: `${variableSpentBarPct}%` }} /> : null}
                   </>
                 ) : (
                   <div className="h-full rounded-full bg-expense transition-all" style={{ width: `${expenseBarPct}%` }} />
@@ -344,46 +362,47 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
             </div>
           </div>
 
-          {yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
-            <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
-              <span className="font-medium">{yoyScopeLabel}</span>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                {yoyIncomeDiff !== null ? (
-                  <span>
-                    수입{' '}
-                    <strong className={cn('font-semibold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
-                      {yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff)}
-                    </strong>
+          {incomeTotal !== null || expenseTotal !== null || yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
+            <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3 tabular-nums">
+              {incomeTotal !== null || expenseTotal !== null ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground">연간 수입·지출 차액</span>
+                  <span className={cn('font-bold', totalIncomeVal - totalExpenseVal >= 0 ? 'text-income' : 'text-expense')}>
+                    {formatSignedWon(totalIncomeVal - totalExpenseVal)}
                   </span>
-                ) : null}
-                {yoyExpenseDiff !== null ? (
-                  <span>
-                    지출{' '}
-                    <strong className={cn('font-semibold', yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff < 0 ? 'text-positive' : 'text-foreground')}>
-                      {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
-                    </strong>
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          ) : peakMonth ? (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
-              <span>
-                최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
-              </span>
-              {lowMonth && lowMonth.month !== peakMonth.month ? (
-                <span>
-                  최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
-                </span>
+                </div>
+              ) : null}
+              {yoyIncomeDiff !== null || yoyExpenseDiff !== null ? (
+                <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                  <span className="font-medium">{yoyScopeLabel}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    {yoyIncomeDiff !== null ? (
+                      <span>
+                        수입{' '}
+                        <strong className={cn('font-semibold', yoyIncomeDiff > 0 ? 'text-income' : yoyIncomeDiff < 0 ? 'text-expense' : 'text-foreground')}>
+                          {yoyIncomeDiff === 0 ? '동일' : formatSignedWon(yoyIncomeDiff)}
+                        </strong>
+                      </span>
+                    ) : null}
+                    {yoyExpenseDiff !== null ? (
+                      <span>
+                        지출{' '}
+                        <strong className={cn('font-semibold', yoyExpenseDiff > 0 ? 'text-expense' : yoyExpenseDiff < 0 ? 'text-positive' : 'text-foreground')}>
+                          {yoyExpenseDiff === 0 ? '동일' : formatSignedWon(yoyExpenseDiff)}
+                        </strong>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
             </div>
           ) : null}
         </Card>
 
-        <Card className="flex flex-col gap-3">
+        <Card className="flex flex-col gap-3.5">
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-foreground">연간 지출 비율</h3>
+              <h3 className="text-sm font-bold text-foreground">{isAll ? '연간 지출 비율' : '연간 지출 비율 (검색 결과)'}</h3>
               <ExpenseRatioModeToggle value={ratioMode} onChange={setRatioMode} />
             </div>
             {(ratioMode === 'category' ? totalAnnualCatSpent > 0 : consumptionSpentTotal + savingSpentTotal > 0) ? (
@@ -422,10 +441,30 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
           </div>
 
           {ratioMode === 'nature' ? (
-            <ExpenseNatureBreakdown consumptionSpent={consumptionSpentTotal} savingSpent={savingSpentTotal} emptyText="기록된 연간 지출 내역이 없어요." />
+            <ExpenseNatureBreakdown
+              consumptionSpent={consumptionSpentTotal}
+              savingSpent={savingSpentTotal}
+              incomeTotal={incomeTotal}
+              showTotal={false}
+              footerExtra={
+                peakMonth ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span>
+                      최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
+                    </span>
+                    {lowMonth && lowMonth.month !== peakMonth.month ? (
+                      <span>
+                        최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null
+              }
+              emptyText="기록된 연간 지출 내역이 없어요."
+            />
           ) : totalAnnualCatSpent > 0 ? (
-            <div className="flex flex-1 flex-col gap-3 pt-5">
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="flex flex-1 flex-col gap-3.5">
+              <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
                 {annualCategoryTotals.map((item) => (
                   <div
                     key={item.id}
@@ -435,27 +474,43 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
                   />
                 ))}
               </div>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs tabular-nums">
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs tabular-nums">
                 {topAnnualCategories.map((item) => {
                   const pct = Math.round((item.spent / totalAnnualCatSpent) * 100);
+                  const isRest = item.id === '__rest__';
                   return (
-                    <div key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
-                      <dt className="flex min-w-0 items-center gap-1.5">
-                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                        <span className="truncate text-muted-foreground">{item.name}</span>
-                      </dt>
-                      <dd className="shrink-0 font-bold text-foreground">{pct}%</dd>
-                    </div>
+                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {isRest ? (
+                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-muted-foreground">…</span>
+                        ) : (
+                          <CategoryIconChip name={item.name} iconKey={item.iconKey} color={item.color} size="xs" />
+                        )}
+                        <span className="truncate font-medium text-foreground">{item.name}</span>
+                      </div>
+                      <div className="flex shrink-0 items-baseline gap-1.5">
+                        <span className="hidden text-[11px] font-medium text-muted-foreground sm:inline">{formatWon(item.spent)}</span>
+                        <span className="font-bold text-foreground">{pct}%</span>
+                      </div>
+                    </li>
                   );
                 })}
-              </dl>
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums">
-                <span className="text-muted-foreground">연간 총 지출</span>
-                <span className="font-bold text-foreground">{formatWon(totalAnnualCatSpent)}</span>
-              </div>
+              </ul>
+              {peakMonth ? (
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground tabular-nums">
+                  <span>
+                    최다 지출 <strong className="font-semibold text-expense">{peakMonth.month}월</strong> ({formatWon(peakMonth.second)})
+                  </span>
+                  {lowMonth && lowMonth.month !== peakMonth.month ? (
+                    <span>
+                      최소 <strong className="font-semibold text-positive">{lowMonth.month}월</strong> ({formatWon(lowMonth.second)})
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">기록된 연간 지출 내역이 없어요.</p>
+            <p className="py-4 text-center text-xs text-muted-foreground">{isAll ? '기록된 연간 지출 내역이 없어요.' : '선택한 구성원의 연간 지출 내역이 없어요.'}</p>
           )}
         </Card>
       </section>
@@ -466,39 +521,39 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
         </CardHeader>
         <CardContent>
           <AnnualChart points={monthlyPoints} firstLabel="수입" secondLabel="지출" thirdLabel={isAll ? '예산 (이월 포함)' : undefined} />
-          {data.createdMonths.length > 0 ? (
+          {data.createdMonths.length > 0 || incomes.length > 0 || expenses.length > 0 ? (
             <Accordion type="single" collapsible className="mt-5 border-t border-border">
               <AccordionItem value="monthly" className="border-b-0">
                 <AccordionTrigger className="min-h-control-lg py-2 text-sm font-semibold text-primary hover:no-underline">월별 금액 자세히 보기</AccordionTrigger>
                 <AccordionContent className="[&>div]:pb-0">
                   <div className="mt-2 divide-y divide-border">
-                <div
-                  className={cn(
-                    'grid gap-1 bg-background py-2 text-right text-xs text-muted-foreground',
-                    isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]'
-                  )}
-                >
-                  <span className="text-left">월 (원)</span>
-                  <span>수입</span>
-                  {isAll ? <span>예산</span> : null}
-                  <span>지출</span>
-                  <span>차액</span>
-                </div>
-                {monthlyPoints
-                  .filter((point) => data.createdMonths.includes(point.month))
-                  .map((point) => (
                     <div
-                      key={point.month}
-                      className={cn('grid gap-1 py-3 text-right text-xs tabular-nums', isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]')}
+                      className={cn(
+                        'grid gap-1 bg-background py-2 text-right text-xs text-muted-foreground',
+                        isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]'
+                      )}
                     >
-                      <span className="text-left font-semibold text-foreground">{point.month}월</span>
-                      <span className="whitespace-nowrap text-income">{tableAmount(point.first)}</span>
-                      {isAll ? <span className="whitespace-nowrap text-primary">{tableAmount(point.third ?? null)}</span> : null}
-                      <span className="whitespace-nowrap text-expense">{tableAmount(point.second ?? null)}</span>
-                      <span className="font-semibold whitespace-nowrap">{tableAmount(point.first === null && point.second == null ? null : (point.first ?? 0) - (point.second ?? 0))}</span>
-                      {point.status ? <span className={cn('text-left text-muted-foreground', isAll ? 'col-span-5' : 'col-span-4')}>{point.status}</span> : null}
+                      <span className="text-left">월 (원)</span>
+                      <span>수입</span>
+                      {isAll ? <span>예산</span> : null}
+                      <span>지출</span>
+                      <span>차액</span>
                     </div>
-                  ))}
+                    {monthlyPoints
+                      .filter((point) => data.createdMonths.includes(point.month) || point.first !== null || point.second != null)
+                      .map((point) => (
+                        <div
+                          key={point.month}
+                          className={cn('grid gap-1 py-3 text-right text-xs tabular-nums', isAll ? 'grid-cols-[2.5rem_repeat(4,minmax(0,1fr))]' : 'grid-cols-[2.75rem_repeat(3,minmax(0,1fr))]')}
+                        >
+                          <span className="text-left font-semibold text-foreground">{point.month}월</span>
+                          <span className="whitespace-nowrap text-income">{tableAmount(point.first)}</span>
+                          {isAll ? <span className="whitespace-nowrap text-primary">{tableAmount(point.third ?? null)}</span> : null}
+                          <span className="whitespace-nowrap text-expense">{tableAmount(point.second ?? null)}</span>
+                          <span className="font-semibold whitespace-nowrap">{tableAmount(point.first === null && point.second == null ? null : (point.first ?? 0) - (point.second ?? 0))}</span>
+                          {point.status ? <span className={cn('text-left text-muted-foreground', isAll ? 'col-span-5' : 'col-span-4')}>{point.status}</span> : null}
+                        </div>
+                      ))}
                   </div>
                 </AccordionContent>
               </AccordionItem>
@@ -507,38 +562,40 @@ export const AnnualSettlementView = ({ data, selectedOwnerMemberIds }: { data: A
         </CardContent>
       </Card>
 
-      <AnnualBudgetExpenseCard
-        year={year}
-        isAll={isAll}
-        hasPrevYearData={hasPrevYearData}
-        hasPrevExpenseRecords={hasPrevExpenseRecords}
-        yoyScopeLabel={yoyScopeLabel}
-        yoyExpenseDiff={yoyExpenseDiff}
-        comparisonThroughMonth={comparisonThroughMonth}
-        createdMonths={data.createdMonths}
-        activeMonthCount={activeMonthCount}
-        totalBudget={totalBudget}
-        expenseTotal={expenseTotal}
-        comparableExpenses={comparableExpenses}
-        prevAllMonthExpenses={prevAllMonthExpenses}
-        categoryRows={categoryRows}
-      />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <AnnualBudgetExpenseCard
+          year={year}
+          fixedExpenseRules={fixedExpenseRules}
+          isAll={isAll}
+          hasPrevYearData={prevExpenses.length > 0}
+          hasPrevExpenseRecords={hasPrevExpenseRecords}
+          yoyScopeLabel={yoyScopeLabel}
+          yoyExpenseDiff={yoyExpenseDiff}
+          comparisonThroughMonth={comparisonThroughMonth}
+          createdMonths={data.createdMonths}
+          activeMonthCount={activeMonthCount}
+          totalBudget={totalBudget}
+          expenseTotal={expenseTotal}
+          comparableExpenses={comparableExpenses}
+          prevAllMonthExpenses={prevAllMonthExpenses}
+          budgets={data.budgets}
+          categoryRows={categoryRows}
+        />
 
-      <AnnualIncomeSection
-        year={year}
-        incomes={incomes}
-        comparableIncomes={comparableIncomes}
-        prevIncomes={prevIncomes}
-        hasPrevYearData={hasPrevYearData}
-        comparisonThroughMonth={comparisonThroughMonth}
-        yoyScopeLabel={yoyScopeLabel}
-        yoyIncomeDiff={yoyIncomeDiff}
-        incomeTotal={incomeTotal}
-        paymentTotal={paymentTotal}
-        deductionTotal={deductionTotal}
-        prevIncomeTotal={prevIncomeTotal}
-        currComparableIncome={currComparableIncome}
-      />
+        <AnnualIncomeSection
+          year={year}
+          incomes={incomes}
+          comparableIncomes={comparableIncomes}
+          prevIncomes={prevIncomes}
+          hasPrevYearData={prevIncomes.length > 0}
+          comparisonThroughMonth={comparisonThroughMonth}
+          yoyScopeLabel={yoyScopeLabel}
+          yoyIncomeDiff={yoyIncomeDiff}
+          incomeTotal={incomeTotal}
+          paymentTotal={paymentTotal}
+          deductionTotal={deductionTotal}
+        />
+      </div>
     </div>
   );
 };

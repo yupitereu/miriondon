@@ -9,6 +9,7 @@ import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/acces
 
 import {
   FundConfirmationsDto,
+  FundsCardBillsResponseDto,
   confirmTransactionsSchema,
   FundAdjustmentResponseDto,
   FundTransitionResponseDto,
@@ -56,6 +57,18 @@ export class FundsController {
     const parsed = z.tuple([ledgerIdSchema, confirmTransactionsSchema]).safeParse([ledgerId, body]);
     if (!parsed.success) throw new BadRequestException('확인할 입출금을 선택해 주세요.');
     return this.funds.transitionStatus(req.authenticated, parsed.data[0], parsed.data[1], ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  @Get('card-bills')
+  @ApiOperation({ operationId: 'getMonthlyCardBills', summary: '월별 신용카드 출금 예정·완료 대금 조회' })
+  @ApiQuery({ name: 'year', required: false, type: Number })
+  @ApiQuery({ name: 'month', required: false, type: Number })
+  @ApiOkResponse({ type: FundsCardBillsResponseDto })
+  getCardBills(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Query() query: unknown, @Res({ passthrough: true }) res: Response) {
+    const parsedId = ledgerIdSchema.safeParse(ledgerId);
+    const parsedQuery = fundsQuerySchema.safeParse(query);
+    if (!parsedId.success || !parsedQuery.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
+    return this.funds.getCardBills(req.authenticated, parsedId.data, parsedQuery.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
   @Get()

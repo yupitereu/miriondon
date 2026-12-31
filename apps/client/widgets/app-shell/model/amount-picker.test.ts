@@ -29,20 +29,26 @@ describe('amount-picker', () => {
     expect(amount.hasAttribute('data-amount-picker-active')).toBe(false);
   });
 
-  it('계산기와 입력 컨트롤의 금액은 무시하고 음수 포인트 금액은 전달한다', () => {
+  it('계산기 내부와 일반 텍스트 입력은 무시하고 입력창 금액과 음수 포인트를 전달한다', () => {
     const root = document.createElement('div');
-    root.innerHTML = '<div data-calculator><span>99,000원</span></div><input value="8,000원"><p>-2,500 포인트</p>';
+    root.innerHTML = '<div data-calculator><span>99,000원</span></div><input value="8,000원"><input value="메모"><p>-2,500 포인트</p>';
     document.body.append(root);
     const onPick = vi.fn();
     const stop = startAmountPicker(root, onPick);
 
     root.querySelector('[data-calculator] span')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    root.querySelector('input')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    root.querySelector('input[value="메모"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(onPick).not.toHaveBeenCalled();
+    const input = root.querySelector('input')!;
+    const inputClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    input.dispatchEvent(inputClick);
+    expect(inputClick.defaultPrevented).toBe(true);
+    expect(onPick).toHaveBeenCalledWith(8000, input);
     const amount = root.querySelector('p')!;
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     amount.dispatchEvent(click);
 
-    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledTimes(2);
     expect(onPick).toHaveBeenCalledWith(-2500, amount);
     expect(click.defaultPrevented).toBe(true);
     stop();

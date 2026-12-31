@@ -135,6 +135,9 @@ export const ledgers = app.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
+    index('ledgers_deleted_at_idx')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL`),
     index('ledgers_deleted_owner_user_id_idx').on(t.deletedOwnerUserId),
     check('ledgers_version_check', sql`${t.version} > 0`),
     check('ledgers_deleted_recovery_consistent', sql`${t.deletedAt} IS NOT NULL OR (${t.deletedOwnerUserId} IS NULL AND ${t.recoveryAllowed} = true)`)
@@ -341,7 +344,7 @@ export const assets = app.table(
     ownerMemberId: uuid('owner_member_id').notNull(),
     /** 자산을 최초 등록한 구성원 ID (ledger_members.id) */
     createdBy: uuid('created_by').notNull(),
-    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예적금, investment: 투자·연금·외화, real_estate: 부동산, other_asset: 실물·기타 자산, receivable_deposit: 채권·보증금, liability: 부채) */
+    /** 자산 대분류 (cash_account: 생활 자금, savings_deposit: 저축·예비 자금, investment: 투자·연금·보험, real_estate: 부동산, other_asset: 실물·기타 자산, receivable_deposit: 대여·임차보증금, liability: 부채·임대보증금) */
     kind: text('kind').notNull(),
     /** 자산 세부 유형 (cash: 원화 현금, foreign_cash: 외화 현금, bank_account, savings, digital_asset, stock_bond_fund, pension, insurance 등) */
     subtype: text('subtype').notNull(),
@@ -365,7 +368,7 @@ export const assets = app.table(
     noteCipher: bytea('note_cipher'),
     /** 암호화된 현재 잔액(원화 또는 표시 통화 기준) */
     balanceCipher: bytea('balance_cipher'),
-    /** 암호화된 투자·매입 원금(원화 정수, 저축·예적금 중 입출금 계좌 제외·투자·연금·외화·부동산 선택 입력) */
+    /** 암호화된 투자·매입 원금(원화 정수, 저축·예비 자금 중 입출금 계좌·현금 제외·투자·연금·보험·부동산 선택 입력) */
     principalCipher: bytea('principal_cipher'),
     /** 암호화된 보유 수량(금·은·외화·투자자산 등) */
     quantityCipher: bytea('quantity_cipher'),
@@ -414,14 +417,14 @@ export const assets = app.table(
     check(
       'assets_kind_subtype_check',
       sql`(${t.kind} = 'cash_account' AND ${t.subtype} IN ('cash', 'bank_account'))
-        OR (${t.kind} = 'savings_deposit' AND ${t.subtype} IN ('bank_account', 'savings'))
-        OR (${t.kind} = 'investment' AND ${t.subtype} IN ('digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'foreign_cash', 'gold_account', 'physical_gold', 'silver_account', 'physical_silver'))
+        OR (${t.kind} = 'savings_deposit' AND ${t.subtype} IN ('bank_account', 'cash', 'savings'))
+        OR (${t.kind} = 'investment' AND ${t.subtype} IN ('digital_asset', 'stock_bond_fund', 'pension', 'insurance', 'foreign_currency_account', 'gold_account', 'silver_account'))
         OR (${t.kind} = 'real_estate' AND ${t.subtype} = 'real_estate')
-        OR (${t.kind} = 'other_asset' AND ${t.subtype} IN ('luxury_goods', 'vehicle', 'collectible', 'membership', 'gift_card', 'other_asset'))
+        OR (${t.kind} = 'other_asset' AND ${t.subtype} IN ('foreign_cash', 'physical_gold', 'physical_silver', 'luxury_goods', 'vehicle', 'collectible', 'membership', 'gift_card', 'other_asset'))
         OR (${t.kind} = 'receivable_deposit' AND ${t.subtype} IN ('loan_receivable', 'rental_deposit_asset'))
         OR (${t.kind} = 'liability' AND ${t.subtype} IN ('loan_payable', 'borrowed_money', 'rental_deposit_liability', 'other_liability'))`
     ),
-    check('assets_cash_currency_check', sql`${t.subtype} <> 'cash' OR ${t.kind} <> 'cash_account' OR ${t.currency} IS NULL OR ${t.currency} = 'KRW'`),
+    check('assets_cash_currency_check', sql`${t.subtype} <> 'cash' OR (${t.kind} <> 'cash_account' AND ${t.kind} <> 'savings_deposit') OR ${t.currency} IS NULL OR ${t.currency} = 'KRW'`),
     check('assets_foreign_cash_currency_check', sql`${t.subtype} <> 'foreign_cash' OR (${t.currency} IS NOT NULL AND ${t.currency} <> 'KRW')`),
     check('assets_status_check', sql`${t.status} IN ('active', 'inactive', 'deleted')`),
     check('assets_valuation_mode_check', sql`${t.valuationMode} IN ('market', 'manual')`),
@@ -760,7 +763,9 @@ export const monthlyCategoryTotals = app.table(
     /** 해당 월 분류의 예산 단월 합계 암호문 */
     budgetCipher: bytea('budget_cipher').notNull(),
     /** 구성원별 지출 단월 합계 JSON 암호문 */
-    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull()
+    expenseByMemberCipher: bytea('expense_by_member_cipher').notNull(),
+    /** 분류·구성원별 고정·변동·할부 지출 합계 암호문. 기존 캐시는 다음 집계 시 채운다. */
+    expenseStructureCipher: bytea('expense_structure_cipher')
   },
   (t) => [
     unique('monthly_category_totals_ledger_id_id_unique').on(t.ledgerId, t.id),
@@ -845,8 +850,7 @@ export const annualCategoryTotals = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     check('annual_category_totals_year_check', sql`${t.year} BETWEEN 2000 AND 2100`),
-    check('annual_category_totals_source_version_check', sql`${t.sourceVersion} >= 0`),
-    index('annual_category_totals_ledger_year_idx').on(t.ledgerId, t.year)
+    check('annual_category_totals_source_version_check', sql`${t.sourceVersion} >= 0`)
   ]
 );
 
@@ -975,7 +979,6 @@ export const cardConditions = app.table(
     benefitDescription: text('benefit_description')
   },
   (t) => [
-    index('card_conditions_product_id_idx').on(t.productId),
     index('card_conditions_product_id_version_idx').on(t.productId, t.version),
     check('card_conditions_installment_rule_check', sql`installment_rule IN ('first_month_total', 'monthly_payment')`)
   ]
@@ -1105,7 +1108,10 @@ export const cards = app.table(
   (t) => [
     check('cards_annual_fee_month_check', sql`annual_fee_month BETWEEN 1 AND 12`),
     check('cards_plate_orientation_check', sql`plate_orientation IN ('vertical', 'horizontal')`),
-    check('cards_plate_color_check', sql`plate_color IS NULL OR plate_color IN ('obsidian', 'slate', 'silver', 'sand', 'ocean', 'indigo', 'sky', 'teal', 'emerald', 'amber', 'rose', 'coral')`),
+    check(
+      'cards_plate_color_check',
+      sql`plate_color IS NULL OR plate_color IN ('obsidian', 'charcoal', 'slate', 'ash', 'cloud', 'silver', 'pearl', 'espresso', 'bronze', 'tangerine', 'amber', 'mustard', 'lemon', 'champagne', 'sand', 'wine', 'rose', 'crimson', 'scarlet', 'coral', 'blush', 'plum', 'violet', 'lavender', 'navy', 'indigo', 'ocean', 'sky', 'aqua', 'forest', 'olive', 'emerald', 'teal', 'lime', 'mint', 'sage')`
+    ),
     unique('cards_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'cards_ledger_owner_member_id_fk', columns: [t.ledgerId, t.ownerMemberId], foreignColumns: [ledgerMembers.ledgerId, ledgerMembers.id] })
       .onDelete('restrict')
@@ -1187,10 +1193,10 @@ export const recurringRules = app.table(
     fundingAssetId: uuid('funding_asset_id'),
     /** categories 테이블의 대상 레코드 식별자 */
     categoryId: uuid('category_id'),
-    /** 반복 거래의 적용 시작 월 */
-    startMonth: date('start_month').notNull(),
     /** 매월 예정일의 일 숫자 */
     dayOfMonth: smallint('day_of_month').notNull(),
+    /** 주말·공휴일 발생 시 반영일 보정 방식: none | previous_business_day | next_business_day */
+    holidayAdjustment: text('holiday_adjustment').notNull().default('none'),
     /** 고정수입 입금월 대비 예산 반영월 차이 (expense는 NULL) */
     incomeMonthOffset: smallint('income_month_offset'),
     /** 수입 또는 반복 거래 내용 암호문 */
@@ -1248,11 +1254,10 @@ export const recurringRules = app.table(
       .onDelete('restrict')
       .onUpdate('restrict'),
     index('recurring_rules_ledger_category_id_idx').on(t.ledgerId, t.categoryId),
-    index('recurring_rules_ledger_id_kind_status_start_month_idx').on(t.ledgerId, t.kind, t.status, t.startMonth),
+    index('recurring_rules_ledger_id_kind_status_idx').on(t.ledgerId, t.kind, t.status),
     check('recurring_rules_rule_1_check', sql`kind IN ('income', 'expense')`),
     check('recurring_rules_rule_2_check', sql`status IN ('active', 'paused', 'deleted')`),
     check('recurring_rules_rule_3_check', sql`day_of_month BETWEEN 1 AND 31`),
-    check('recurring_rules_rule_4_check', sql`extract(day from start_month) = 1`),
     check('recurring_rules_rule_5_check', sql`version > 0`),
     check('recurring_rules_rule_6_check', sql`(kind = 'income' AND income_type IS NOT NULL) OR (kind = 'expense' AND income_type IS NULL)`),
     check('recurring_rules_discount_performance_rule_check', sql`${t.discountPerformanceRule} IS NULL OR ${t.discountPerformanceRule} IN ('approved_amount', 'actual_paid', 'excluded')`)
@@ -1459,6 +1464,9 @@ export const incomes = app.table(
     index('incomes_active_month_status_idx')
       .on(t.ledgerId, t.budgetMonth, t.status, t.id)
       .where(sql`${t.deletedAt} IS NULL`),
+    index('incomes_pending_payment_date_idx')
+      .on(t.ledgerId, t.paymentDate)
+      .where(sql`${t.deletedAt} IS NULL AND ${t.status} = 'pending'`),
     index('incomes_active_attribution_type_idx')
       .on(t.ledgerId, t.attributionMonth, t.incomeType)
       .where(sql`${t.deletedAt} IS NULL`),
@@ -1670,7 +1678,9 @@ export const expenseOccurrences = app.table(
     /** 카드 실적 반영 상태: included(반영), excluded(제외), unknown(미확인). 카드 외 결제는 NULL */
     performanceState: text('performance_state'),
     /** 해당 회차에 사용자가 확인한 실적 인정 금액 암호문. NULL은 미확인, 0은 확인된 0원 */
-    performanceAmountCipher: bytea('performance_amount_cipher')
+    performanceAmountCipher: bytea('performance_amount_cipher'),
+    /** 해당 회차·선결제 건의 사용자 확인 포인트 적립량 암호문. NULL은 미확인, 0은 확인된 0포인트 */
+    cardPointsCipher: bytea('card_points_cipher')
   },
   (t) => [
     unique('expense_occurrences_ledger_id_id_unique').on(t.ledgerId, t.id),
@@ -2767,6 +2777,7 @@ export const payments = app.table(
     succeededAt: timestamp('succeeded_at', { withTimezone: true })
   },
   (t) => [
+    index('payments_payer_user_idx').on(t.payerUserId),
     index('payments_discount_pass')
       .on(t.discountPassId)
       .where(sql`${t.discountPassId} IS NOT NULL`),
@@ -2834,6 +2845,7 @@ export const paymentAttempts = app.table(
     resolvedAt: timestamp('resolved_at', { withTimezone: true })
   },
   (t) => [
+    index('payment_attempts_payer_user_idx').on(t.payerUserId),
     unique('payment_attempts_ledger_id_id_unique').on(t.ledgerId, t.id),
     foreignKey({ name: 'payment_attempts_ledger_paymentId_fk', columns: [t.ledgerId, t.paymentId], foreignColumns: [payments.ledgerId, payments.id] })
       .onDelete('restrict')
@@ -3079,6 +3091,7 @@ export const freeCreditEligibilityEvents = app.table(
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
+    index('free_credit_eligibility_ledger_idx').on(t.ledgerId),
     index('free_credit_eligibility_user_time_idx').on(t.userId, t.occurredAt),
     uniqueIndex('free_credit_eligibility_payment_unique')
       .on(t.paymentId)

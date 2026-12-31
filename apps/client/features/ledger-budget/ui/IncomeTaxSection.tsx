@@ -177,7 +177,7 @@ export const IncomeTaxSection = ({
   if (!taxEnabled) return null;
 
   return (
-    <section className={cn('flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 md:p-4', className)}>
+    <section className={cn('flex min-w-0 flex-col gap-3 border-t border-border pt-4', className)}>
       <button
         type="button"
         aria-expanded={open}
@@ -191,7 +191,7 @@ export const IncomeTaxSection = ({
       </button>
 
       {open ? (
-        <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 min-[360px]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
           {attributionMonthProps ? (
             <TaxField label="귀속월" help={'수입이 발생한 기간의 귀속월을 선택해 주세요.\n전달에 일한 급여라면 입금월과 다르게 설정할 수 있어요.'}>
               {(id) => {
@@ -322,6 +322,7 @@ export const IncomeTaxSection = ({
                     return (
                       <NumberInput
                         id={id}
+                        suffix="원"
                         invalid={Boolean(invalidFields?.invalidDetailAmountKeys?.has(field.key))}
                         value={value ? Number(value) : null}
                         onValueChange={(amount) => onDetailChange(field.key, amount === null ? '' : String(amount))}

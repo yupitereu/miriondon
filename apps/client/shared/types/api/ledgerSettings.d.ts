@@ -139,8 +139,8 @@ export interface LedgerSettingsRecurringRuleDto {
   assetId: string | null;
   fundingAssetId?: string | null;
   categoryId: string | null;
-  startMonth: string;
   day: number;
+  holidayAdjustment?: 'none' | 'previous_business_day' | 'next_business_day';
   monthOffset: number;
   incomeType: string | null;
   incomeDetails?: Record<string, unknown> | null;
@@ -490,8 +490,8 @@ export interface CreateLedgerSettingsRecurringRuleRequest {
   assetId: string | null;
   fundingAssetId?: string | null;
   categoryId: string | null;
-  startMonth: string;
   day: number;
+  holidayAdjustment?: 'none' | 'previous_business_day' | 'next_business_day';
   monthOffset: number;
   incomeType: string | null;
   incomeDetails?: Record<string, unknown> | null;
@@ -609,6 +609,7 @@ export interface UpdateLedgerSettingsOutsiderTaxProfileParams {
 /** PATCH /ledgers/{ledgerId}/outsiders/{personId}/tax-profile — request body */
 export interface UpdateLedgerSettingsOutsiderTaxProfileRequest {
   taxStatus?: '해당 없음' | '근로자' | '근로자의 부양가족';
+  isFreelancer?: boolean;
   businesses: Record<string, unknown>[];
 }
 
@@ -638,6 +639,7 @@ export interface UpdateLedgerSettingsMemberTaxProfileParams {
 /** PATCH /ledgers/{ledgerId}/members/{memberId}/tax-profile — request body */
 export interface UpdateLedgerSettingsMemberTaxProfileRequest {
   taxStatus?: '해당 없음' | '근로자' | '근로자의 부양가족';
+  isFreelancer?: boolean;
   businesses: Record<string, unknown>[];
 }
 

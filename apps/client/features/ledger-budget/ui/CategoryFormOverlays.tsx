@@ -1,6 +1,6 @@
 'use client';
 
-import { CATEGORY_NATURE_LABELS, CATEGORY_NATURE_OPTIONS } from '@repo/domain';
+import { CATEGORY_NATURE_OPTIONS } from '@repo/domain';
 import {
   ResponsiveOverlay,
   ResponsiveOverlayBody,
@@ -13,7 +13,7 @@ import {
 import { Badge, Button, Input, NumberInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
 import { ArrowRight, Check, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import {
   CATEGORY_COLOR_PICKER_INDICES,
@@ -27,8 +27,9 @@ import {
   type LedgerRecurringRuleItem
 } from '../model/category-budget';
 
-import { CategoryIcon, CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
+import { CategoryIconPicker, getCategoryIconKeyByName, type CategoryIconKey } from '@/entities/ledger';
 import { formatWon } from '@/shared/lib';
+import { useDeferredOverlayClose } from '@/shared/ui';
 import { useUnsavedChanges } from '@/shared/ui';
 
 /** 소비 / 저축·투자 분류 유형 선택기. */
@@ -112,10 +113,6 @@ export const CategoryAddOverlay = ({
 }) => {
   const [name, setName] = useState(proposal?.name ?? '');
   const [budget, setBudget] = useState<number | null>(() => Number(proposal?.defaultBudget ?? 0));
-  const [editing, setEditing] = useState(false);
-  const revealProposal = useCallback((node: HTMLElement | null) => {
-    node?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
   const [nature, setNature] = useState<CategoryNature>(proposal?.type ?? 'consumption');
   const [color, setColor] = useState(() => categories.length % CATEGORY_COLORS.length);
   const [iconKey, setIconKey] = useState<CategoryIconKey>(() => (proposal ? getCategoryIconKeyByName(proposal.name) : 'tag'));
@@ -158,37 +155,6 @@ export const CategoryAddOverlay = ({
     if (ok) handleClose(false);
   };
 
-  // 저장 전에는 실제 분류나 예산 합계에 포함하지 않는다. 직접 추가와 동일한 검증과 생성 요청을 사용한다.
-  if (open && proposal && !editing)
-    return (
-      <section aria-label="새 분류 검토" className="mb-4 space-y-2 rounded-xl border border-primary/30 bg-primary-tint p-3" ref={revealProposal}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="wine">추가 예정</Badge>
-          <CategoryIcon name={name} iconKey={iconKey} size="xs" />
-          <strong className="min-w-0 break-all text-sm">{name}</strong>
-          <span className="text-xs text-muted-foreground">{CATEGORY_NATURE_LABELS[nature]}</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm tabular-nums">기본 예산 {formatWon(budget ?? 0)}</span>
-          <div className="ml-auto flex gap-1.5">
-            <Button type="button" variant="ghost" size="sm" disabled={isPending} onClick={() => handleClose(false)}>
-              취소
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={() => setEditing(true)}>
-              수정
-            </Button>
-            <Button type="button" size="sm" disabled={isPending} onClick={() => void handleSubmit()}>
-              {isPending ? '저장 중…' : '저장'}
-            </Button>
-          </div>
-        </div>
-        {errorText && (
-          <p role="alert" className="text-xs text-destructive">
-            {errorText}
-          </p>
-        )}
-      </section>
-    );
   return (
     <ResponsiveOverlay open={open} onOpenChange={handleClose}>
       <ResponsiveOverlayContent preventOutsideDismiss>
@@ -298,6 +264,7 @@ export const CategoryEditOverlay = ({
 
   const hasChanges = Boolean(category && (name.trim() !== category.name || nature !== category.type || color !== category.color || iconKey !== category.iconKey));
   useUnsavedChanges(hasChanges);
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
 
   if (!category) return null;
 
@@ -319,7 +286,7 @@ export const CategoryEditOverlay = ({
   };
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>분류 수정</ResponsiveOverlayTitle>
@@ -387,6 +354,7 @@ export const CategoryDisableOverlay = ({
   onConfirm: (categoryId: string, transferToCategoryId: string) => void;
 }) => {
   const [targetId, setTargetId] = useState(settlementTargets[0]?.id ?? '');
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   if (!category) return null;
 
   const effectiveTargetId = settlementTargets.some((item) => item.id === targetId) ? targetId : (settlementTargets[0]?.id ?? '');
@@ -395,7 +363,7 @@ export const CategoryDisableOverlay = ({
   const categoryCurrentBudget = toSafeInt(category.currentMonthBudget);
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>{category.name} 비활성화</ResponsiveOverlayTitle>
@@ -484,11 +452,12 @@ export const CategoryDisableOverlay = ({
 
 /** 고정 지출·할부·미래 예정 거래 연결로 비활성화 불가 안내 모달. */
 export const CategoryBlockingOverlay = ({ category, recurringRules, onClose }: { category: LedgerCategoryItem | null; recurringRules: readonly LedgerRecurringRuleItem[]; onClose: () => void }) => {
+  const { open: overlayOpen, requestClose } = useDeferredOverlayClose(onClose);
   if (!category) return null;
   const sections = buildCategoryUsageSections(category, recurringRules);
 
   return (
-    <ResponsiveOverlay open onOpenChange={(nextOpen) => (!nextOpen ? onClose() : undefined)}>
+    <ResponsiveOverlay open={overlayOpen} onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <ResponsiveOverlayContent preventOutsideDismiss>
         <ResponsiveOverlayHeader>
           <ResponsiveOverlayTitle>비활성화할 수 없어요</ResponsiveOverlayTitle>
@@ -505,7 +474,7 @@ export const CategoryBlockingOverlay = ({ category, recurringRules, onClose }: {
                   </Badge>
                 </div>
                 <Button variant="ghost" size="sm" className="-mr-2 h-7 gap-1 px-2 text-xs text-primary" asChild>
-                  <Link href={section.href} onClick={onClose}>
+                  <Link href={section.href}>
                     {section.actionLabel} <ArrowRight className="size-3.5" />
                   </Link>
                 </Button>

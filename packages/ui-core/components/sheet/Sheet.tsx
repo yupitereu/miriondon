@@ -3,12 +3,17 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
-import { ComponentProps } from 'react';
+import { ComponentProps, useRef } from 'react';
 
+import { OverlayBackButton, OverlayCloseProvider } from '../../lib/overlay-back-button';
 import { cn } from '../../lib/utils';
 import { Icon } from '../icon/Icon';
 
-const Sheet = DialogPrimitive.Root;
+const Sheet = ({ onOpenChange, ...props }: ComponentProps<typeof DialogPrimitive.Root>) => (
+  <OverlayCloseProvider onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root onOpenChange={onOpenChange} {...props} />
+  </OverlayCloseProvider>
+);
 const SheetTrigger = DialogPrimitive.Trigger;
 const SheetClose = DialogPrimitive.Close;
 const SheetPortal = DialogPrimitive.Portal;
@@ -45,11 +50,18 @@ export interface SheetContentProps extends ComponentProps<typeof DialogPrimitive
   preventOutsideDismiss?: boolean;
 }
 
-const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ...props }: SheetContentProps) => {
+const SheetContent = ({ side = 'bottom', className, children, showCloseButton = true, preventOutsideDismiss = false, onOpenAutoFocus, onPointerDownOutside, onInteractOutside, ref, ...props }: SheetContentProps) => {
+  const internalRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <SheetPortal>
       <SheetOverlay />
       <DialogPrimitive.Content
+        ref={(node) => {
+          internalRef.current = node;
+          if (typeof ref === 'function') ref(node);
+          else if (ref) ref.current = node;
+        }}
         className={cn(sheetContentVariants({ side }), className)}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event);
@@ -69,6 +81,7 @@ const SheetContent = ({ side = 'bottom', className, children, showCloseButton = 
         }}
         {...props}
       >
+        <OverlayBackButton contentRef={internalRef} />
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close

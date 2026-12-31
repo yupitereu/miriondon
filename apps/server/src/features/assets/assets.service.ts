@@ -5,11 +5,11 @@ import { metalForSubtype, metalValue, getKstDateParts, supportsAssetPrincipal, A
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
+import { getCardBillingCycles } from '../../infra/database/card-billing-cycles';
 import { DatabaseService } from '../../infra/database/database.service';
 import {
   assetEvents,
   assets,
-  cardIssuerBillingCycles,
   cards,
   categories,
   expenseOccurrences,
@@ -192,7 +192,7 @@ export class AssetsService {
           })
           .from(cards)
           .where(and(eq(cards.ledgerId, ledgerId), ne(cards.status, 'deleted'))),
-        this.db.orm.select().from(cardIssuerBillingCycles)
+        getCardBillingCycles(this.db)
       ]);
 
       const pendingIncomeIds = pendingIncomeRows.map((row) => row.id);
@@ -214,10 +214,7 @@ export class AssetsService {
       const currentMonthSources = currentMonthRow ? [{ id: currentMonthRow.id, month: currentMonthIso, totalsVersion: currentMonthRow.totalsVersion }] : [];
       const [{ carry: currentMonthCarryOverByCategory }, currentMonthTotals] = await Promise.all([
         this.settlementTotals.readCarryOver(ledgerId, currentMonthYear, currentMonthNumber, key, nameVersion),
-        (async () => {
-          await this.settlementTotals.ensureMonthlyTotals(ledgerId, currentMonthSources, key, nameVersion);
-          return this.settlementTotals.readMonthlyTotals(ledgerId, currentMonthSources, key);
-        })()
+        this.settlementTotals.readMonthlyTotals(ledgerId, currentMonthSources, key, nameVersion)
       ]);
 
       const ledgerName = decrypt(ledgerRow?.nameCipher, 'ledgers', ledgerId, 'name') ?? '가계부';

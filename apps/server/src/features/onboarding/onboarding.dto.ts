@@ -7,6 +7,7 @@ export const businessVatType = z.enum(businessVatTypeOptions);
 export const taxProfile = z
   .object({
     taxStatus: z.enum(['해당 없음', '근로자', '근로자의 부양가족']).optional(),
+    isFreelancer: z.boolean().optional(),
     businesses: z
       .array(z.object({ id: z.string().max(100), name: z.string().trim().min(1).max(100), businessNumber: z.string().max(30).optional(), vatType: businessVatType.optional(), active: z.boolean() }))
       .max(100)
@@ -70,6 +71,7 @@ export class BusinessDto {
 
 export class TaxProfileDto {
   @ApiProperty({ enum: ['해당 없음', '근로자', '근로자의 부양가족'], required: false }) taxStatus?: string;
+  @ApiProperty({ required: false }) isFreelancer?: boolean;
   @ApiProperty({ type: [BusinessDto] }) businesses!: BusinessDto[];
 }
 

@@ -147,8 +147,9 @@ export class LedgerSettingsRecurringRuleDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) assetId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid', required: false }) fundingAssetId?: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) categoryId!: string | null;
-  @ApiProperty() startMonth!: string;
   @ApiProperty() day!: number;
+  @ApiProperty({ type: String, enum: ['none', 'previous_business_day', 'next_business_day'], required: false })
+  holidayAdjustment?: 'none' | 'previous_business_day' | 'next_business_day';
   @ApiProperty() monthOffset!: number;
   @ApiProperty({ type: String, nullable: true }) incomeType!: string | null;
   @ApiProperty({ type: Object, nullable: true, required: false }) incomeDetails?: Record<string, unknown> | null;

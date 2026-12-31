@@ -4,6 +4,7 @@ import { metalForSubtype } from '@repo/domain';
 import { FormField } from '@repo/ui-core';
 import type { ReactNode } from 'react';
 
+import { getAssetKindIconMeta, getAssetSubtypeIconMeta } from '../model/asset-icons';
 import type { AssetDetailsFormValue } from '../model/types';
 
 import { InstitutionComboboxField } from './InstitutionComboboxField';
@@ -100,49 +101,68 @@ export const AssetDetailsFields = ({
 
   return (
     <div className="flex flex-col gap-3">
+      {nameField}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SettingsSelectField label="자산 구분" value={value.kind} options={kindOptions} disabled={kindDisabled} onChange={onChangeKind} />
+        <SettingsSelectField
+          label="자산 구분"
+          value={value.kind}
+          options={kindOptions}
+          disabled={kindDisabled}
+          onChange={onChangeKind}
+          renderOption={(option) => {
+            const { icon: Icon, colorClass } = getAssetKindIconMeta(option.value);
+            return (
+              <span className="inline-flex items-center gap-2">
+                <Icon aria-hidden="true" className={`size-4 shrink-0 ${colorClass}`} />
+                <span>{option.label}</span>
+              </span>
+            );
+          }}
+        />
         <SettingsSelectField
           label="세부 유형"
           value={metal ? (physical ? 'physical_metal' : 'metal_account') : value.subtype}
           options={groupedOptions}
           disabled={subtypeDisabled}
           onChange={(next) => onChangeSubtype(next === 'metal_account' ? (metal ?? 'gold') + '_account' : next === 'physical_metal' ? 'physical_' + (metal ?? 'gold') : next)}
+          renderOption={(option) => {
+            const { icon: Icon, colorClass } = getAssetSubtypeIconMeta(option.value, value.kind);
+            return (
+              <span className="inline-flex items-center gap-2">
+                <Icon aria-hidden="true" className={`size-4 shrink-0 ${colorClass}`} />
+                <span>{option.label}</span>
+              </span>
+            );
+          }}
         />
       </div>
-      <FormField label="소유자">
-        {(id) => (
-          <MemberSelect
-            id={id}
-            ledgerId={ledgerId}
-            label="소유자"
-            value={value.ownerMemberId}
-            options={ownerOptions.map(({ value: id }) => ({ id }))}
-            invalid={ownerInvalid}
-            disabled={ownerDisabled}
-            onChange={onChangeOwner}
-          />
-        )}
-      </FormField>
-      {metal ? (
-        <>
-          {nameField}
-          {nameInlineSlot ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {metalField}
-              {nameInlineSlot}
-            </div>
-          ) : (
-            metalField
+      {ownerOptions.length > 1 || (Boolean(value.ownerMemberId) && ownerOptions.length === 1 && ownerOptions[0]?.value !== value.ownerMemberId) ? (
+        <FormField label="소유자">
+          {(id) => (
+            <MemberSelect
+              id={id}
+              ledgerId={ledgerId}
+              label="소유자"
+              value={value.ownerMemberId}
+              options={ownerOptions.map(({ value: id }) => ({ id }))}
+              invalid={ownerInvalid}
+              disabled={ownerDisabled}
+              onChange={onChangeOwner}
+            />
           )}
-        </>
-      ) : nameInlineSlot ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {nameField}
-          {nameInlineSlot}
-        </div>
+        </FormField>
+      ) : null}
+      {metal ? (
+        nameInlineSlot ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {metalField}
+            {nameInlineSlot}
+          </div>
+        ) : (
+          metalField
+        )
       ) : (
-        nameField
+        nameInlineSlot
       )}
       {valuationSlot}
       {showInstitution ? (

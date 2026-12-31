@@ -8,6 +8,8 @@ import { SettlementMonthSaveDto } from '../ledger-months/ledger-months.dto';
 import { ensureRequestKeySecret, ledgerIdSchema } from '../ledger-settings/access/ledger-access.service';
 
 import { SettlementAnnualService } from './settlement-annual.service';
+import { SettlementFixedExpensesResponseDto } from './settlement-fixed-expenses.dto';
+import { SettlementFixedExpensesService } from './settlement-fixed-expenses.service';
 import { SettlementMonthlyService } from './settlement-monthly.service';
 import { SettlementOnboardingService } from './settlement-onboarding.service';
 import {
@@ -30,6 +32,7 @@ export class SettlementController {
   constructor(
     private readonly monthly: SettlementMonthlyService,
     private readonly annual: SettlementAnnualService,
+    private readonly fixedExpenses: SettlementFixedExpensesService,
     private readonly onboarding: SettlementOnboardingService,
     private readonly auth: AuthService
   ) {}
@@ -56,6 +59,16 @@ export class SettlementController {
     const parsedQuery = annualQuerySchema.safeParse(query);
     if (!parsedId.success || !parsedQuery.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
     return this.annual.getAnnual(req.authenticated, parsedId.data, parsedQuery.data, ensureRequestKeySecret(this.auth, req, res));
+  }
+
+  /** 연간 고정 지출 시뮬레이션에 필요한 활성 규칙만 조회합니다. */
+  @Get('annual/fixed-expenses')
+  @ApiOperation({ operationId: 'getAnnualSettlementFixedExpenses', summary: '연간 결산 고정 지출 규칙 조회' })
+  @ApiOkResponse({ type: SettlementFixedExpensesResponseDto })
+  getAnnualFixedExpenses(@Req() req: AuthenticatedRequest, @Param('ledgerId') ledgerId: string, @Res({ passthrough: true }) res: Response) {
+    const parsedId = ledgerIdSchema.safeParse(ledgerId);
+    if (!parsedId.success) throw new BadRequestException('조회 조건을 확인해 주세요.');
+    return this.fixedExpenses.getRules(req.authenticated, parsedId.data, ensureRequestKeySecret(this.auth, req, res));
   }
 
   @Patch('monthly/budgets')

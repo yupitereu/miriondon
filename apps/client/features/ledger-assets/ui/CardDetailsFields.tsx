@@ -67,27 +67,30 @@ export const CardDetailsFields = ({
   return (
     <div className="flex flex-col gap-3">
       <SettingsTextField label="카드 표시명" maxLength={80} value={value.name} invalid={invalid.includes('name')} onChange={(event) => onChange('name', event.target.value)} />
-      <FormField label="소유자">
-        {(id) => (
-          <MemberSelect
-            id={id}
-            ledgerId={ledgerId}
-            label="소유자"
-            value={value.ownerMemberId}
-            options={ownerOptions.map(({ value: id }) => ({ id }))}
-            placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
-            invalid={invalid.includes('ownerMemberId')}
-            disabled={ownerDisabled}
-            onChange={(nextValue) => {
-              onChange('ownerMemberId', nextValue);
-              if (!accountOptions.some((account) => account.value === value.paymentAssetId && account.ownerMemberId === nextValue)) onChange('paymentAssetId', '');
-            }}
-          />
-        )}
-      </FormField>
+      {ownerOptions.length > 1 || (Boolean(value.ownerMemberId) && ownerOptions.length === 1 && ownerOptions[0]?.value !== value.ownerMemberId) ? (
+        <FormField label="소유자">
+          {(id) => (
+            <MemberSelect
+              id={id}
+              ledgerId={ledgerId}
+              label="소유자"
+              value={value.ownerMemberId}
+              options={ownerOptions.map(({ value: id }) => ({ id }))}
+              placeholder={showSelectPlaceholders ? '소유자 선택' : undefined}
+              invalid={invalid.includes('ownerMemberId')}
+              disabled={ownerDisabled}
+              onChange={(nextValue) => {
+                onChange('ownerMemberId', nextValue);
+                if (!accountOptions.some((account) => account.value === value.paymentAssetId && account.ownerMemberId === nextValue)) onChange('paymentAssetId', '');
+              }}
+            />
+          )}
+        </FormField>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SettingsTextField
-          label="마지막 4자리"
+          label="마지막 4자리 (선택)"
+          placeholder="숫자 4자리"
           inputMode="numeric"
           maxLength={4}
           value={value.lastFour}

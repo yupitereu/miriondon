@@ -13,11 +13,12 @@ import { trackEvent, type ProfileHint } from '@/shared/lib';
 import { BrandSymbol, BrandWordmark } from '@/shared/ui';
 
 const NAV_ITEMS = [
-  { href: '#features', label: '자금 준비' },
-  { href: '#cards', label: '카드·혜택' },
-  { href: '#settlement', label: '정산·도구' },
-  { href: '#ai-assistant', label: 'AI 비서' },
-  { href: '#pricing', label: '요금·혜택' }
+  { href: '#demo', label: '꿀이 체험' },
+  { href: '#funds', label: '카드값 관리' },
+  { href: '#cards', label: '실적·혜택' },
+  { href: '#family', label: '가족 가계부' },
+  { href: '#install', label: '앱 설치' },
+  { href: '#faq', label: '이용 안내' }
 ];
 
 export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessionHint?: boolean; profileHint?: ProfileHint }) => {
@@ -38,13 +39,13 @@ export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessi
   });
   return (
     <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur-lg">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+      <div className="mx-auto flex h-14 w-full max-w-[1168px] items-center justify-between gap-1 px-2 sm:gap-3 sm:px-6 sm:h-16">
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <BrandSymbol className="size-7 shrink-0 sm:size-8" />
           <BrandWordmark size="sm" className="text-lg sm:text-xl" />
         </Link>
 
-        <nav aria-label="랜딩 섹션 이동" className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
+        <nav aria-label="랜딩 섹션 이동" className="hidden items-center gap-6 text-base font-semibold text-muted-foreground lg:flex">
           {NAV_ITEMS.map((item) => (
             <a key={item.href} href={item.href} className="transition-colors hover:text-foreground">
               {item.label}
@@ -53,7 +54,7 @@ export const LandingHeader = ({ hasSessionHint = true, profileHint }: { hasSessi
         </nav>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+          <Button asChild variant="ghost" size="sm" className="hidden xl:inline-flex">
             <Link href="/guides">기능 가이드</Link>
           </Button>
 

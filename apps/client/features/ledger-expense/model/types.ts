@@ -16,7 +16,7 @@ export type PaymentPlan = 'lump-sum' | 'installment';
 export type InstallmentType = 'interest-free' | 'interest';
 export type PaymentStatus = ExpensePaymentStatusLabel;
 export type PaymentMethodKind = 'card' | 'account' | 'cash';
-export type ExpenseTaxScope = 'worker' | 'business';
+export type ExpenseTaxScope = 'worker' | 'freelancer' | 'business';
 
 export type ExpenseTaxInfo = {
   taxScope?: ExpenseTaxScope;
@@ -99,6 +99,7 @@ export type ExpenseFormDraft = {
 export type ResolvedPaymentMethod = {
   key: string;
   kind: PaymentMethodKind;
+  assetKind?: string;
   cardType?: 'credit' | 'debit';
   cardId: string | null;
   assetId: string | null;
@@ -106,6 +107,9 @@ export type ResolvedPaymentMethod = {
   paymentAssetId: string;
   defaultFundingAssetId: string;
   label: string;
+  issuer?: string;
+  plateColor?: string | null;
+  plateOrientation?: 'vertical' | 'horizontal';
   installmentRule?: string | null;
   performanceRuleConfirmed?: boolean;
   hasPerformanceCondition?: boolean;

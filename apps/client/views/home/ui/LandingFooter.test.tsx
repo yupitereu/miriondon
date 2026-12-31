@@ -33,6 +33,7 @@ describe('landing CTA', () => {
     get.mockRejectedValue(new AxiosError('unauthorized', undefined, undefined, undefined, { status: 401, statusText: '', data: {}, headers: {}, config: {} as never }));
     renderFooter();
     expect((await screen.findByRole('link', { name: /무료로 시작하기/ })).getAttribute('href')).toBe('/auth');
+    expect(screen.getByRole('button', { name: '로그인 없이 체험하기' })).toBeTruthy();
     expect(get).toHaveBeenCalledTimes(1);
   });
 
@@ -48,7 +49,8 @@ describe('landing CTA', () => {
   ])('links authenticated users according to their ledgers', async (ledgers, destination) => {
     get.mockImplementation(async (path: string) => (path === '/profile' ? { data: { ledgers } } : { data: { id: 'user' } }));
     renderFooter();
-    await waitFor(() => expect(screen.getByRole('link', { name: /무료로 시작하기/ }).getAttribute('href')).toBe(destination));
+    await waitFor(() => expect(screen.getByRole('link', { name: /내 가계부 작성하기/ }).getAttribute('href')).toBe(destination));
+    expect(screen.queryByRole('button', { name: '로그인 없이 체험하기' })).toBeNull();
     expect(get).toHaveBeenCalledTimes(2);
   });
 });

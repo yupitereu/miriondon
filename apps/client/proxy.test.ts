@@ -23,10 +23,13 @@ describe('content security policy', () => {
     expect(second.headers.get('content-security-policy')).not.toBe(policy);
   });
   it('does not trust a CSP supplied by the incoming request', () => {
-    const request = new NextRequest('http://localhost:4000/', { headers: { 'content-security-policy': "script-src 'unsafe-inline'" } });
+    const request = new NextRequest('http://localhost:4000/', { headers: { 'x-nonce': 'external', 'content-security-policy': "script-src 'unsafe-inline'" } });
     const response = proxy(request);
     const policy = response.headers.get('content-security-policy');
     expect(policy?.split('; ').find((directive) => directive.startsWith('script-src '))).not.toContain("'unsafe-inline'");
+    const nonce = response.headers.get('x-middleware-request-x-nonce');
+    expect(nonce).not.toBe('external');
+    expect(policy).toContain(`'nonce-${nonce}'`);
     expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(policy);
   });
 });

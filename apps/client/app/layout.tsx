@@ -1,5 +1,6 @@
 import { CommonDialogHost, CommonToastHost } from '@repo/ui-composition';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
@@ -8,6 +9,8 @@ import '@repo/ui-core/globals.css';
 import { Providers } from './providers';
 import { APPLE_STARTUP_IMAGES } from './pwa-startup-images';
 import { siteDescription, siteName, siteTitle, siteUrl } from './route-metadata';
+
+import { THEME_INIT_SCRIPT } from '@/shared/lib';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -22,9 +25,6 @@ export const metadata: Metadata = {
     title: siteName,
     statusBarStyle: 'default',
     startupImage: APPLE_STARTUP_IMAGES
-  },
-  other: {
-    'apple-mobile-web-app-capable': 'yes'
   },
   icons: {
     icon: [
@@ -64,9 +64,13 @@ export default async function RootLayout({
   children: ReactNode;
 }>) {
   await connection();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <html lang="ko" style={{ colorScheme: 'light', backgroundColor: '#f8f8f9' }}>
-      <body className="font-sans bg-background text-foreground antialiased" style={{ backgroundColor: '#f8f8f9' }}>
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="font-sans bg-background text-foreground antialiased">
         <Providers>{children}</Providers>
         <CommonDialogHost />
         <CommonToastHost />

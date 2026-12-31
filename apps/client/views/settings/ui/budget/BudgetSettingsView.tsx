@@ -1,13 +1,13 @@
 'use client';
 
 import { CATEGORY_NATURE_LABELS } from '@repo/domain';
-import { TransactionListHeader, dialog } from '@repo/ui-composition';
+import { SummaryHeroCard, TransactionListHeader, dialog } from '@repo/ui-composition';
 import { Badge, Button, Card, NoticeBox, NumberInput, Popover, PopoverContent, PopoverTrigger, cn } from '@repo/ui-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ArrowRight, ArrowUpDown, ChevronRight, CircleHelp, Plus, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useSettingsData } from '../shared/SettingsFrame';
 
@@ -50,6 +50,7 @@ export const BudgetSettingsView = () => {
   const [blockingCategory, setBlockingCategory] = useState<LedgerCategoryItem | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [orderDraftIds, setOrderDraftIds] = useState<string[]>([]);
+  const reviewCompletedRef = useRef<(() => void) | null>(null);
 
   const invalidateSettings = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['ledger-settings', ledgerId] }), queryClient.invalidateQueries({ queryKey: ['ledgers', ledgerId, 'settlement'] })]);
@@ -93,12 +94,14 @@ export const BudgetSettingsView = () => {
   const saveDefaultBudgets = useMutation({
     mutationFn: async (budgets: Array<{ categoryId: string; defaultBudget: string }>) => (await apiClient.patch(`/ledgers/${ledgerId}/categories/default-budgets`, { budgets })).data,
     onSuccess: async () => {
+      reviewCompletedRef.current?.();
+      reviewCompletedRef.current = null;
       await invalidateSettings();
       setDraftBudgets({});
       setInvalidBudgetIds(new Set());
       void dialog.alert({
         title: '기본 예산을 저장했어요',
-        description: '신규 생성 월에만 적용되며, 이미 생성된 월의 예산은 바뀌지 않아요.'
+        description: '신규 생성 월에만 적용되며, 이미 생성된 월 예산은 바뀌지 않아요.'
       });
     },
     onError: (error) => handleMutationError(error, '기본 예산을 저장하지 못했어요')
@@ -142,6 +145,7 @@ export const BudgetSettingsView = () => {
   const allCategories = settings.categories;
   const activeCategories = allCategories.filter((item) => item.status === 'active');
   const disabledCategories = allCategories.filter((item) => item.status !== 'active');
+  const hasLastYearAverage = activeCategories.some((item) => item.lastYearMonthlyAverageSpend !== null);
   const orderedActiveCategories = isReordering
     ? orderDraftIds.map((id) => activeCategories.find((item) => item.id === id)).filter((item): item is LedgerCategoryItem => Boolean(item))
     : activeCategories;
@@ -154,7 +158,6 @@ export const BudgetSettingsView = () => {
   const difference = hasFixedIncome ? fixedIncomeTotal - activeDefaultBudgetTotal : null;
 
   const diffValueText = !hasFixedIncome || difference === null ? '—' : difference === 0 ? '0원' : difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference);
-  const diffColorClass = !hasFixedIncome || difference === null ? 'text-muted-foreground' : difference === 0 ? 'text-foreground' : difference > 0 ? 'text-income' : 'text-expense';
   const diffDescriptionText =
     !hasFixedIncome || difference === null
       ? '고정 수입을 등록하면 예산 총액과 바로 비교해 드려요.'
@@ -315,11 +318,24 @@ export const BudgetSettingsView = () => {
     setDraftBudgets((prev) => ({ ...prev, [category.id]: 0 }));
   };
 
-  const resolveProposedOrderIds = (proposedText: string | null | undefined): string[] => {
+  const resolveProposedOrderIds = (proposedText: string | null | undefined, targetId?: string | null): string[] => {
     const defaultIds = activeCategories.map((item) => item.id);
     if (!proposedText?.trim()) return defaultIds;
+    const trimmed = proposedText.trim();
+    if (targetId && /^[1-9]\d*$/.test(trimmed)) {
+      const fromIndex = defaultIds.indexOf(targetId);
+      if (fromIndex >= 0) {
+        const toIndex = Math.min(Number(trimmed), defaultIds.length) - 1;
+        const reordered = [...defaultIds];
+        const [moved] = reordered.splice(fromIndex, 1);
+        if (moved) {
+          reordered.splice(toIndex, 0, moved);
+          return reordered;
+        }
+      }
+    }
     const byName = new Map(activeCategories.map((item) => [item.name.trim(), item.id]));
-    const tokens = proposedText
+    const tokens = trimmed
       .split(/[\n,>→]+/)
       .map((token) => token.replace(/^\d+[.)]\s*/, '').trim())
       .filter(Boolean);
@@ -371,7 +387,7 @@ export const BudgetSettingsView = () => {
       return setAddOpen(true);
     }
     setProposedName(action.kind === 'categoryEdit' && action.field === 'name' && action.value ? action.value : undefined);
-    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value));
+    if (action.kind === 'categoryOrder') return handleStartReorder(resolveProposedOrderIds(action.value, action.targetId));
     const category = allCategories.find((row) => row.id === action.targetId);
     if (!category) return;
     switch (action.kind) {
@@ -384,12 +400,34 @@ export const BudgetSettingsView = () => {
       case 'categoryDisable':
         void handleRequestDisable(category);
         break;
-      case 'defaultBudget':
-        if (action.after) handleDraftBudgetChange(category.id, Number(action.after));
+      case 'defaultBudget': {
+        const proposals = action.budgetItems ?? [action];
+        const nextUpdates: Record<string, number> = {};
+        let firstMatchedId: string | null = null;
+        for (const proposal of proposals) {
+          if (!proposal.targetId || proposal.after == null) continue;
+          const amount = Number(proposal.after);
+          if (!Number.isSafeInteger(amount) || amount < 0) continue;
+          if (!activeCategories.some((row) => row.id === proposal.targetId)) continue;
+          nextUpdates[proposal.targetId] = amount;
+          if (!firstMatchedId) firstMatchedId = proposal.targetId;
+        }
+        if (Object.keys(nextUpdates).length > 0) {
+          setDraftBudgets((prev) => ({ ...prev, ...nextUpdates }));
+          setInvalidBudgetIds((prev) => {
+            if (prev.size === 0) return prev;
+            const copy = new Set(prev);
+            for (const id of Object.keys(nextUpdates)) copy.delete(id);
+            return copy;
+          });
+          reviewCompletedRef.current = action.onCompleted ?? null;
+        }
+        const scrollId = firstMatchedId ?? category.id;
         Array.from(document.querySelectorAll<HTMLElement>('[data-budget-id]'))
-          .find((el) => el.dataset.budgetId === category.id && el.getClientRects().length)
+          .find((el) => el.dataset.budgetId === scrollId && el.getClientRects().length)
           ?.scrollIntoView({ block: 'center' });
         break;
+      }
       default:
         setEditingCategory(category);
     }
@@ -401,40 +439,32 @@ export const BudgetSettingsView = () => {
     <div className="flex flex-col gap-5">
       {!canConfigure ? <NoticeBox variant="warning">분류·예산 설정을 볼 수는 있지만, 현재 권한(구성원)으로는 수정할 수 없어요.</NoticeBox> : null}
 
-      {/* 상단 고정 수입 대비 기본 예산 비교 요약 박스 */}
-      <section className={cn(sectionClass, 'flex flex-col gap-section-gap')} aria-label="기본 예산 요약">
-        <div className="flex flex-col gap-1.5 tabular-nums">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col items-start gap-0.5">
-              <span className="text-sm font-semibold text-foreground">고정 수입 대비 차액</span>
-              <strong className={cn('text-lg font-extrabold tracking-tight sm:text-xl', diffColorClass)}>{diffValueText}</strong>
-            </div>
-            {!hasFixedIncome ? (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-primary" asChild>
-                <Link href="/settings/fixed">
-                  고정 수입 설정 <ArrowRight className="size-3.5" />
-                </Link>
-              </Button>
-            ) : difference !== null ? (
-              <Badge size="sm" variant={difference === 0 ? 'neutral' : difference > 0 ? 'income' : 'expense'}>
-                {difference === 0 ? '일치' : difference > 0 ? '추가 배정 필요' : '초과 배정'}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground break-keep">{diffDescriptionText}</p>
-        </div>
-
-        <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3 tabular-nums">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-[11px] font-medium text-muted-foreground">고정 수입 합계</dt>
-            <dd className={cn('text-sm font-bold whitespace-nowrap', hasFixedIncome ? 'text-income' : 'text-muted-foreground')}>{hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록'}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 border-l border-border/80 pl-3">
-            <dt className="text-[11px] font-medium text-muted-foreground">기본 예산 총액</dt>
-            <dd className="text-sm font-bold whitespace-nowrap text-foreground">{formatWon(activeDefaultBudgetTotal)}</dd>
-          </div>
-        </dl>
-      </section>
+      {/* 상단 고정 수입 대비 기본 예산 비교 요약 히어로 카드 */}
+      <SummaryHeroCard
+        variant="hero-income"
+        aria-label="기본 예산 요약"
+        title="고정 수입 대비 차액"
+        action={
+          !hasFixedIncome ? (
+            <Link
+              href="/income/fixed"
+              className="inline-flex items-center gap-1 rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-3 py-1 text-xs font-semibold text-hero-foreground transition-colors hover:bg-hero-foreground/25 focus-visible:outline-2 focus-visible:outline-hero-foreground"
+            >
+              고정 수입 설정 <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          ) : difference !== null ? (
+            <span className="rounded-full border border-hero-foreground/25 bg-hero-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-hero-foreground">
+              {difference === 0 ? '일치' : difference > 0 ? '추가 배정 필요' : '초과 배정'}
+            </span>
+          ) : null
+        }
+        value={diffValueText}
+        subContent={<p className="text-xs text-hero-foreground/85 break-keep">{diffDescriptionText}</p>}
+        items={[
+          { label: '고정 수입 합계', value: hasFixedIncome ? formatWon(fixedIncomeTotal) : '미등록' },
+          { label: '기본 예산 총액', value: formatWon(activeDefaultBudgetTotal) }
+        ]}
+      />
 
       {/* 활성 분류 · 기본 예산 */}
       <Card padding="none" className="gap-0 overflow-hidden" aria-label="분류 및 기본 예산 관리">
@@ -473,7 +503,7 @@ export const BudgetSettingsView = () => {
                     onClick={() => handleStartReorder()}
                   >
                     <ArrowUpDown className="size-3.5" />
-                    <span className="hidden sm:inline">순서 변경</span>
+                    <span>순서 변경</span>
                   </Button>
                 ) : null}
                 <Button
@@ -528,8 +558,11 @@ export const BudgetSettingsView = () => {
             {/* 모바일 목록 */}
             <div className="divide-y divide-border md:hidden">
               {activeCategories.map((category) => {
+                const originalBudget = toSafeInt(category.defaultBudget);
                 const currentBudget = getDraftBudget(category);
-                const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                const isValidInt = currentBudget !== null && Number.isSafeInteger(currentBudget);
+                const delta = isValidInt ? currentBudget - originalBudget : 0;
+                const adjustedValue = difference !== null && difference !== 0 && isValidInt ? currentBudget + difference : null;
                 const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                 const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                 return (
@@ -553,13 +586,51 @@ export const BudgetSettingsView = () => {
 
                     <div className="flex flex-col gap-1 text-xs tabular-nums">
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                        <span>전년 평균 지출</span>
-                        <span className={cn('font-semibold', category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground')}>
-                          {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                        <span>기존 기본 예산</span>
+                        <span className={cn('font-semibold', delta !== 0 ? 'text-primary' : 'text-foreground')}>
+                          {delta !== 0 ? `${formatWon(originalBudget)} (${formatSignedWon(delta)})` : formatWon(originalBudget)}
                         </span>
                       </div>
+                      {category.lastYearMonthlyAverageSpend !== null ? (
+                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <span>전년 평균 지출</span>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label="전년 평균 지출 산정 기준 안내"
+                                  className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                >
+                                  <CircleHelp aria-hidden="true" className="size-3" />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent align="start" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                                전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                              </PopoverContent>
+                            </Popover>
+                          </span>
+                          <span className="font-semibold text-foreground">{formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}</span>
+                        </div>
+                      ) : null}
                       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                        <span>올해 평균 지출</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span>올해 평균 지출</span>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="올해 평균 지출 산정 기준 안내"
+                                className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <CircleHelp aria-hidden="true" className="size-3" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                              올해 완료된 월(당월 제외) 기준 지출 평균이에요.
+                            </PopoverContent>
+                          </Popover>
+                        </span>
                         <span className={cn('font-semibold', category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground')}>
                           {formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}
                         </span>
@@ -572,35 +643,36 @@ export const BudgetSettingsView = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor={`mobile-budget-${category.id}`} className="shrink-0 text-xs text-muted-foreground">
                         기본 예산
                       </label>
-                      <NumberInput
-                        id={`mobile-budget-${category.id}`}
-                        size="md"
-                        placeholder="0"
-                        suffix="원"
-                        disabled={!canConfigure}
-                        wrapperClassName="flex-1"
-                        value={getDraftBudget(category)}
-                        invalid={invalidBudgetIds.has(category.id)}
-                        onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
-                        onBlur={() => handleDraftBudgetBlur(category.id)}
-                      />
-                    </div>
-
-                    {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                          className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
-                        >
-                          {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
-                        </button>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                            className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                          >
+                            {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                          </Button>
+                        ) : null}
+                        <NumberInput
+                          id={`mobile-budget-${category.id}`}
+                          size="md"
+                          placeholder="0"
+                          suffix="원"
+                          disabled={!canConfigure}
+                          wrapperClassName="w-36 shrink-0 sm:w-40"
+                          value={getDraftBudget(category)}
+                          invalid={invalidBudgetIds.has(category.id)}
+                          onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
+                          onBlur={() => handleDraftBudgetBlur(category.id)}
+                        />
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -614,25 +686,27 @@ export const BudgetSettingsView = () => {
                     <th scope="col" className="px-3 py-list-y text-left font-medium whitespace-nowrap">
                       분류
                     </th>
-                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <span>전년 평균 지출</span>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label="전년 평균 지출 산정 기준 안내"
-                              className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                            >
-                              <CircleHelp aria-hidden="true" className="size-3" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
-                            전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
-                          </PopoverContent>
-                        </Popover>
-                      </div>
-                    </th>
+                    {hasLastYearAverage ? (
+                      <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-32">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <span>전년 평균 지출</span>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="전년 평균 지출 산정 기준 안내"
+                                className="-my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <CircleHelp aria-hidden="true" className="size-3" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-56 p-3 text-left text-xs leading-relaxed text-foreground break-keep">
+                              전년도(1월~12월) 중 지출이 발생한 월 기준 평균이에요.
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      </th>
+                    ) : null}
                     <th scope="col" className="w-32 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
                         <span>올해 평균 지출</span>
@@ -655,15 +729,21 @@ export const BudgetSettingsView = () => {
                     <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap">
                       당월 지출
                     </th>
-                    <th scope="col" className="w-36 px-3 py-list-y text-right font-medium">
+                    <th scope="col" className="w-24 px-2 py-list-y text-right font-medium whitespace-nowrap lg:w-28">
+                      기존 예산
+                    </th>
+                    <th scope="col" className="w-48 px-3 py-list-y text-right font-medium whitespace-nowrap lg:w-56">
                       기본 예산
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {activeCategories.map((category) => {
+                    const originalBudget = toSafeInt(category.defaultBudget);
                     const currentBudget = getDraftBudget(category);
-                    const adjustedValue = difference !== null && difference !== 0 && currentBudget !== null && Number.isSafeInteger(currentBudget) ? currentBudget + difference : null;
+                    const isValidInt = currentBudget !== null && Number.isSafeInteger(currentBudget);
+                    const delta = isValidInt ? currentBudget - originalBudget : 0;
+                    const adjustedValue = difference !== null && difference !== 0 && isValidInt ? currentBudget + difference : null;
                     const canApplyDifference = canConfigure && adjustedValue !== null && adjustedValue >= 0;
                     const colorValue = getCategoryColorValue(category.color, allCategories.indexOf(category));
                     return (
@@ -692,39 +772,52 @@ export const BudgetSettingsView = () => {
                             </Badge>
                           </button>
                         </td>
-                        <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
-                          <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
-                            {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
-                          </span>
-                        </td>
+                        {hasLastYearAverage ? (
+                          <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
+                            <span className={category.lastYearMonthlyAverageSpend !== null ? 'text-foreground' : 'text-muted-foreground'}>
+                              {formatYearlyAverageSpend(category.lastYearMonthlyAverageSpend)}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={category.yearlyMonthlyAverageSpend !== null ? 'text-primary' : 'text-muted-foreground'}>{formatYearlyAverageSpend(category.yearlyMonthlyAverageSpend)}</span>
                         </td>
                         <td className="px-2 py-list-y text-right text-xs font-semibold tabular-nums">
                           <span className={toSafeInt(category.currentMonthSpent) > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatWon(toSafeInt(category.currentMonthSpent))}</span>
                         </td>
+                        <td className="px-2 py-list-y text-right tabular-nums">
+                          <div className="flex flex-col items-end">
+                            <span className="font-medium text-foreground whitespace-nowrap">{formatWon(originalBudget)}</span>
+                            {delta !== 0 ? (
+                              <span className={cn('text-[11px] font-semibold whitespace-nowrap', delta > 0 ? 'text-primary' : 'text-muted-foreground')}>{formatSignedWon(delta)}</span>
+                            ) : null}
+                          </div>
+                        </td>
                         <td className="px-3 py-2">
-                          <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
+                                className="h-7 min-h-7 shrink-0 px-2 py-0 text-[11px] text-primary shadow-none tabular-nums hover:text-primary"
+                              >
+                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)}
+                              </Button>
+                            ) : null}
                             <NumberInput
                               aria-label={`${category.name} 기본 예산`}
                               size="md"
                               placeholder="0"
                               suffix="원"
                               disabled={!canConfigure}
+                              wrapperClassName="w-36 shrink-0"
                               value={getDraftBudget(category)}
                               invalid={invalidBudgetIds.has(category.id)}
                               onValueChange={(next) => handleDraftBudgetChange(category.id, next)}
                               onBlur={() => handleDraftBudgetBlur(category.id)}
                             />
-                            {canApplyDifference && adjustedValue !== null && difference !== null ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDraftBudgetChange(category.id, adjustedValue)}
-                                className="inline-flex cursor-pointer items-center rounded-md border border-border-strong bg-background px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums transition-colors hover:bg-primary-tint/50"
-                              >
-                                {difference > 0 ? `+${formatWon(difference)}` : formatSignedWon(difference)} 맞춤
-                              </button>
-                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -738,16 +831,30 @@ export const BudgetSettingsView = () => {
       </Card>
 
       {!isReordering ? (
-        <div className="flex justify-end">
+        <div className="sticky bottom-[calc(var(--spacing-bottom-nav)+0.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 md:static md:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
+            onClick={() => {
+              setDraftBudgets({});
+              setInvalidBudgetIds(new Set());
+            }}
+            className="flex-1 gap-1.5 bg-card shadow-md md:flex-none md:min-w-28 md:shadow-none"
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            원래대로
+          </Button>
           <Button
             type="button"
             variant="primary"
             size="md"
-            className="w-full sm:w-auto"
+            className="flex-1 shadow-md md:flex-none md:min-w-28 md:shadow-none"
             disabled={!canConfigure || saveDefaultBudgets.isPending || !hasDefaultBudgetChanges}
             onClick={() => void handleSaveDefaultBudgets()}
           >
-            {saveDefaultBudgets.isPending ? '저장 중…' : '기본 예산 저장'}
+            {saveDefaultBudgets.isPending ? '저장 중…' : '저장'}
           </Button>
         </div>
       ) : null}

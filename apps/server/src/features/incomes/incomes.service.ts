@@ -6,7 +6,22 @@ import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { CryptoService } from '../../infra/crypto/crypto.service';
 import { DatabaseService } from '../../infra/database/database.service';
-import { assetEvents, assets, auditEvents, incomeDetails, incomeItems, incomes, incomeTransitions, ledgerMembers, ledgers, operations, recurringRules } from '../../infra/database/schema';
+import {
+  assetEvents,
+  assets,
+  auditEvents,
+  categories,
+  incomeDetails,
+  incomeItems,
+  incomes,
+  incomeTransitions,
+  ledgerMembers,
+  ledgerMonths,
+  ledgers,
+  monthlyBudgets,
+  operations,
+  recurringRules
+} from '../../infra/database/schema';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
@@ -81,7 +96,7 @@ export class IncomesService {
       const decrypt = (cipher: Buffer | null | undefined, table: string, rowId: string, field: string) =>
         cipher ? this.crypto.decrypt(key, cipher, `ledger:${ledgerId}:${table}:${rowId}:${field}:${nameVersion}`) : null;
 
-      const [[ledgerRow], memberRows, assetRows, incomeRows] = await Promise.all([
+      const [[ledgerRow], memberRows, assetRows, incomeRows, targetMonthRows] = await Promise.all([
         this.db.orm.select({ taxRecordingEnabled: ledgers.taxRecordingEnabled }).from(ledgers).where(eq(ledgers.id, ledgerId)).limit(1),
         this.db.orm
           .select({
@@ -102,20 +117,38 @@ export class IncomesService {
           .select()
           .from(incomes)
           .where(and(eq(incomes.ledgerId, ledgerId), eq(incomes.budgetMonth, targetMonthDate), isNull(incomes.deletedAt)))
-          .orderBy(desc(incomes.paymentDate), desc(incomes.createdAt))
+          .orderBy(desc(incomes.paymentDate), desc(incomes.createdAt)),
+        this.db.orm
+          .select({ id: ledgerMonths.id })
+          .from(ledgerMonths)
+          .where(and(eq(ledgerMonths.ledgerId, ledgerId), eq(ledgerMonths.month, targetMonthDate)))
+          .limit(1)
       ]);
+      const targetMonthRow = targetMonthRows[0];
 
       const referencedAssetIds = new Set(incomeRows.map((row) => row.assetId));
 
       const members: IncomeMemberDto[] = memberRows.map((row) => {
-        const taxProfile = parseJsonSafe<IncomeMemberTaxProfileDto>(decrypt(row.taxProfileCipher, 'ledger_members', row.id, 'tax_profile'));
+        const rawTaxProfile = parseJsonSafe<{
+          taxStatus?: string;
+          isWorker?: boolean;
+          isBusiness?: boolean;
+          isFreelancer?: boolean;
+          businesses?: IncomeMemberTaxProfileDto['businesses'];
+        }>(decrypt(row.taxProfileCipher, 'ledger_members', row.id, 'tax_profile'));
+        const businesses = Array.isArray(rawTaxProfile?.businesses) ? rawTaxProfile.businesses : [];
+        const hasActiveBusiness = businesses.some((business) => business.active);
+        const isWorker = rawTaxProfile?.taxStatus === '근로자' || (rawTaxProfile?.taxStatus === '근로자의 부양가족' && !hasActiveBusiness) || Boolean(rawTaxProfile?.isWorker);
+        const isBusiness = hasActiveBusiness || Boolean(rawTaxProfile?.isBusiness);
+        const isFreelancer = Boolean(rawTaxProfile?.isFreelancer);
         return {
           id: row.id,
-          taxProfile: taxProfile
+          taxProfile: rawTaxProfile
             ? {
-                isWorker: Boolean(taxProfile.isWorker),
-                isBusiness: Boolean(taxProfile.isBusiness),
-                businesses: Array.isArray(taxProfile.businesses) ? taxProfile.businesses : []
+                isWorker,
+                isBusiness,
+                isFreelancer,
+                businesses
               }
             : null
         };
@@ -127,12 +160,13 @@ export class IncomesService {
           id: row.id,
           name: decrypt(row.nameCipher, 'assets', row.id, 'name') ?? '',
           ownerMemberId: row.ownerMemberId,
+          kind: row.kind,
           subtype: row.subtype,
           status: row.status
         }));
 
       const incomeIds = incomeRows.map((row) => row.id);
-      const [itemRows, detailRows] = await Promise.all([
+      const [itemRows, detailRows, monthlyBudgetRows] = await Promise.all([
         incomeIds.length
           ? this.db.orm
               .select()
@@ -145,8 +179,16 @@ export class IncomesService {
               .select()
               .from(incomeDetails)
               .where(and(eq(incomeDetails.ledgerId, ledgerId), inArray(incomeDetails.incomeId, incomeIds)))
+          : [],
+        targetMonthRow
+          ? this.db.orm
+              .select({ id: monthlyBudgets.id, budgetCipher: monthlyBudgets.budgetCipher })
+              .from(monthlyBudgets)
+              .innerJoin(categories, and(eq(categories.ledgerId, monthlyBudgets.ledgerId), eq(categories.id, monthlyBudgets.categoryId), eq(categories.status, 'active')))
+              .where(and(eq(monthlyBudgets.ledgerId, ledgerId), eq(monthlyBudgets.monthId, targetMonthRow.id)))
           : []
       ]);
+      const monthlyBudgetTotal = monthlyBudgetRows.reduce((sum, row) => sum + parseIntAmount(decrypt(row.budgetCipher, 'monthly_budgets', row.id, 'budget')), 0);
 
       const itemsByIncomeId = new Map<string, { payments: IncomeItemDto[]; deductions: IncomeItemDto[] }>();
       for (const item of itemRows) {
@@ -220,7 +262,8 @@ export class IncomesService {
         members,
         depositAccounts,
         relatedAssets,
-        incomes: mappedIncomes
+        incomes: mappedIncomes,
+        monthlyBudgetTotal
       };
     } finally {
       key.fill(0);
@@ -238,7 +281,7 @@ export class IncomesService {
 
       if (input.sourceRuleId) {
         const [rule] = await this.db.orm
-          .select({ ownerMemberId: recurringRules.ownerMemberId, assetId: recurringRules.assetId, startMonth: recurringRules.startMonth, status: recurringRules.status, kind: recurringRules.kind })
+          .select({ ownerMemberId: recurringRules.ownerMemberId, assetId: recurringRules.assetId, status: recurringRules.status, kind: recurringRules.kind })
           .from(recurringRules)
           .where(and(eq(recurringRules.ledgerId, ledgerId), eq(recurringRules.id, input.sourceRuleId)))
           .limit(1);
@@ -247,8 +290,7 @@ export class IncomesService {
           rule.kind !== 'income' ||
           rule.status !== 'active' ||
           rule.ownerMemberId !== input.ownerMemberId ||
-          rule.assetId !== input.assetId ||
-          rule.startMonth > toMonthDate(input.budgetMonth)
+          rule.assetId !== input.assetId
         ) {
           throw new ConflictException('고정 수입 설정이 변경되었어요. 목록을 새로고침해 주세요.');
         }

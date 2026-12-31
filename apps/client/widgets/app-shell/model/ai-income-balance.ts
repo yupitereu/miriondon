@@ -30,11 +30,11 @@ export const incomeBalanceItems = (rows: IncomeRow[], states: AssetStates, accou
     if (!switching && !changes[0]?.delta) continue;
     const previews = changes.flatMap(({ id, delta }) => {
       const account = row.recurring
-        ? settings?.assets.find((a) => a.id === id && !a.inactive && (settings.ledger.role === 'owner' || settings.ledger.role === 'admin' || a.ownerMemberId === settings.ledger.memberId))
+        ? settings?.assets.find((a) => a.id === id && !a.inactive)
         : accounts.find((a) => a.id === id);
       const before = getAssetBalance(states[id]);
-      if (account?.subtype !== 'bank_account' || before === null || !Number.isSafeInteger(delta)) return [];
-      return [{ accountId: id, accountName: account.name, before, delta }];
+      if (!account || (account.subtype !== 'bank_account' && account.subtype !== 'cash') || before === null || !Number.isSafeInteger(delta)) return [];
+      return [{ accountId: id, accountName: account.name, isCash: account.subtype === 'cash', assetKind: account.kind, before, delta }];
     });
     const available = previews.length === changes.length;
     items.push({

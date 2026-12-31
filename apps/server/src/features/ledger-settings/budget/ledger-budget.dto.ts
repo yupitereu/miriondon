@@ -1,4 +1,4 @@
-import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES } from '@repo/domain';
+import { CARD_DISCOUNT_PERFORMANCE_RULE_VALUES, EXPENSE_CASH_RECEIPT_OPTIONS, EXPENSE_PROOF_OPTIONS, EXPENSE_YEAR_END_TAX_OPTIONS } from '@repo/domain';
 import { z } from 'zod';
 
 export const categorySettingsSchema = z
@@ -115,12 +115,12 @@ export const recurringIncomeDetailsSchema = z
 
 export const recurringExpenseDetailsSchema = z
   .object({
-    taxScope: z.enum(['worker', 'business']).optional(),
-    yearEndTaxType: z.enum(['일반 공제 (카드·현금영수증)', '의료비', '교육비', '기부금', '대중교통', '전통시장', '도서·공연·문화']).optional(),
-    cashReceiptType: z.enum(['소득공제용', '지출증빙용', '미발급']).optional(),
+    taxScope: z.enum(['worker', 'freelancer', 'business']).optional(),
+    yearEndTaxType: z.enum(EXPENSE_YEAR_END_TAX_OPTIONS).optional(),
+    cashReceiptType: z.enum(EXPENSE_CASH_RECEIPT_OPTIONS).optional(),
     isBusinessExpense: z.boolean().optional(),
     businessId: z.string().trim().max(80).optional(),
-    proofType: z.enum(['세금계산서', '계산서', '신용·체크카드', '현금영수증(지출증빙)', '간이영수증·기타']).optional(),
+    proofType: z.enum(EXPENSE_PROOF_OPTIONS).optional(),
     inputVatAmount: z
       .string()
       .regex(/^\d{1,15}$/)
@@ -143,8 +143,8 @@ export const recurringRuleSettingsSchema = z
     assetId: z.uuid().nullable(),
     fundingAssetId: z.uuid().nullable().optional(),
     categoryId: z.uuid().nullable(),
-    startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     day: z.number().int().min(1).max(31),
+    holidayAdjustment: z.enum(['none', 'previous_business_day', 'next_business_day']).optional(),
     monthOffset: z.number().int().min(-12).max(12),
     incomeType: z.string().trim().max(50).nullable().optional(),
     status: z.enum(['active', 'paused', 'deleted']),
@@ -183,8 +183,8 @@ export const createRecurringRuleSchema = z
     assetId: z.uuid().nullable(),
     fundingAssetId: z.uuid().nullable().optional(),
     categoryId: z.uuid().nullable(),
-    startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     day: z.number().int().min(1).max(31),
+    holidayAdjustment: z.enum(['none', 'previous_business_day', 'next_business_day']).optional(),
     monthOffset: z.number().int().min(-12).max(12),
     incomeType: z.string().trim().max(50).nullable(),
     incomeDetails: recurringIncomeDetailsSchema.nullable().optional(),

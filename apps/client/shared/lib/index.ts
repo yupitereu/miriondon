@@ -1,6 +1,7 @@
 export { mergeAccountBalanceDeltas, type AccountBalanceDeltaInput, type MergedAccountBalanceDelta } from './balanceReflections';
 export { formatChartWon, formatSignedWon, formatWon } from './format';
-export { getReorderShiftY, usePointerReorder } from './usePointerReorder';
+export { getReorderShiftY, useGroupedReorderState, usePointerReorder } from './usePointerReorder';
+export { SAVED_FEEDBACK_DURATION_MS, SAVED_ROW_HIGHLIGHT_CLASS, SAVED_TOAST_DURATION_MS, useRowHighlight } from './useRowHighlight';
 export { useStoredJson } from './useStoredJson';
 export { showValidationAlert } from './validation';
 export { parseProfileHint, readProfileHint, readSessionHint, type ProfileHint } from './ui-hints';
@@ -8,3 +9,4 @@ export { openChatFiles, chatFiles, rememberChatFiles, restoreChatFile, clearChat
 export { MAX_UPLOAD_TOTAL_BYTES, optimizeUploadImage } from './image-upload';
 export { requestAssistantReview, useAssistantConfirmation, useAssistantReview } from './assistant-action';
 export { identifyAnalyticsUser, initAnalytics, isPublicReplayRoute, resetAnalyticsUser, syncSessionReplayForRoute, trackEvent, trackPageView } from './analytics';
+export { DARK_THEME_COLOR, LIGHT_THEME_COLOR, THEME_INIT_SCRIPT, THEME_OPTIONS, THEME_STORAGE_KEY, applyThemeMode, isThemeMode, readThemeMode, resolveIsDarkTheme, syncDocumentTheme, type ThemeMode } from './theme';

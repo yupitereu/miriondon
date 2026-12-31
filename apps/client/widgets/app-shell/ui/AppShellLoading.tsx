@@ -22,7 +22,7 @@ export const AppShellLoading = ({ activeNav, title, profileHint }: { activeNav: 
   const profile = profileHint?.name && profileHint.email !== undefined ? { name: profileHint.name, email: profileHint.email, avatarSrc, avatarColor, avatarPriority: true } : null;
 
   return (
-    <AppShell activeNav={activeNav} title={title} profile={profile}>
+    <AppShell activeNav={activeNav} title={title} profile={profile} disableConfirmationAutoOpen>
       <AppShellSpinner />
     </AppShell>
   );

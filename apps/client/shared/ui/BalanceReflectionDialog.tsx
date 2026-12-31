@@ -11,13 +11,13 @@ import {
   ResponsiveOverlayTitle
 } from '@repo/ui-composition';
 import { Button, Checkbox, NoticeBox } from '@repo/ui-core';
-import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { BalanceReflectionItemCard } from './balance-reflection/BalanceReflectionItemCard';
 import { BalanceReflectionSummaryCard, type CombinedAdjustmentSummary, type CombinedBalanceSummary } from './balance-reflection/BalanceReflectionSummaryCard';
 import {
   resolveItemPreviews,
+  UNREGISTERED_REFLECTION_ACCOUNT_ID,
   type BalanceReflectionAccountOption,
   type BalanceReflectionAdjustmentOption,
   type BalanceReflectionItem,
@@ -25,7 +25,7 @@ import {
   type BalanceReflectionPreview
 } from './balance-reflection/types';
 
-export type { BalanceReflectionAccountOption, BalanceReflectionAdjustmentOption, BalanceReflectionItem, BalanceReflectionMode, BalanceReflectionPreview };
+export { UNREGISTERED_REFLECTION_ACCOUNT_ID, type BalanceReflectionAccountOption, type BalanceReflectionAdjustmentOption, type BalanceReflectionItem, type BalanceReflectionMode, type BalanceReflectionPreview };
 
 /** 거래 저장·삭제·상태 변경 시 자산 현황 반영 여부를 선택하는 공통 확인 다이얼로그. */
 export const BalanceReflectionDialog = ({
@@ -76,10 +76,13 @@ export const BalanceReflectionDialog = ({
     const map: Record<string, string> = {};
     for (const item of items) {
       if (item.accountSelector) map[item.id] = item.accountSelector.selectedAccountId;
+      if (item.sourceAccountSelector) map[`${item.id}:source`] = item.sourceAccountSelector.selectedAccountId;
     }
     return map;
   });
 
+  const selectableItems = items.filter((item) => !item.staticNotice && !item.unavailableReason && !item.adjustmentOption);
+  const resolvedSelectAllLabel = selectAllLabel ?? (selectableItems.length > 1 ? '계좌 전체 선택' : undefined);
   const selectedBalanceIds = items.filter((item) => !item.staticNotice && modes.get(item.id) === 'balance' && !item.unavailableReason).map((item) => item.id);
   const selectedAdjustmentIds = items.filter((item) => !item.staticNotice && modes.get(item.id) === 'adjustment' && Boolean(item.adjustmentOption)).map((item) => item.id);
 
@@ -88,7 +91,7 @@ export const BalanceReflectionDialog = ({
     const map = new Map<string, CombinedBalanceSummary>();
     for (const item of items) {
       if (item.staticNotice || modes.get(item.id) !== 'balance' || item.unavailableReason) continue;
-      for (const preview of resolveItemPreviews(item, selectedAccounts[item.id])) {
+      for (const preview of resolveItemPreviews(item, selectedAccounts[item.id], selectedAccounts[`${item.id}:source`])) {
         const existing = map.get(preview.accountId);
         if (existing) {
           existing.netDelta += preview.delta;
@@ -127,7 +130,7 @@ export const BalanceReflectionDialog = ({
   const hasNegativeAfter = (() => {
     for (const item of items) {
       if (modes.get(item.id) !== 'balance' || item.unavailableReason) continue;
-      for (const preview of resolveItemPreviews(item, selectedAccounts[item.id])) {
+      for (const preview of resolveItemPreviews(item, selectedAccounts[item.id], selectedAccounts[`${item.id}:source`])) {
         if (preview.before + preview.delta < 0) return true;
       }
     }
@@ -160,41 +163,60 @@ export const BalanceReflectionDialog = ({
           <ResponsiveOverlayTitle>{title}</ResponsiveOverlayTitle>
           <ResponsiveOverlayDescription>{description}</ResponsiveOverlayDescription>
         </ResponsiveOverlayHeader>
-        <ResponsiveOverlayBody className="mt-4 gap-2.5" dialogClassName="flex max-h-[min(65vh,32rem)] flex-col overflow-y-auto">
+        <ResponsiveOverlayBody className="mt-4 gap-3" dialogClassName="flex max-h-[min(65vh,32rem)] flex-col overflow-y-auto">
           {summary}
-          {selectAllLabel && items.length > 1 ? (
-            <Checkbox
-              label={selectAllLabel}
-              disabled={saving}
-              checked={selectedBalanceIds.length === items.length}
-              onCheckedChange={(checked) => setModes(new Map(items.map((item) => [item.id, checked === true && !item.unavailableReason && !item.staticNotice ? 'balance' : 'none'])))}
-            />
+          {items.length > 0 ? (
+            <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+              {resolvedSelectAllLabel && items.length > 1 ? (
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/35 px-3 py-1.5 text-xs sm:px-3.5">
+                  <Checkbox
+                    label={resolvedSelectAllLabel}
+                    disabled={saving}
+                    checked={selectedBalanceIds.length === items.length ? true : selectedBalanceIds.length > 0 ? 'indeterminate' : false}
+                    onCheckedChange={(checked) => setModes(new Map(items.map((item) => [item.id, checked === true && !item.unavailableReason && !item.staticNotice ? 'balance' : 'none'])))}
+                  />
+                  <span className="font-medium text-muted-foreground tabular-nums">
+                    {selectedBalanceIds.length} / {items.length}건
+                  </span>
+                </div>
+              ) : null}
+              <div className="divide-y divide-border">
+                {items.map((item) => (
+                  <BalanceReflectionItemCard
+                    key={item.id}
+                    item={item}
+                    currentMode={modes.get(item.id) ?? 'none'}
+                    previews={resolveItemPreviews(item, selectedAccounts[item.id], selectedAccounts[`${item.id}:source`])}
+                    selectedAccountId={selectedAccounts[item.id]}
+                    selectedSourceAccountId={selectedAccounts[`${item.id}:source`]}
+                    saving={saving}
+                    defaultBalanceNotice={balanceNotice}
+                    defaultAdjustmentNotice={adjustmentNotice}
+                    defaultUnselectedNotice={unselectedNotice}
+                    suppressDefaultNotice={items.length > 1}
+                    onChangeMode={(nextMode) =>
+                      setModes((prev) => {
+                        const next = new Map(prev);
+                        next.set(item.id, nextMode);
+                        return next;
+                      })
+                    }
+                    onSelectAccount={(accountId) =>
+                      setSelectedAccounts((prev) => ({
+                        ...prev,
+                        [item.id]: accountId,
+                        ...(item.sourceAccountSelector && prev[`${item.id}:source`] === accountId ? { [`${item.id}:source`]: UNREGISTERED_REFLECTION_ACCOUNT_ID } : {})
+                      }))
+                    }
+                    onSelectSourceAccount={(accountId) => setSelectedAccounts((prev) => ({ ...prev, [`${item.id}:source`]: accountId }))}
+                  />
+                ))}
+              </div>
+            </div>
           ) : null}
-          {items.map((item) => (
-            <BalanceReflectionItemCard
-              key={item.id}
-              item={item}
-              currentMode={modes.get(item.id) ?? 'none'}
-              previews={resolveItemPreviews(item, selectedAccounts[item.id])}
-              selectedAccountId={selectedAccounts[item.id]}
-              saving={saving}
-              defaultBalanceNotice={balanceNotice}
-              defaultAdjustmentNotice={adjustmentNotice}
-              defaultUnselectedNotice={unselectedNotice}
-              suppressDefaultNotice={items.length > 1}
-              onChangeMode={(nextMode) =>
-                setModes((prev) => {
-                  const next = new Map(prev);
-                  next.set(item.id, nextMode);
-                  return next;
-                })
-              }
-              onSelectAccount={(accountId) => setSelectedAccounts((prev) => ({ ...prev, [item.id]: accountId }))}
-            />
-          ))}
 
           {items.length > 1 && (selectedBalanceIds.length > 0 ? balanceNotice : selectedAdjustmentIds.length > 0 && adjustmentNotice ? adjustmentNotice : unselectedNotice) ? (
-            <NoticeBox variant="info">
+            <NoticeBox variant="info" className="shrink-0">
               {selectedBalanceIds.length > 0 ? balanceNotice : selectedAdjustmentIds.length > 0 && adjustmentNotice ? adjustmentNotice : unselectedNotice}
             </NoticeBox>
           ) : null}
@@ -202,10 +224,9 @@ export const BalanceReflectionDialog = ({
           <BalanceReflectionSummaryCard balanceSummaries={combinedBalanceSummaries} adjustmentSummaries={combinedAdjustmentSummaries} />
 
           {hasNegativeAfter ? (
-            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive-tint/60 p-2.5 text-xs leading-relaxed text-destructive">
-              <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-              <span>차감 후 잔액이 마이너스가 되는 계좌가 있어요. 반드시 확인 후 반영해 주세요.</span>
-            </div>
+            <NoticeBox variant="error" className="shrink-0">
+              차감 후 잔액이 마이너스가 되는 계좌가 있어요. 반드시 확인 후 반영해 주세요.
+            </NoticeBox>
           ) : null}
         </ResponsiveOverlayBody>
         <ResponsiveOverlayFooter sheetClassName="grid grid-cols-2" className="mt-4">

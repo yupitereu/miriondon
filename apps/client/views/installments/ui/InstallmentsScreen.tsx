@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { InstallmentsView } from './InstallmentsView';
 
 import { useAssetStates } from '@/entities/asset';
-import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary } from '@/entities/ledger';
+import { LEDGER_ICON_OPTIONS, ledgerSettingsQueryOptions, useLedgerMemberProfiles, useLedgerSelection, type LedgerIconKey, type LedgerSummary, type PaymentMethodVisual } from '@/entities/ledger';
 import { useRequiredLedgerProfile } from '@/features/auth-session';
 import { formatIsoDate, invalidateExpenseRelatedQueries, monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyFundsQueryOptions } from '@/features/ledger-funds';
@@ -68,6 +68,18 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
   const assetStates = useAssetStates(activeLedgerId);
 
   const memberNamesById = useMemo(() => new Map((memberProfiles.data?.profiles ?? []).map((member) => [member.id, member.name])), [memberProfiles.data?.profiles]);
+  const paymentMethodVisuals = useMemo(() => {
+    const map = new Map<string, PaymentMethodVisual>();
+    for (const card of ledgerSettingsQuery.data?.cards ?? []) {
+      map.set(card.name, {
+        kind: 'card',
+        issuer: card.issuer,
+        plateColor: card.plateColor ?? null,
+        plateOrientation: card.plateOrientation ?? 'vertical'
+      });
+    }
+    return map;
+  }, [ledgerSettingsQuery.data?.cards]);
 
   const invalidateAllRelated = (ledgerId: string) => invalidateExpenseRelatedQueries(queryClient, ledgerId);
 
@@ -243,6 +255,7 @@ export const InstallmentsScreen = ({ initialTab }: { initialTab?: InstallmentTab
   return (
     <InstallmentsView
       data={installmentsQuery.data}
+      paymentMethodVisuals={paymentMethodVisuals}
       initialTab={initialTab}
       currentPeriod={currentPeriod}
       ledgers={shellLedgers}
