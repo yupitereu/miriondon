@@ -1,3 +1,5 @@
+import { ConflictException, Logger } from '@nestjs/common';
+
 import { ledgerKeys, ledgers } from '../../infra/database/schema';
 import { LedgerMonthsService } from '../ledger-months/ledger-months.service';
 
@@ -83,11 +85,55 @@ it('unwraps before locking and processes candidates across keyset batches', asyn
 });
 
 it('stops when the active key changes after unwrap and clears the plaintext key', async () => {
+  const warn = jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
   const { service, prepareMonth, plainKeys } = makeHarness([['ledger-001']], true);
 
   await expect(service.run('2027-01')).rejects.toThrow('미생성 가계부 있음');
 
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ event: 'month_generation_skipped', ledgerId: 'ledger-001', month: '2027-01', stage: 'recheck_key', reason: 'active_key_changed' }),
+    MonthsService.name
+  );
   expect(prepareMonth).not.toHaveBeenCalled();
   expect(plainKeys).toHaveLength(1);
   expect(plainKeys[0]!.every((byte) => byte === 0)).toBe(true);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+it('한 가계부가 실패해도 다른 장부를 생성하고 SQL과 매개변수 없이 원인 코드를 기록한다', async () => {
+  const log = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+  const warn = jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+  const { service, prepareMonth, plainKeys } = makeHarness([['ledger-a', 'ledger-b']]);
+  prepareMonth.mockRejectedValueOnce(Object.assign(new Error('SQL params: private-value'), { cause: { code: '42703', detail: 'private-value' } }));
+  await expect(service.run('2027-01')).rejects.toThrow('미생성 가계부 있음');
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(log).toHaveBeenCalledWith({ event: 'month_generation_failed', ledgerId: 'ledger-a', month: '2027-01', trigger: 'replay', stage: 'prepare_month', reason: '42703' }, MonthsService.name);
+  expect(warn).toHaveBeenCalledWith({ day: '2027-01-01', created: 1, failed: 1 }, MonthsService.name);
+  expect(plainKeys.every((key) => key.every((byte) => byte === 0))).toBe(true);
+});
+
+it('키 복호화 실패 시 예외 메시지와 키 참조를 노출하지 않는다', async () => {
+  const log = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+  jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+  const { service, crypto, prepareMonth } = makeHarness([['ledger-c']]);
+  crypto.unwrap.mockRejectedValueOnce(new Error('kms/key/1 private-value'));
+  await expect(service.run('2027-01')).rejects.toThrow('미생성 가계부 있음');
+  expect(log).toHaveBeenCalledWith(
+    { event: 'month_generation_failed', ledgerId: 'ledger-c', month: '2027-01', trigger: 'replay', stage: 'unwrap_key', reason: 'unexpected_error' },
+    MonthsService.name
+  );
+  expect(prepareMonth).not.toHaveBeenCalled();
+});
+
+it('고정 지출 검증 실패 시 안전한 원인 문구를 기록한다', async () => {
+  const log = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+  jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+  const { service, prepareMonth } = makeHarness([['ledger-d']]);
+  const reason = '고정 지출의 분류와 금액을 확인해 주세요.';
+  prepareMonth.mockRejectedValueOnce(new ConflictException(reason));
+  await expect(service.run('2027-01')).rejects.toThrow('미생성 가계부 있음');
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ ledgerId: 'ledger-d', reason }), MonthsService.name);
 });
