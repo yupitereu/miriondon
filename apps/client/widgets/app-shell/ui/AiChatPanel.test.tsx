@@ -1351,11 +1351,16 @@ describe('AiChatPanel', () => {
     expect(screen.queryByText('자산 현황에 어떻게 반영할까요?')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('동일 계좌 합산 예상 잔액');
-    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    // 전체 선택과 별개로 입금 완료된 월급·보너스·수당만 개별 반영 대상이다.
+    const itemCheckbox = { name: '계좌 잔액에 바로 반영' };
+    expect(screen.getByRole('checkbox', { name: '계좌 전체 선택' })).toBeTruthy();
+    expect(screen.getAllByRole('checkbox', itemCheckbox)).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    fireEvent.click((await screen.findAllByRole('checkbox'))[1]!);
+    const [salary, bonus, allowance] = await screen.findAllByRole('checkbox', itemCheckbox);
+    fireEvent.click(bonus!);
+    expect([salary, bonus, allowance].map((item) => item!.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true']);
     post.mockResolvedValueOnce({ data: { adjustedAccount: { id: 'bank', balance: '13000', version: '8' } } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장 완료 4건');
