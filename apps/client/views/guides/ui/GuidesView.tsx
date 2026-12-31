@@ -27,7 +27,8 @@ const relatedGuides: Record<GuideSlug, GuideSlug[]> = {
   'card-budget': ['balances', 'expense', 'card-setup'],
   'card-performance': ['card-benefits', 'card-setup'],
   'card-benefits': ['card-performance', 'data-integrity-vs-auto-input'],
-  installments: ['card-budget', 'card-setup'],
+  installments: ['installment-prepayment', 'card-budget', 'card-setup'],
+  'installment-prepayment': ['installments', 'card-budget', 'balances'],
   'split-bill': ['card-budget', 'balances'],
   'monthly-summary': ['balances', 'monthly-budget', 'expense'],
   balances: ['card-budget', 'data-integrity-vs-auto-input'],
@@ -36,7 +37,8 @@ const relatedGuides: Record<GuideSlug, GuideSlug[]> = {
   'family-records': ['shared-ledger', 'assets'],
   'shared-ledger': ['private-assets', 'family-records', 'ai-credits'],
   'private-assets': ['shared-ledger', 'balances'],
-  'ai-assistant': ['ai-rules', 'excel-import', 'ai-credits'],
+  'ai-assistant': ['ai-voice', 'ai-rules', 'excel-import', 'ai-credits'],
+  'ai-voice': ['ai-assistant', 'excel-import', 'ai-credits'],
   'excel-import': ['data-integrity-vs-auto-input', 'ai-assistant', 'ai-rules'],
   'ai-rules': ['ai-assistant', 'categories'],
   'ai-credits': ['ai-assistant', 'shared-ledger']
@@ -208,6 +210,9 @@ export const GuideDetailView = ({ article }: { article: GuideArticle }) => {
                 </p>
                 {['ai-assistant', 'excel-import'].includes(article.slug) && (
                   <p className="mt-2 text-sm text-muted-foreground">꿀이의 분석 답변은 예시예요. 검토와 저장 과정은 테스트 가계부에서 직접 진행했어요.</p>
+                )}
+                {article.slug === 'ai-voice' && (
+                  <p className="mt-2 text-sm text-muted-foreground">테스트 가계부에서 녹음과 전송 과정을 캡처했어요. 음성 변환 문장과 꿀이 답변은 예시예요.</p>
                 )}
               </nav>
               <ol className="divide-y divide-border">

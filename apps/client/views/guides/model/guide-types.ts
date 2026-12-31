@@ -16,6 +16,7 @@ export type GuideSlug =
   | 'card-performance'
   | 'card-benefits'
   | 'installments'
+  | 'installment-prepayment'
   | 'split-bill'
   | 'monthly-summary'
   | 'balances'
@@ -25,6 +26,7 @@ export type GuideSlug =
   | 'shared-ledger'
   | 'private-assets'
   | 'ai-assistant'
+  | 'ai-voice'
   | 'excel-import'
   | 'ai-rules'
   | 'ai-credits';
