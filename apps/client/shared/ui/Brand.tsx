@@ -79,7 +79,7 @@ export const BrandSymbol = ({ className, tone = 'brand' }: { className?: string;
   );
 };
 
-export const BRAND_BETA_ENABLED = true;
+export const BRAND_BETA_ENABLED = false;
 
 export const BrandBetaBadge = ({ tone = 'brand', className }: { tone?: BrandTone; className?: string }) => {
   if (!BRAND_BETA_ENABLED) return null;
