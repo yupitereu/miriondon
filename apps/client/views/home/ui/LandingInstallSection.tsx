@@ -12,7 +12,7 @@ import { LandingStory } from './LandingStory';
 import { usePwaInstall } from '@/features/pwa-install';
 
 const devices = [
-  { key: 'ios', title: '아이폰', browser: 'Safari · Chrome', icon: Smartphone },
+  { key: 'ios', title: '아이폰·아이패드', browser: 'Safari · Chrome', icon: Smartphone },
   { key: 'android', title: '안드로이드', browser: 'Chrome', icon: Smartphone },
   { key: 'desktop', title: 'PC', browser: 'Chrome', icon: Monitor }
 ];

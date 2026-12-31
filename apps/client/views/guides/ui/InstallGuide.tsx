@@ -29,7 +29,7 @@ const HighlightPill = ({ className, children }: { className?: string; children: 
 const platforms: { id: PlatformId; name: string; icon: typeof Monitor; steps: Step[]; tip: string }[] = [
   {
     id: 'ios',
-    name: '아이폰 · Safari · Chrome',
+    name: '아이폰·아이패드 · Safari · Chrome',
     icon: Share,
     steps: [
       {
@@ -320,7 +320,10 @@ export const InstallGuide = () => {
   useEffect(() => {
     const syncFromHash = () => {
       const hashPlatform = parsePlatformHash(window.location.hash);
-      if (hashPlatform) setSelected(hashPlatform);
+      if (!hashPlatform) return;
+      setSelected(hashPlatform);
+      // #ios·#android·#desktop은 탭 선택용 해시라 대응 id가 없어, 이전 페이지의 하단 스크롤 위치가 남지 않도록 상단으로 이동한다.
+      window.scrollTo({ top: 0, behavior: 'instant' });
     };
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
@@ -344,7 +347,7 @@ export const InstallGuide = () => {
               <h2 className="text-base font-extrabold tracking-tight text-foreground sm:text-lg">카카오톡이나 네이버에서 열었나요?</h2>
             </div>
             <p className="text-sm leading-relaxed text-foreground/90 sm:text-base">
-              앱 안에서는 설치 메뉴가 보이지 않을 수 있어요. <strong>아이폰은 Safari나 Chrome, 안드로이드는 Chrome</strong>을 직접 열고 주소창에{' '}
+              앱 안에서는 설치 메뉴가 보이지 않을 수 있어요. <strong>아이폰·아이패드는 Safari나 Chrome, 안드로이드는 Chrome</strong>을 직접 열고 주소창에{' '}
               <strong className="rounded bg-card px-1.5 py-0.5 font-extrabold text-primary ring-1 ring-border">miriondon.com</strong>을 입력하세요.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
