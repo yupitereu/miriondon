@@ -98,7 +98,7 @@ integration('plan billing PostgreSQL constraints', () => {
     await db.orm.insert(billingPeriods).values(newPeriod);
     await db.orm.insert(payments).values(makePayment({ billingPeriodId: newPeriod.id }));
     const [historicalCharge] = await db.orm.select().from(payments).where(eq(payments.id, base.id));
-    expect(historicalCharge.status).toBe('succeeded');
+    expect(historicalCharge?.status).toBe('succeeded');
   });
 
   it('allows a retry after a failed attempt and blocks retries while uncertain or successful', async () => {

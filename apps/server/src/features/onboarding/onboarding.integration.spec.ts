@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
@@ -38,6 +39,7 @@ import { shiftMonth, toMonthDate } from '../ledger-months/month-date';
 import { insertMonthSchedule } from '../ledger-months/month-schedule';
 import { LedgerAccessService } from '../ledger-settings/access/ledger-access.service';
 import { LedgerAssetSettingsService } from '../ledger-settings/assets/ledger-asset-settings.service';
+import { createAssetSchema } from '../ledger-settings/assets/ledger-assets.dto';
 import { LedgerBudgetSettingsService } from '../ledger-settings/budget/ledger-budget-settings.service';
 import { LedgerSettingsQueryService } from '../ledger-settings/ledger-settings-query.service';
 import { SettlementTotalsService } from '../settlement/settlement-totals.service';
@@ -70,6 +72,7 @@ integration('onboarding PostgreSQL transaction', () => {
       .insert(users)
       .values({ id: userId, kakaoSubjectCipher: Buffer.from('x'), kakaoLookupHash: Buffer.from(randomUUID()), sessionUserRef: Buffer.from(randomUUID()) })
       .returning();
+    ok(user);
     await db.orm.insert(userKeys).values({ id: randomUUID(), userId, keyVersion: 1, kmsKeyRef: 'test', wrappedKey: Buffer.from('wrapped'), status: 'active' });
     auth = { id: 'test', key: 'test', user, userRef: 'test' } as AuthenticatedRequest['authenticated'];
   });
@@ -94,6 +97,7 @@ integration('onboarding PostgreSQL transaction', () => {
     await expect(service.create(auth, input)).resolves.toEqual({ ledgerId: id });
     await expect(service.create(auth, input)).resolves.toEqual({ ledgerId: id });
     const [person] = await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.id, inputOwner));
+    ok(person);
     expect(person.status).toBe('unjoined');
     expect(person.userId).toBeNull();
     const legacyInput = { ...input, outsiders: input.outsiders.map(({ id: _id, ...item }) => item) };
@@ -102,6 +106,7 @@ integration('onboarding PostgreSQL transaction', () => {
     await expect(service.create(auth, input)).resolves.toEqual({ ledgerId: id });
     await expect(service.create(auth, { ...input, name: '다른 이름' })).rejects.toThrow();
     const [ledger] = await db.orm.select().from(ledgers).where(eq(ledgers.id, id));
+    ok(ledger);
     expect(crypto.decrypt(key, ledger.nameCipher, `ledger:${id}:ledgers:${id}:name:1`)).toBe(input.name);
     expect(await db.orm.select().from(ledgerKeys).where(eq(ledgerKeys.ledgerId, id))).toHaveLength(1);
     expect(await db.orm.select().from(ledgerMembers).where(eq(ledgerMembers.ledgerId, id))).toHaveLength(2);
@@ -133,12 +138,13 @@ integration('onboarding PostgreSQL transaction', () => {
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
+    ok(owner);
     const cache = { getKey: jest.fn(async () => Buffer.from(key)) } as unknown as DataKeyCacheService;
     const settings = new LedgerAssetSettingsService(db, crypto, new LedgerAccessService(db, crypto, cache));
     const created = await settings.createAsset(
       auth,
       id,
-      {
+      createAssetSchema.parse({
         name: '비상금',
         institution: '은행',
         ownerMemberId: owner.id,
@@ -147,10 +153,11 @@ integration('onboarding PostgreSQL transaction', () => {
         balance: null,
         memo: '',
         currency: 'KRW'
-      },
+      }),
       'secret'
     );
     let [asset] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
+    ok(asset);
     expect(asset.kind).toBe('savings_deposit');
     if (!asset.balanceCipher) throw new Error('초기 잔액이 없습니다.');
     expect(crypto.decrypt(key, asset.balanceCipher, `ledger:${id}:assets:${created.id}:balance:1`)).toBe('0');
@@ -171,6 +178,7 @@ integration('onboarding PostgreSQL transaction', () => {
       'secret'
     );
     [asset] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
+    ok(asset);
     expect(asset.kind).toBe('cash_account');
     if (!asset.balanceCipher) throw new Error('초기 잔액이 없습니다.');
     expect(crypto.decrypt(key, asset.balanceCipher, `ledger:${id}:assets:${created.id}:balance:1`)).toBe('0');
@@ -183,7 +191,9 @@ integration('onboarding PostgreSQL transaction', () => {
     const overview = new AssetsService(db, crypto, access, totals);
     const settings = await query.get(auth, id, 'secret');
     const [payment, source] = settings.assets.filter((asset) => asset.subtype === 'bank_account');
+    ok(payment && source && settings.categories[0]);
     const [month] = await db.orm.select().from(ledgerMonths).where(eq(ledgerMonths.ledgerId, id));
+    ok(month);
     const input = {
       title: '12월 관리비',
       payer: '관리사무소',
@@ -211,6 +221,7 @@ integration('onboarding PostgreSQL transaction', () => {
       return [source, payment].map((account) => result.assets.find((asset) => asset.id === account.id)!.expectedFlows);
     };
     const [outgoing, incoming] = await flows();
+    ok(outgoing && incoming && incoming[0] && incoming[1]);
     const detail = { label: '관리사무소 · 12월 관리비', amount: 5000 };
     expect(outgoing).toMatchObject([{ ...detail, direction: 'outflow', subLabel: expect.stringContaining(payment.name) }]);
     expect(incoming).toMatchObject([
@@ -229,6 +240,7 @@ integration('onboarding PostgreSQL transaction', () => {
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
+    ok(owner);
     const cache = { getKey: jest.fn(async () => Buffer.from(key)) } as unknown as DataKeyCacheService;
     const settings = new LedgerAssetSettingsService(db, crypto, new LedgerAccessService(db, crypto, cache));
     const created = await settings.createAsset(
@@ -248,10 +260,12 @@ integration('onboarding PostgreSQL transaction', () => {
       'secret'
     );
     const [saved] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
+    ok(saved);
     expect(saved).toMatchObject({ currency: 'JPY', quantityUnit: 'JPY', valuationMode: 'market', balanceCipher: null });
     if (!saved.quantityCipher) throw new Error('외화 보유량이 없습니다.');
     expect(crypto.decrypt(key, saved.quantityCipher, `ledger:${id}:assets:${created.id}:quantity:1`)).toBe('1234.567890');
     const [event] = await db.orm.select().from(assetEvents).where(eq(assetEvents.assetId, created.id));
+    ok(event);
     expect(event.valueKind).toBe('quantity');
     expect(crypto.decrypt(key, event.afterCipher, `ledger:${id}:asset_events:${event.id}:after:1`)).toBe('1234.567890');
     await db.orm.insert(marketPrices).values({
@@ -274,6 +288,7 @@ integration('onboarding PostgreSQL transaction', () => {
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
+    ok(owner);
     const cache = { getKey: jest.fn(async () => Buffer.from(key)) } as unknown as DataKeyCacheService;
     const settings = new LedgerAssetSettingsService(db, crypto, new LedgerAccessService(db, crypto, cache));
     for (const [kind, subtype, quantityUnit] of [
@@ -289,10 +304,12 @@ integration('onboarding PostgreSQL transaction', () => {
         'secret'
       );
       const [saved] = await db.orm.select().from(assets).where(eq(assets.id, created.id));
+      ok(saved);
       expect(saved).toMatchObject({ currency: 'KRW', quantityUnit, valuationMode: 'market', balanceCipher: null });
       if (!saved.quantityCipher) throw new Error('귀금속 보유량이 없습니다.');
       expect(crypto.decrypt(key, saved.quantityCipher, `ledger:${id}:assets:${created.id}:quantity:1`)).toBe('1.250000');
       const [event] = await db.orm.select().from(assetEvents).where(eq(assetEvents.assetId, created.id));
+      ok(event);
       expect(event.valueKind).toBe('quantity');
       expect(crypto.decrypt(key, event.afterCipher, `ledger:${id}:asset_events:${event.id}:after:1`)).toBe('1.250000');
     }
@@ -315,10 +332,12 @@ integration('onboarding PostgreSQL transaction', () => {
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.ledgerId, id), eq(ledgerMembers.userId, userId)));
+    ok(owner);
     const [account] = await db.orm
       .select()
       .from(assets)
       .where(and(eq(assets.ledgerId, id), eq(assets.ownerMemberId, owner.id)));
+    ok(account);
     const conditionId = randomUUID();
     const cardId = randomUUID();
     const enc = (table: string, recordId: string, field: string, value: string) => crypto.encrypt(key, value, `ledger:${id}:${table}:${recordId}:${field}:1`, 1);
@@ -454,9 +473,11 @@ integration('onboarding PostgreSQL transaction', () => {
       assets: [{ kind: 'cash', name: '현금', balance: 0 }]
     });
     const [updatedUser] = await db.orm.select().from(users).where(eq(users.id, userId));
+    ok(updatedUser);
     const result = await profile.getTax({ ...auth, user: updatedUser });
     expect(result.profile?.businesses[0]?.name).toBe('사업체');
     const rows = await db.orm.select().from(userBusinesses).where(eq(userBusinesses.userId, userId));
+    ok(rows[0]);
     expect(rows).toHaveLength(1);
     expect(crypto.decrypt(key, rows[0].nameCipher, `account:${userId}:user_businesses:${rows[0].id}:name:1`)).toBe('사업체');
     await db.orm

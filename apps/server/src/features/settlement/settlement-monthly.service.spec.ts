@@ -36,8 +36,9 @@ describe('card condition completeness', () => {
 
   it('ignores an unreviewed installment rule when performance rules exist', () => {
     expect(hasIncompleteCardConditions(undefined, 'credit', false)).toBe(true);
-    expect(hasIncompleteCardConditions({ ...condition, installmentRule: null }, 'credit', true)).toBe(false);
-    expect(hasIncompleteCardConditions({ ...condition, installmentRule: null }, 'debit', true)).toBe(false);
+    const unreviewed = { ...condition, installmentRule: null };
+    expect(hasIncompleteCardConditions(unreviewed, 'credit', true)).toBe(false);
+    expect(hasIncompleteCardConditions(unreviewed, 'debit', true)).toBe(false);
     expect(hasIncompleteCardConditions({ ...condition, performancePeriod: 'unknown' }, 'credit', false)).toBe(true);
     expect(hasIncompleteCardConditions({ ...condition, performancePeriod: 'unknown', performanceDescription: '전월 실적 조건 없음' }, 'credit', false)).toBe(false);
     expect(hasIncompleteCardConditions({ ...condition, performancePeriod: 'unknown' }, 'credit', true)).toBe(false);

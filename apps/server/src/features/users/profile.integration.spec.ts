@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
@@ -49,25 +50,29 @@ integration('profile account settings', () => {
       .insert(users)
       .values({ id: userId, kakaoSubjectCipher: Buffer.from('x'), kakaoLookupHash: Buffer.from(randomUUID()), sessionUserRef: Buffer.from(randomUUID()) })
       .returning();
+    ok(user);
     await db.orm.insert(userKeys).values({ id: randomUUID(), userId, keyVersion: 1, kmsKeyRef: 'test', wrappedKey: Buffer.from('wrapped'), status: 'active' });
     auth = { id: 'test', key: 'test', user, userRef: 'test' } as AuthenticatedRequest['authenticated'];
-    await onboarding.create(auth, { ledgerId, name: '테스트 가계부', icon: 'home', taxEnabled: false, invitees: [], outsiders: [], assets: [{ kind: 'cash', name: '현금', balance: null }] });
+    await onboarding.create(auth, { ledgerId, name: '테스트 가계부', icon: 'home', taxEnabled: false, invitees: [], outsiders: [], assets: [{ kind: 'cash', name: '현금', balance: 0 }] });
   });
   afterAll(async () => {
     await db.onModuleDestroy();
   });
   const refreshedAuth = async () => {
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
+    ok(user);
     return { ...auth, user };
   };
   it('encrypts the profile and updates the linked member display name', async () => {
     await profile.saveProfile(auth, { name: '새 이름', email: 'new@example.com', avatarColor: 'mint', avatarMode: 'color' });
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
+    ok(user);
     expect(crypto.decrypt(key, user.displayNameCipher!, `account:${userId}:users:${userId}:display_name:1`)).toBe('새 이름');
     const [member] = await db.orm
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.ledgerId, ledgerId)));
+    ok(member);
     expect(crypto.decrypt(key, member.displayNameCipher, `ledger:${ledgerId}:ledger_members:${member.id}:display_name:1`)).toBe('새 이름');
     expect((await profile.get(await refreshedAuth())).avatarColor).toBe('mint');
   });
@@ -81,9 +86,10 @@ integration('profile account settings', () => {
     const id = randomUUID();
     await profile.saveTax(auth, { taxStatus: '근로자', businesses: [{ id, name: '사업장', businessNumber: '123', vatType: '일반과세자', active: true }] });
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
+    ok(user);
     const result = await profile.getTax({ ...auth, user });
-    expect(result.profile?.businesses[0].name).toBe('사업장');
-    expect((await db.orm.select().from(userBusinesses).where(eq(userBusinesses.id, id)))[0].userId).toBe(userId);
+    expect(result.profile?.businesses[0]?.name).toBe('사업장');
+    expect((await db.orm.select().from(userBusinesses).where(eq(userBusinesses.id, id)))[0]?.userId).toBe(userId);
     expect((await profile.get(await refreshedAuth())).defaultLedgerId).toBe(ledgerId);
   });
   it('reuses the session account key across tax saves and reads', async () => {
@@ -94,6 +100,7 @@ integration('profile account settings', () => {
     await profile.saveTax(context, { taxStatus: '해당 없음', businesses: [] }, secret);
     await profile.saveTax(context, { taxStatus: '근로자', businesses: [] }, secret);
     const [user] = await db.orm.select().from(users).where(eq(users.id, userId));
+    ok(user);
     const result = await profile.getTax({ ...context, user }, secret);
     expect(result.profile?.taxStatus).toBe('근로자');
     expect(unwrap).toHaveBeenCalledTimes(2);
@@ -103,6 +110,7 @@ integration('profile account settings', () => {
       .select()
       .from(ledgerMembers)
       .where(and(eq(ledgerMembers.userId, userId), eq(ledgerMembers.ledgerId, ledgerId)));
+    ok(member);
     if (!member.taxProfileCipher) throw new Error('Missing ledger tax profile');
     expect(JSON.parse(crypto.decrypt(key, member.taxProfileCipher, `ledger:${ledgerId}:ledger_members:${member.id}:tax_profile:1`)).taxStatus).toBe('근로자');
   });

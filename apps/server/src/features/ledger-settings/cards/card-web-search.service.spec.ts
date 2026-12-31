@@ -27,7 +27,7 @@ describe('card web search', () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(payload)));
     const trace = { searches: [], attempts: [] as Array<{ url: string; outcome: string; result?: unknown }>, pages: [] };
     await expect(service.extractOfficialPages('테스트 카드', [official], trace)).resolves.toEqual([{ url: official, text: excerpt.trim() }]);
-    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).tools[0].filters.allowed_domains).toEqual(['lottecard.co.kr']);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).tools[0].filters.allowed_domains).toEqual(['lottecard.co.kr']);
     expect(trace.attempts).toEqual([
       expect.objectContaining({
         outcome: 'official_web_extract',
@@ -76,7 +76,7 @@ describe('card web search', () => {
         ]
       })
     );
-    const request = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    const request = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
     expect(request.tools[0].filters.allowed_domains).toEqual(['kbcard.com']);
     expect(request.include).toContain('web_search_call.action.sources');
     expect(request.store).toBe(false);

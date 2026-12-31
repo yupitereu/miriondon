@@ -3,11 +3,23 @@ import request from 'supertest';
 
 import { AiActionApplyService } from '../src/features/ai/ai-action-apply.service';
 import { AiActionsService } from '../src/features/ai/ai-actions.service';
+import { AiChatResultService } from '../src/features/ai/ai-chat-result.service';
 import { AiImportService } from '../src/features/ai/ai-import.service';
 import { AiRulesService } from '../src/features/ai/ai-rules.service';
 import { AiController } from '../src/features/ai/ai.controller';
 import { AiService } from '../src/features/ai/ai.service';
 import { AuthService } from '../src/features/auth/auth.service';
+import { LedgerAccessService } from '../src/features/ledger-settings/access/ledger-access.service';
+import { CryptoService } from '../src/infra/crypto/crypto.service';
+import { RedisService } from '../src/infra/redis/redis.service';
+
+// 요청 ID가 없는 대화는 응답 복구용 저장소를 거치지 않고 실제 서비스에서 바로 실행한다.
+const chatResultProviders = [
+  AiChatResultService,
+  { provide: CryptoService, useValue: {} },
+  { provide: RedisService, useValue: {} },
+  { provide: LedgerAccessService, useValue: {} }
+];
 
 it('카드 파일 업로드 응답에 자동 제외 여부와 기존 지출 비교 정보를 전달한다', async () => {
   const ledgerId = '12345678-1234-4123-8123-123456789012';
@@ -27,6 +39,7 @@ it('카드 파일 업로드 응답에 자동 제외 여부와 기존 지출 비�
   const module = await Test.createTestingModule({
     controllers: [AiController],
     providers: [
+      ...chatResultProviders,
       { provide: AiImportService, useValue: { run } },
       { provide: AiActionApplyService, useValue: {} },
       { provide: AiActionsService, useValue: {} },
@@ -91,6 +104,7 @@ it('규칙 API는 현재 가계부와 인증 사용자만 전달하고 외부 �
   const module = await Test.createTestingModule({
     controllers: [AiController],
     providers: [
+      ...chatResultProviders,
       { provide: AiImportService, useValue: {} },
       { provide: AiActionApplyService, useValue: {} },
       { provide: AiActionsService, useValue: {} },
@@ -132,6 +146,7 @@ it('검토 요청은 현재 가계부와 인증 사용자로 재검사하고 외
   const module = await Test.createTestingModule({
     controllers: [AiController],
     providers: [
+      ...chatResultProviders,
       { provide: AiService, useValue: {} },
       { provide: AiRulesService, useValue: { settings: async () => ({ shared: '반말로 간결하게', personal: '' }) } },
       { provide: AiImportService, useValue: {} },

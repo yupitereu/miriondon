@@ -21,7 +21,7 @@ describe('recovery key wrapping', () => {
     expect(() => decrypt(`miriondon:recovery:v1:ledger:${owner}:1`)).toThrow();
     expect(() => decrypt(`miriondon:recovery:v1:account:${owner}:2`)).toThrow();
     const corrupted = Buffer.from(recovery.wrapped);
-    corrupted[0] ^= 1;
+    corrupted.writeUInt8(corrupted.readUInt8(0) ^ 1, 0);
     expect(() =>
       privateDecrypt({ key: pair.privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256', oaepLabel: Buffer.from(`miriondon:recovery:v1:account:${owner}:1`) }, corrupted)
     ).toThrow();

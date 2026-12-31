@@ -17,7 +17,7 @@ describe('CryptoService', () => {
     expect(service.decrypt(key, rotated, 'account:one:name:2')).toBe('old data');
     expect(() => service.decrypt(key, first, 'account:two:name:1')).toThrow();
     const tampered = Buffer.from(first);
-    tampered[tampered.length - 1] ^= 1;
+    tampered.writeUInt8(tampered.readUInt8(tampered.length - 1) ^ 1, tampered.length - 1);
     expect(() => service.decrypt(key, tampered, 'account:one:name:1')).toThrow();
   });
 
@@ -41,8 +41,8 @@ describe('KMS key scopes', () => {
     Object.defineProperty(service, 'client', { value: { encrypt, decrypt } });
     const account = await service.createKey({ kind: 'account', id: '11111111-1111-4111-8111-111111111111' });
     const ledger = await service.createKey({ kind: 'ledger', id: '11111111-1111-4111-8111-111111111111' });
-    expect(encrypt.mock.calls[0][0].additionalAuthenticatedData.toString()).toBe('account:11111111-1111-4111-8111-111111111111');
-    expect(encrypt.mock.calls[1][0].additionalAuthenticatedData.toString()).toBe('ledger:11111111-1111-4111-8111-111111111111');
+    expect(encrypt.mock.calls[0]?.[0].additionalAuthenticatedData.toString()).toBe('account:11111111-1111-4111-8111-111111111111');
+    expect(encrypt.mock.calls[1]?.[0].additionalAuthenticatedData.toString()).toBe('ledger:11111111-1111-4111-8111-111111111111');
     expect(await service.unwrap(account.name, account.wrapped, { kind: 'account', id: '11111111-1111-4111-8111-111111111111' })).toEqual(account.key);
     await expect(service.unwrap(account.name, account.wrapped, { kind: 'ledger', id: '11111111-1111-4111-8111-111111111111' })).rejects.toThrow('scope mismatch');
     await expect(service.unwrap(ledger.name, ledger.wrapped, { kind: 'ledger', id: '22222222-2222-4222-8222-222222222222' })).rejects.toThrow('scope mismatch');
