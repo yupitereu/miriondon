@@ -379,7 +379,7 @@ export const CardPerformanceCard = ({ card, isExample, paymentSummary, benefitSu
                         {card.needsReview && rule.tiers.length === 0 ? (
                           <span className="text-xs font-medium text-warning break-keep">카드 설정에서 실적 조건을 입력해 주세요.</span>
                         ) : status ? (
-                          <span className={cn('text-xs font-semibold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-muted-foreground')}>{status.text}</span>
+                          <span className={cn('text-xs font-bold tabular-nums break-keep', status.tone === 'positive' ? 'text-positive' : 'text-primary')}>{status.text}</span>
                         ) : null}
                       </div>
                     ) : card.needsReview && rule.tiers.length === 0 ? (
