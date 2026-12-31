@@ -11,6 +11,7 @@ import { examples, LandingAiReply, sampleAccounts } from './LandingAiReply';
 import { LandingNotice } from './LandingNotice';
 import { LandingStory } from './LandingStory';
 
+import { MiniCardPlate } from '@/entities/card';
 import { formatWon } from '@/shared/lib';
 
 const transactions = [
@@ -214,7 +215,7 @@ const CardAppCapture = () => (
       </div>
       <div className="space-y-3 px-4 py-4">
         <div className="flex items-center gap-2 font-semibold">
-          <span className="h-5 w-8 rounded bg-linear-to-br from-blue-400 to-blue-900" />
+          <MiniCardPlate issuer="미리카드" last4="1234" color="ocean" orientation="vertical" size="sm" />
           <span>미리 생활카드 (1234)</span>
           <ChevronDown aria-hidden="true" className="ml-auto size-4" />
         </div>
@@ -453,7 +454,7 @@ export const LandingAiSection = () => (
         <span className="block text-balance">“이번 달에 왜 이렇게 많이 썼지?” 하고 묻다가 “그럼 다음 달 예산도 같이 짜 보자” 하고 이어가도 돼요.</span>
       </p>
       <p>
-        <strong>음성으로 말하거나 메모, 사진, 쓰던 엑셀도 그대로 보내면 돼요.</strong>
+        <strong>음성으로 말하거나 메모, 사진, 급여명세서, 쓰던 엑셀도 그대로 보내면 돼요.</strong>
       </p>
     </LandingStory>
     <LandingStory

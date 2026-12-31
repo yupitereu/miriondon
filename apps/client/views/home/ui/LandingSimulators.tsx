@@ -166,7 +166,7 @@ export const LandingAccountBalanceSimulator = () => {
 export const LandingCardSearchSimulator = () => (
   <Preview>
     <div className="flex items-center gap-3">
-      <MiniCardPlate issuer="미리카드" last4="1234" orientation="horizontal" />
+      <MiniCardPlate issuer="미리카드" last4="1234" color="ocean" orientation="vertical" />
       <div>
         <Badge variant="neutral">AI 검색 결과 · 가상 카드 예시</Badge>
         <p className="mt-1 font-bold">{cardName}</p>
@@ -183,7 +183,9 @@ export const LandingCardPerformanceSimulator = () => {
   const [planned, setPlanned] = useState(true);
   const current = 215_000;
   const upcoming = 55_000;
+  const excludedGiftCard = 100_000;
   const total = planned ? current + upcoming : current;
+  const cardSpend = total + excludedGiftCard;
   return (
     <div className="space-y-4">
       <div role="group" aria-label="통신비 결제 전후 실적 비교" className="grid grid-cols-2 gap-1 rounded-2xl bg-card/80 p-1 shadow-sm ring-1 ring-border">
@@ -204,16 +206,81 @@ export const LandingCardPerformanceSimulator = () => {
           );
         })}
       </div>
-      <LandingNotice>
-        {planned ? '예정된 통신비 55,000원까지 더하면' : '지금까지 결제한 금액만 보면'} 목표 30만 원까지 <strong className="text-primary">{formatWon(300000 - total)}이 남아요.</strong>
-      </LandingNotice>
       <CardPerformanceCard
         isExample
-        card={{ id: 'landing-example', name: cardName, issuer: '미리카드', last4: '1234', meta: '전월 실적 기준 · 가상 카드 예시', totalAmount: total, tiers, benefitGuide }}
+        card={{
+          id: 'landing-example',
+          name: cardName,
+          issuer: '미리카드',
+          last4: '1234',
+          plateColor: 'ocean',
+          plateOrientation: 'vertical',
+          meta: '전월 실적 기준 · 가상 카드 예시',
+          totalAmount: total,
+          tiers,
+          benefitGuide
+        }}
         period={{ month: 1, previousMonth: 12, previousAmount: 310000 }}
         stateLabel={planned ? '예상 실적' : '현재 실적'}
+        paymentSummary={
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs tabular-nums">
+            <span className="text-muted-foreground">
+              총 결제 금액 <strong className="font-semibold text-foreground">{formatWon(cardSpend)}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+              <Badge variant="warning" size="sm">
+                실적 제외
+              </Badge>
+              <span>상품권 {formatWon(excludedGiftCard)}</span>
+            </span>
+          </div>
+        }
+        performanceDetails={
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-bold text-foreground">1월 실적 반영 지출</h3>
+            <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card px-3.5 text-xs tabular-nums">
+              <li className="flex items-center justify-between gap-2 py-2.5">
+                <span className="font-medium text-foreground">마트 장보기</span>
+                <span className="font-semibold text-foreground">{formatWon(120_000)}</span>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2.5">
+                <span className="font-medium text-foreground">카페 · 식사</span>
+                <span className="font-semibold text-foreground">{formatWon(95_000)}</span>
+              </li>
+              {planned ? (
+                <li className="flex items-center justify-between gap-2 py-2.5">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                    <span>통신비</span>
+                    <Badge variant="neutral" size="sm">
+                      예정
+                    </Badge>
+                  </span>
+                  <span className="font-semibold text-foreground">{formatWon(upcoming)}</span>
+                </li>
+              ) : null}
+              <li className="flex items-center justify-between gap-2 py-2.5 text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span>상품권</span>
+                  <Badge variant="warning" size="sm">
+                    실적 제외
+                  </Badge>
+                </span>
+                <span className="font-medium line-through">{formatWon(excludedGiftCard)}</span>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2.5">
+                <span className="font-bold text-foreground">인정 실적 합계</span>
+                <strong className="font-extrabold text-primary">{formatWon(total)}</strong>
+              </li>
+            </ul>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              상품권·세금·무이자 할부 같은 실적 제외 항목은 총 결제 금액({formatWon(cardSpend)})에는 포함되지만 인정 실적 합계에서는 빠져요.
+            </p>
+          </section>
+        }
       />
-      <p className="text-xs leading-relaxed text-muted-foreground">통신비가 실적에 포함되는 카드예요. 실제 결제 금액이나 날짜가 바뀌면 예상 실적도 달라질 수 있어요.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        실적 제외 항목(상품권·세금·무이자 할부 등)과 할인 거래 인정 기준(승인액 전체 / 할인 후 결제액 / 제외)을 거래별로 구분할 수 있어요.
+      </p>
     </div>
   );
 };

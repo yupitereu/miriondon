@@ -6,7 +6,7 @@ export const LandingPricingSection = () => (
     <LandingStory
       id="pricing"
       tone="plain"
-      eyebrow="혼자 쓰는 가계부 · 월 0원"
+      eyebrow="혼자 쓰는 가계부 · 월 0원 · 광고 없음"
       title={
         <>
           유료 플랜이 없으면
@@ -19,7 +19,7 @@ export const LandingPricingSection = () => (
           <h3 className="text-2xl font-bold tracking-tight">무료로 계속 쓸 수 있어요</h3>
           <p>
             <b>생활비와 자산</b>
-            <span className="block text-balance">수입·지출 기록, 예산, 이월금, 결산, 가족별 자산 관리, 플로팅 계산기</span>
+            <span className="block text-balance">수입·지출 기록, 예산, 이월금, 결산, 가족별 자산 관리, 플로팅 계산기, 세무 기록(연말정산·프리랜서·사업자)</span>
           </p>
           <p>
             <b>카드값과 정산</b>

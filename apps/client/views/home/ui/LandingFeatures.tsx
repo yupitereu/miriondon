@@ -20,7 +20,7 @@ export const LandingFunds = () => (
       example={<LandingFundingSimulator />}
     >
       <p>
-        미리온돈은 <strong>이미 옮겨 둔 돈을 빼고 더 필요한 금액</strong>을 보여줘요. 공휴일을 반영한 출금 예정일도 확인할 수 있어요.
+        미리온돈은 <strong>이미 옮겨 둔 돈을 빼고 더 필요한 금액</strong>을 보여줘요. 카드사별 이용기간과 공휴일을 반영한 출금 예정일도 확인할 수 있어요.
         <span className="block text-balance">카드값 20만 원 중 8만 원을 이미 결제 통장으로 보냈다면, 이제 12만 원만 더 보내면 돼요.</span>
       </p>
       <p>통장 사이에 돈을 옮기는 건 새 지출이 아니니까, 쓸 수 있는 생활비는 그대로 40만 원이에요.</p>
@@ -125,7 +125,12 @@ export const LandingFeatures = () => (
             미리온돈은 예정 지출 중 실적에 포함되는 금액까지 더해 <b>3만 원만 더 채우면 된다고 미리 알려줘요.</b>
           </span>
         </p>
-        <p>카드마다 기준이 달라도 전월 실적, 최근 3개월 평균, 분기·연간 실적을 함께 확인할 수 있어요.</p>
+        <p>
+          단순 카드 사용액이 아니라 <strong>실제 인정 실적만 계산해요.</strong>
+          <span className="block text-balance">
+            거래별로 실적 포함·제외와 할인·할부 인정 기준을 직접 고르고, 전월 실적·최근 3개월 평균·분기·연간 실적까지 확인할 수 있어요.
+          </span>
+        </p>
       </LandingStory>
       <LandingStory
         grouped

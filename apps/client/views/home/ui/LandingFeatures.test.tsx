@@ -65,16 +65,24 @@ it('이체하면 생활비 통장의 이체 예정액만 빠지고 남을 돈과
   expect(screen.getByText('340,000원')).toBeTruthy();
 });
 
-it('통신비 결제 전후를 비교하면 실적과 목표까지 남은 금액이 함께 바뀐다', () => {
+it('통신비 결제 전후를 비교하면 결제 금액·인정 실적·목표까지 남은 금액이 함께 바뀐다', () => {
   render(<LandingFeatures />);
   const forecast = screen.getByRole('button', { name: /통신비 결제 후 예상 실적.*270,000원/ });
   expect(forecast.getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('30,000원이 남아요.')).toBeTruthy();
+  expect(screen.getByText('370,000원')).toBeTruthy();
+  expect(screen.getByText('실적 제외')).toBeTruthy();
+  expect(screen.getByText('상품권 100,000원')).toBeTruthy();
+  expect(screen.getByText('1단계까지 30,000원 남음')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /현재 실적.*215,000원/ }));
-  expect(screen.getByText('85,000원이 남아요.')).toBeTruthy();
+  expect(screen.getByText('315,000원')).toBeTruthy();
+  expect(screen.getByText('1단계까지 85,000원 남음')).toBeTruthy();
   expect(forecast.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(forecast);
-  expect(screen.getByText('30,000원이 남아요.')).toBeTruthy();
+  expect(screen.getByText('1단계까지 30,000원 남음')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: '미리 생활카드 카드 혜택 보기' }));
+  expect(screen.getByText('1월 실적 반영 지출')).toBeTruthy();
+  expect(screen.getByText('인정 실적 합계')).toBeTruthy();
 });
 
 it('친구별로 회수를 완료하고 되돌려도 내 식비와 카드 결제액은 유지된다', () => {
