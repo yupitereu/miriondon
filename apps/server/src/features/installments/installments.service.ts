@@ -609,7 +609,10 @@ export class InstallmentsService {
           cardPointsCipher: transferredPoints > 0 ? enc('expense_occurrences', payoffOccurrenceId, 'card_points', String(transferredPoints)) : null
         });
         if (consumedLegacyExpensePoints) {
-          await tx.update(expenses).set({ cardPointsCipher: null, updatedAt: now }).where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, joined.expense.id)));
+          await tx
+            .update(expenses)
+            .set({ cardPointsCipher: null, updatedAt: now })
+            .where(and(eq(expenses.ledgerId, ledgerId), eq(expenses.id, joined.expense.id)));
         }
 
         const share = (amount: number, weight: number, total: number) => (total > 0 ? Number((BigInt(amount) * BigInt(weight)) / BigInt(total)) : 0);
@@ -693,10 +696,18 @@ export class InstallmentsService {
         };
         await adjustCredit(firstRound, creditUsed);
         let toUse = reserved;
-        for (const [i, rem] of remainingRegularRounds.entries()) {
+        // 실행 환경에 따라 entries() 반복자가 배열로 변환되면 잔여 회차 갱신이 생략될 수 있어 인덱스로 순회한다.
+        for (let i = 0; i < remainingRegularRounds.length; i++) {
+          const rem = remainingRegularRounds[i]!;
           const principal = nextPrincipals[i]!;
           const remSplits = roundSplits.filter((split) => split.occurrenceId === rem.id);
-          const preservedDiscount = principal > 0 ? Math.min(principal, remSplits.reduce((sum, split) => sum + splitDiscount(split), 0)) : 0;
+          const preservedDiscount =
+            principal > 0
+              ? Math.min(
+                  principal,
+                  remSplits.reduce((sum, split) => sum + splitDiscount(split), 0)
+                )
+              : 0;
           const payable = principal > 0 ? Math.max(0, principal - preservedDiscount) + fees[i]! : 0;
           const used = rem.paymentAssetId === paymentId ? Math.min(toUse, pending[i]!) : 0;
           toUse -= used;
@@ -744,7 +755,8 @@ export class InstallmentsService {
               const total = remSplits.reduce((sum, split) => sum + gross(split), 0);
               let leftPrincipal = principal;
               let leftDiscount = preservedDiscount;
-              for (const [index, split] of remSplits.entries()) {
+              for (let index = 0; index < remSplits.length; index++) {
+                const split = remSplits[index]!;
                 const amount = index === remSplits.length - 1 ? leftPrincipal : share(principal, gross(split), total);
                 const disc = index === remSplits.length - 1 ? leftDiscount : share(preservedDiscount, gross(split), total);
                 leftPrincipal -= amount;

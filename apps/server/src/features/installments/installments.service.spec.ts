@@ -638,30 +638,34 @@ describe('InstallmentsService', () => {
     await expect(serviceLocked.deleteInstallment(auth, 'ledger-1', 'inst-1', 'secret')).rejects.toThrow(BadRequestException);
   });
 
-  it.each(PREPAY_METHODS)('keeps remaining at 200,000 and total at 300,000 after partial prepayment of 100,000 (%s)', async (method) => {
+  const prepayCases = [...PREPAY_METHODS.map((method) => ({ method, count: 3, amount: 100000, payoff: 100000 })), { method: 'equal' as const, count: 2, amount: 200000, payoff: 250000 }];
+  it.each(prepayCases)('preserves totals and remaining rounds after $payoff prepayment ($method)', async ({ method, count, amount, payoff }) => {
+    const total = count * amount;
     const initialRounds = [
       { id: 'occ-1', installmentNo: 1, budgetMonth: '2026-10-01', scheduledOn: '2026-10-14' },
       { id: 'occ-2', installmentNo: 2, budgetMonth: '2026-11-01', scheduledOn: '2026-11-14' },
       { id: 'occ-3', installmentNo: 3, budgetMonth: '2026-12-01', scheduledOn: '2026-12-14' }
-    ].map((round) => ({
-      ...round,
-      ledgerId: 'ledger-1',
-      expenseId: 'exp-1',
-      status: 'needs_preparation',
-      paymentAssetId: 'acc-pay',
-      fundingAssetId: 'acc-fund',
-      principalCipher: Buffer.from('100000'),
-      feeCipher: Buffer.from('0'),
-      payableCipher: Buffer.from('100000'),
-      sourceRuleId: null,
-      performanceState: 'included',
-      performanceAmountCipher: Buffer.from('100000'),
-      cardPointsCipher: null,
-      version: BigInt(1),
-      createdAt: new Date('2026-10-01'),
-      updatedAt: new Date('2026-10-01'),
-      deletedAt: null as Date | null
-    }));
+    ]
+      .slice(0, count)
+      .map((round) => ({
+        ...round,
+        ledgerId: 'ledger-1',
+        expenseId: 'exp-1',
+        status: 'needs_preparation',
+        paymentAssetId: 'acc-pay',
+        fundingAssetId: 'acc-fund',
+        principalCipher: Buffer.from(String(amount)),
+        feeCipher: Buffer.from('0'),
+        payableCipher: Buffer.from(String(amount)),
+        sourceRuleId: null,
+        performanceState: 'included',
+        performanceAmountCipher: Buffer.from(String(amount)),
+        cardPointsCipher: null,
+        version: BigInt(1),
+        createdAt: new Date('2026-10-01'),
+        updatedAt: new Date('2026-10-01'),
+        deletedAt: null as Date | null
+      }));
 
     const occurrenceStore: Record<string, unknown>[] = [...initialRounds];
     const closureStore: Record<string, unknown>[] = [];
@@ -671,7 +675,7 @@ describe('InstallmentsService', () => {
       ledgerId: 'ledger-1',
       occurrenceId: round.id,
       categoryId: 'cat-1',
-      grossCipher: Buffer.from('100000'),
+      grossCipher: Buffer.from(String(amount)),
       discountCipher: Buffer.from('0'),
       feeCipher: Buffer.from('0'),
       receivableShareCipher: Buffer.from('0'),
@@ -692,7 +696,7 @@ describe('InstallmentsService', () => {
                       installment: {
                         id: 'inst-1',
                         expenseId: 'exp-1',
-                        totalCount: 3,
+                        totalCount: count,
                         initialNo: 1,
                         kind: 'interest_free',
                         status: 'active'
@@ -706,7 +710,7 @@ describe('InstallmentsService', () => {
                         transactionDate: '2026-10-01',
                         merchantCipher: Buffer.from('노트북'),
                         memoCipher: null,
-                        approvedAmountCipher: Buffer.from('300000'),
+                        approvedAmountCipher: Buffer.from(String(total)),
                         discountAmountCipher: Buffer.from('0'),
                         discountPerformanceRule: null,
                         prepaidDetailsCipher: null,
@@ -819,7 +823,7 @@ describe('InstallmentsService', () => {
         rounds: initialRounds.map((round) => ({ id: round.id, version: '1' })),
         method,
         payoffFee: '0',
-        payoffAmount: '100000',
+        payoffAmount: String(payoff),
         budgetMonth: '2026-10',
         payoffDate: '2026-10-10',
         status: 'paid'
@@ -837,9 +841,15 @@ describe('InstallmentsService', () => {
     const payoffRound = rounds.find((round) => round.isPayoffRound);
 
     expect(payoffRound).toBeDefined();
-    expect(Number(payoffRound?.amount)).toBe(100000);
-    expect(remainingAmount).toBe(200000);
-    expect(totalAmount).toBe(300000);
+    expect(Number(payoffRound?.amount)).toBe(payoff);
+    expect(remainingAmount).toBe(total - payoff);
+    expect(totalAmount).toBe(total);
+    if (count === 2) {
+      expect(rounds.filter((round) => !round.isPayoffRound).map((round) => Number(round.amount))).toEqual([75000, 75000]);
+      expect(initialRounds.map((round) => round.principalCipher.toString())).toEqual(['75000', '75000']);
+      expect(initialRounds.map((round) => round.performanceAmountCipher.toString())).toEqual(['75000', '75000']);
+      expect(tx.update.mock.calls.filter(([table]) => table === expenseSplits)).toHaveLength(2);
+    }
   });
 });
 
