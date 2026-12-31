@@ -63,7 +63,7 @@ describe('SignupPassBanner', () => {
 
     expect(screen.getByRole('region', { name: '이용권 안내' })).toBeTruthy();
     expect(screen.getByText('플러스 6개월 무료 체험 이용권이 발급됐어요')).toBeTruthy();
-    expect(screen.getByText('2027.01.20까지 가계부 설정에서 바로 사용할 수 있어요')).toBeTruthy();
+    expect(screen.getByText('2027.01.20까지 플랜 관리에서 바로 사용할 수 있어요')).toBeTruthy();
     expect(screen.getByRole('link', { name: '사용하러 가기' }).getAttribute('href')).toBe('/settings/plan');
 
     fireEvent.click(screen.getByRole('button', { name: '이용권 안내 닫기' }));

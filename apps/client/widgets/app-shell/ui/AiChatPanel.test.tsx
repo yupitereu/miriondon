@@ -334,7 +334,7 @@ describe('AiChatPanel', () => {
     expect((screen.getByLabelText('AI 비서 꿀이 메시지 입력') as HTMLTextAreaElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: '플랜·크레딧 관리' }));
-    expect(push).toHaveBeenCalledWith('/settings/ledger');
+    expect(push).toHaveBeenCalledWith('/settings/plan');
     expect(onClose).toHaveBeenCalled();
   });
 

@@ -27,8 +27,8 @@ export const SignupPassBanner = ({
     : `플러스 ${pass.durationMonths}개월 무료 체험 이용권이 발급됐어요`;
   const description = hasOwnedLedger
     ? expiryText
-      ? `${expiryText}까지 가계부 설정에서 바로 사용할 수 있어요`
-      : '가계부 설정에서 바로 사용할 수 있어요'
+      ? `${expiryText}까지 플랜 관리에서 바로 사용할 수 있어요`
+      : '플랜 관리에서 바로 사용할 수 있어요'
     : expiryText
       ? `${expiryText}까지 내 무료 가계부에서 사용할 수 있어요`
       : '내 무료 가계부에서 사용할 수 있어요';

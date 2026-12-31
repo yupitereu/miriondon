@@ -1432,7 +1432,7 @@ export const AiChatPanel = ({
                 size="sm"
                 className="h-7 shrink-0 px-2 text-xs"
                 onClick={() => {
-                  router.push('/settings/ledger');
+                  router.push('/settings/plan');
                   onClose();
                 }}
               >
