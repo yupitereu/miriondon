@@ -464,7 +464,7 @@ export const ExpensesView = ({
   const todayKst = getKstDateParts();
   const todayKey = `${todayKst.year}-${String(todayKst.month).padStart(2, '0')}-${String(todayKst.day).padStart(2, '0')}`;
   const upcomingExpenses = useMemo(
-    () => filteredExpenses.filter((item) => item.record.transactionDate > todayKey).sort((a, b) => a.record.transactionDate.localeCompare(b.record.transactionDate)),
+    () => filteredExpenses.filter((item) => item.record.transactionDate > todayKey).sort((a, b) => b.record.transactionDate.localeCompare(a.record.transactionDate)),
     [filteredExpenses, todayKey]
   );
   const completedExpenses = useMemo(() => filteredExpenses.filter((item) => item.record.transactionDate <= todayKey), [filteredExpenses, todayKey]);
@@ -715,9 +715,6 @@ export const ExpensesView = ({
                     className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 border-b border-border/70 bg-muted/35 px-list-x py-2.5 text-left transition-colors hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <Badge variant="neutral" size="sm">
-                        예정
-                      </Badge>
                       <span className="truncate text-xs font-bold text-foreground/80">남은 예정 지출</span>
                       <span className="text-xs font-semibold text-muted-foreground tabular-nums">{upcomingExpenses.length}건</span>
                     </div>
@@ -878,9 +875,6 @@ export const ExpensesView = ({
                           className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <Badge variant="neutral" size="sm">
-                              예정
-                            </Badge>
                             <span className="text-xs font-bold text-foreground/80">남은 예정 지출</span>
                             <span className="text-xs font-semibold text-muted-foreground tabular-nums">{upcomingExpenses.length}건</span>
                           </div>
