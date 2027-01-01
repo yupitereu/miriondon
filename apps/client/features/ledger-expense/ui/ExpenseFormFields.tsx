@@ -640,7 +640,7 @@ export const ExpenseFormFields = ({
               ledgerId={ledgerId}
               memberNamesById={memberNamesById}
               preferredOwnerMemberId={draft.userMemberId}
-              accounts={accounts.filter((account) => account.subtype === 'bank_account' && (account.status === 'active' || account.id === draft.fundingAssetId))}
+              accounts={accounts.filter((account) => !account.isPrivate && account.subtype === 'bank_account' && (account.status === 'active' || account.id === draft.fundingAssetId))}
               paymentAssetId={methodMeta.paymentAssetId}
               fundingAssetId={draft.fundingAssetId}
               onChange={(id) => onChange({ ...draft, fundingAssetId: id ?? methodMeta.paymentAssetId })}

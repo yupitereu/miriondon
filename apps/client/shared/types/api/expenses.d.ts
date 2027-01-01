@@ -58,6 +58,7 @@ export interface ExpenseAccountOptionDto {
   subtype: string;
   valuationMode: string;
   status: string;
+  isPrivate?: boolean;
 }
 
 export interface ExpenseTaxFactsDto {

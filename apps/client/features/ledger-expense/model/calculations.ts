@@ -54,7 +54,9 @@ export const buildPaymentMethodOptions = (
     };
   });
 
-  const orderedAccounts = [...accounts].sort((a, b) => {
+  const orderedAccounts = accounts
+    .filter((account) => !account.isPrivate)
+    .sort((a, b) => {
     const kindDiff = (ASSET_KIND_ORDER.get(a.kind) ?? ASSET_KIND_ORDER.size) - (ASSET_KIND_ORDER.get(b.kind) ?? ASSET_KIND_ORDER.size);
     if (kindDiff !== 0) return kindDiff;
     return Number(a.status === 'inactive') - Number(b.status === 'inactive');

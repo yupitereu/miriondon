@@ -190,7 +190,7 @@ export const RecurringRuleDialog = ({
     taxInfo: form.expenseDetails
   });
 
-  const activeAccounts = settings.assets.filter((asset) => !asset.inactive && (asset.subtype === 'bank_account' || asset.subtype === 'cash'));
+  const activeAccounts = settings.assets.filter((asset) => !asset.inactive && !asset.isPrivate && (asset.subtype === 'bank_account' || asset.subtype === 'cash'));
   const incomeDepositAccounts = settings.assets.filter(
     (asset) => (!asset.inactive || asset.id === rule?.assetId) && (asset.subtype === 'bank_account' || asset.subtype === 'foreign_currency_account') && asset.ownerMemberId === form.ownerMemberId
   );

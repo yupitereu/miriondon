@@ -452,6 +452,9 @@ export class ExpenseAccountOptionDto {
 
   @ApiProperty()
   status!: string;
+
+  @ApiPropertyOptional()
+  isPrivate?: boolean;
 }
 
 export class ExpensesMonthlyResponseDto {

@@ -162,7 +162,8 @@ export class ExpensesService {
             kind: assets.kind,
             subtype: assets.subtype,
             valuationMode: assets.valuationMode,
-            status: assets.status
+            status: assets.status,
+            isPrivate: assets.isPrivate
           })
           .from(assets)
           .where(and(eq(assets.ledgerId, ledgerId), ne(assets.status, 'deleted'), or(eq(assets.isPrivate, false), eq(assets.ownerMemberId, access.memberId))))
@@ -456,7 +457,8 @@ export class ExpensesService {
           kind: row.kind,
           subtype: row.subtype,
           valuationMode: row.valuationMode,
-          status: row.status
+          status: row.status,
+          isPrivate: row.isPrivate
         }));
 
       return {
