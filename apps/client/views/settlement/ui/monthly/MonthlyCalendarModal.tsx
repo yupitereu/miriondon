@@ -1,14 +1,16 @@
 'use client';
 
 import * as holidays from '@hyunbinseo/holidays-kr/all';
-import { getKstDateParts } from '@repo/domain';
+import { EXPENSE_PAYMENT_STATUS_LABELS, getKstDateParts, type ExpensePaymentStatusCode } from '@repo/domain';
 import {
+  PaymentStatusChip,
   ResponsiveOverlay,
   ResponsiveOverlayBody,
   ResponsiveOverlayContent,
   ResponsiveOverlayDescription,
   ResponsiveOverlayHeader,
   ResponsiveOverlayTitle,
+  type PaymentStatusChipTone,
   type PeriodMonthValue
 } from '@repo/ui-composition';
 import { Badge, Button, Tabs, TabsList, TabsTrigger, cn } from '@repo/ui-core';
@@ -22,7 +24,7 @@ import { useAssetStates } from '@/entities/asset';
 import { ledgerMonthKeysQueryOptions, ledgerSettingsQueryOptions, useLedgerMemberProfiles } from '@/entities/ledger';
 import { monthlyExpensesQueryOptions, useExpenseEditorController } from '@/features/ledger-expense';
 import { monthlyCardBillsQueryOptions, monthlyFundsQueryOptions } from '@/features/ledger-funds';
-import { monthlyIncomesQueryOptions, netIncomeRecord } from '@/features/ledger-income';
+import { INCOME_STATUS_LABELS, monthlyIncomesQueryOptions, netIncomeRecord } from '@/features/ledger-income';
 import { formatSignedWon, formatWon } from '@/shared/lib';
 import type { ExpenseOccurrenceRecordDto, FundCardBillDto, IncomeRecordDto } from '@/shared/types';
 import { useIncomeEditorController } from '@/widgets/income-editor';
@@ -36,6 +38,28 @@ type DayEntry =
   | { id: string; kind: 'income'; record: IncomeRecordDto; title: string; subtitle: string | null; amount: number }
   | { id: string; kind: 'expense'; record: ExpenseOccurrenceRecordDto; title: string; subtitle: string | null; amount: number }
   | { id: string; kind: 'cardBill'; bill: FundCardBillDto; title: string; subtitle: string | null; amount: number };
+
+const EXPENSE_STATUS_CHIP_TONE: Record<ExpensePaymentStatusCode, PaymentStatusChipTone> = {
+  needs_preparation: 'action',
+  pending: 'waiting',
+  paid: 'done'
+};
+
+const getCardBillStatusMeta = (bill: FundCardBillDto): { tone: PaymentStatusChipTone; label: string; isAllPaid: boolean; pendingAmount: number } => {
+  const totalCount = bill.items.length;
+  const isAllPaid = totalCount > 0 && bill.paidCount >= totalCount;
+  const hasNeedsPreparation = bill.items.some((item) => item.status === 'needs_preparation');
+  const pendingAmount = bill.items.reduce((sum, item) => (item.status === 'paid' ? sum : sum + item.amount), 0);
+
+  if (isAllPaid) {
+    return { tone: 'done', label: '납부 완료', isAllPaid: true, pendingAmount: 0 };
+  }
+  const progressSuffix = bill.paidCount > 0 ? ` (${bill.paidCount}/${totalCount} 완료)` : '';
+  if (hasNeedsPreparation) {
+    return { tone: 'action', label: `납부 준비${progressSuffix}`, isAllPaid: false, pendingAmount };
+  }
+  return { tone: 'waiting', label: `납부 대기${progressSuffix}`, isAllPaid: false, pendingAmount };
+};
 
 const formatCompactAmount = (amount: number): string => {
   const abs = Math.abs(amount);
@@ -138,13 +162,13 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
   const elapsedDays = isCurrentMonth ? today.day : isPastMonth ? daysInMonth : 0;
 
   const { byDay, latestActiveDay } = useMemo(() => {
-    const map = new Map<number, { income: number; expense: number; entries: DayEntry[] }>();
+    const map = new Map<number, { income: number; pendingIncome: number; expense: number; unpaidExpense: number; entries: DayEntry[] }>();
     let latestDay = 0;
 
     const getBucket = (day: number) => {
       let bucket = map.get(day);
       if (!bucket) {
-        bucket = { income: 0, expense: 0, entries: [] };
+        bucket = { income: 0, pendingIncome: 0, expense: 0, unpaidExpense: 0, entries: [] };
         map.set(day, bucket);
       }
       return bucket;
@@ -159,6 +183,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
       const amount = netIncomeRecord(record);
       const bucket = getBucket(day);
       bucket.income += amount;
+      if (record.status !== 'received') bucket.pendingIncome += amount;
       bucket.entries.push({
         id: `income-${record.id}`,
         kind: 'income',
@@ -183,6 +208,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
       if (amount <= 0) continue;
       const bucket = getBucket(day);
       bucket.expense += amount;
+      if (record.status !== 'paid') bucket.unpaidExpense += amount;
       bucket.entries.push({
         id: `expense-${record.id}`,
         kind: 'expense',
@@ -209,14 +235,22 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
           paidCount: filteredItems.filter((item) => item.status === 'paid').length,
           pendingCount: filteredItems.filter((item) => item.status !== 'paid').length
         };
+        const statusMeta = getCardBillStatusMeta(filteredBill);
+        const progressLabel = statusMeta.isAllPaid
+          ? ' · 납부 완료'
+          : filteredBill.paidCount > 0
+            ? ` · ${filteredBill.paidCount}/${filteredItems.length} 완료`
+            : '';
+        const baseSubtitle = bill.usagePeriod ? `${bill.usagePeriod} · ${filteredItems.length}건` : `${filteredItems.length}건`;
         const bucket = getBucket(day);
         bucket.expense += totalAmount;
+        bucket.unpaidExpense += statusMeta.pendingAmount;
         bucket.entries.push({
           id: `card-bill-${bill.withdrawalDate}-${bill.cardId}`,
           kind: 'cardBill',
           bill: filteredBill,
           title: `${bill.cardName} 결제대금`,
-          subtitle: bill.usagePeriod ? `${bill.usagePeriod} · ${filteredItems.length}건` : `${filteredItems.length}건`,
+          subtitle: `${baseSubtitle}${progressLabel}`,
           amount: totalAmount
         });
         if (day > latestDay) latestDay = day;
@@ -291,7 +325,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
             </Button>
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_19rem] lg:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="min-w-0">
               <div className="mb-1 grid grid-cols-7 rounded-xl bg-muted/50 py-2 text-center text-xs font-semibold">
                 {WEEKDAYS.map((label, index) => (
@@ -371,11 +405,32 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                   {activeBucket?.entries.length ?? 0}건
                 </Badge>
               </div>
-              <div className="mt-2 flex flex-wrap justify-between gap-1 rounded-lg bg-muted/40 px-2.5 py-2 text-xs font-bold tabular-nums">
-                <span className="text-income">수입 {formatWon(activeBucket?.income ?? 0)}</span>
-                <span className="text-expense">
-                  {viewMode === 'withdrawal' ? '출금' : '지출'} {formatWon(activeBucket?.expense ?? 0)}
-                </span>
+              <div className="mt-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs tabular-nums">
+                <div className="flex flex-wrap justify-between gap-1 font-bold">
+                  <span className="text-income">수입 {formatWon(activeBucket?.income ?? 0)}</span>
+                  <span className="text-expense">
+                    {viewMode === 'withdrawal' ? '출금' : '지출'} {formatWon(activeBucket?.expense ?? 0)}
+                  </span>
+                </div>
+                {viewMode === 'withdrawal' &&
+                activeBucket &&
+                ((activeBucket.income > 0 && activeBucket.pendingIncome < activeBucket.income) ||
+                  (activeBucket.expense > 0 && activeBucket.unpaidExpense < activeBucket.expense)) ? (
+                  <div className="mt-1 space-y-0.5 border-t border-border/60 pt-1 text-[11px] font-medium text-muted-foreground">
+                    {activeBucket.income > 0 && activeBucket.pendingIncome < activeBucket.income ? (
+                      <div className="flex items-center justify-between">
+                        <span>입금 예정 잔액</span>
+                        <span>{formatWon(activeBucket.pendingIncome)}</span>
+                      </div>
+                    ) : null}
+                    {activeBucket.expense > 0 && activeBucket.unpaidExpense < activeBucket.expense ? (
+                      <div className="flex items-center justify-between">
+                        <span>출금 예정 잔액</span>
+                        <span>{formatWon(activeBucket.unpaidExpense)}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
               {activeBucket && editorFailed ? (
                 <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
@@ -398,6 +453,7 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                     {activeBucket.entries.map((entry) => {
                       if (entry.kind === 'cardBill') {
                         const expanded = expandedBillId === entry.id;
+                        const statusMeta = getCardBillStatusMeta(entry.bill);
                         return (
                           <li key={entry.id}>
                             <button
@@ -406,28 +462,48 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                               onClick={() => setExpandedBillId((prev) => (prev === entry.id ? null : entry.id))}
                               className="flex min-h-16 w-full cursor-pointer items-center gap-2 rounded-lg py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                             >
-                              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-expense-tint text-expense">
+                              <span
+                                className={cn(
+                                  'inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-expense-tint text-expense',
+                                  statusMeta.isAllPaid && 'opacity-55'
+                                )}
+                              >
                                 <CreditCard aria-hidden="true" className="size-4" />
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13px] font-semibold">{entry.title}</span>
+                                <span className={cn('block truncate text-[13px] font-semibold', statusMeta.isAllPaid && 'text-foreground/60')}>{entry.title}</span>
                                 {entry.subtitle ? <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{entry.subtitle}</span> : null}
                               </span>
-                              <span className="shrink-0 text-[13px] font-bold text-expense tabular-nums">{formatSignedWon(-entry.amount)}</span>
+                              <span className={cn('shrink-0 text-[13px] font-bold text-expense tabular-nums', statusMeta.isAllPaid && 'opacity-55')}>
+                                {formatSignedWon(-entry.amount)}
+                              </span>
+                              <PaymentStatusChip tone={statusMeta.tone} label={statusMeta.label} className="size-4 [&_svg]:size-2.5" />
                               <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} />
                             </button>
                             {expanded ? (
-                              <ul className="mb-2 ml-9 space-y-1 rounded-lg bg-muted/40 px-2.5 py-2 text-[11px]">
-                                {entry.bill.items.map((item) => (
-                                  <li key={item.id} className="flex items-center justify-between gap-2">
-                                    <span className="min-w-0 truncate text-muted-foreground">
-                                      <span className="mr-1 tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
-                                      <span className="text-foreground">{item.merchant}</span>
-                                      {item.installmentNo ? <span className="ml-1 text-muted-foreground">({item.installmentNo}회차)</span> : null}
-                                    </span>
-                                    <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatWon(item.amount)}</span>
-                                  </li>
-                                ))}
+                              <ul className="mb-2 ml-9 space-y-1.5 rounded-lg bg-muted/40 px-2.5 py-2 text-[11px]">
+                                {entry.bill.items.map((item) => {
+                                  const isItemPaid = item.status === 'paid';
+                                  return (
+                                    <li key={item.id} className="flex items-center justify-between gap-2">
+                                      <span className="min-w-0 truncate text-muted-foreground">
+                                        <span className="mr-1 tabular-nums">{item.transactionDate.slice(5).replace('-', '.')}</span>
+                                        <span className={isItemPaid ? 'text-foreground/60' : 'text-foreground'}>{item.merchant}</span>
+                                        {item.installmentNo ? <span className="ml-1 text-muted-foreground">({item.installmentNo}회차)</span> : null}
+                                      </span>
+                                      <span className="flex shrink-0 items-center gap-1.5">
+                                        <span className={cn('font-semibold text-foreground tabular-nums', isItemPaid && 'opacity-60')}>
+                                          {formatWon(item.amount)}
+                                        </span>
+                                        <PaymentStatusChip
+                                          tone={EXPENSE_STATUS_CHIP_TONE[item.status]}
+                                          label={EXPENSE_PAYMENT_STATUS_LABELS[item.status]}
+                                          className="size-3.5 [&_svg]:size-2"
+                                        />
+                                      </span>
+                                    </li>
+                                  );
+                                })}
                               </ul>
                             ) : null}
                           </li>
@@ -435,6 +511,14 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                       }
 
                       const isIncome = entry.kind === 'income';
+                      const isSettledInWithdrawal =
+                        viewMode === 'withdrawal' && (isIncome ? entry.record.status === 'received' : entry.record.status === 'paid');
+                      const chipTone: PaymentStatusChipTone = isIncome
+                        ? entry.record.status === 'received'
+                          ? 'done'
+                          : 'scheduled'
+                        : EXPENSE_STATUS_CHIP_TONE[entry.record.status];
+                      const chipLabel = isIncome ? INCOME_STATUS_LABELS[entry.record.status] : EXPENSE_PAYMENT_STATUS_LABELS[entry.record.status];
                       return (
                         <li key={entry.id}>
                           <button
@@ -444,16 +528,29 @@ const CalendarContent = ({ ledgerId, periodMonth, selectedOwnerMemberIds }: Cale
                             onClick={() => (entry.kind === 'income' ? incomeEditor.openEdit(entry.record) : expenseEditor.openEdit(entry.record))}
                             className="flex min-h-16 w-full cursor-pointer disabled:cursor-default items-center gap-2 rounded-lg py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                           >
-                            <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg', isIncome ? 'bg-income-tint text-income' : 'bg-expense-tint text-expense')}>
+                            <span
+                              className={cn(
+                                'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                                isIncome ? 'bg-income-tint text-income' : 'bg-expense-tint text-expense',
+                                isSettledInWithdrawal && 'opacity-55'
+                              )}
+                            >
                               {isIncome ? <ArrowDownLeft aria-hidden="true" className="size-4" /> : <ArrowUpRight aria-hidden="true" className="size-4" />}
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-semibold">{entry.title}</span>
+                              <span className={cn('block truncate text-[13px] font-semibold', isSettledInWithdrawal && 'text-foreground/60')}>{entry.title}</span>
                               {entry.subtitle ? <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{entry.subtitle}</span> : null}
                             </span>
-                            <span className={cn('shrink-0 text-[13px] font-bold tabular-nums', isIncome ? 'text-income' : 'text-expense')}>
+                            <span
+                              className={cn(
+                                'shrink-0 text-[13px] font-bold tabular-nums',
+                                isIncome ? 'text-income' : 'text-expense',
+                                isSettledInWithdrawal && 'opacity-55'
+                              )}
+                            >
                               {formatSignedWon(isIncome ? entry.amount : -entry.amount)}
                             </span>
+                            <PaymentStatusChip tone={chipTone} label={chipLabel} className="size-4 [&_svg]:size-2.5" />
                             {editorLoading ? (
                               <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                             ) : (

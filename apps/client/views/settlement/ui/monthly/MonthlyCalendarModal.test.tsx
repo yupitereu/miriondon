@@ -194,3 +194,110 @@ it('회수금으로 0원인 지출을 숨기고 출금일 기준 탭에서 카�
   fireEvent.click(billButton);
   expect(await screen.findByText('마트')).toBeTruthy();
 });
+
+it('출금일 탭에서 선납 완료 및 부분 납부 카드 결제대금의 상태 칩과 출금 예정 잔액을 표기한다', async () => {
+  vi.stubGlobal('innerWidth', 1024);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const member = { id: 'm', taxProfile: null };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith('/assets/state')) return { data: [] };
+    if (path.endsWith('/funds/card-bills')) {
+      return {
+        data: {
+          year: 2026,
+          month: 11,
+          bills: [
+            {
+              cardId: 'card-paid',
+              cardName: '신한카드',
+              ownerMemberId: 'm',
+              withdrawalDate: '2026-11-25',
+              usagePeriod: '10.01–10.31',
+              totalAmount: 30000,
+              paidCount: 1,
+              pendingCount: 0,
+              items: [{ id: 'occ-paid', merchant: '병원', transactionDate: '2026-10-10', amount: 30000, status: 'paid', installmentNo: null, userMemberId: 'm' }]
+            },
+            {
+              cardId: 'card-mixed',
+              cardName: '국민카드',
+              ownerMemberId: 'm',
+              withdrawalDate: '2026-11-26',
+              usagePeriod: '10.01–10.31',
+              totalAmount: 50000,
+              paidCount: 1,
+              pendingCount: 1,
+              items: [
+                { id: 'occ-1', merchant: '식당', transactionDate: '2026-10-11', amount: 20000, status: 'paid', installmentNo: null, userMemberId: 'm' },
+                { id: 'occ-2', merchant: '주유소', transactionDate: '2026-10-12', amount: 30000, status: 'needs_preparation', installmentNo: null, userMemberId: 'm' }
+              ]
+            }
+          ]
+        }
+      };
+    }
+    return {
+      data: {
+        members: [member],
+        profiles: [{ ...member, name: '가족' }],
+        recurringRules: [],
+        createdMonthKeys: ['2026-11'],
+        myMemberId: 'm',
+        accounts: [],
+        cards: [
+          { id: 'card-paid', cardType: 'credit' },
+          { id: 'card-mixed', cardType: 'credit' }
+        ],
+        categories: [],
+        depositAccounts: [],
+        relatedAssets: [],
+        incomes: [
+          {
+            id: 'inc-1',
+            version: '1',
+            title: '급여',
+            ownerMemberId: 'm',
+            incomeType: 'other_receipt',
+            paymentDate: '2026-11-25',
+            budgetMonth: '2026-11',
+            attributionMonth: '2026-11',
+            status: 'received',
+            payments: [{ id: 'p1', label: '급여', amount: '100000', itemType: 'payment' }],
+            deductions: []
+          }
+        ],
+        expenses: []
+      }
+    };
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MonthlyCalendarModal ledgerId="ledger" periodMonth={{ year: 2026, month: 11 }} selectedOwnerMemberIds={null} />
+    </QueryClientProvider>
+  );
+  fireEvent.click(screen.getByRole('button', { name: /수입·지출 캘린더/ }));
+  const withdrawalTab = await screen.findByRole('tab', { name: '출금일' });
+  fireEvent.mouseDown(withdrawalTab);
+  fireEvent.click(withdrawalTab);
+
+  // 전액 선납 완료 날짜: 입금·출금 예정 잔액 모두 0원, 수입·카드 모두 상태 칩 표기
+  fireEvent.click(await screen.findByRole('button', { name: /11월 25일,/ }));
+  expect(await screen.findByText('입금 예정 잔액')).toBeTruthy();
+  expect(screen.getByText('출금 예정 잔액')).toBeTruthy();
+  expect(screen.getAllByText('0원')).toHaveLength(2);
+  expect(screen.getByRole('img', { name: '입금 완료' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: '납부 완료' })).toBeTruthy();
+  expect(screen.getByText(/10\.01–10\.31 · 1건 · 납부 완료/)).toBeTruthy();
+  expect(screen.getByText('급여').className).toContain('text-foreground/60');
+
+  // 부분 납부 날짜: 납부 준비 우선, 출금 예정 잔액 30,000원
+  fireEvent.click(await screen.findByRole('button', { name: /11월 26일,/ }));
+  expect(await screen.findByText('30,000원')).toBeTruthy();
+  const mixedBillButton = screen.getByRole('button', { name: /국민카드 결제대금/ });
+  expect(within(mixedBillButton).getByRole('img', { name: '납부 준비 (1/2 완료)' })).toBeTruthy();
+  expect(screen.getByText(/10\.01–10\.31 · 2건 · 1\/2 완료/)).toBeTruthy();
+  fireEvent.click(mixedBillButton);
+  expect(await screen.findByRole('img', { name: '납부 완료' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: '납부 준비' })).toBeTruthy();
+});
