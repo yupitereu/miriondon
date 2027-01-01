@@ -531,7 +531,7 @@ export const validateExpenseDraftDetailed = (
   const requiresTransfer = Boolean(effectiveFundingAssetId && method.paymentAssetId && effectiveFundingAssetId !== method.paymentAssetId);
   const blocksDirectStatus = metrics.actualPaid === 0 && requiresTransfer && (draft.mode === 'create' || (draft.initialPaymentStatus ?? draft.paymentStatus) === '납부 준비');
   if (blocksDirectStatus && (draft.paymentStatus === '납부 대기' || draft.paymentStatus === '납부 완료')) {
-    errors.push('출금계좌와 결제계좌가 다른 0원 지출은 납부 준비 상태로 저장해 주세요.');
+    errors.push('0원 지출은 납부 준비 상태로 저장해 주세요.');
   }
   const isInstallment = draft.paymentPlan === 'installment';
   const hasAnySplitAmount = draft.splits.some((row) => row.amount != null);

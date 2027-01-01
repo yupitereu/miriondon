@@ -118,7 +118,7 @@ describe('ExpensesService', () => {
 
   it.each(['pending', 'paid'] as const)('실결제액 0원인 신규 지출은 출금계좌와 결제계좌가 같을 때만 %s 상태를 허용한다', async (status) => {
     const { service, zeroInput, method } = await makeCardExpenseCase();
-    await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, status }, method)).rejects.toThrow('출금계좌와 결제계좌가 다른 0원 지출은 납부 준비 상태로 등록해 주세요.');
+    await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, status }, method)).rejects.toThrow('0원 지출은 납부 준비 상태로 등록해 주세요.');
     await expect(service['assertValidExpenseInput']('ledger-1', { ...zeroInput, status, fundingAssetId: method.paymentAssetId }, method)).resolves.toBeUndefined();
   });
 

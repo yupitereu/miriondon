@@ -7,7 +7,7 @@ import {
   type CardDiscountPerformanceRule,
   type ExpensePaymentStatusCode
 } from '@repo/domain';
-import { DatePicker, PaymentStatusChip } from '@repo/ui-composition';
+import { DatePicker, PaymentStatusChip, toast } from '@repo/ui-composition';
 import {
   Button,
   Checkbox,
@@ -474,27 +474,25 @@ export const ExpenseFormFields = ({
                 </PopoverContent>
               </Popover>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <PaymentStatusSelect
-                ariaLabel="납부 상태"
-                value={PAYMENT_STATUS_CODE_BY_LABEL[draft.paymentStatus]}
-                onValueChange={(nextCode) => {
-                  onChange({
-                    ...draft,
-                    paymentStatus: EXPENSE_PAYMENT_STATUS_LABELS[nextCode],
-                    paymentStatusManuallySet: true,
-                    fundingAssetId: draft.fundingAssetId || getDefaultFundingAssetForMethod(methodMeta, accounts)
-                  });
-                }}
-                disabledStatuses={{
-                  pending: blocksDirectStatus,
-                  paid: blocksDirectStatus || Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))
-                }}
-              />
-              {blocksDirectStatus ? (
-                <p className="text-[11px] leading-snug text-muted-foreground break-keep">출금계좌와 결제계좌가 다른 0원 지출은 납부 대기·납부 완료로 변경할 수 없어요.</p>
-              ) : null}
-            </div>
+            <PaymentStatusSelect
+              ariaLabel="납부 상태"
+              value={PAYMENT_STATUS_CODE_BY_LABEL[draft.paymentStatus]}
+              onValueChange={(nextCode) => {
+                if (blocksDirectStatus && (nextCode === 'pending' || nextCode === 'paid')) {
+                  toast({ title: '0원 지출은 납부 대기·납부 완료로 변경할 수 없어요.', variant: 'destructive' });
+                  return;
+                }
+                onChange({
+                  ...draft,
+                  paymentStatus: EXPENSE_PAYMENT_STATUS_LABELS[nextCode],
+                  paymentStatusManuallySet: true,
+                  fundingAssetId: draft.fundingAssetId || getDefaultFundingAssetForMethod(methodMeta, accounts)
+                });
+              }}
+              disabledStatuses={{
+                paid: Boolean(draft.transactionDate && isFutureTransactionDate(draft.transactionDate))
+              }}
+            />
           </div>
         </div>
 
