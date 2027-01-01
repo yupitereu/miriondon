@@ -2016,6 +2016,11 @@
               <td><code>bytea NOT NULL</code></td>
               <td>구성원별 지출 단월 합계 JSON 암호문</td>
             </tr>
+            <tr>
+              <td><code>expense_structure_cipher</code></td>
+              <td><code>bytea NULL</code></td>
+              <td>분류·구성원별 고정·변동·할부 지출 합계 암호문. 기존 캐시는 다음 집계 시 채움</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -2112,9 +2117,12 @@
               <td>
                 <ul>
                   <li><code>cash_account</code>: 생활 자금</li>
-                  <li><code>savings_investment</code>: 저축·투자·외화</li>
+                  <li><code>savings_deposit</code>: 저축·예비 자금</li>
+                  <li><code>investment</code>: 투자·연금·보험</li>
+                  <li><code>real_estate</code>: 부동산</li>
+                  <li><code>other_asset</code>: 실물·기타 자산</li>
                   <li><code>receivable_deposit</code>: 대여·임차보증금</li>
-                  <li><code>liability</code>: 부채</li>
+                  <li><code>liability</code>: 부채·임대보증금</li>
                 </ul>
               </td>
             </tr>
@@ -2123,9 +2131,9 @@
               <td><code>text</code></td>
               <td>
                 <ul>
-                  <li><code>cash</code>: 원화 현금</li>
-                  <li><code>foreign_cash</code>: 저축·투자·외화에 속하는 외화 현금</li>
-                  <li><code>bank_account</code>: 입출금 계좌 (생활 자금 또는 저축·투자·외화)</li>
+                  <li><code>cash</code>: 원화 현금 (생활 자금 또는 저축·예비 자금)</li>
+                  <li><code>foreign_cash</code>: 실물·기타 자산에 속하는 외화 현금</li>
+                  <li><code>bank_account</code>: 입출금 계좌 (생활 자금 또는 저축·예비 자금)</li>
                   <li><code>savings</code>: 예·적금</li>
                   <li><code>digital_asset</code>: 디지털 자산(코인)</li>
                   <li><code>stock_bond_fund</code>: 주식·채권·펀드</li>
@@ -2133,10 +2141,16 @@
                   <li><code>insurance</code>: 보험</li>
                   <li><code>foreign_currency_account</code>: 외화 계좌</li>
                   <li><code>gold_account</code>: 금 통장</li>
-                  <li><code>physical_gold</code>: 금 현물</li>
                   <li><code>silver_account</code>: 은 통장</li>
-                  <li><code>physical_silver</code>: 은 현물</li>
                   <li><code>real_estate</code>: 부동산</li>
+                  <li><code>physical_gold</code>: 금 현물 (실물·기타 자산)</li>
+                  <li><code>physical_silver</code>: 은 현물 (실물·기타 자산)</li>
+                  <li><code>luxury_goods</code>: 명품 (실물·기타 자산)</li>
+                  <li><code>vehicle</code>: 차량 (실물·기타 자산)</li>
+                  <li><code>collectible</code>: 수집품 (실물·기타 자산)</li>
+                  <li><code>membership</code>: 회원권 (실물·기타 자산)</li>
+                  <li><code>gift_card</code>: 상품권 (실물·기타 자산)</li>
+                  <li><code>other_asset</code>: 기타 자산 (실물·기타 자산)</li>
                   <li><code>loan_receivable</code>: 대여금</li>
                   <li><code>rental_deposit_asset</code>: 임차 보증금</li>
                   <li><code>loan_payable</code>: 대출</li>
@@ -2144,7 +2158,7 @@
                   <li><code>rental_deposit_liability</code>: 임대 보증금</li>
                   <li><code>other_liability</code>: 기타 부채</li>
                 </ul>
-                <p>kind에 속한 유형만 허용한다. 생활 자금 현금은 KRW이며 외화 현금은 저축·투자·외화에 속한다. 통화 미확인 기존 현금은 통화를 임의로 지정하지 않고 보존한다.</p>
+                <p>kind에 속한 유형만 허용한다. 생활 자금·저축·예비 자금의 현금은 KRW이며, 외화 현금·금/은 현물은 실물·기타 자산(other_asset)에 속한다.</p>
               </td>
             </tr>
             <tr>
@@ -2764,6 +2778,26 @@
               <td><code>text NOT NULL</code></td>
               <td>credit: 신용 / debit: 체크. 공용 상품 선택 시에도 카드에 확정 사본 저장</td>
             </tr>
+            <tr>
+              <td><code>annual_fee_month</code></td>
+              <td><code>smallint NULL</code></td>
+              <td>연회비 결제월(1~12), 모르면 NULL</td>
+            </tr>
+            <tr>
+              <td><code>plate_color</code></td>
+              <td><code>text NULL</code></td>
+              <td>카드 플레이트 색상 프리셋 키(36종 CHECK 제약), NULL이면 카드사 기본 색상</td>
+            </tr>
+            <tr>
+              <td><code>plate_orientation</code></td>
+              <td><code>text NOT NULL</code></td>
+              <td>카드 플레이트 방향(<code>vertical</code> | <code>horizontal</code>), 기본값 <code>vertical</code></td>
+            </tr>
+            <tr>
+              <td><code>plate_label_cipher</code></td>
+              <td><code>bytea NULL</code></td>
+              <td>카드 플레이트 표시 레이블 암호문, NULL이면 카드사 기본 약칭</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -3064,6 +3098,11 @@
               <td><code>performance_amount_cipher</code></td>
               <td><code>bytea NULL</code></td>
               <td>해당 회차에 사용자가 확인한 실적 인정 금액 암호문. NULL은 미확인, 0은 확인된 0원</td>
+            </tr>
+            <tr>
+              <td><code>card_points_cipher</code></td>
+              <td><code>bytea NULL</code></td>
+              <td>해당 회차·선결제 건의 사용자 확인 포인트 적립량 암호문. NULL은 미확인, 0은 확인된 0포인트</td>
             </tr>
           </tbody>
         </table>
@@ -3430,14 +3469,14 @@
               <td>categories 테이블의 대상 레코드 식별자</td>
             </tr>
             <tr>
-              <td><code>start_month</code></td>
-              <td><code>date</code></td>
-              <td>반복 거래의 적용 시작 월</td>
-            </tr>
-            <tr>
               <td><code>day_of_month</code></td>
               <td><code>smallint</code></td>
               <td>매월 예정일의 일 숫자</td>
+            </tr>
+            <tr>
+              <td><code>holiday_adjustment</code></td>
+              <td><code>text NOT NULL</code></td>
+              <td>주말·공휴일 발생 시 반영일 보정 방식(<code>none</code> | <code>previous_business_day</code> | <code>next_business_day</code>), 기본값 <code>none</code></td>
             </tr>
             <tr>
               <td><code>month_offset</code></td>
@@ -5230,7 +5269,7 @@
               </td>
               <td>
                 <code
-                  >PK (id); UQ (ledger_id, id); IDX (ledger_id, kind, status, start_month); FK 인덱스 (ledger_id, owner_member_id), (ledger_id, user_member_id), (ledger_id, card_id), (ledger_id,
+                  >PK (id); UQ (ledger_id, id); IDX (ledger_id, kind, status); FK 인덱스 (ledger_id, owner_member_id), (ledger_id, user_member_id), (ledger_id, card_id), (ledger_id,
                   asset_id), (ledger_id, category_id)</code
                 >
               </td>
