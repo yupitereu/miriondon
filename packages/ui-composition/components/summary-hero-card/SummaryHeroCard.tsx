@@ -45,8 +45,10 @@ export type SummaryHeroCardProps = {
 };
 
 const gridColsClass = (count: number, density: SummaryHeroDensity = 'default') => {
-  const breakpoint = density === 'compact' ? 'sm' : 'md';
-  return count <= 2 ? `${breakpoint}:grid-cols-2` : count === 3 ? `${breakpoint}:grid-cols-3` : `${breakpoint}:grid-cols-4`;
+  if (density === 'compact') {
+    return count <= 2 ? 'sm:grid-cols-2' : count === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4';
+  }
+  return count <= 2 ? 'md:grid-cols-2' : count === 3 ? 'md:grid-cols-3' : 'md:grid-cols-4';
 };
 
 export const SummaryHeroCard = ({
