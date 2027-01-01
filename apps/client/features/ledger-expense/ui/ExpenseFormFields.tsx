@@ -20,14 +20,12 @@ import {
   PopoverTrigger,
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
   cn
 } from '@repo/ui-core';
-import { CircleHelp, Lock, Plus, Trash2, X } from 'lucide-react';
+import { CircleHelp, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -46,7 +44,7 @@ import { isCompletedEditLocked, type ExpenseFormDraft, type InstallmentType, typ
 
 import { ExpenseTaxSection, resolveExpenseTaxEligibility } from './ExpenseTaxSection';
 
-import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodIcon, PaymentMethodSelect, PaymentStatusSelect, shouldShowLedgerMember } from '@/entities/ledger';
+import { FundingAccountSelect, MemberAvatar, MemberSelect, PaymentMethodSelect, PaymentStatusSelect, shouldShowLedgerMember } from '@/entities/ledger';
 import { CategoryIconChip, getCategoryColorValue } from '@/features/ledger-budget';
 import { formatWon } from '@/shared/lib';
 import type { ExpenseAccountOptionDto, ExpenseCategoryOptionDto, ExpenseMemberOptionDto } from '@/shared/types';
@@ -121,18 +119,13 @@ export const ExpenseFormFields = ({
 
   const activeCategories = categories.filter((c) => c.status === 'active' || draft.splits.some((s) => s.categoryId === c.id));
   const depositAccounts = accounts.filter((a) => a.status === 'active' || draft.recoveries.some((r) => r.depositAccountId === a.id));
-  const groupedDepositAccounts = (() => {
-    const groups = new Map<string, ExpenseAccountOptionDto[]>();
-    for (const account of depositAccounts) {
-      const key = account.ownerMemberId || '';
-      const bucket = groups.get(key) ?? [];
-      bucket.push(account);
-      groups.set(key, bucket);
-    }
-    const memberOrder = new Map(members.map((member, index) => [member.id, index]));
-    return Array.from(groups.entries()).sort(([a], [b]) => (memberOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (memberOrder.get(b) ?? Number.MAX_SAFE_INTEGER));
-  })();
-  const shouldGroupDepositAccounts = groupedDepositAccounts.length > 1;
+  const depositAccountOptions = depositAccounts.map((account) => ({
+    value: account.id,
+    label: account.name,
+    ownerMemberId: account.ownerMemberId,
+    kind: account.subtype === 'cash' ? ('cash' as const) : ('account' as const),
+    assetKind: account.kind
+  }));
 
   const handleAddSplit = () => {
     const usedIds = new Set(draft.splits.map((row) => row.categoryId));
@@ -644,6 +637,9 @@ export const ExpenseFormFields = ({
 
           {draft.paymentStatus === '납부 준비' && draft.paymentMethodKey && methodMeta.kind === 'account' && methodMeta.paymentAssetId ? (
             <FundingAccountSelect
+              ledgerId={ledgerId}
+              memberNamesById={memberNamesById}
+              preferredOwnerMemberId={draft.userMemberId}
               accounts={accounts.filter((account) => account.subtype === 'bank_account' && (account.status === 'active' || account.id === draft.fundingAssetId))}
               paymentAssetId={methodMeta.paymentAssetId}
               fundingAssetId={draft.fundingAssetId}
@@ -1081,49 +1077,8 @@ export const ExpenseFormFields = ({
               const hasMixedDepositAccounts = uniqueDepositIds.size > 1;
               const sharedDepositAccountId = draft.recoveries.find((item) => item.depositAccountId)?.depositAccountId ?? '';
               const hasSharedDepositError = draft.recoveries.some((item) => Boolean(invalidFields?.recoveryDepositAccounts[item.id]));
-              const renderDepositSelectItems = (accountId: string) => {
-                const isDepositUnavailable = Boolean(accountId && !depositAccounts.some((account) => account.id === accountId));
-                return (
-                  <SelectContent>
-                    {isDepositUnavailable ? (
-                      <SelectItem value={accountId}>
-                        <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-                          <span className="truncate">비공개 자산</span>
-                        </span>
-                      </SelectItem>
-                    ) : null}
-                    {shouldGroupDepositAccounts
-                      ? groupedDepositAccounts.map(([ownerKey, groupAccounts], groupIndex) => {
-                          const ownerName = ownerKey ? (memberNamesById.get(ownerKey) ?? '구성원') : '기타';
-                          return (
-                            <SelectGroup key={ownerKey || 'other'} className={groupIndex > 0 ? 'mt-1 border-t border-border/60 pt-1' : undefined}>
-                              <SelectLabel className="flex items-center gap-1.5 py-1.5 text-[11px] font-bold text-muted-foreground">
-                                {ownerKey ? <MemberAvatar ledgerId={ledgerId} memberId={ownerKey} size="xs" variant="avatar" /> : null}
-                                <span>{ownerName}</span>
-                              </SelectLabel>
-                              {groupAccounts.map((account) => (
-                                <SelectItem key={account.id} value={account.id}>
-                                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                                    <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} assetKind={account.kind} />
-                                    <span className="truncate">{account.name}</span>
-                                  </span>
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          );
-                        })
-                      : depositAccounts.map((account) => (
-                          <SelectItem key={account.id} value={account.id}>
-                            <span className="inline-flex min-w-0 items-center gap-1.5">
-                              <PaymentMethodIcon kind={account.subtype === 'cash' ? 'cash' : 'account'} assetKind={account.kind} />
-                              <span className="truncate">{account.name}</span>
-                            </span>
-                          </SelectItem>
-                        ))}
-                  </SelectContent>
-                );
-              };
+              const resolveUnavailableDepositOption = (accountId: string) =>
+                accountId && !depositAccounts.some((account) => account.id === accountId) ? { value: accountId, label: '비공개 자산' } : undefined;
 
               return (
                 <>
@@ -1282,20 +1237,23 @@ export const ExpenseFormFields = ({
                   {hasMixedDepositAccounts ? (
                     <div className="flex flex-col gap-1">
                       <span className="text-xs font-semibold text-foreground">입금 계좌</span>
-                      <Select
-                        value={rec.depositAccountId || undefined}
+                      <PaymentMethodSelect
+                        ledgerId={ledgerId}
+                        ariaLabel={`입금 계좌 ${index + 1}`}
+                        placeholder="입금 계좌 선택"
+                        value={rec.depositAccountId}
+                        invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id])}
+                        memberNamesById={memberNamesById}
+                        preferredOwnerMemberId={draft.userMemberId}
+                        options={depositAccountOptions}
+                        unavailableOption={resolveUnavailableDepositOption(rec.depositAccountId)}
                         onValueChange={(value) =>
                           onChange({
                             ...draft,
                             recoveries: draft.recoveries.map((item) => (item.id === rec.id ? { ...item, depositAccountId: value } : item))
                           })
                         }
-                      >
-                        <SelectTrigger aria-label={`입금 계좌 ${index + 1}`} invalid={Boolean(invalidFields?.recoveryDepositAccounts[rec.id])}>
-                          <SelectValue placeholder="입금 계좌 선택" />
-                        </SelectTrigger>
-                        {renderDepositSelectItems(rec.depositAccountId)}
-                      </Select>
+                      />
                     </div>
                   ) : null}
                 </div>
@@ -1306,20 +1264,23 @@ export const ExpenseFormFields = ({
                   {!hasMixedDepositAccounts ? (
                     <div className="flex flex-col gap-1.5 pt-0.5">
                       <span className="text-xs font-semibold text-foreground">입금 계좌</span>
-                      <Select
-                        value={sharedDepositAccountId || undefined}
+                      <PaymentMethodSelect
+                        ledgerId={ledgerId}
+                        ariaLabel="입금 계좌"
+                        placeholder="입금 계좌 선택"
+                        value={sharedDepositAccountId}
+                        invalid={hasSharedDepositError}
+                        memberNamesById={memberNamesById}
+                        preferredOwnerMemberId={draft.userMemberId}
+                        options={depositAccountOptions}
+                        unavailableOption={resolveUnavailableDepositOption(sharedDepositAccountId)}
                         onValueChange={(value) =>
                           onChange({
                             ...draft,
                             recoveries: draft.recoveries.map((item) => ({ ...item, depositAccountId: value }))
                           })
                         }
-                      >
-                        <SelectTrigger aria-label="입금 계좌" invalid={hasSharedDepositError}>
-                          <SelectValue placeholder="입금 계좌 선택" />
-                        </SelectTrigger>
-                        {renderDepositSelectItems(sharedDepositAccountId)}
-                      </Select>
+                      />
                     </div>
                   ) : null}
                 </>

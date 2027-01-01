@@ -295,6 +295,9 @@ export const RecurringExpenseFields = ({
 
         {expenseMethodKind === 'account' ? (
           <FundingAccountSelect
+            ledgerId={ledgerId}
+            memberNamesById={ownerNameMap}
+            preferredOwnerMemberId={form.ownerMemberId}
             recurring
             accounts={activeBankAccounts}
             paymentAssetId={form.paymentMethod.slice('asset:'.length)}

@@ -2,7 +2,7 @@
 
 import type { CardPlateColor, CardPlateOrientation } from '@repo/domain';
 import { Badge, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, cn } from '@repo/ui-core';
-import { Banknote, BookText, Vault } from 'lucide-react';
+import { Banknote, BookText, Lock, Vault } from 'lucide-react';
 
 import { MemberAvatar } from './MemberAvatar';
 
@@ -147,7 +147,9 @@ export const PaymentMethodSelect = ({
   id,
   ariaLabel = '결제 수단',
   placeholder = '결제 수단 선택',
-  includeNoneOption = false
+  includeNoneOption = false,
+  noneOptionLabel = '선택 안 함',
+  unavailableOption
 }: {
   ledgerId: string;
   value: string;
@@ -161,6 +163,8 @@ export const PaymentMethodSelect = ({
   ariaLabel?: string;
   placeholder?: string;
   includeNoneOption?: boolean;
+  noneOptionLabel?: string;
+  unavailableOption?: { value: string; label: string };
 }) => {
   const grouped = new Map<string, PaymentMethodSelectOption[]>();
   for (const option of options) {
@@ -204,7 +208,15 @@ export const PaymentMethodSelect = ({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {includeNoneOption ? <SelectItem value="none">선택 안 함</SelectItem> : null}
+        {unavailableOption ? (
+          <SelectItem value={unavailableOption.value}>
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="truncate">{unavailableOption.label}</span>
+            </span>
+          </SelectItem>
+        ) : null}
+        {includeNoneOption ? <SelectItem value="none">{noneOptionLabel}</SelectItem> : null}
         {shouldGroupByOwner
           ? orderedGroups.map(([ownerKey, groupOptions], groupIndex) => {
               const ownerName = ownerKey ? (memberNamesById.get(ownerKey) ?? '구성원') : '기타';
