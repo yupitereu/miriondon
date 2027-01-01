@@ -47,3 +47,6 @@ docs/feedback/
 
 # Generated OpenAPI intermediate spec
 apps/server/openapi/
+
+# Generated Next.js type declaration
+next-env.d.ts
